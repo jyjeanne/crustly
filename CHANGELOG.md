@@ -9,6 +9,8 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 A small model sometimes reads a file, then answers that it "has been updated" without ever calling an edit tool; gemma4:e2b did so in about a third of a series of one-line edit tasks. When an answer says files were changed (in English or French: "I have updated…", "greet.py has been updated", "j'ai modifié…") and no tool that can change files succeeded during the request, Crustly now sends the answer back once, telling the model the files are unchanged, so it makes the edit or says it did not. It applies when the request can edit files (not in plan mode or read-only sub-agents).
 
+The same model also rewrote a whole block in `new_string` while `old_string` covered only the lines it meant to change, so the function after it ended up in the file twice. `edit_file` now notices when the end of `new_string` repeats the lines that already follow `old_string` (or its start repeats the lines before it): with one match, the repeated lines are kept once, the edit is applied and the result says so; with `replace_all` over several matches, the edit is refused with the lines that would repeat. Repeated closing braces and blank lines do not count. A refused edit no longer leaves a `.backup` file behind. Together, these took gemma4:e2b from 1 exact result in 11 to 6 in 10 on a one-line edit task (7 with working code).
+
 ---
 
 ### Unreleased — Long-Term Memory
