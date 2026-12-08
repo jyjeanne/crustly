@@ -70,6 +70,9 @@ pub struct RunState<'a> {
     /// The tool calls of this round (empty before the model is called and
     /// for a final answer).
     pub tool_calls: &'a [ToolCallView],
+    /// The text of the reply being considered as the final answer (empty in
+    /// the other hooks).
+    pub answer: &'a str,
 }
 
 /// A rule applied around every round. Every hook defaults to doing nothing.
@@ -553,6 +556,109 @@ impl RoundMiddleware for Verification {
     }
 }
 
+/// At most this many times per request is the model sent back over a change
+/// it described but did not make.
+const MAX_CLAIM_NUDGES: usize = 1;
+
+/// Tools that run commands, which can change files without an edit tool.
+const SHELL_TOOLS: &[&str] = &["bash", "powershell"];
+
+/// Holds back an answer that says files were changed when nothing changed.
+///
+/// Small models sometimes read a file, then answer "the function has been
+/// updated" without ever calling an edit tool (observed with gemma4:e2b in
+/// most of a series of one-line edit tasks). The user takes the answer at
+/// its word. When a reply claims a change (see [`claims_a_change`]) and no
+/// tool that can change files succeeded during the request, the model is
+/// told so once and asked to make the change or say it did not.
+#[derive(Debug, Default)]
+pub struct EditClaimGuard {
+    /// Tools called this request whose capabilities can change files.
+    mutating: Vec<String>,
+    /// Whether a tool that can change files succeeded this request.
+    changed: bool,
+    nudges: usize,
+}
+
+impl EditClaimGuard {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl RoundMiddleware for EditClaimGuard {
+    fn on_tool_calls(&mut self, state: &RunState) -> Decision {
+        for call in state.tool_calls {
+            if has_mutating_capability(&call.capabilities) && !self.mutating.contains(&call.name) {
+                self.mutating.push(call.name.clone());
+            }
+        }
+        Decision::Continue
+    }
+
+    fn after_tools(&mut self, records: &[ToolCallRecord]) {
+        if records.iter().any(|r| {
+            r.success
+                && (is_file_edit(&r.name)
+                    || SHELL_TOOLS.contains(&r.name.as_str())
+                    || self.mutating.contains(&r.name))
+        }) {
+            self.changed = true;
+        }
+    }
+
+    fn on_final_answer(&mut self, state: &RunState) -> Decision {
+        if self.changed || self.nudges >= MAX_CLAIM_NUDGES || !claims_a_change(state.answer) {
+            return Decision::Continue;
+        }
+        self.nudges += 1;
+        Decision::Nudge {
+            message: "Your answer says files were changed, but no tool changed any file \
+                      during this request: the files are exactly as they were. If the change \
+                      is still needed, make it now with edit_file or write_file and read the \
+                      file back. If you did not mean to change anything, say so plainly in \
+                      your answer instead."
+                .to_string(),
+        }
+    }
+}
+
+/// Whether `answer` tells the user that files were changed: a first-person
+/// claim ("I have updated", "I've added", "j'ai modifié"), or a passive one
+/// ("has been updated", "a été modifié") in an answer that names a file.
+/// A passive sentence alone is too often about something else ("a feature
+/// has been added in Rust 1.80"), so it needs the file name to count.
+pub(crate) fn claims_a_change(answer: &str) -> bool {
+    use regex::Regex;
+    use std::sync::OnceLock;
+    static FIRST_PERSON: OnceLock<Regex> = OnceLock::new();
+    static PASSIVE: OnceLock<Regex> = OnceLock::new();
+    static FILE: OnceLock<Regex> = OnceLock::new();
+    const DONE_EN: &str = "updated|changed|modified|edited|fixed|rewritten|rewrote|replaced|\
+                           renamed|added|removed|deleted|created|refactored|applied";
+    const DONE_FR: &str = "modifi|mis à jour|mise à jour|chang|corrig|ajout|supprim|cré|\
+                           remplac|renomm|réécri|appliqu";
+    let first_person = FIRST_PERSON.get_or_init(|| {
+        Regex::new(&format!(
+            r"(?i)\bI(?:\s+have|'ve|’ve|\s+just)?\s+(?:now\s+|also\s+|successfully\s+|just\s+)?(?:{DONE_EN}|made\s+the\s+(?:change|changes|edit|edits))\b|\bj['’]ai\s+(?:bien\s+|déjà\s+)?(?:{DONE_FR})"
+        ))
+        .expect("valid regex")
+    });
+    let passive = PASSIVE.get_or_init(|| {
+        Regex::new(&format!(
+            r"(?i)\b(?:has|have)\s+(?:now\s+|also\s+|successfully\s+)?been\s+(?:{DONE_EN})\b|\b(?:a|ont)\s+(?:bien\s+)?été\s+(?:{DONE_FR})"
+        ))
+        .expect("valid regex")
+    });
+    let file = FILE.get_or_init(|| {
+        Regex::new(
+            r"(?i)[\w./\\-]+\.(?:rs|py|js|jsx|ts|tsx|go|java|kt|kts|c|h|cc|cpp|hpp|cs|rb|php|swift|scala|toml|json|ya?ml|md|txt|sh|ps1|bat|html|css|sql|xml|ini|cfg|lock|gradle)\b",
+        )
+        .expect("valid regex")
+    });
+    first_person.is_match(answer) || (passive.is_match(answer) && file.is_match(answer))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -565,7 +671,107 @@ mod tests {
             tokens_used: 0,
             produced_text,
             tool_calls: calls,
+            answer: "",
         }
+    }
+
+    fn answer(text: &str) -> RunState<'_> {
+        RunState {
+            round: 1,
+            started: Instant::now(),
+            tokens_used: 0,
+            produced_text: true,
+            tool_calls: &[],
+            answer: text,
+        }
+    }
+
+    /// The claims seen in the gemma4:e2b runs, and ordinary answers that
+    /// must not be mistaken for one.
+    #[test]
+    fn a_change_is_claimed_in_the_first_person_or_passively_about_a_file() {
+        for claim in [
+            "The `greet` function in `greet.py` has been updated to return an f-string.",
+            "I have updated the greet function.",
+            "I've added the missing import.",
+            "I updated it and read the file back.",
+            "Done: I made the change you asked for.",
+            "J'ai modifié la fonction greet.",
+            "Le fichier greet.py a été mis à jour.",
+        ] {
+            assert!(claims_a_change(claim), "should count: {claim}");
+        }
+        for plain in [
+            "There are 16 .rs files in src/memory.",
+            "A new feature has been added in Rust 1.80.",
+            "I will update the function once you confirm.",
+            "You should change the greet function to use an f-string.",
+            "I have read the file: greet returns a concatenation.",
+            "Support for async/await has been added to the language.",
+        ] {
+            assert!(!claims_a_change(plain), "should not count: {plain}");
+        }
+    }
+
+    #[test]
+    fn a_claimed_change_with_no_change_is_sent_back_once() {
+        let mut guard = EditClaimGuard::new();
+        guard.after_tools(&[record("read_file", json!({"path": "greet.py"}), true)]);
+        let claim = "greet.py has been updated.";
+        match guard.on_final_answer(&answer(claim)) {
+            Decision::Nudge { message } => assert!(message.contains("no tool changed any file")),
+            other => panic!("expected Nudge, got {other:?}"),
+        }
+        assert_eq!(
+            guard.on_final_answer(&answer(claim)),
+            Decision::Continue,
+            "once per request"
+        );
+    }
+
+    #[test]
+    fn a_claim_after_a_real_change_is_accepted() {
+        let claim = "I have updated greet.py.";
+
+        let mut edited = EditClaimGuard::new();
+        edited.after_tools(&[record("edit_file", json!({"path": "greet.py"}), true)]);
+        assert_eq!(edited.on_final_answer(&answer(claim)), Decision::Continue);
+
+        let mut shell = EditClaimGuard::new();
+        shell.after_tools(&[record(
+            "bash",
+            json!({"command": "sed -i s/a/b/ greet.py"}),
+            true,
+        )]);
+        assert_eq!(shell.on_final_answer(&answer(claim)), Decision::Continue);
+
+        // A tool whose capabilities can change files counts too.
+        let mut other = EditClaimGuard::new();
+        let calls = [call(
+            "mcp__fs__write",
+            json!({}),
+            vec![ToolCapability::WriteFiles],
+        )];
+        other.on_tool_calls(&state(1, &calls, false));
+        other.after_tools(&[record("mcp__fs__write", json!({}), true)]);
+        assert_eq!(other.on_final_answer(&answer(claim)), Decision::Continue);
+
+        // A failed edit does not.
+        let mut failed = EditClaimGuard::new();
+        failed.after_tools(&[record("edit_file", json!({"path": "greet.py"}), false)]);
+        assert!(matches!(
+            failed.on_final_answer(&answer(claim)),
+            Decision::Nudge { .. }
+        ));
+    }
+
+    #[test]
+    fn an_answer_that_claims_nothing_is_accepted() {
+        let mut guard = EditClaimGuard::new();
+        assert_eq!(
+            guard.on_final_answer(&answer("There are 16 .rs files in src/memory.")),
+            Decision::Continue
+        );
     }
 
     fn call(name: &str, input: Value, caps: Vec<ToolCapability>) -> ToolCallView {

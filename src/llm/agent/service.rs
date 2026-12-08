@@ -12,7 +12,8 @@ use super::error::{AgentError, Result};
 #[cfg(test)]
 use super::middleware::tool_call_signature;
 use super::middleware::{
-    has_mutating_capability, Limits, LoopGuard, Pipeline, ToolCallRecord, Verification,
+    has_mutating_capability, EditClaimGuard, Limits, LoopGuard, Pipeline, ToolCallRecord,
+    Verification,
 };
 use super::tool_profile::ToolSelection;
 use crate::config::ToolProfile;
@@ -1020,8 +1021,9 @@ impl AgentService {
     }
 
     /// The middleware for one request (see `middleware`): limits, loop
-    /// guards, and - when enabled, the shell tool is offered and the request
-    /// may change files - verification of edits.
+    /// guards, a check that an answer claiming a change made one (when the
+    /// request may edit files), and - when enabled, the shell tool is offered
+    /// and the request may change files - verification of edits.
     fn round_pipeline(&self, selection: &ToolSelection, read_only: bool) -> Pipeline {
         let mut pipeline = Pipeline::new()
             .with(Limits {
@@ -1030,6 +1032,12 @@ impl AgentService {
                 max_tokens: self.max_request_tokens,
             })
             .with(LoopGuard::new());
+        let can_edit = ["edit_file", "write_file"]
+            .iter()
+            .any(|tool| selection.exposes(tool) && self.tool_registry.has_tool(tool));
+        if !read_only && can_edit {
+            pipeline = pipeline.with(EditClaimGuard::new());
+        }
         if self.verification
             && !read_only
             && selection.exposes("bash")
@@ -3338,6 +3346,70 @@ mod tests {
         let nudge = last_user_text(&requests[2]);
         assert!(nudge.contains("cargo check"), "{nudge}");
         assert!(nudge.contains("src/lib.rs"), "{nudge}");
+    }
+
+    /// A reply claiming an edit that never happened is sent back once, as
+    /// gemma4:e2b did: read the file, then "has been updated" with no edit.
+    #[tokio::test]
+    async fn a_claimed_edit_that_was_not_made_is_sent_back() {
+        let context = test_context().await;
+        let session = session_for(&context).await;
+        let provider = Arc::new(ScriptedProvider::new(
+            128_000,
+            vec![
+                Ok(tool_call(
+                    "read_file",
+                    serde_json::json!({"path": "greet.py"}),
+                )),
+                Ok(text_reply(
+                    "The greet function in greet.py has been updated.",
+                )),
+                Ok(tool_call(
+                    "edit_file",
+                    serde_json::json!({"path": "greet.py"}),
+                )),
+                Ok(text_reply("I have updated greet.py.")),
+            ],
+        ));
+        let service = AgentService::new(provider.clone(), context)
+            .with_tool_registry(registry_of(&[("read_file", false), ("edit_file", false)]));
+
+        let response = service
+            .send_message_with_tools(session, "use an f-string in greet".to_string(), None)
+            .await
+            .unwrap();
+
+        assert_eq!(response.content, "I have updated greet.py.");
+        let requests = provider.requests();
+        assert_eq!(requests.len(), 4);
+        let nudge = last_user_text(&requests[2]);
+        assert!(nudge.contains("no tool changed any file"), "{nudge}");
+    }
+
+    /// Without an edit tool to call, the guard is not applied: the model
+    /// could not make the change anyway.
+    #[tokio::test]
+    async fn a_request_that_cannot_edit_is_not_held_back() {
+        let context = test_context().await;
+        let session = session_for(&context).await;
+        let provider = Arc::new(ScriptedProvider::new(
+            128_000,
+            vec![Ok(text_reply(
+                "The greet function in greet.py has been updated.",
+            ))],
+        ));
+        let service = AgentService::new(provider.clone(), context)
+            .with_tool_registry(registry_of(&[("read_file", false)]));
+
+        let response = service
+            .send_message_with_tools(session, "what changed?".to_string(), None)
+            .await
+            .unwrap();
+        assert_eq!(
+            response.content,
+            "The greet function in greet.py has been updated."
+        );
+        assert_eq!(provider.requests().len(), 1);
     }
 
     /// Without verification, the first reply after an edit is the answer.
