@@ -4,281 +4,84 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Crustly is a high-performance terminal AI assistant for software development written in Rust. It's a Rust reimplementation of Crush with focus on performance, memory efficiency, and reduced resource consumption.
+Crustly is a terminal AI coding assistant written in Rust (MSRV 1.95, edition 2021; CI builds on stable), a Rust reimplementation of Crush focused on performance and low resource use. Tokio, a Ratatui/Crossterm TUI, and SQLite through sqlx (WAL mode).
 
-**Key Technologies:**
-- **Language:** Rust 1.95+
-- **Async Runtime:** Tokio
-- **TUI Framework:** Ratatui with Crossterm
-- **Database:** SQLite with sqlx (WAL mode for concurrent reads)
-- **LLM Providers:** Anthropic, OpenAI, Google Gemini (also serves Gemma 3/4), AWS Bedrock, Ollama (via crabrace registry)
-- **Tools Framework:** 21+ built-in tools for file operations, shell execution, web access, and agent orchestration
+LLM providers live in `src/llm/provider/` and are chosen by `factory::create_provider` from the config: Anthropic, OpenAI, Gemini (also serves Gemma), Azure, Qwen, native Ollama (`ollama` feature), and llama.cpp in-process (`llama-cpp` feature, ADR 0005). AWS Bedrock exists only as a config entry and an `aws-bedrock` feature; there is no Bedrock provider implementation.
 
-## Common Development Commands
-
-### Building and Running
-```bash
-# Development build
-cargo build
-
-# Release build with full optimizations
-cargo build --release
-
-# Run in interactive TUI mode
-cargo run
-
-# Run with debug logging (creates log files in .crustly/logs/)
-cargo run -- -d
-cargo run -- --debug
-
-# Non-interactive mode (single command)
-cargo run -- run "What is Rust?"
-```
-
-### Testing
-```bash
-# Run all tests
-cargo test
-
-# Run specific test
-cargo test test_name
-
-# Run tests with output
-cargo test -- --nocapture
-
-# Run tests for specific module
-cargo test --package crustly --lib -- llm::tools::bash
-```
-
-### Code Quality
-```bash
-# Format code
-cargo fmt
-
-# Check code without building
-cargo check
-
-# Run linter
-cargo clippy
-
-# Run clippy with all warnings
-cargo clippy -- -W clippy::all
-```
-
-### Database Operations
-```bash
-# Initialize database
-cargo run -- db init
-
-# Show database statistics
-cargo run -- db stats
-```
-
-### Feature Flags
-```bash
-# Build with all LLM providers
-cargo build --features all-llm
-
-# Build with specific providers
-cargo build --features openai
-cargo build --features aws-bedrock
-cargo build --features ollama
-
-# Profiling (Unix only - no-op on Windows)
-cargo build --features profiling
-```
-
-## Architecture Overview
-
-### Core Module Structure
-
-The codebase is organized around several key architectural layers:
-
-**Domain Layer (`src/plan/`):**
-- `Plan` - Shared domain model for structured task decomposition
-- Lives at crate root to avoid circular dependencies (see ADR 0004)
-- Used by TUI, database, plan tool, and plan service
-
-**Application Layer (`src/app/`):**
-- Application state management and orchestration
-- Coordinates between TUI, LLM services, and database
-
-**Service Layer (`src/services/`):**
-- `message.rs` - Message handling and streaming
-- `session.rs` - Session lifecycle management
-- `plan.rs` - Plan execution and task management
-- `file.rs` - File operations and workspace management
-
-**LLM Layer (`src/llm/`):**
-- `provider/` - LLM provider implementations (Anthropic, OpenAI, Gemini/Gemma, Bedrock, Ollama)
-- `agent/` - Agent service orchestrating LLM interactions
-- `tools/` - Tool execution framework (21+ tools)
-- `prompt/` - Prompt templates and management
-
-**Tools Framework (`src/llm/tools/`):**
-Organized in 4 phases:
-- **Phase 1:** Essential file operations (read, write, edit, glob, grep, ls, bash)
-- **Phase 2:** Advanced features (code_exec, web_search, notebook, doc_parser)
-- **Phase 3:** Workflow integration (http, task, context, plan_tool)
-- **Phase 4:** Claw Code parity (agent, ask_user, skill, todo_write, web_fetch, powershell)
-
-Key tool components:
-- `trait.rs` - `Tool` trait and `ToolExecutionContext`
-- `registry.rs` - Tool registration and discovery
-- `cache.rs` - Tool result caching (read-only tools only, configurable TTL)
-- `sandbox.rs` - Permission policies and security enforcement
-
-**Database Layer (`src/db/`):**
-- `models.rs` - Database entity models
-- `repository/` - Data access layer with retry logic
-  - `session.rs`, `message.rs`, `plan.rs`, `file.rs`, `memory.rs`, `compaction.rs`
-- SQLite with WAL mode for concurrent reads during writes
-
-**TUI Layer (`src/tui/`):**
-- `app.rs` - Main TUI application loop
-- `pages/` - Different UI screens (chat, help, sessions, etc.)
-- `components/` - Reusable UI widgets
-- `markdown.rs` - Markdown rendering with syntax highlighting
-- `highlight.rs` - Code syntax highlighting (100+ languages via syntect)
-- `ollama_download.rs` - Model download dialog for Ollama
-- `prompt_analyzer.rs` - Smart model routing (fast/balanced/powerful)
-
-**Configuration (`src/config/`):**
-- `mod.rs` - Main config structure and loading
-- `secrets.rs` - Secure API key management (OS keyring + env vars)
-- `crabrace.rs` - Provider registry integration
-- `update.rs` - Runtime provider configuration updates
-
-**MCP Integration (`src/mcp/`):**
-- Model Context Protocol server integration
-- External tool server registration and management
-
-### Key Architectural Patterns
-
-**Tool Execution Flow:**
-1. LLM requests tool use via structured output
-2. `ToolRegistry` dispatches to appropriate tool implementation
-3. `PermissionPolicy` checks security constraints (sandbox, path boundaries, bash allowlist)
-4. Tool executes with `ToolExecutionContext` (may prompt user for approval)
-5. Result cached (if read-only) and returned to LLM
-6. Parallel dispatch via `join_all` for independent tools (≥40% faster)
-
-**Provider Failover:**
-- Primary provider fails → automatic retry on secondary provider
-- Logged with `[FAILOVER]` tag
-- Configured via `crabrace` registry
-
-**Context Management:**
-- At 80% capacity → automatic context compaction
-- Last 10 turns preserved verbatim, older turns summarized
-- `CompactionRecord` written to SQLite before modification (atomic operation)
-- Episodic memory injected into new sessions within token budget
-
-**Streaming Architecture:**
-- Token-by-token rendering in TUI with live `[streaming]` indicator
-- Thinking blocks filtered from live view (DeepSeek-R1, QwQ-32B)
-- Three reasoning sources: Anthropic extended thinking, DeepSeek API, Ollama tag extraction
-- Press `t` to expand/collapse thinking panels
-
-**Security Model:**
-- Path boundary enforcement (symlinks and `../../` escapes blocked)
-- Bash command allowlist (`security.allow_bash` in config)
-- Composable `AndPolicy` for chaining permission rules
-- Three approval modes: Interactive (default), AutoPlan (low-risk auto), FullAuto (all auto)
-
-## Database Schema
-
-The application uses SQLite with the following key tables:
-- `sessions` - Chat session metadata
-- `messages` - Individual messages with token/cost tracking
-- `plans` - Structured task plans with approval workflow
-- `plan_tasks` - Individual tasks within plans
-- `files` - Workspace file tracking
-- `compaction_records` - Context compaction audit trail
-- `memory_summaries` - Episodic memory across sessions
-
-## Testing Strategy
-
-**Unit Tests:**
-- Located alongside implementation files
-- Use `rstest` for parameterized tests
-- Use `proptest` for property-based testing
-- Use `mockall` for mocking dependencies
-
-**Integration Tests:**
-- Security tests: `src/llm/tools/plan_tool_security_tests.rs`
-- Database tests with `tempfile` for isolated test databases
-
-**Benchmarks:**
-- `benches/database.rs` - Database performance
-- `benches/parallel_tool_dispatch.rs` - Tool execution concurrency
-- Use `criterion` harness (HTML reports generated)
-
-## Knowledge Graph
-
-This project has a knowledge graph at `docs/graph/` (graph.json, GRAPH_REPORT.md).
-
-**Usage:**
-- For codebase questions, first run `GRAPHIFY_OUT=docs/graph graphify query "<question>"`
-- Use `graphify path "<A>" "<B>" --graph docs/graph/graph.json` for relationships
-- Use `graphify explain "<concept>" --graph docs/graph/graph.json` for focused concepts
-- Read `docs/graph/GRAPH_REPORT.md` for architecture-level questions (god nodes, cross-community connections)
-
-**Maintenance:**
-- Post-commit hook auto-refreshes graph for Rust code changes (AST-only, no LLM cost)
-- Manual refresh for docs/images: `/graphify --update .` (requires LLM)
-- See `docs/graph/README.md` and `scripts/setup-graphify-hooks.sh` for setup
-
-## Architecture Validation Scripts
-
-Several scripts in `scripts/` enforce architectural integrity:
+## Commands
 
 ```bash
-# Generate architecture documentation
-./scripts/generate-architecture-docs.sh
-
-# Validate module dependencies
-./scripts/validate-architecture.sh
-
-# Check for architecture drift
-./scripts/check-architecture-drift.sh
-
-# Analyze module coupling
-./scripts/analyze-module-coupling.sh
-
-# Generate ctags symbol index
-./scripts/generate-ctags.sh
+cargo build                         # default features include gguf-management
+cargo run                           # interactive TUI
+cargo run -- -d                     # debug logging to .crustly/logs/ (silent otherwise)
+cargo run -- run "What is Rust?"    # one-shot, non-interactive
+cargo run -- init                   # write a default config
+cargo run -- db init | db stats
+cargo run -- memory status          # long-term memory; `memory --help` lists the rest
 ```
 
-## Important Patterns to Follow
+### Tests and checks (what CI runs)
 
-**Error Handling:**
-- Use `anyhow::Result` for application errors
-- Use `thiserror` for custom error types
-- Database operations use retry logic via `retry_db_*` functions
+CI tests with `--features openai,aws-bedrock,ollama,llama-cpp,llama-cpp-llguidance,profiling` (Windows CI: `openai,aws-bedrock`). The `llama-cpp*` features compile vendored llama.cpp and need cmake plus a C++ toolchain; without them, use the rest:
 
-**Logging:**
-- Debug mode (`-d` flag) creates log files in `.crustly/logs/`
-- Production mode is silent (no log files)
-- Use `tracing` macros: `tracing::info!`, `tracing::debug!`, `tracing::error!`
-- Log cleanup keeps last 7 days automatically
+```bash
+F=openai,aws-bedrock,ollama,profiling
+cargo test --features $F                                  # full suite (slow: several minutes)
+cargo test --features $F --test memory_semantic_test      # one integration test file
+cargo test --features $F --lib -- memory::recall          # unit tests of one module
+cargo test --features $F --test memory_code_knowledge_test -- --ignored   # ignored tests
+cargo clippy --lib --bins --tests --features $F -- -D warnings            # CI's clippy
+cargo fmt --all -- --check
+cargo bench --bench memory_recall                         # criterion; also `database`, `parallel_tool_dispatch`
+```
 
-**Configuration:**
-- Config loaded from `~/.config/crustly/config.toml` (Linux/Mac) or `%APPDATA%\crustly\config.toml` (Windows)
-- Secrets prefer OS keyring over environment variables
-- Use `cargo run -- init` to generate default config
+- Never use `--all-features` (CONTRIBUTING.md still suggests it): it also enables the llama.cpp GPU backends (`llama-cpp-cuda`, `-metal`, `-vulkan`, `-rocm`, `-opencl`, `-mkl`), each of which needs its GPU SDK.
+- Code in `src/llm/provider/llama_cpp*.rs` only compiles with `llama-cpp`. Keep pure logic in ungated modules (e.g. `provider/prompt_cache.rs`) so it is tested without cmake.
+- Ignored tests need external services: a running Ollama with a tool-capable model (provider tests), `CRUSTLY_BENCH_OLLAMA_URL`/`CRUSTLY_BENCH_MODEL` (embedding benchmark in `tests/memory_benchmark_test.rs`), `CRUSTLY_TEST_OKF_MCP` (path to a real okf-mcp).
 
-**Tool Development:**
-- Implement `Tool` trait from `src/llm/tools/trait.rs`
-- Register in `ToolRegistry` (`src/llm/tools/registry.rs`)
-- Add to appropriate phase comment block in `src/llm/tools/mod.rs`
-- Read-only tools should support caching
-- Dangerous operations must integrate with permission system
+## Architecture
 
-**Plan Mode:**
-- Plan domain model lives at `src/plan/mod.rs` (crate root, not under `tui/`)
-- This prevents circular dependencies between TUI, database, and tools
-- See ADR 0004 in `docs/architecture/decisions/` for rationale
+### One request, end to end
+
+1. The TUI (`src/tui/app.rs` holds state and key handling, `render.rs` draws, `runner.rs` owns the terminal loop) or `crustly run` (`src/cli/mod.rs`, which also builds the services from config) calls `AgentService` (`src/llm/agent/service.rs`).
+2. `service/run.rs` (`AgentRun`) runs rounds: call the model, consult the `RoundMiddleware` chain (`middleware.rs`: limits, loop guards, verification of the final answer), run the requested tools in `service/tool_round.rs` (approval gate, independent calls in parallel via `join_all`), feed the results back.
+3. Before each call, `budget.rs` measures the fixed cost (system prompt plus tool schemas, tiktoken `cl100k`, calibrated from the provider's counts) against the window; `compaction.rs` frees room in two tiers: elide old tool output, then drop older messages (keeping the last 10) behind a summary and a `CompactionRecord`.
+4. `tool_profile.rs` decides which tool schemas a request carries: `[tools] profile = core | full | auto` (auto is full from 32k-token windows), plus `[[mcp.servers]] expose` per MCP server.
+5. `[fallback]` names a provider that takes the round when the main one errors or overflows; `[router]` sends a prompt to a fast/balanced/powerful model by its wording (`tui/prompt_analyzer.rs`).
+6. Sub-agents: the `agent` tool runs a child `AgentService` (`service/subagents.rs`) with a profile (`profiles.rs`, `[subagents.profiles]`).
+
+Each provider converts `ContentBlock`s to its own wire format (`openai.rs`, `ollama.rs`, `qwen.rs`, `gemini.rs`, `anthropic.rs`). A new block kind, or a new combination (text sent alongside tool results was once dropped by three of them), must be handled in every converter.
+
+### Memory
+
+- **Files:** `llm/agent/project_memory.rs` puts the project's notes (`AGENTS.md`, `CLAUDE.md`, `CRUSTLY.md`, `.crustly/memory.md`) into the system prompt within a budget, and appends to `.crustly/progress.md`.
+- **Long-term memory** (`src/memory/`; design in `docs/improve-memory.md`, ADR 0006): `MemoryStore` (`memory/mod.rs`) is the API. `save` applies the write rules (validation, secret scan, de-duplication by content hash, reinforcement, `replaces`); `recall` builds a per-request block (FTS5 bm25, plus embedding similarity when `[memory.embeddings]` is set; budget `min(recall_max_tokens, window / 16)`) that is sent with the message and never stored in the conversation. Around it: `semantic.rs`/`embed.rs` (embeddings and their background worker), `extraction.rs` (learning memories from conversations, off by default), `consolidate.rs`, `paths.rs` (path-scoped memories appended to tool results), `anchors.rs`/`code_knowledge.rs` (memories anchored to code through okf-mcp from okf-rs 0.8.0 or newer, optional), `transfer.rs` (export/import). SQL is in `src/db/repository/memory.rs`.
+- Memory must never fail a request: on the request path, memory errors are logged and the request carries on without it.
+- Entry points: the `save_memory`, `search_memory` and `forget_memory` tools, `crustly memory ...`, and the TUI commands `/remember`, `/forget`, `/memory`, `/memories`.
+
+### Other subsystems
+
+- **Plan mode:** the domain model is in `src/plan/` at the crate root, not under `tui/`, to avoid circular dependencies (ADR 0004). `[plan_mode] mode` runs tasks as Interactive, AutoPlan or FullAuto.
+- **Security:** `src/llm/tools/sandbox.rs` (path boundaries, symlink and `..` escapes, `security.allow_bash`, composable `AndPolicy`), `ssrf_guard.rs` (private and loopback targets refused by `web_fetch` and `http`), and the approval callback (`build_approval_callback` in `cli/mod.rs`).
+- **MCP:** `src/mcp/client.rs`, JSON-RPC over stdio; `[[mcp.servers]]` tools are registered as `mcp__<server>__<tool>`.
+
+## Database and migrations
+
+- Migrations in `migrations/` are embedded at compile time and run at startup (`Database::run_migrations`). sqlx checks a SHA-384 checksum of each applied file, so never edit a migration that has shipped: add a new one. `.gitattributes` keeps them LF, and `run_migrations` accepts a checksum recorded with the other line endings.
+- Tables: `sessions`, `messages`, `plans`, `plan_tasks`, `files`, `compaction_records`, `tool_executions`, `attachments`; memory: `memories` (FTS5 index `memories_fts`), `memory_events` (audit trail, no content), `memory_projects`, `memory_embeddings`, `memory_extraction_state`, `memory_paths`, `memory_sources`, `memory_anchors`. `episodic_memories` and `codebase_index` are legacy and unused.
+- Writes that can meet `SQLITE_BUSY` under concurrency go through the `retry_db_*` helpers (`src/db/retry.rs`).
+
+## Configuration
+
+Layers merged key by key, lowest first: defaults, the user config (`~/.config/crustly/config.toml`; `%APPDATA%\crustly\config.toml` on Windows), the project's `.crustly/config.toml` (cwd or an ancestor), `./crustly.toml`, environment variables. Secrets prefer the OS keyring over environment variables (`config/secrets.rs`). `config.toml.example` documents the keys. Bad memory settings fall back to defaults (`MemoryConfig::sanitized`) instead of stopping startup.
+
+## Conventions
+
+- **Adding a tool:** implement `Tool` (`src/llm/tools/trait.rs`; `requires_approval_for` and `approval_preview` make approval depend on the input), register it in `registry.rs`, and list it under its phase comment in `tools/mod.rs`. Every schema is sent with every request, which matters on small local windows: only `CORE_TOOLS` in `tool_profile.rs` are offered on the core profile.
+- **Errors:** `anyhow::Result` in application code, `thiserror` for typed errors; log with `tracing`.
+- **No secret-shaped literals** (API-key-like strings) in source or tests: GitHub push protection rejects the push. Build such fixtures at runtime.
+- **Generated knowledge:** a post-commit hook (`.githooks/`, installed by `scripts/setup-graphify-hooks.sh`) commits a refresh of `docs/graph/` after commits that touch `*.rs` or `Cargo.*`, so an extra commit appears; `GRAPHIFY_SKIP_HOOK=1` skips it. `okf-rs generate` rewrites most of `knowledge/` (each file records the generator version): commit it on its own.
+- Architecture checks: `scripts/validate-architecture.sh`, `check-architecture-drift.sh`, `analyze-module-coupling.sh`.
 
 <!-- okf-rs:begin -->
 @AGENTS.md
