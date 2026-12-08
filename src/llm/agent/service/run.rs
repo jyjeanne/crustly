@@ -99,6 +99,7 @@ impl AgentRun<'_> {
                 tokens_used: totals.input_tokens + totals.output_tokens,
                 produced_text: false,
                 tool_calls: &[],
+                answer: "",
             };
             if let Decision::Finish { reason, notice } = self.pipeline.before_round(&state) {
                 let response = self.finish(&reason, None, &mut totals).await?;
@@ -153,12 +154,22 @@ impl AgentRun<'_> {
                 .any(|b| matches!(b, ContentBlock::Text { text } if !text.trim().is_empty()));
 
             if tool_uses.is_empty() {
+                let answer: String = response
+                    .content
+                    .iter()
+                    .filter_map(|block| match block {
+                        ContentBlock::Text { text } => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 let state = RunState {
                     round,
                     started,
                     tokens_used: totals.input_tokens + totals.output_tokens,
                     produced_text,
                     tool_calls: &[],
+                    answer: &answer,
                 };
                 if let Decision::Nudge { message } = self.pipeline.on_final_answer(&state) {
                     tracing::info!("Final answer held back: {}", message);
@@ -192,6 +203,7 @@ impl AgentRun<'_> {
                 tokens_used: totals.input_tokens + totals.output_tokens,
                 produced_text,
                 tool_calls: &views,
+                answer: "",
             };
             if let Decision::Finish { reason, notice } = self.pipeline.on_tool_calls(&state) {
                 let response = self.finish(&reason, Some(response), &mut totals).await?;

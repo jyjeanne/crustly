@@ -5,6 +5,12 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
+### Unreleased — Claimed Edits Are Checked
+
+A small model sometimes reads a file, then answers that it "has been updated" without ever calling an edit tool; gemma4:e2b did so in about a third of a series of one-line edit tasks. When an answer says files were changed (in English or French: "I have updated…", "greet.py has been updated", "j'ai modifié…") and no tool that can change files succeeded during the request, Crustly now sends the answer back once, telling the model the files are unchanged, so it makes the edit or says it did not. It applies when the request can edit files (not in plan mode or read-only sub-agents).
+
+---
+
 ### Unreleased — Long-Term Memory
 
 Crustly remembers facts and preferences across sessions and repositories. Design and decisions: `docs/improve-memory.md` and ADR 0006.
