@@ -326,7 +326,12 @@ impl OllamaProvider {
                 chat_msg.tool_calls = tool_uses
                     .into_iter()
                     .map(|(name, arguments)| ToolCall {
-                        function: ToolCallFunction { name, arguments },
+                        id: None,
+                        function: ToolCallFunction {
+                            name,
+                            index: None,
+                            arguments,
+                        },
                     })
                     .collect();
                 messages.push(chat_msg);
@@ -589,12 +594,12 @@ impl Provider for OllamaProvider {
                         let events = state.on_chunk(chunk);
                         return Some((ok_events(events), (chunks, Some(state))));
                     }
-                    Some(Err(())) => vec![Err(ProviderError::StreamError(
-                        "Ollama stream terminated with an error".to_string(),
-                    ))],
+                    Some(Err(err)) => vec![Err(ProviderError::StreamError(format!(
+                        "Ollama stream terminated with an error: {err}"
+                    )))],
                     None if state.done => ok_events(state.finish()),
                     // The reply ended without Ollama's final chunk: the model
-                    // failed mid-reply (ollama-rs drops Ollama's error line).
+                    // failed mid-reply without reporting an error.
                     None => vec![Err(ProviderError::StreamError(
                         "Ollama stopped before finishing the reply (the model may have \
                          failed or run out of memory)"
@@ -1146,6 +1151,7 @@ mod tests {
             total_duration: 5_000_000_000,
             load_duration: 0,
             prompt_eval_count: 50,
+            prompt_eval_cached_count: None,
             prompt_eval_duration: 500_000_000,
             eval_count: 200,
             eval_duration: 4_000_000_000,
@@ -1216,6 +1222,7 @@ mod tests {
             message,
             logprobs: None,
             done,
+            done_reason: None,
             final_data: None,
         }
     }
@@ -1305,6 +1312,7 @@ mod tests {
             total_duration: 2_000_000_000,
             load_duration: 0,
             prompt_eval_count: 10,
+            prompt_eval_cached_count: None,
             prompt_eval_duration: 100_000_000,
             eval_count: 20,
             eval_duration: 1_000_000_000,
@@ -1341,8 +1349,10 @@ mod tests {
         let provider = OllamaProvider::default_local();
         let mut message = ChatMessage::assistant(String::new());
         message.tool_calls = vec![ToolCall {
+            id: None,
             function: ToolCallFunction {
                 name: "read_file".to_string(),
+                index: None,
                 arguments: serde_json::json!({"path": "src/main.rs"}),
             },
         }];
@@ -1366,8 +1376,10 @@ mod tests {
     #[test]
     fn streamed_tool_calls_arrive_before_the_done_chunk() {
         let call_chunk = vec![ToolCall {
+            id: None,
             function: ToolCallFunction {
                 name: "bash".to_string(),
+                index: None,
                 arguments: serde_json::json!({"command": "ls -la"}),
             },
         }];
@@ -1692,6 +1704,7 @@ mod streaming_tests {
             message: ChatMessage::assistant(content.to_string()),
             logprobs: None,
             done,
+            done_reason: None,
             final_data: None,
         }
     }
@@ -1797,6 +1810,7 @@ mod streaming_tests {
             total_duration: 3_000_000,
             load_duration: 1_000_000,
             prompt_eval_count: 12,
+            prompt_eval_cached_count: None,
             prompt_eval_duration: 1_000_000,
             eval_count: 3,
             eval_duration: 1_000_000,
@@ -1962,6 +1976,39 @@ mod streaming_tests {
                 assert!(message.contains("before finishing"), "{message}")
             }
             other => panic!("expected a stream error at the end, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn ollama_stream_error_is_reported() {
+        let (release, held) = tokio::sync::oneshot::channel();
+        let url = held_response_server(
+            "application/x-ndjson",
+            "{\"error\":\"model failed\"}\n".to_string(),
+            String::new(),
+            held,
+        )
+        .await;
+        let provider = OllamaProvider::new(url);
+        let request = LLMRequest::new("m", vec![Message::user("hi")]);
+
+        let last = tokio::time::timeout(Duration::from_secs(10), async {
+            let mut stream = provider.stream(request).await.expect("stream starts");
+            release.send(()).expect("server is waiting");
+            let mut last = None;
+            while let Some(event) = stream.next().await {
+                last = Some(event);
+            }
+            last
+        })
+        .await
+        .expect("the stream ends");
+
+        match last {
+            Some(Err(ProviderError::StreamError(message))) => {
+                assert!(message.contains("model failed"), "{message}")
+            }
+            other => panic!("expected an Ollama stream error, got {other:?}"),
         }
     }
 }
