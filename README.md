@@ -900,7 +900,7 @@ $env:ANTHROPIC_API_KEY="sk-ant-api03-YOUR_KEY_HERE"
 $env:OPENAI_API_KEY="sk-YOUR_OPENAI_KEY"
 ```
 
-> 💡 Crustly automatically tries keyring first, then falls back to environment variables.
+> 💡 For every provider Crustly takes the first key it finds in this order: **environment variable**, then **OS keyring** (`crustly keyring set <provider>`), then `api_key` in `config.toml` (ADR 0008). An environment variable therefore overrides a stored key for one run; empty values are skipped. `crustly keyring list` shows which source each provider uses (never the key). Set `CRUSTLY_NO_KEYRING=1` to skip the keyring (CI, containers).
 > 💡 See the **Supported AI Providers** section above for the complete list of environment variables.
 
 2. **Launch the TUI:**

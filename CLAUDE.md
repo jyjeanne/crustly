@@ -73,7 +73,7 @@ Each provider converts `ContentBlock`s to its own wire format (`openai.rs`, `oll
 
 ## Configuration
 
-Layers merged key by key, lowest first: defaults, the user config (`~/.config/crustly/config.toml`; `%APPDATA%\crustly\config.toml` on Windows), the project's `.crustly/config.toml` (cwd or an ancestor), `./crustly.toml`, environment variables. Secrets prefer the OS keyring over environment variables (`config/secrets.rs`). `config.toml.example` documents the keys. Bad memory settings fall back to defaults (`MemoryConfig::sanitized`) instead of stopping startup.
+Layers merged key by key, lowest first: defaults, the user config (`~/.config/crustly/config.toml`; `%APPDATA%\crustly\config.toml` on Windows), the project's `.crustly/config.toml` (cwd or an ancestor), `./crustly.toml`, environment variables. API keys, for every provider: environment variable, then OS keyring entry `<provider>_api_key`, then `api_key` in the config (`config/credentials.rs`, ADR 0008); never log a key. `config.toml.example` documents the keys. Bad memory settings fall back to defaults (`MemoryConfig::sanitized`) instead of stopping startup.
 
 ## Conventions
 

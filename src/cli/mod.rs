@@ -891,7 +891,8 @@ pub enum DbCommands {
 pub enum KeyringCommands {
     /// Store an API key in OS keyring
     Set {
-        /// Provider name (anthropic, openai, gemini, azure)
+        /// Provider name (anthropic, openai, gemini, azure, qwen) or the name
+        /// of an [providers.openai_compatible.<name>] instance
         provider: String,
         /// API key to store
         api_key: String,
@@ -986,7 +987,7 @@ pub async fn run() -> Result<std::process::ExitCode> {
         Some(Commands::Db { operation }) => cmd_db(&config, operation).await,
         Some(Commands::Memory { operation }) => cmd_memory(&config, operation).await,
         Some(Commands::Logs { operation }) => cmd_logs(operation).await,
-        Some(Commands::Keyring { operation }) => cmd_keyring(operation).await,
+        Some(Commands::Keyring { operation }) => cmd_keyring(&config, operation).await,
         Some(Commands::Run {
             prompt,
             auto_approve,
@@ -1059,8 +1060,8 @@ async fn cmd_openai_compatible(
             let target = oc::DoctorTarget {
                 name: name.clone(),
                 endpoint,
-                key_source: key.as_ref().map(|(_, source)| *source),
-                api_key: key.map(|(k, _)| k),
+                key_source: key.as_ref().map(|k| k.source),
+                api_key: key.map(oc::ResolvedKey::into_value),
                 label: cfg.model_label(&name),
                 configured_context: cfg.context_window,
                 timeouts: oc::HttpTimeouts::from(&cfg.timeouts),
@@ -2478,7 +2479,7 @@ async fn cmd_run(
 }
 
 /// Keyring management commands
-async fn cmd_keyring(operation: KeyringCommands) -> Result<()> {
+async fn cmd_keyring(config: &crate::config::Config, operation: KeyringCommands) -> Result<()> {
     use crate::config::secrets::SecretString;
 
     match operation {
@@ -2540,39 +2541,72 @@ async fn cmd_keyring(operation: KeyringCommands) -> Result<()> {
         }
 
         KeyringCommands::List => {
-            println!("🔐 API Keys in OS Keyring\n");
-
-            let providers = ["anthropic", "openai", "gemini", "azure"];
-            let mut found_any = false;
-
-            for provider in &providers {
-                let key_name = format!("{}_api_key", provider);
-                if let Some(secret) = SecretString::from_keyring_optional(&key_name) {
-                    let masked = format!(
-                        "{}...{}",
-                        &secret.expose_secret()[..4.min(secret.len())],
-                        if secret.len() > 8 {
-                            &secret.expose_secret()[secret.len() - 4..]
-                        } else {
-                            ""
-                        }
-                    );
-                    println!("  ✓ {:<12} {}", provider, masked);
-                    found_any = true;
-                } else {
-                    println!("  ✗ {:<12} (not configured)", provider);
-                }
+            for line in keyring_report(config, &crate::config::credentials::SystemLookup) {
+                println!("{line}");
             }
-
-            if !found_any {
-                println!("\n💡 No API keys found in keyring.");
-                println!("   To store an API key, use:");
-                println!("   crustly keyring set <provider> <api-key>");
-            }
-
             Ok(())
         }
     }
+}
+
+/// `crustly keyring list`: for each provider, whether the keyring holds an
+/// entry and which source its key is taken from (ADR 0008). Never prints any
+/// part of a key.
+fn keyring_report(
+    config: &crate::config::Config,
+    lookup: &dyn crate::config::credentials::KeyLookup,
+) -> Vec<String> {
+    use crate::config::credentials::{self, KeySpec};
+    use crate::llm::provider::openai_compatible as oc;
+
+    let mut rows: Vec<(KeySpec, Option<String>)> = credentials::builtin_specs()
+        .into_iter()
+        .map(|spec| {
+            let in_use = config
+                .providers
+                .key_sources
+                .get(&spec.provider)
+                .map(|p| p.describe());
+            (spec, in_use)
+        })
+        .collect();
+    for (name, instance) in &config.providers.openai_compatible {
+        let in_use = oc::resolve_api_key(name, instance, lookup).map(|k| k.describe());
+        rows.push((oc::key_spec(name, instance), in_use));
+    }
+
+    let mut lines = vec![
+        "🔐 API keys (order: environment variable, OS keyring, config file)".to_string(),
+        String::new(),
+        format!("  {:<16} {:<12} key in use", "provider", "keyring"),
+    ];
+    let mut stored_any = false;
+    for (spec, in_use) in rows {
+        let stored = lookup
+            .keyring(&spec.keyring_entry)
+            .is_some_and(|v| !v.trim().is_empty());
+        stored_any |= stored;
+        lines.push(format!(
+            "  {:<16} {:<12} {}",
+            spec.provider,
+            if stored { "stored" } else { "-" },
+            in_use.unwrap_or_else(|| "none".to_string())
+        ));
+    }
+    if crate::config::credentials::SystemLookup.keyring_enabled() {
+        if !stored_any {
+            lines.push(String::new());
+            lines.push("💡 No API keys found in keyring. To store one:".to_string());
+            lines.push("   crustly keyring set <provider> <api-key>".to_string());
+        }
+    } else {
+        lines.push(String::new());
+        lines.push(format!(
+            "ℹ️  Keyring lookups are off ({} is set).",
+            crate::config::credentials::NO_KEYRING_ENV
+        ));
+    }
+    lines
 }
 
 /// Resolve the configured Ollama host, falling back to the local default.
@@ -4034,6 +4068,46 @@ mod tests {
 
     /// AC-15: a local main provider with a cloud fallback is announced; a
     /// local fallback or a cloud main provider is not.
+    /// `crustly keyring list` shows where each key comes from, never any
+    /// part of it.
+    #[test]
+    fn keyring_list_never_prints_a_key() {
+        use crate::config::credentials::tests::FakeLookup;
+        let env_key = format!("{}-{}", "envkey", "abcdefgh12345678");
+        let ring_key = format!("{}-{}", "ringkey", "abcdefgh87654321");
+        let strata_key = format!("{}-{}", "strata", "abcdefgh00001111");
+        let lookup = FakeLookup::default()
+            .with_env("OPENAI_API_KEY", &env_key)
+            .with_keyring("anthropic_api_key", &ring_key)
+            .with_keyring("strata_api_key", &strata_key);
+        let mut config: crate::config::Config = toml::from_str(
+            "[providers.openai_compatible.strata]\nendpoint = \"http://127.0.0.1:8080\"\n",
+        )
+        .unwrap();
+        crate::config::Config::resolve_provider_api_keys(&mut config, &lookup);
+
+        let report = keyring_report(&config, &lookup).join("\n");
+        for k in [&env_key, &ring_key, &strata_key] {
+            assert!(!report.contains(k.as_str()), "{report}");
+            // Not even the masked tail the old listing showed.
+            assert!(!report.contains(&k[k.len() - 4..]), "{report}");
+        }
+        assert!(
+            report.contains("environment variable OPENAI_API_KEY"),
+            "{report}"
+        );
+        assert!(
+            report.contains("OS keyring entry anthropic_api_key"),
+            "{report}"
+        );
+        assert!(
+            report.contains("OS keyring entry strata_api_key"),
+            "{report}"
+        );
+        let gemini = report.lines().find(|l| l.contains("gemini")).unwrap();
+        assert!(gemini.ends_with("none"), "{gemini}");
+    }
+
     #[test]
     fn a_cloud_fallback_of_a_local_provider_is_announced() {
         use crate::llm::provider::OpenAIProvider;

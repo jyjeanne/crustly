@@ -46,11 +46,14 @@ Check the instances: `crustly openai-compatible list`.
 ### API key (optional)
 
 Strata without a key accepts any request, so none is needed locally. When the
-server has one, Crustly looks in this order:
+server has one, Crustly looks in this order, the same for every provider
+(ADR 0008):
 
-1. OS keyring entry `strata_api_key` (`crustly keyring set strata <key>`),
-2. environment variable `STRATA_API_KEY` (or the name in `api_key_env`),
+1. environment variable `STRATA_API_KEY` (or the name in `api_key_env`),
+2. OS keyring entry `strata_api_key` (`crustly keyring set strata <key>`),
 3. `api_key` in the config file.
+
+Empty values are skipped. `crustly keyring list` shows which source is in use.
 
 The key is sent as `Authorization: Bearer …` only when one is found. It never
 appears in logs, errors or the diagnostic; redirects are not followed, so it

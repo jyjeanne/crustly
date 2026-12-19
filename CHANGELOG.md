@@ -5,12 +5,29 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
+### Unreleased — One Order for API Keys (Keys Stored in the Keyring Are Now Used)
+
+Every provider now takes its API key from the first of: **environment variable**, **OS keyring**, **`api_key` in `config.toml`** (ADR 0008). Before, keys saved with `crustly keyring set` were never read for Anthropic, OpenAI, Gemini, Azure or Qwen, although the README said they were.
+
+#### ⚠️ Compatibility
+- **A key in the keyring is now sent.** If you stored one with `crustly keyring set <provider>` and do not export the provider's environment variable, Crustly now uses the keyring key, in place of `api_key` from `config.toml` when both exist. A provider that had no key except one in the keyring becomes available, and without `[providers] primary` may become the main provider by the usual order. Run `crustly keyring list` to see the source each provider uses; `crustly keyring delete <provider>` removes an unwanted entry.
+- **Named instances** (`[providers.openai_compatible.<name>]`): the environment variable now wins over the keyring entry, the other way round from the first version.
+- **Empty values are no key.** `export OPENAI_API_KEY=` used to send an empty key; it is now skipped and the keyring or the file is used.
+- **Azure's keyring entry** is `azure_api_key`, what `crustly keyring set azure` writes.
+
+#### Also
+- `crustly keyring list` no longer prints the first and last four characters of each key; it shows whether an entry is stored and which source is in use, for the built-in providers and every named instance.
+- `CRUSTLY_NO_KEYRING=1` skips keyring lookups (CI, containers, machines without a credential store).
+- Keys never appear in logs or diagnostics: resolution logs the source only. `crustly keyring get` and `crustly config --show-secrets` still print keys, on explicit request.
+
+---
+
 ### Unreleased — Strata and Named OpenAI-Compatible Endpoints
 
 Crustly can use [Strata](https://github.com/Niko1221/Strata), or any other OpenAI-compatible server, as a named endpoint next to a cloud OpenAI configuration instead of in its place. Guide: `docs/guides/STRATA_GUIDE.md`; design: ADR 0007; review of the integration spec: `docs/development/STRATA_SPEC_V1.5_REVIEW.md`.
 
 #### What It Does
-- **`[providers.openai_compatible.<name>]`.** An endpoint in any of the forms `http://host:port`, `…/v1` or `…/v1/chat/completions`, an optional key (keyring `<name>_api_key`, then `<NAME>_API_KEY`, then the file), a model label, a context window (else discovered from `GET /props` / `GET /v1/models` in the background, else 8,192; a configured value above the reported one is clamped), and connect / response-header / stream-idle / total timeouts.
+- **`[providers.openai_compatible.<name>]`.** An endpoint in any of the forms `http://host:port`, `…/v1` or `…/v1/chat/completions`, an optional key (`<NAME>_API_KEY`, then keyring `<name>_api_key`, then the file: see the next entry), a model label, a context window (else discovered from `GET /props` / `GET /v1/models` in the background, else 8,192; a configured value above the reported one is clamped), and connect / response-header / stream-idle / total timeouts.
 - **`[providers] primary = "<name>"`** picks the main provider by name. Without it the first enabled instance is the main provider; configurations without one resolve as before. `[fallback]` and `--model` accept instance names.
 - **Strict requests.** No automatic retries, no redirects, never a `strata_*` field, no `response_format` with tools. A stream must end with `[DONE]` or a finish reason; malformed events, invalid UTF-8, duplicate tool-call ids and a wrong content type are errors, never a successful reply. Errors keep the server's message (key and paths removed) and explain refused keys, refused `Host` headers and busy (503) servers.
 - **Interrupted replies** are kept in the history with a ⚠ notice, stored marked incomplete (new `messages.incomplete` column), never sent back to the model, and none of their tool calls run.
@@ -26,7 +43,7 @@ Crustly can use [Strata](https://github.com/Niko1221/Strata), or any other OpenA
 - Server error bodies that were not `{"error": {"message": …}}` were reported as "Unknown error"; their (sanitized) text is kept.
 
 #### Not Yet Done
-Validation against a pinned Strata release, per-reply `timings`, runtime metrics, and storing the partial text of a reply cancelled with `Esc`. The OS keyring is still not read for the built-in providers (only for named instances): see review item E-01.
+Validation against a pinned Strata release, per-reply `timings`, runtime metrics, and storing the partial text of a reply cancelled with `Esc`.
 
 ---
 

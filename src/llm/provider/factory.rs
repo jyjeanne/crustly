@@ -598,12 +598,12 @@ fn create_openai_compatible(
         name,
         endpoint,
         if local { "local" } else { "remote" },
-        key.as_ref().map_or("none", |(_, source)| source.label())
+        key.as_ref().map_or("none", |k| k.source.label())
     );
     let provider = OpenAIProvider::compatible(
         name,
         endpoint,
-        key.map(|(k, _)| k),
+        key.map(oc::ResolvedKey::into_value),
         instance.model_label(name),
         oc::HttpTimeouts::from(&instance.timeouts),
         local,
