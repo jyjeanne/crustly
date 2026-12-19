@@ -244,7 +244,17 @@ async fn rs01_connection() {
 async fn rs02_discovery() {
     let s = strata_or_skip!();
     let d = oc::diagnose(&s.target(s.key.clone()), false).await;
-    record("RS-02", d.to_json());
+    // Runtime metrics (FR-19): names and values only, to confirm the names.
+    let metrics = crustly::llm::provider::runtime_metrics::fetch(
+        &s.endpoint,
+        s.key.as_deref(),
+        Duration::from_secs(10),
+    )
+    .await
+    .map_or_else(|e| json!({"error": e.to_string()}), |m| json!(m));
+    let mut observed = d.to_json();
+    observed["runtime_metrics"] = metrics;
+    record("RS-02", observed);
     assert_eq!(d.reachability, Reachability::Reachable, "{d}");
     // Recorded, not required: which of these a release reports is what this
     // test is for. A context limit is what budgeting relies on.

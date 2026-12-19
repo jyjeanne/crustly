@@ -10,6 +10,8 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **Tokens/s for llama.cpp-style servers.** When an OpenAI-compatible reply carries a `timings` object (llama.cpp server, Strata), its prefill and generation times become the same performance metrics native Ollama reports, streamed or not. Unknown or missing fields are ignored; `usage` still wins for token counts.
 - **`crustly openai-compatible doctor --json`** prints the result as a compatibility fingerprint (Crustly version, endpoint, server version from `/props`, model, context, check results; never the key) to attach to a report. The text output gains a `Server version` line.
 - **The doctor no longer calls `/health` on a sleeping server or an unloaded model** (shown as "not checked"), in case that request would load it (spec OQ-16).
+- **`crustly openai-compatible metrics [name] [--json] [--watch SECONDS]`** reads the server's `/metrics` (JSON or Prometheus): live tokens/s, expert lookups in VRAM (Strata's `hit_rate`, never shown as a cache rate), prompt-prefix cache hit rate, GPU, RAM and VRAM. Unknown values say so. Crustly itself never reads metrics while answering.
+- **The doctor shows the chat template's capabilities with their source** (`tools yes (detected)`, `parallel calls unknown`) and warns when the template says it does not support tools; the JSON output adds them with the setup fingerprint (engine version, model, model file name, template hash).
 - **Real-Strata checks RS-01…RS-14** (`tests/strata_real_test.rs`), ignored unless `CRUSTLY_TEST_STRATA_ENDPOINT` names a server; see `docs/guides/STRATA_GUIDE.md`.
 
 ---

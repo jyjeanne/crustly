@@ -13,6 +13,7 @@
 //! `docs/development/STRATA_SPEC_V1.5_REVIEW.md`, ADR 0007.
 
 use crate::config::{OpenAICompatibleConfig, OpenAICompatibleTimeouts};
+use crate::llm::provider::capability::{Cap, Capabilities};
 use regex::Regex;
 use reqwest::Url;
 use serde_json::Value;
@@ -661,6 +662,8 @@ pub struct Diagnosis {
     pub server_version: Option<String>,
     /// `GET /props` says the server is sleeping (idle unload).
     pub sleeping: Option<bool>,
+    /// What the server says it can do, with provenance (FR-20).
+    pub capabilities: crate::llm::provider::capability::Capabilities,
     pub warnings: Vec<String>,
 }
 
@@ -705,6 +708,11 @@ impl Diagnosis {
                 InferenceState::Successful => "successful",
                 InferenceState::Failed(_) => "failed",
                 InferenceState::NotExecuted => "not_executed",
+            },
+            "fingerprint": self.capabilities.fingerprint,
+            "capabilities": {
+                "runtime": self.capabilities.runtime,
+                "model": self.capabilities.model,
             },
             "ok": self.is_ok(),
         })
@@ -776,6 +784,7 @@ impl std::fmt::Display for Diagnosis {
         writeln!(f, "Loaded model:    {model}")?;
         writeln!(f, "Context limit:   {context}")?;
         writeln!(f, "Selected label:  {}", self.label)?;
+        writeln!(f, "Capabilities:    {}", self.capabilities.summary())?;
         write!(f, "Inference test:  {inference}")?;
         for warning in &self.warnings {
             write!(f, "\n⚠  {warning}")?;
@@ -825,6 +834,7 @@ pub async fn diagnose(target: &DoctorTarget, run_inference: bool) -> Diagnosis {
         key_source: target.key_source,
         server_version: None,
         sleeping: None,
+        capabilities: Default::default(),
         warnings: exposure_warnings(&target.endpoint, key.is_some()),
     };
     let probe_timeout = target.timeouts.connect + Duration::from_secs(10);
@@ -899,12 +909,25 @@ pub async fn diagnose(target: &DoctorTarget, run_inference: bool) -> Diagnosis {
         }
         diagnosis.server_version = server_version_from_props(&props);
         diagnosis.sleeping = props.get("is_sleeping").and_then(Value::as_bool);
+        let model = diagnosis.model.as_ref().and_then(|m| m.id.as_deref());
+        diagnosis.capabilities = Capabilities::detect_from_props(&props, model);
+        if diagnosis.capabilities.model.tools == Cap::Detected(false) {
+            diagnosis.warnings.push(
+                "the chat template says it does not support tools: the model may print \
+                 tool calls as text (Crustly recovers those it can) or ignore the tools"
+                    .to_string(),
+            );
+        }
+    } else if let Some(id) = diagnosis.model.as_ref().and_then(|m| m.id.clone()) {
+        diagnosis.capabilities.fingerprint.model = Some(id);
     }
 
     // Health: optional; a missing endpoint stays unknown. Not asked while the
     // model is asleep or unloaded, in case asking would load it (OQ-16).
     let unloaded = diagnosis.model.as_ref().is_some_and(|m| m.unloaded);
-    if diagnosis.sleeping == Some(true) || unloaded {
+    if diagnosis.sleeping == Some(true) {
+        diagnosis.health = Health::NotChecked("the server is sleeping");
+    } else if unloaded {
         diagnosis.health = Health::NotChecked("the model is unloaded");
     } else if let Ok(response) = client
         .get(root_url(&target.endpoint, "/health"))
@@ -921,6 +944,12 @@ pub async fn diagnose(target: &DoctorTarget, run_inference: bool) -> Diagnosis {
 
     if run_inference {
         diagnosis.inference = inference_probe(&client, target).await;
+        // A success is verified evidence; a failure says nothing about the
+        // capability (a timeout, a busy slot), so it does not demote it.
+        if diagnosis.inference == InferenceState::Successful {
+            let cap = &mut diagnosis.capabilities.runtime.chat_completions;
+            *cap = cap.merge(Cap::Verified(true));
+        }
     }
     diagnosis
 }

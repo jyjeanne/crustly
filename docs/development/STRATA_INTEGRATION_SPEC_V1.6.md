@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Proposed. MVP implemented on branch `claude/happy-pascal-jstktz`; validation against a pinned Strata release (Phase 0 runtime items) outstanding |
-| Version | 1.6 (implementation status updated after `c485c4b1`: §12.2, §12.4, §15.6, OQ-16) |
+| Version | 1.6 (implementation status updated after `c485c4b1`: §10, §12.2–§12.4, §15.6, OQ-14, OQ-16) |
 | Date | 19 December 2026 |
 | Target project | Crustly (https://github.com/jyjeanne/crustly) |
 | Target runtime | Strata (https://github.com/Niko1221/Strata) |
@@ -99,8 +99,8 @@ v1.5 described Crustly from its README; v1.6 checks every statement against the 
 | FR-16 | A connection test reports reachability, authentication, Host check, health, loaded model, context and (optionally) a minimal inference. | P1 | [Impl] (`crustly openai-compatible doctor`) |
 | FR-17 | Reasoning content is handled by an explicit policy (§5.4). | P1 | [Impl] |
 | FR-18 | Topologies T1–T5 of §13 are documented; T1–T4 are tested. | P1 | Documented; tests [V] |
-| FR-19 | Optional, non-blocking runtime metrics are available. | P2 | Not started |
-| FR-20 | Capabilities carry provenance and remain unknown when unknown. | P2 | Not started |
+| FR-19 | Optional, non-blocking runtime metrics are available. | P2 | [Impl] (`crustly openai-compatible metrics`, §12.3) |
+| FR-20 | Capabilities carry provenance and remain unknown when unknown. | P2 | [Impl] (reported by the doctor, not persisted, §10) |
 
 #### Non-functional
 
@@ -320,7 +320,7 @@ The `model` value is an opaque label (default: the instance name). Strata ignore
 | `GET /v1/models` | Loaded model, context limit, `unloaded` state | No |
 | `GET /props` | Context limit, server version, `is_sleeping` (doctor) | No |
 | `GET /status`, `GET /slots` | Slot state in real-Strata cancellation tests | No |
-| `GET /metrics` | Future metrics (P2) | No |
+| `GET /metrics` | Runtime metrics, on demand only (`metrics` command, §12.3) | No |
 
 Inference works when all of them are unavailable.
 
@@ -522,7 +522,12 @@ The provider trait has no lifecycle hooks (§2.1); none was added. Cancellation 
 
 ## 10. Capabilities (optional; P2)
 
-Unchanged from v1.5: if capability tracking is introduced, each capability keeps its provenance (`Unknown`, `Declared`, `Detected`, `Verified`), bound to a fingerprint (engine version, model, pack, template, settings including `tool_call_recovery`). Runtime capabilities and model capabilities stay separate; `chat_template_caps` are hints. Not implemented.
+Each capability keeps its provenance (`Unknown`, `Declared`, `Detected`, `Verified`), bound to a fingerprint (engine version, model, pack, template, settings including `tool_call_recovery`). Runtime capabilities and model capabilities stay separate; `chat_template_caps` are hints. [Impl] `src/llm/provider/capability.rs`:
+
+- `Cap::merge`: the stronger source wins, Verified > Declared > Detected > Unknown, so a verified "no" is never overridden by a weaker "yes". [Decision] v1.5 gave Declared and Detected the same rank; Declared (documentation or the user's configuration) now ranks above Detected (the server's self-description). At equal rank the evidence already held is kept: a second detection does not silently flip the first.
+- `Fingerprint::from_props`: `build_info`, the model id from the listing, the **file name** of `model_path` (never its directories, so no home path), the first 16 hex digits of the SHA-256 of `chat_template`, and `tool_call_recovery` when `/props` reports it. `Capabilities::rebind` to a different fingerprint resets everything detected or verified; declarations stay.
+- Detected: `supports_tools`, `supports_tool_calls`, `supports_tool_responses`, `supports_parallel_tool_calls`, `supports_system_role` from `chat_template_caps`; a missing or non-boolean value stays unknown. Verified: `chat_completions` after a successful doctor inference (a failed one proves nothing and demotes nothing).
+- Used only for reporting: the doctor's `Capabilities:` line, its JSON (`fingerprint`, `capabilities`), and a warning when the template says it does not support tools. Requests are built the same whatever they say. Persistence and verification by the RS suite stay in Appendix B.2.
 
 ---
 
@@ -589,7 +594,12 @@ Reading is lenient: unknown fields are ignored; a missing, negative or non-numer
 
 ### 12.3 Runtime metrics (optional; P2)
 
-Unchanged from v1.5: `GET /metrics`, off by default, never before a generation, missing values unknown, `hit_rate` never labelled a prompt-cache hit rate. Not implemented.
+`GET /metrics`, off by default, never before a generation, missing values unknown, `hit_rate` never labelled a prompt-cache hit rate. [Impl] `src/llm/provider/runtime_metrics.rs` and `crustly openai-compatible metrics [name] [--json] [--watch SECONDS]`:
+
+- Outside the agent: no request reads metrics, so polling is off unless `--watch` is given and a failure cannot reach inference (AC-20; OQ-14 answered "external").
+- Two GETs of `/metrics`, `Accept: application/json` and `Accept: text/plain`, combined (JSON first). JSON: numeric leaves at any depth; Prometheus text: comments skipped, a sample without labels wins, counters (`*_total`, `*_hits`, `*_queries`) summed across labels, gauges keep the first sample; non-finite values dropped.
+- Recognised by the last name segment (`strata:live_tok_s`, `strata.live_tok_s`, `strata_live_tok_s`): `live_tok_s`, `last_hit_rate`/`hit_rate` → "Expert lookups in VRAM", `gpu_util` (unit as reported), `ram_used_bytes`, `vram_used_bytes`; the prompt-prefix cache only from `prefix_cache_hits_total / prefix_cache_queries_total` (or a reported `prefix_cache_hit_rate`), ignored when queries are 0 or hits exceed them.
+- Missing values print `unknown`, never 0. Errors carry an HTTP status or a transport reason, never a body or the key. Names are [V]: RS-02 records what a release sends.
 
 ### 12.4 Connection diagnostic (FR-16) [Impl] (M-19)
 
@@ -666,8 +676,8 @@ Test IDs are the test function names (M-20). Files: `tests/openai_compatible_tes
 | UT-08 | `server_messages_are_sanitized`, `error_bodies_of_several_shapes` | NFR-02 |
 | UT-09 | `context_window_resolution_and_clamping` | FR-15 |
 | UT-10 | `model_metadata_parsing` | FR-16 |
-| UT-11 | (not implemented: capabilities) | FR-20 |
-| UT-12 | (not implemented: metrics) | FR-19 |
+| UT-11 | Capability provenance, merge order, detection, fingerprint invalidation: `capability::tests`, `ut11_doctor_reports_template_capabilities_with_provenance` | FR-20 |
+| UT-12 | Metrics parsing (JSON, Prometheus), unknown values, failure isolation: `runtime_metrics::tests`, `ut12_*`, `ac20_a_metrics_failure_never_reaches_inference` | FR-19 |
 | UT-13 | `locality`, `exposure_warnings_follow_the_endpoint_and_the_key` | FR-14, §11.2 |
 | UT-14 | `an_active_stream_is_not_cut`, `a_silent_stream_times_out`, `missing_headers_time_out` | §3.6 (E-05) |
 
@@ -748,7 +758,7 @@ Acceptance depends on behaviour and failure handling, not a line-coverage percen
 | AC-17 | The diagnostic reports each line correctly for running, stopped, wrong-key and Host-rejected servers. | FR-16 | `ac17_connection_diagnostic`; RS-01 | Mock ✔; real [V] |
 | AC-18 | Reasoning is not presented as the answer nor replayed as history. | FR-17 | Reasoning stream and response tests in `openai.rs` | ✔ |
 | AC-19 | T1–T4 tested and published; T5 documented; non-loopback exposure warned. | FR-18 | UT-13; RS-08 | Warnings ✔; topologies [V] |
-| AC-20 | Missing metrics display as unknown; polling failures never interrupt inference. | FR-19 | UT-12 | Out of scope (P2) |
+| AC-20 | Missing metrics display as unknown; polling failures never interrupt inference. | FR-19 | UT-12 | Mock ✔; names [V] (RS-02) |
 | AC-21 | The compatibility baseline (§2.3) is recorded for every reported result. | — | `doctor --json`; RS-01/RS-02 record it | Tooling ✔; first real run pending |
 
 **Acceptance classification.** AC-01…AC-07, AC-09…AC-19 and AC-21 are gates for the selected scope. AC-08 is informational. AC-20 applies only if metrics are implemented. A criterion marked "Mock ✔; real [V]" is closed for protocol correctness and still requires the pinned-runtime run before release.
@@ -882,7 +892,7 @@ Each criterion has exactly one owning phase.
 | OQ-11 | Reasoning display for the OpenAI-compatible provider? | Medium | **Resolved:** fixed for streaming (§5.4). |
 | OQ-12 | Officially supported WSL2 and Docker topologies? | Medium | Open (§13). |
 | OQ-13 | Is a runtime registry justified? | Low | **Deferred** (no second runtime planned). |
-| OQ-14 | Runtime metrics integrated or external? | Low | **Deferred** (external until OQ-09). |
+| OQ-14 | Runtime metrics integrated or external? | Low | **Answered: external** (a separate command, §12.3). |
 | OQ-15 | Exact body of Strata's Host-check 403 and of its context-overflow refusal? | Medium | Open; heuristics §8.1. |
 | OQ-16 | Does `GET /health` ever load a model? | Low | Open (M-21); mitigated: the doctor skips `/health` on a sleeping server or an unloaded model. |
 | ~~OQ-A~~ | Anthropic-compatible API? | — | Resolved: yes (`/v1/messages`), not used. |
@@ -923,7 +933,7 @@ Status values: **C** = documented in Strata docs read on 19 Dec 2026 (re-confirm
 | `GET /v1/models/{id}` | ND | Not used. |
 | `GET /props` | C | Context discovery (`n_ctx` and related fields). |
 | `GET /status`, `GET /slots` | C | Real-Strata cancellation test only. |
-| `GET /metrics` | C | Not used (P2). |
+| `GET /metrics` | C | On demand, `metrics` command; names V (RS-02). |
 | `POST /load`, `POST /unload` | C | Never called. |
 | Authentication | C | Bearer only when a key resolves. |
 | Host and Origin checks without a key | C | 403 classified by wording; exact body V (OQ-15). |

@@ -19,6 +19,7 @@ pub use types::*;
 // Provider implementations
 pub mod anthropic;
 pub mod azure;
+pub mod capability;
 pub mod deadline;
 pub mod factory;
 pub mod gemini;
@@ -40,6 +41,7 @@ pub mod openai;
 pub mod openai_compatible;
 pub mod prompt_cache;
 pub mod qwen;
+pub mod runtime_metrics;
 pub mod sse;
 #[cfg(test)]
 mod test_support;
