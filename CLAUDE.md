@@ -37,7 +37,7 @@ cargo bench --bench memory_recall                         # criterion; also `dat
 
 - Never use `--all-features` (CONTRIBUTING.md still suggests it): it also enables the llama.cpp GPU backends (`llama-cpp-cuda`, `-metal`, `-vulkan`, `-rocm`, `-opencl`, `-mkl`), each of which needs its GPU SDK.
 - Code in `src/llm/provider/llama_cpp*.rs` only compiles with `llama-cpp`. Keep pure logic in ungated modules (e.g. `provider/prompt_cache.rs`) so it is tested without cmake.
-- Ignored tests need external services: a running Ollama with a tool-capable model (provider tests), `CRUSTLY_BENCH_OLLAMA_URL`/`CRUSTLY_BENCH_MODEL` (embedding benchmark in `tests/memory_benchmark_test.rs`), `CRUSTLY_TEST_OKF_MCP` (path to a real okf-mcp), `CRUSTLY_TEST_STRATA_ENDPOINT` (a running Strata for `tests/strata_real_test.rs`, RS-01…RS-14; run with `--test-threads=1`).
+- Ignored tests need external services: a running Ollama with a tool-capable model (provider tests), `CRUSTLY_BENCH_OLLAMA_URL`/`CRUSTLY_BENCH_MODEL` (embedding benchmark in `tests/memory_benchmark_test.rs`), `CRUSTLY_TEST_OKF_MCP` (path to a real okf-mcp), `CRUSTLY_TEST_STRATA_ENDPOINT` (a running Strata for `tests/strata_real_test.rs`, RS-01…RS-14, run with `--test-threads=1`, and `tests/strata_agentic_test.rs`, the AC-08 report, `CRUSTLY_TEST_STRATA_RUNS`).
 
 ## Architecture
 

@@ -942,6 +942,8 @@ fn perf_metrics_from_final_data(final_data: &ChatMessageFinalResponseData) -> Pe
         eval_duration_ms: Some(final_data.eval_duration / NS_PER_MS),
         total_duration_ms: Some(final_data.total_duration / NS_PER_MS),
         model_was_loaded: Some(final_data.load_duration == 0),
+        prompt_eval_count: u32::try_from(final_data.prompt_eval_count).ok(),
+        cached_prompt_tokens: None,
     }
 }
 

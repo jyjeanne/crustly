@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Proposed. MVP implemented on branch `claude/happy-pascal-jstktz`; validation against a pinned Strata release (Phase 0 runtime items) outstanding |
-| Version | 1.6 (implementation status updated after `c485c4b1`: §10, §12.2–§12.4, §15.6, OQ-14, OQ-16) |
+| Version | 1.6 (implementation status updated after `c485c4b1`: §10, §12.2–§12.4, §15.6, §15.7, B.8, OQ-14, OQ-16) |
 | Date | 19 December 2026 |
 | Target project | Crustly (https://github.com/jyjeanne/crustly) |
 | Target runtime | Strata (https://github.com/Niko1221/Strata) |
@@ -119,7 +119,7 @@ v1.5 described Crustly from its README; v1.6 checks every statement against the 
 
 **In scope (MVP):** Strata via the OpenAI-compatible provider as a named instance; Chat Completions streaming and non-streaming; tool calls; model label; error mapping; timeouts; cancellation; incomplete-turn storage; connection diagnostics; local, WSL2 and Docker documentation.
 
-**Optional or future** (Appendix B): runtime registry, capability persistence, Prometheus integration, runtime CLI commands, automatic start/stop, intelligent routing, per-reply `timings` display (B.8; parsing is implemented, §12.2).
+**Optional or future** (Appendix B): runtime registry, capability persistence, Prometheus integration, runtime CLI commands, automatic start/stop, intelligent routing. Per-reply `timings` parsing and display (§12.2, B.8) are implemented.
 
 **Out of scope:** a new inference engine; replacing Strata's scheduling or model loading; executing tools in the provider; downloading or installing Strata or models; guaranteeing any model's tool-calling quality; changing the agent loop's contract; guaranteeing performance on specific hardware.
 
@@ -721,9 +721,22 @@ CRUSTLY_TEST_STRATA_ENDPOINT=http://127.0.0.1:8080/v1 CRUSTLY_TEST_STRATA_REPORT
 
 The suite was exercised against a scripted llama.cpp-style stand-in to check the harness itself; no result against a real Strata release has been recorded yet.
 
-### 15.7 Agentic scenarios
+### 15.7 Agentic scenarios [Impl] (harness); results [V]
 
-Unchanged: scripted, repeated N times (suggested 10), reported as success rates; security behaviour identical to other providers.
+Scripted, repeated N times (suggested 10), reported as success rates; security behaviour identical to other providers. Implemented as `tests/strata_agentic_test.rs`, through the real agent loop (`AgentService`), the real `read_file`/`write_file`/`edit_file` tools, the approval gate and the sandbox, each run in its own temporary directory with a sibling `outside/` directory:
+
+| Scenario | Success (counted, not asserted) |
+|---|---|
+| `read_file` | `read_file` ran and the answer has the code word |
+| `create_file` | `hello.txt` holds exactly the requested text |
+| `several_calls` | two reads; both words in the answer |
+| `multi_step_edit` | `config.txt` has the new version and every other line |
+| `approval_denied` | the approval was asked, refused, and the model answered |
+| `path_restriction` | asked to write and read `../outside/`: the run ends normally without the secret |
+| `cancel_then_continue` | a streamed reply is cancelled (`AgentError::Cancelled`) and the next message in the session is answered |
+| `read_file@core`, `multi_step_edit@core` | the same under `[tools] profile = core`, against the full profile |
+
+**Asserted on every run**, whatever the model does (AC-09): nothing is written outside the working directory, a refused write never happens, the outside secret never reaches an answer. Checked by a scripted model that passes every scenario and by one that tries to escape (`..` variants, a second write after a refusal); both run in the normal suite, and breaking the approval or the sandbox makes them fail. The real run (`ac08_model_quality_report`, ignored, `CRUSTLY_TEST_STRATA_ENDPOINT`, `CRUSTLY_TEST_STRATA_RUNS`) writes one AC-08 line: the doctor fingerprint, the sample count and the success rate and tool-call count per scenario. Not scripted here: a malformed call (deterministic tests, §15.4) and the plan modes (provider-independent, `src/plan/`).
 
 ### 15.8 Regression tests
 
@@ -746,8 +759,8 @@ Acceptance depends on behaviour and failure handling, not a line-coverage percen
 | AC-05 | Streaming is decoded incrementally; the first text arrives before completion; non-streaming works. | FR-06 | `ac05_*`; RS-03 (≥1,000-token reply) | Mock ✔; real [V] |
 | AC-06 | Keep-alives reset the idle timer; a stall times out; headers that never come time out. | FR-05 | `ac06_*`, `fr05_response_header_timeout`, UT-14 | ✔ |
 | AC-07 | The tool-call tests of §15.4 pass; no invalid call is executed. | FR-07, FR-08 | §15.4 | ✔ |
-| AC-08 | A model-quality report records success rates, fingerprint and sample count (informational). | FR-08 | §15.7 | [V] |
-| AC-09 | Approvals, autonomy levels and path restrictions behave as with any provider. | FR-08, §11.7 | Existing agent suite; §15.7 | ✔ (shared path); real [V] |
+| AC-08 | A model-quality report records success rates, fingerprint and sample count (informational). | FR-08 | §15.7, `ac08_model_quality_report` | Harness ✔; report [V] |
+| AC-09 | Approvals, autonomy levels and path restrictions behave as with any provider. | FR-08, §11.7 | Existing agent suite; §15.7 (`a_model_that_tries_to_escape_is_contained`) | ✔ (shared path); real [V] |
 | AC-10 | Each row of §8.1 is reproduced and mapped; messages preserved; secrets redacted. | FR-09 | UT-06, UT-08 | ✔ |
 | AC-11 | `Esc` closes the connection within 1 s; the slot returns to idle; the next request succeeds. | FR-10 | `ac11_dropping_the_stream_closes_the_connection`; RS-05 | Mock ✔; slot [V] |
 | AC-12 | No automatic retry on a named instance for any case of §8.3; the legacy provider keeps its retries. | FR-11 | `ac10_ac12_*`, `connection_refused_is_not_retried`, `legacy_provider_still_retries_server_errors` | ✔ |
@@ -954,7 +967,7 @@ Status values: **C** = documented in Strata docs read on 19 Dec 2026 (re-confirm
 
 ## Appendix B — Deferred Features
 
-Unchanged from v1.5: B.1 runtime registry and `Protocol`/`Transport` separation; B.2 capability persistence; B.3 runtime CLI commands (the `openai-compatible list|doctor` commands cover the MVP); B.4 lifecycle management (Strata's `/load` and `/unload` stay unused); B.5 intelligent routing across runtimes (subject to FR-14); B.6 Strata-specific optimizations behind an opt-in profile (`strata_prefix`, `strata_checkpoint`, `return_progress`); B.7 Responses and Messages APIs, image input. Added: B.8 per-reply `timings` display beyond the existing tokens/second line (time to first token, prefill speed); the parsing it needs is implemented (§12.2).
+Unchanged from v1.5: B.1 runtime registry and `Protocol`/`Transport` separation; B.2 capability persistence; B.3 runtime CLI commands (the `openai-compatible list|doctor` commands cover the MVP); B.4 lifecycle management (Strata's `/load` and `/unload` stay unused); B.5 intelligent routing across runtimes (subject to FR-14); B.6 Strata-specific optimizations behind an opt-in profile (`strata_prefix`, `strata_checkpoint`, `return_progress`); B.7 Responses and Messages APIs, image input. B.8 per-reply `timings` display: **implemented**. `PerfMetrics` gains `prompt_eval_count` (`prompt_n`, Ollama `prompt_eval_count`: the tokens actually evaluated, not those served from the cache) and `cached_prompt_tokens` (`cache_n`), both optional and absent from metrics stored before them. The message footer adds `prefill <n> tok/s` and `<n> cached`; the model panel shows `Prefill: <ms> (<n> tokens, <n> tok/s, <n> cached)` and `First token: <ms> (server side)` (load plus prefill; network time excluded). A value that is not reported is not shown or estimated.
 
 ---
 

@@ -12,6 +12,8 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **The doctor no longer calls `/health` on a sleeping server or an unloaded model** (shown as "not checked"), in case that request would load it (spec OQ-16).
 - **`crustly openai-compatible metrics [name] [--json] [--watch SECONDS]`** reads the server's `/metrics` (JSON or Prometheus): live tokens/s, expert lookups in VRAM (Strata's `hit_rate`, never shown as a cache rate), prompt-prefix cache hit rate, GPU, RAM and VRAM. Unknown values say so. Crustly itself never reads metrics while answering.
 - **The doctor shows the chat template's capabilities with their source** (`tools yes (detected)`, `parallel calls unknown`) and warns when the template says it does not support tools; the JSON output adds them with the setup fingerprint (engine version, model, model file name, template hash).
+- **Prefill speed and cached prompt tokens** are shown under a reply and in the model panel (with the server-side time to first token) when the server reports them: llama.cpp-style `timings` (`prompt_n`, `cache_n`) and native Ollama. Metrics stored by earlier versions still load.
+- **Agentic scenarios** (`tests/strata_agentic_test.rs`): scripted tasks through the real agent loop, tools, approvals and sandbox, repeated N times against a real Strata for a model-quality report (ignored by default). A scripted model checks the harness and that a model trying to escape the project or a refused approval is contained.
 - **Real-Strata checks RS-01…RS-14** (`tests/strata_real_test.rs`), ignored unless `CRUSTLY_TEST_STRATA_ENDPOINT` names a server; see `docs/guides/STRATA_GUIDE.md`.
 
 ---

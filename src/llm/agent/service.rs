@@ -2531,6 +2531,7 @@ mod tests {
                     eval_duration_ms: Some(200),
                     total_duration_ms: Some(270),
                     model_was_loaded: Some(true),
+                    ..Default::default()
                 }),
             }),
             Ok(StreamEvent::MessageStop),

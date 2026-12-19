@@ -833,6 +833,7 @@ fn run_complete(
             eval_duration_ms: Some(timings.t_eval_ms().max(0.0) as u64),
             total_duration_ms: Some(total_ms),
             model_was_loaded: Some(timings.t_load_ms() <= 0.0),
+            ..Default::default()
         }),
     })
 }
@@ -1101,6 +1102,7 @@ fn run_stream(
             eval_duration_ms: Some(timings.t_eval_ms().max(0.0) as u64),
             total_duration_ms: Some(total_ms),
             model_was_loaded: Some(timings.t_load_ms() <= 0.0),
+            ..Default::default()
         }),
     }));
     let _ = events_tx.send(Ok(StreamEvent::MessageStop));
