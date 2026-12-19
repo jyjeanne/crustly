@@ -292,6 +292,9 @@ pub struct AgentService {
     /// logged to `.crustly/progress.md` (see `project_memory`).
     progress_file: bool,
 
+    /// Where each request stops extending the previous one (spec §5.2).
+    prefix: Arc<super::prefix::PrefixTracker>,
+
     /// When set, the only tools the model may use (a sub-agent profile),
     /// overriding `tool_profile`.
     tool_allowlist: Option<Vec<String>>,
@@ -652,6 +655,7 @@ impl AgentService {
             project_notes: false,
             memory: None,
             progress_file: false,
+            prefix: Arc::default(),
             tool_allowlist: None,
             fallback: None,
             subagents: Arc::new(subagents::SubAgentManager::new(1)),
@@ -1153,6 +1157,7 @@ impl AgentService {
 
     /// Build the provider request for the current context.
     fn build_request(
+        &self,
         model_name: &str,
         context: &AgentContext,
         tools: &RequestTools,
@@ -1166,7 +1171,14 @@ impl AgentService {
         if !tools.defs.is_empty() {
             request = request.with_tools(tools.defs.clone());
         }
+        self.prefix.observe(&request);
         request
+    }
+
+    /// How the requests sent so far kept or broke the prompt prefix a local
+    /// server caches (spec v1.6 §5.2). Observation only.
+    pub fn prefix_stats(&self) -> super::prefix::PrefixStats {
+        self.prefix.stats()
     }
 
     /// Send a message and get a response
@@ -1749,7 +1761,7 @@ impl AgentService {
             .map_err(|e| AgentError::Database(e.to_string()))?;
 
         let request =
-            Self::build_request(&model_name, &context, &no_tools, budget.completion_budget());
+            self.build_request(&model_name, &context, &no_tools, budget.completion_budget());
 
         Ok((
             model_name,
@@ -4369,6 +4381,190 @@ mod tests {
         assert!(
             stored.iter().all(|c| !c.contains("<recalled_memories>")),
             "{stored:?}"
+        );
+    }
+
+    // ── Prompt-prefix changers (spec v1.6 §5.2, M-18) ─────────────────────
+    //
+    // What a local server can reuse from one request to the next. These
+    // tests record today's behaviour; they are the baseline for the
+    // time-to-first-token measurement (RS-09), not a target.
+
+    #[tokio::test]
+    async fn prefix_plain_turns_only_extend_the_prompt() {
+        use super::super::prefix::PrefixChange;
+        let workdir = tempfile::tempdir().unwrap();
+        let context = test_context().await;
+        let session = session_for(&context).await;
+        let provider = Arc::new(ScriptedProvider::new(
+            8192,
+            vec![Ok(text_reply("first")), Ok(text_reply("second"))],
+        ));
+        let service = AgentService::new(provider, context)
+            .with_working_directory(workdir.path().to_path_buf());
+        for text in ["one", "two"] {
+            service
+                .send_message_with_tools(session, text.to_string(), None)
+                .await
+                .unwrap();
+        }
+        assert_eq!(
+            service.prefix_stats().changes,
+            vec![PrefixChange::First, PrefixChange::Extended]
+        );
+    }
+
+    #[tokio::test]
+    async fn prefix_tool_rounds_extend_but_are_replayed_as_a_summary() {
+        use super::super::prefix::PrefixChange;
+        let workdir = tempfile::tempdir().unwrap();
+        let context = test_context().await;
+        let session = session_for(&context).await;
+        let provider = Arc::new(ScriptedProvider::new(
+            128_000,
+            vec![
+                Ok(tool_call("read_file", serde_json::json!({"path": "a.rs"}))),
+                Ok(text_reply("It reads a file.")),
+                Ok(text_reply("Yes.")),
+            ],
+        ));
+        let service = AgentService::new(provider, context)
+            .with_tool_registry(registry_of(&[("read_file", false)]))
+            .with_working_directory(workdir.path().to_path_buf());
+        service
+            .send_message_with_tools(session, "what is in a.rs?".to_string(), None)
+            .await
+            .unwrap();
+        service
+            .send_message_with_tools(session, "sure?".to_string(), None)
+            .await
+            .unwrap();
+        // Within a request the tool round only appends. On the next request
+        // the call and its result are replayed as one assistant message
+        // with a tool log: the history differs from message 1 on.
+        assert_eq!(
+            service.prefix_stats().changes,
+            vec![
+                PrefixChange::First,
+                PrefixChange::Extended,
+                PrefixChange::History { at: 1, previous: 3 }
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn prefix_the_recall_block_is_not_replayed() {
+        use super::super::prefix::PrefixChange;
+        use crate::memory::model::{MemoryCategory, MemoryScope, MemorySource, NewMemory};
+        let workdir = tempfile::tempdir().unwrap();
+        let context = test_context().await;
+        let session = session_for(&context).await;
+        let store = memory_test_store(&context);
+        store
+            .save(NewMemory {
+                content: "Prefers Tokio for async work".to_string(),
+                scope: MemoryScope::Global,
+                category: MemoryCategory::Preference,
+                source: MemorySource::User,
+                importance: 4,
+                replaces: None,
+                session_id: None,
+                expires_at: None,
+            })
+            .await
+            .unwrap();
+        let provider = Arc::new(ScriptedProvider::new(
+            8192,
+            vec![Ok(text_reply("Tokio.")), Ok(text_reply("Yes, Tokio."))],
+        ));
+        let service = AgentService::new(provider, context)
+            .with_working_directory(workdir.path().to_path_buf())
+            .with_memory(Some(store));
+        for text in ["which async runtime?", "and for async tests?"] {
+            service
+                .send_message_with_tools(session, text.to_string(), None)
+                .await
+                .unwrap();
+        }
+        // The block sent with the first turn is not stored, so that turn is
+        // replayed without it: nothing after the system prompt is reused.
+        assert_eq!(
+            service.prefix_stats().changes,
+            vec![
+                PrefixChange::First,
+                PrefixChange::History { at: 0, previous: 1 }
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn prefix_a_new_progress_log_changes_the_system_prompt() {
+        use super::super::prefix::PrefixChange;
+        let workdir = tempfile::tempdir().unwrap();
+        let context = test_context().await;
+        let session = session_for(&context).await;
+        let provider = Arc::new(ScriptedProvider::new(
+            128_000,
+            vec![
+                Ok(tool_call("edit_file", serde_json::json!({"path": "a.rs"}))),
+                Ok(text_reply("Edited.")),
+                Ok(text_reply("Done.")),
+            ],
+        ));
+        let service = AgentService::new(provider, context)
+            .with_tool_registry(registry_of(&[("edit_file", false)]))
+            .with_working_directory(workdir.path().to_path_buf())
+            // Project notes are appended to a system prompt, as in the app.
+            .with_system_prompt("You are a coding assistant.".to_string())
+            .with_project_notes(true)
+            .with_progress_file(true);
+        service
+            .send_message_with_tools(session, "edit a.rs".to_string(), None)
+            .await
+            .unwrap();
+        service
+            .send_message_with_tools(session, "thanks".to_string(), None)
+            .await
+            .unwrap();
+        let changes = service.prefix_stats().changes;
+        assert_eq!(changes.len(), 3, "{changes:?}");
+        // The first edit creates .crustly/progress.md; the next request's
+        // system prompt points at it (changer (a)).
+        assert!(
+            matches!(changes[2], PrefixChange::SystemPrompt { before, after } if after > before),
+            "{changes:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn prefix_the_final_answer_after_the_round_limit_drops_the_tools() {
+        use super::super::prefix::PrefixChange;
+        let workdir = tempfile::tempdir().unwrap();
+        let context = test_context().await;
+        let session = session_for(&context).await;
+        let provider = Arc::new(ScriptedProvider::new(
+            128_000,
+            vec![
+                Ok(tool_call("read_file", serde_json::json!({"path": "a.rs"}))),
+                Ok(tool_call("read_file", serde_json::json!({"path": "b.rs"}))),
+                Ok(text_reply("Here is what I found.")),
+            ],
+        ));
+        let service = AgentService::new(provider, context)
+            .with_tool_registry(registry_of(&[("read_file", false)]))
+            .with_working_directory(workdir.path().to_path_buf())
+            .with_max_tool_iterations(1);
+        let _ = service
+            .send_message_with_tools(session, "look around".to_string(), None)
+            .await;
+        let changes = service.prefix_stats().changes;
+        // The request that forces a text answer carries no tool list.
+        assert!(
+            changes.contains(&PrefixChange::Tools {
+                before: 1,
+                after: 0
+            }),
+            "{changes:?}"
         );
     }
 

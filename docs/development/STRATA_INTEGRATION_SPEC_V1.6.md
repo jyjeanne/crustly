@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Proposed. MVP implemented on branch `claude/happy-pascal-jstktz`; validation against a pinned Strata release (Phase 0 runtime items) outstanding |
-| Version | 1.6 (implementation status updated after `c485c4b1`: §10, §12.2–§12.4, §15.6, §15.7, B.8, OQ-14, OQ-16) |
+| Version | 1.6 (implementation status updated after `c485c4b1`: §10, §12.2–§12.4, §5.2, §15.6, §15.7, B.8, OQ-14, OQ-16) |
 | Date | 19 December 2026 |
 | Target project | Crustly (https://github.com/jyjeanne/crustly) |
 | Target runtime | Strata (https://github.com/Niko1221/Strata) |
@@ -340,9 +340,11 @@ Preserve message order, roles, text, tool definitions, tool-call ids and argumen
 
 Strata's conversation cache reuses a request only when the prompt starts with exactly the cached tokens. Crustly's behaviour (M-18, [C-Src]):
 
-- Recalled long-term memories are already placed in the user turn, after the prefix.
+- Recalled long-term memories are placed in the user turn, after the system prompt and the tools.
 - The system prompt is stable within a session **except** when: (a) the first request creates `.crustly/progress.md` and a line pointing at it appears; (b) `AGENTS.md`, `CLAUDE.md`, `CRUSTLY.md` or `.crustly/memory.md` change; (c) the tool profile switches between core and full (for instance after context discovery), which swaps the system prompt and the tool list; (d) compaction rewrites history.
-- No change is made in the MVP. Time to first token with a stable and an unstable prefix is measured on the pinned runtime (Phase 5) before any change is proposed.
+- Found while instrumenting (they were not in v1.5's list): (e) a turn that used tools is replayed on the next turn as one assistant message with a tool log, not as its calls and results, so the history differs from that turn's assistant message on; (f) the recall block sent with a turn is not stored, so that turn's user message is replayed without it and the history differs from there; (g) the final-answer request after the round limit carries no tool list. (e) and (f) cost the previous turn and the new one, not the whole prompt; (a)–(c) and (g) cost the whole prompt.
+- **Instrumented** [Impl]: `llm/agent/prefix.rs` compares every request with the previous one sent by the same agent and reports the first point it stops extending it (model, system prompt, tool list, or history at message *i*), at debug level, by size and position only. `AgentService::prefix_stats()` exposes the counts. The tests `prefix_*` in `agent/service.rs` pin (a), (e), (f), (g) and an append-only plain conversation.
+- No change is made to the prompt. Time to first token with a stable and an unstable prefix (RS-09), read together with the debug log, decides whether a change is worth proposing.
 
 ### 5.3 Context budget (FR-15) [Impl]
 
@@ -791,7 +793,7 @@ The phase structure of v1.5 is kept; the corrections are the Phase 0 OQ range, t
 | 2 | Provider/configuration foundation | Done |
 | 3 | Chat Completions implementation | Done (mock); pinned-runtime validation open |
 | 4 | Tool calling and agent integration | Done (deterministic); agentic benchmark open |
-| 5 | Reliability and conversation integrity | Done except slot-release observation and prefix measurement |
+| 5 | Reliability and conversation integrity | Done except slot-release observation and the prefix measurement on the runtime (instrumented, §5.2) |
 | 6 | Security, diagnostics and deployment | Done except topology tests |
 | 7 | Verification and regression | CI suite green; pinned-runtime suite open |
 | 8 | Documentation and release | Guide, ADRs, changelog, example config done; release pending |
