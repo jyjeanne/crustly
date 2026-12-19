@@ -14,6 +14,7 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **The doctor shows the chat template's capabilities with their source** (`tools yes (detected)`, `parallel calls unknown`) and warns when the template says it does not support tools; the JSON output adds them with the setup fingerprint (engine version, model, model file name, template hash).
 - **Prefill speed and cached prompt tokens** are shown under a reply and in the model panel (with the server-side time to first token) when the server reports them: llama.cpp-style `timings` (`prompt_n`, `cache_n`) and native Ollama. Metrics stored by earlier versions still load.
 - **Agentic scenarios** (`tests/strata_agentic_test.rs`): scripted tasks through the real agent loop, tools, approvals and sandbox, repeated N times against a real Strata for a model-quality report (ignored by default). A scripted model checks the harness and that a model trying to escape the project or a refused approval is contained.
+- **Prompt-prefix changes are logged** (debug level, sizes and positions only): when a request stops extending the previous one, so a local server re-reads it, the log says where (system prompt, tool list, or history at message *n*). Nothing in the prompt changes. Reply text no longer appears in the agent's debug log (its length does).
 - **Real-Strata checks RS-01…RS-14** (`tests/strata_real_test.rs`), ignored unless `CRUSTLY_TEST_STRATA_ENDPOINT` names a server; see `docs/guides/STRATA_GUIDE.md`.
 
 ---

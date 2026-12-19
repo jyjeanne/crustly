@@ -404,7 +404,7 @@ impl AgentRun<'_> {
                 budget.available(),
                 budget.window
             );
-            let request = AgentService::build_request(
+            let request = self.service.build_request(
                 &self.model_name,
                 &self.context,
                 self.tools,
@@ -584,7 +584,8 @@ impl AgentRun<'_> {
         }
         let max_tokens = budget.completion_budget().min(2048);
         let request =
-            AgentService::build_request(&self.model_name, &self.context, &no_tools, max_tokens);
+            self.service
+                .build_request(&self.model_name, &self.context, &no_tools, max_tokens);
         let outcome = tokio::select! {
             outcome = self.provider.complete(request) => outcome,
             _ = self.cancel.cancelled() => return Err(AgentError::Cancelled),
@@ -607,12 +608,9 @@ fn log_blocks(response: &LLMResponse) {
     tracing::debug!("Response has {} content blocks", response.content.len());
     for (i, block) in response.content.iter().enumerate() {
         match block {
+            // Size only: no reply content in logs (NFR-02, E-12).
             ContentBlock::Text { text } => {
-                tracing::debug!(
-                    "Block {}: Text ({}...)",
-                    i,
-                    &text.chars().take(50).collect::<String>()
-                );
+                tracing::debug!("Block {}: Text ({} bytes)", i, text.len());
             }
             ContentBlock::ToolUse { id, name, .. } => {
                 tracing::debug!("Block {}: ToolUse {{ name: {}, id: {} }}", i, name, id);

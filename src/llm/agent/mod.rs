@@ -8,6 +8,7 @@ pub mod compaction;
 pub mod context;
 pub mod error;
 pub mod middleware;
+pub mod prefix;
 pub mod profiles;
 pub mod project_memory;
 pub mod service;
