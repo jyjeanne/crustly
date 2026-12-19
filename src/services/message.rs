@@ -399,6 +399,7 @@ mod tests {
             eval_duration_ms: Some(400),
             total_duration_ms: Some(450),
             model_was_loaded: Some(true),
+            ..Default::default()
         };
         message_service
             .update_message_metrics(message.id, "ollama", Some(&perf))

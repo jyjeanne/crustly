@@ -336,6 +336,8 @@ pub fn timings_from_value(value: &Value) -> Option<ReplyTimings> {
             eval_duration_ms: predicted_ms,
             total_duration_ms: prompt_ms.zip(predicted_ms).map(|(p, g)| p + g),
             model_was_loaded: None,
+            prompt_eval_count: count("prompt_n"),
+            cached_prompt_tokens: count("cache_n"),
         },
         prompt_tokens: count("prompt_n"),
         output_tokens: count("predicted_n"),
@@ -1291,9 +1293,16 @@ mod tests {
     fn reply_timings_are_read_tolerantly() {
         let full = timings_from_value(&serde_json::json!({
             "prompt_n": 120, "prompt_ms": 250.4, "prompt_per_second": 479.2,
-            "predicted_n": 64, "predicted_ms": 1600.0, "predicted_per_second": 40.0
+            "predicted_n": 64, "predicted_ms": 1600.0, "predicted_per_second": 40.0,
+            "cache_n": 900
         }))
         .unwrap();
+        assert_eq!(full.perf.prompt_eval_count, Some(120));
+        assert_eq!(full.perf.cached_prompt_tokens, Some(900));
+        assert_eq!(
+            full.perf.prompt_tokens_per_second().map(f64::round),
+            Some(480.0)
+        );
         assert_eq!(full.perf.prompt_eval_duration_ms, Some(250));
         assert_eq!(full.perf.eval_duration_ms, Some(1600));
         assert_eq!(full.perf.total_duration_ms, Some(1850));

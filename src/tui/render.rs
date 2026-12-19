@@ -366,6 +366,18 @@ fn render_perf_footer(msg: &super::app::DisplayMessage) -> Option<Line<'static>>
             Style::default().fg(Color::DarkGray),
         ));
     }
+    if let Some(prefill) = perf.prompt_tokens_per_second() {
+        spans.push(Span::styled(
+            format!(" · prefill {prefill:.0} tok/s"),
+            Style::default().fg(Color::DarkGray),
+        ));
+    }
+    if let Some(cached) = perf.cached_prompt_tokens.filter(|n| *n > 0) {
+        spans.push(Span::styled(
+            format!(" · {cached} cached"),
+            Style::default().fg(Color::DarkGray),
+        ));
+    }
     match perf.model_was_loaded {
         Some(false) => {
             let load_ms = perf.load_duration_ms.unwrap_or(0);
@@ -2188,10 +2200,30 @@ fn render_model_info(f: &mut Frame, app: &App, area: Rect) {
                 ms(perf.load_duration_ms),
                 start
             )));
-            lines.push(Line::from(format!(
-                "  Prefill: {}",
-                ms(perf.prompt_eval_duration_ms)
-            )));
+            let mut prefill_detail = Vec::new();
+            if let Some(n) = perf.prompt_eval_count {
+                prefill_detail.push(format!("{n} tokens"));
+            }
+            if let Some(tps) = perf.prompt_tokens_per_second() {
+                prefill_detail.push(format!("{tps:.0} tok/s"));
+            }
+            if let Some(cached) = perf.cached_prompt_tokens {
+                prefill_detail.push(format!("{cached} cached"));
+            }
+            lines.push(Line::from(if prefill_detail.is_empty() {
+                format!("  Prefill: {}", ms(perf.prompt_eval_duration_ms))
+            } else {
+                format!(
+                    "  Prefill: {} ({})",
+                    ms(perf.prompt_eval_duration_ms),
+                    prefill_detail.join(", ")
+                )
+            }));
+            if let Some(first) = perf.time_to_first_token_ms() {
+                lines.push(Line::from(format!(
+                    "  First token: {first}ms (server side)"
+                )));
+            }
             lines.push(Line::from(format!(
                 "  Generation: {}",
                 ms(perf.eval_duration_ms)
@@ -3749,6 +3781,7 @@ mod tests {
                 eval_duration_ms: Some(900),
                 total_duration_ms: Some(1065),
                 model_was_loaded: Some(true),
+                ..Default::default()
             }),
             tokens_per_second: Some(43.0),
         });
@@ -3763,6 +3796,58 @@ mod tests {
         assert!(screen.contains("900ms"));
         assert!(screen.contains("1065ms"));
         assert!(screen.contains("43 tok/s"));
+    }
+
+    #[tokio::test]
+    async fn prefill_speed_and_cached_tokens_are_shown_when_reported() {
+        use crate::llm::provider::PerfMetrics;
+
+        let perf = PerfMetrics {
+            prompt_eval_duration_ms: Some(250),
+            eval_duration_ms: Some(1_000),
+            prompt_eval_count: Some(500),
+            cached_prompt_tokens: Some(1_024),
+            ..Default::default()
+        };
+        let message = |perf: PerfMetrics| DisplayMessage {
+            id: uuid::Uuid::new_v4(),
+            role: "assistant".to_string(),
+            content: "hi".to_string(),
+            thinking_text: None,
+            thinking_expanded: false,
+            timestamp: chrono::Utc::now(),
+            token_count: Some(30),
+            cost: Some(0.0),
+            provider_name: Some("strata".to_string()),
+            perf_metrics: Some(perf),
+            tokens_per_second: Some(40.0),
+        };
+
+        let mut app = test_app().await;
+        app.messages.push(message(perf.clone()));
+        let screen = render_to_string(&app, 120, 20);
+        assert!(screen.contains("prefill 2000 tok/s"), "{screen}");
+        assert!(screen.contains("1024 cached"), "{screen}");
+
+        app.mode = AppMode::ModelInfo;
+        let screen = render_to_string(&app, 120, 30);
+        assert!(
+            screen.contains("Prefill: 250ms (500 tokens, 2000 tok/s, 1024 cached)"),
+            "{screen}"
+        );
+        assert!(
+            screen.contains("First token: 250ms (server side)"),
+            "{screen}"
+        );
+
+        // Without a prompt count nothing is guessed.
+        let mut app = test_app().await;
+        app.messages.push(message(PerfMetrics {
+            prompt_eval_duration_ms: Some(250),
+            ..Default::default()
+        }));
+        let screen = render_to_string(&app, 120, 20);
+        assert!(!screen.contains("prefill"), "{screen}");
     }
 
     #[tokio::test]
@@ -3868,6 +3953,7 @@ mod tests {
                 eval_duration_ms: Some(500),
                 total_duration_ms: None,
                 model_was_loaded: Some(false),
+                ..Default::default()
             }),
             tokens_per_second: Some(12.0),
         });

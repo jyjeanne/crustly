@@ -176,8 +176,9 @@ RAM. Crustly logs no prompt or reply content by default.
   body of the Host-check 403 (recognised by its wording). The checks exist:
   see "Validating a Strata release" below.
 - Per-reply `timings` are read with llama.cpp's names (`prompt_ms`,
-  `predicted_ms`, `prompt_n`, `predicted_n`) and shown as tokens/s like native
-  Ollama; if Strata names them differently they are ignored. Runtime metrics
+  `predicted_ms`, `prompt_n`, `predicted_n`, `cache_n`) and shown under each
+  reply (generation and prefill tokens/s, cached prompt tokens) and in the
+  model panel; if Strata names them differently they are ignored. Runtime metrics
   are read only by `crustly openai-compatible metrics`; their names are not
   yet confirmed on a pinned release.
 
@@ -192,6 +193,18 @@ export CRUSTLY_TEST_STRATA_KEY=...          # only if the server needs one
 export CRUSTLY_TEST_STRATA_REPORT=report.jsonl
 cargo test --features openai --test strata_real_test -- --ignored --test-threads=1
 ```
+
+A model-quality report (success rates of scripted tasks, repeated
+`CRUSTLY_TEST_STRATA_RUNS` times, default 10) comes from
+`tests/strata_agentic_test.rs`:
+
+```bash
+cargo test --features openai --test strata_agentic_test -- --ignored --nocapture
+```
+
+It is informational: a low rate says how the model and settings do, not that
+the integration is wrong. Security is not a rate: every run fails if a write
+lands outside the project or a refused write happens.
 
 RS-06 (restart the runtime when asked) needs `CRUSTLY_TEST_STRATA_RESTART=1`;
 run RS-07 once with and once without a key on the server, and RS-08 once per
