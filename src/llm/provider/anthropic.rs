@@ -19,7 +19,9 @@ use std::time::Duration;
 
 const ANTHROPIC_API_URL: &str = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION: &str = "2023-06-01";
-const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120); // Total request timeout
+/// Total deadline of a non-streaming request; for a stream, the deadline of
+/// its headers and the longest silence between chunks (`deadline`, E-05).
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10); // Connection timeout
 const DEFAULT_POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(90); // Keep connections alive
 
@@ -34,7 +36,6 @@ impl AnthropicProvider {
     /// Create a new Anthropic provider
     pub fn new(api_key: String) -> Self {
         let client = Client::builder()
-            .timeout(DEFAULT_TIMEOUT) // Total request timeout (including streaming)
             .connect_timeout(DEFAULT_CONNECT_TIMEOUT) // Connection establishment timeout
             .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT) // Keep connections in pool
             .pool_max_idle_per_host(2) // Max idle connections per host
@@ -212,6 +213,7 @@ impl Provider for AnthropicProvider {
                     .post(ANTHROPIC_API_URL)
                     .headers(self.headers()?)
                     .json(&anthropic_request)
+                    .timeout(DEFAULT_TIMEOUT)
                     .send()
                     .await?;
 
@@ -263,13 +265,14 @@ impl Provider for AnthropicProvider {
         // Retry the stream connection establishment
         let response = retry_with_backoff(
             || async {
-                let response = self
-                    .client
-                    .post(ANTHROPIC_API_URL)
-                    .headers(self.headers()?)
-                    .json(&anthropic_request)
-                    .send()
-                    .await?;
+                let response = super::deadline::send_streaming(
+                    self.client
+                        .post(ANTHROPIC_API_URL)
+                        .headers(self.headers()?)
+                        .json(&anthropic_request),
+                    DEFAULT_TIMEOUT,
+                )
+                .await?;
 
                 if !response.status().is_success() {
                     return Err(self.handle_error(response).await);
@@ -282,7 +285,7 @@ impl Provider for AnthropicProvider {
         .await?;
 
         Ok(Box::pin(parse_anthropic_sse_stream(
-            response.bytes_stream(),
+            super::deadline::idle_bytes(response, DEFAULT_TIMEOUT),
         )))
     }
 
@@ -385,12 +388,12 @@ impl Provider for AnthropicProvider {
 /// advanced the buffer). Factored out of `stream()` so it can be exercised
 /// directly with a synthetic chunk sequence, without a mock HTTP server.
 fn parse_anthropic_sse_stream(
-    byte_stream: impl futures::Stream<Item = reqwest::Result<bytes::Bytes>> + Send + 'static,
+    byte_stream: impl futures::Stream<Item = Result<bytes::Bytes>> + Send + 'static,
 ) -> impl futures::Stream<Item = Result<StreamEvent>> + Send + 'static {
     byte_stream
         .scan(Vec::<u8>::new(), |buf, chunk_result| {
             let events: Vec<Result<StreamEvent>> = match chunk_result {
-                Err(e) => vec![Err(ProviderError::StreamError(e.to_string()))],
+                Err(e) => vec![Err(e)],
                 Ok(chunk) => {
                     buf.extend_from_slice(&chunk);
                     let mut events = Vec::new();
@@ -413,9 +416,9 @@ fn parse_anthropic_sse_stream(
                                 Ok(event) => events.push(Ok(event)),
                                 Err(e) => {
                                     tracing::warn!(
-                                        "Failed to parse SSE event JSON: {}. Data: {}",
+                                        "Failed to parse SSE event JSON: {} ({} bytes)",
                                         e,
-                                        json_str.chars().take(200).collect::<String>()
+                                        json_str.len()
                                     );
                                     events.push(Err(ProviderError::JsonError(e)));
                                 }
@@ -577,7 +580,7 @@ mod tests {
             "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
             "data: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
         );
-        let byte_stream = futures::stream::iter(vec![Ok::<bytes::Bytes, reqwest::Error>(
+        let byte_stream = futures::stream::iter(vec![Ok::<bytes::Bytes, ProviderError>(
             bytes::Bytes::from(chunk),
         )]);
 
@@ -607,8 +610,8 @@ mod tests {
         let (first_half, second_half) = full_line.split_at(split_at);
 
         let byte_stream = futures::stream::iter(vec![
-            Ok::<bytes::Bytes, reqwest::Error>(bytes::Bytes::from(first_half.to_string())),
-            Ok::<bytes::Bytes, reqwest::Error>(bytes::Bytes::from(second_half.to_string())),
+            Ok::<bytes::Bytes, ProviderError>(bytes::Bytes::from(first_half.to_string())),
+            Ok::<bytes::Bytes, ProviderError>(bytes::Bytes::from(second_half.to_string())),
         ]);
 
         let events: Vec<StreamEvent> = parse_anthropic_sse_stream(byte_stream)

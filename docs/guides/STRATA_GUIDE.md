@@ -92,10 +92,11 @@ model. It exits 1 when a check fails.
 | Streaming | Incremental SSE decoding: events split across network chunks, several per chunk, CRLF, multi-line `data:`, comments/keep-alives, multi-byte UTF-8 split across chunks. Invalid JSON, invalid UTF-8, a non-UTF-8 charset or a non-`text/event-stream` reply is a protocol error. |
 | Completion | A reply is complete when `[DONE]` or a `finish_reason` arrived. A stream that ends with neither, a lost connection or an idle timeout mid-reply is **incomplete**. |
 | Incomplete replies | The partial text stays in the history with a ⚠ notice and is stored marked `incomplete`; it is never sent back to the model, and no tool call from it runs. |
+| Printed tool calls | A reply that is nothing but a call to an offered tool printed as JSON (optionally in a ```json fence, or one fenced call inside prose) becomes a tool call, through the same strict recovery as native Ollama. A reply that starts with `{` or a fence is held back until it ends; prose streams at once. A call the server returned natively always wins: nothing is handled twice. |
 | Tool calls | Assembled from fragments by index. A call without an id gets `call_<index>`; a call without a name, or two calls with the same id, makes the reply unusable. Arguments that are not valid JSON are refused by the agent with the expected arguments listed (never replaced by `{}`). Validation, approvals, `[security]` rules and the autonomy level apply exactly as for any provider. |
 | Reasoning | `reasoning_content` is shown as thinking, never as the answer, and is not sent back as history. |
 | Context window | `context_window`, else what `GET /props` / `GET /v1/models` report (queried once in the background at start-up, never before a request), else 8,192. A configured value above the reported one is clamped with a warning. Below 32,768 tokens only the core tools are sent (`[tools] profile` overrides). |
-| Cancellation | `Esc` drops the request: the connection is closed, which stops generation on Strata. Nothing is stored for a cancelled reply. |
+| Cancellation | `Esc` drops the request: the connection is closed, which stops generation on Strata. The text shown so far is kept like an incomplete reply (⚠ notice, never sent back to the model); nothing is stored when no text had arrived. |
 | Local-first | An instance on a loopback, private, `*.local` or `host.docker.internal` address counts as local (`local = true/false` overrides). With a local main provider and a cloud `[fallback]`, Crustly warns at start-up; a reply the fallback answered says so. There is no fallback unless you configure one. |
 
 ## 4. Topologies
@@ -140,9 +141,6 @@ RAM. Crustly logs no prompt or reply content by default.
   names, `tool_choice` handling, slot release after cancellation, the exact
   body of the Host-check 403 (recognised by its wording).
 - Per-reply `timings` (tokens/s) and runtime metrics are not shown yet.
-- The partial text of a cancelled (`Esc`) reply is not stored.
-- Crustly's printed-tool-call recovery (`tool_call_recovery.rs`) is not used
-  on this path; Strata's own server-side recovery applies.
 
 ## 8. Rollback
 

@@ -22,7 +22,6 @@ use super::error::{ProviderError, Result};
 use super::r#trait::{Provider, ProviderStream};
 use super::types::*;
 use async_trait::async_trait;
-use futures::stream::StreamExt;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -32,7 +31,10 @@ const DASHSCOPE_INTL_URL: &str =
     "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions";
 const DASHSCOPE_CN_URL: &str = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions";
 
-const DEFAULT_TIMEOUT: Duration = Duration::from_secs(180); // Longer for reasoning models
+/// Total deadline of a non-streaming request; for a stream, the deadline of
+/// its headers and the longest silence between chunks (`deadline`, E-05).
+/// Longer than the other providers' for reasoning models.
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(180);
 const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const DEFAULT_POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(90);
 
@@ -212,7 +214,6 @@ impl QwenProvider {
 
     fn build_client() -> Client {
         Client::builder()
-            .timeout(DEFAULT_TIMEOUT)
             .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
             .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
             .pool_max_idle_per_host(2)
@@ -1328,6 +1329,7 @@ impl Provider for QwenProvider {
                     .post(&self.base_url)
                     .headers(self.headers()?)
                     .json(&qwen_request)
+                    .timeout(DEFAULT_TIMEOUT)
                     .send()
                     .await?;
 
@@ -1364,13 +1366,14 @@ impl Provider for QwenProvider {
 
         let response = retry_with_backoff(
             || async {
-                let response = self
-                    .client
-                    .post(&self.base_url)
-                    .headers(self.headers()?)
-                    .json(&qwen_request)
-                    .send()
-                    .await?;
+                let response = super::deadline::send_streaming(
+                    self.client
+                        .post(&self.base_url)
+                        .headers(self.headers()?)
+                        .json(&qwen_request),
+                    DEFAULT_TIMEOUT,
+                )
+                .await?;
 
                 if !response.status().is_success() {
                     return Err(self.handle_error(response).await);
@@ -1391,16 +1394,7 @@ impl Provider for QwenProvider {
         // the non-streaming path uses — guarantees streaming and blocking
         // requests detect tool calls identically. (Mirrors the OpenAI
         // provider, which buffers for the analogous reason.)
-        let mut raw_bytes = Vec::<u8>::new();
-        {
-            let mut bs = response.bytes_stream();
-            while let Some(chunk_result) = bs.next().await {
-                match chunk_result {
-                    Ok(chunk) => raw_bytes.extend_from_slice(&chunk),
-                    Err(e) => return Err(ProviderError::StreamError(e.to_string())),
-                }
-            }
-        }
+        let raw_bytes = super::deadline::collect_body(response, DEFAULT_TIMEOUT).await?;
         let text = String::from_utf8_lossy(&raw_bytes);
 
         let mut full_content = String::new();
@@ -1422,9 +1416,9 @@ impl Provider for QwenProvider {
                 Ok(c) => c,
                 Err(e) => {
                     tracing::warn!(
-                        "Failed to parse Qwen stream chunk: {}. Data: {}",
+                        "Failed to parse Qwen stream chunk: {} ({} bytes)",
                         e,
-                        json_str.chars().take(200).collect::<String>()
+                        json_str.len()
                     );
                     continue;
                 }
@@ -1875,6 +1869,7 @@ struct QwenError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use futures::stream::StreamExt;
 
     #[test]
     fn find_after_ignores_a_match_before_start() {

@@ -434,6 +434,34 @@ fn interrupted(
     }
 }
 
+/// The visible text of the reply being streamed, readable after the call
+/// was dropped: cancelling a request (`Esc`) drops the provider future, and
+/// with it the text assembled so far (review item M-17). The run clears it
+/// around each call, so it holds text only while a reply is in flight.
+#[derive(Clone, Default)]
+pub(crate) struct PartialReply(Arc<std::sync::Mutex<String>>);
+
+impl PartialReply {
+    fn push(&self, text: &str) {
+        if let Ok(mut buf) = self.0.lock() {
+            buf.push_str(text);
+        }
+    }
+
+    pub(crate) fn clear(&self) {
+        if let Ok(mut buf) = self.0.lock() {
+            buf.clear();
+        }
+    }
+
+    pub(crate) fn take(&self) -> String {
+        self.0
+            .lock()
+            .map(|mut buf| std::mem::take(&mut *buf))
+            .unwrap_or_default()
+    }
+}
+
 /// Consume a [`ProviderStream`] and assemble a complete [`LLMResponse`].
 ///
 /// While consuming the stream, text deltas are optionally forwarded to
@@ -444,6 +472,7 @@ async fn drain_stream_to_response(
     stream: ProviderStream,
     chunk_tx: Option<&mpsc::UnboundedSender<String>>,
     model_name: &str,
+    partial: Option<&PartialReply>,
 ) -> crate::llm::provider::Result<LLMResponse> {
     use crate::llm::provider::ProviderError;
 
@@ -495,6 +524,7 @@ async fn drain_stream_to_response(
                 ContentDelta::TextDelta { ref text } if !text.is_empty() => {
                     // Route through <think> tag detector: thinking content is
                     // suppressed from chunk_tx, visible text is forwarded.
+                    let before = text_buf.len();
                     route_text_delta(
                         text,
                         &mut in_think_block,
@@ -502,6 +532,9 @@ async fn drain_stream_to_response(
                         &mut thinking_buf,
                         chunk_tx,
                     );
+                    if let (Some(partial), Some(added)) = (partial, text_buf.get(before..)) {
+                        partial.push(added);
+                    }
                 }
                 ContentDelta::ThinkingDelta { ref thinking } if !thinking.is_empty() => {
                     thinking_buf.push_str(thinking);
@@ -1465,6 +1498,7 @@ impl AgentService {
         // Run rounds of model and tool calls until the model answers (see
         // `run`); the middleware decides when to stop early.
         let pipeline = self.round_pipeline(&selection, read_only_mode);
+        let partial = PartialReply::default();
         let outcome = run::AgentRun {
             service: self,
             provider: self.provider.clone(),
@@ -1476,11 +1510,18 @@ impl AgentService {
             chunk_tx: chunk_tx.as_ref(),
             cancel: &cancel,
             pipeline,
+            partial: &partial,
         }
         .run()
         .await;
         let outcome = match outcome {
             Ok(outcome) => outcome,
+            Err(AgentError::Cancelled) => {
+                // Cancelled mid-reply: keep what was shown, marked incomplete.
+                let text = partial.take();
+                Self::store_partial_text(&message_service, session_id, &text, "cancelled").await;
+                return Err(AgentError::Cancelled);
+            }
             Err(error) => {
                 Self::store_incomplete_reply(&message_service, session_id, &error).await;
                 return Err(error);
@@ -1589,6 +1630,17 @@ impl AgentService {
         else {
             return;
         };
+        Self::store_partial_text(message_service, session_id, partial_text, reason).await;
+    }
+
+    /// Store the partial text of an interrupted reply, marked incomplete:
+    /// shown in the history, never sent back to the model.
+    async fn store_partial_text(
+        message_service: &MessageService,
+        session_id: Uuid,
+        partial_text: &str,
+        reason: &str,
+    ) {
         let (_, visible) = crate::llm::provider::extract_think_tags(partial_text);
         if visible.trim().is_empty() {
             return;
@@ -1611,10 +1663,11 @@ impl AgentService {
         request: LLMRequest,
         chunk_tx: Option<&mpsc::UnboundedSender<String>>,
         model_name: &str,
+        partial: Option<&PartialReply>,
     ) -> crate::llm::provider::Result<LLMResponse> {
         if let Some(tx) = chunk_tx {
             let stream = provider.stream(request.with_streaming()).await?;
-            drain_stream_to_response(stream, Some(tx), model_name).await
+            drain_stream_to_response(stream, Some(tx), model_name, partial).await
         } else {
             provider.complete(request).await
         }
@@ -2424,7 +2477,7 @@ mod tests {
         .with_streaming();
 
         let stream = provider.stream(request).await.expect("stream starts");
-        let response = drain_stream_to_response(stream, None, &model)
+        let response = drain_stream_to_response(stream, None, &model, None)
             .await
             .expect("stream drains");
 
@@ -2484,7 +2537,7 @@ mod tests {
         ];
         let stream: ProviderStream = Box::pin(futures::stream::iter(events));
 
-        let response = drain_stream_to_response(stream, None, "mock-model")
+        let response = drain_stream_to_response(stream, None, "mock-model", None)
             .await
             .unwrap();
 
@@ -2543,7 +2596,7 @@ mod tests {
         ];
         let stream: ProviderStream = Box::pin(futures::stream::iter(events));
 
-        let response = drain_stream_to_response(stream, None, "claude-3-5-sonnet")
+        let response = drain_stream_to_response(stream, None, "claude-3-5-sonnet", None)
             .await
             .unwrap();
 
@@ -4644,6 +4697,114 @@ mod tests {
         ));
         assert_eq!(runs, 0);
         assert!(stored.iter().any(|m| m.incomplete));
+    }
+
+    /// Streams `text`, then waits forever: a reply the user cancels.
+    struct StallingProvider {
+        text: Vec<&'static str>,
+    }
+
+    #[async_trait]
+    impl Provider for StallingProvider {
+        async fn complete(&self, _r: LLMRequest) -> crate::llm::provider::Result<LLMResponse> {
+            futures::future::pending().await
+        }
+
+        async fn stream(&self, _r: LLMRequest) -> crate::llm::provider::Result<ProviderStream> {
+            let text: Vec<crate::llm::provider::Result<StreamEvent>> = self
+                .text
+                .iter()
+                .map(|t| {
+                    Ok(StreamEvent::ContentBlockDelta {
+                        index: 0,
+                        delta: crate::llm::provider::ContentDelta::TextDelta {
+                            text: t.to_string(),
+                        },
+                    })
+                })
+                .collect();
+            Ok(Box::pin(
+                futures::stream::iter(text).chain(futures::stream::pending()),
+            ))
+        }
+
+        fn name(&self) -> &str {
+            "stalling"
+        }
+        fn default_model(&self) -> &str {
+            "scripted-model"
+        }
+        fn supported_models(&self) -> Vec<String> {
+            vec!["scripted-model".to_string()]
+        }
+        fn context_window(&self, _model: &str) -> Option<u32> {
+            Some(128_000)
+        }
+        fn calculate_cost(&self, _m: &str, _i: u32, _o: u32) -> f64 {
+            0.0
+        }
+    }
+
+    /// Cancel the request once `chunks` text chunks have been streamed
+    /// (immediately for 0); return the result and the stored messages.
+    async fn run_cancelled(
+        text: Vec<&'static str>,
+        chunks: usize,
+    ) -> (Result<AgentResponse>, Vec<crate::db::models::Message>) {
+        let context = test_context().await;
+        let session = session_for(&context).await;
+        let service = AgentService::new(Arc::new(StallingProvider { text }), context.clone());
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let cancel = CancellationToken::new();
+        let canceller = cancel.clone();
+        let watcher = tokio::spawn(async move {
+            for _ in 0..chunks {
+                rx.recv().await;
+            }
+            canceller.cancel();
+        });
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            service.send_message_with_tools_and_mode_streaming(
+                session,
+                "explain".to_string(),
+                None,
+                false,
+                tx,
+                cancel,
+            ),
+        )
+        .await
+        .expect("cancellation ends the request");
+        watcher.await.unwrap();
+        let stored = MessageService::new(context)
+            .list_messages_for_session(session)
+            .await
+            .unwrap();
+        (result, stored)
+    }
+
+    /// M-17: Esc during a streamed reply keeps the text shown so far,
+    /// stored marked incomplete and left out of the rebuilt context.
+    #[tokio::test]
+    async fn a_cancelled_reply_keeps_its_partial_text_as_incomplete() {
+        let (result, stored) = run_cancelled(vec!["partial ", "reply"], 2).await;
+        assert!(matches!(result, Err(AgentError::Cancelled)), "{result:?}");
+        assert_eq!(stored.len(), 2, "{stored:?}");
+        assert_eq!(stored[1].role, "assistant");
+        assert_eq!(stored[1].content, "partial reply");
+        assert!(stored[1].incomplete);
+        let rebuilt = AgentContext::from_db_messages(Uuid::new_v4(), stored, 128_000);
+        assert_eq!(rebuilt.messages.len(), 1, "only the user turn is replayed");
+    }
+
+    /// Cancelled before any text: nothing is stored for the reply.
+    #[tokio::test]
+    async fn a_reply_cancelled_before_any_text_stores_nothing() {
+        let (result, stored) = run_cancelled(vec![], 0).await;
+        assert!(matches!(result, Err(AgentError::Cancelled)), "{result:?}");
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].role, "user");
     }
 
     /// §7.5: arguments that were not valid JSON reach the agent as text and

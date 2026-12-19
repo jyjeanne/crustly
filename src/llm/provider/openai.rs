@@ -98,8 +98,9 @@ pub struct OpenAIProvider {
 impl OpenAIProvider {
     /// Create a new OpenAI provider with official API
     pub fn new(api_key: String) -> Self {
+        // No client-wide total timeout: it would cut an active stream
+        // (review E-05). `send` applies the deadlines per request.
         let client = Client::builder()
-            .timeout(DEFAULT_TIMEOUT)
             .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
             .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
             .pool_max_idle_per_host(2)
@@ -119,8 +120,9 @@ impl OpenAIProvider {
 
     /// Create provider for local LLM (LM Studio, Ollama, etc.)
     pub fn local(base_url: String) -> Self {
+        // No client-wide total timeout: it would cut an active stream
+        // (review E-05). `send` applies the deadlines per request.
         let client = Client::builder()
-            .timeout(DEFAULT_TIMEOUT)
             .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
             .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
             .pool_max_idle_per_host(2)
@@ -140,8 +142,9 @@ impl OpenAIProvider {
 
     /// Create with custom base URL
     pub fn with_base_url(api_key: String, base_url: String) -> Self {
+        // No client-wide total timeout: it would cut an active stream
+        // (review E-05). `send` applies the deadlines per request.
         let client = Client::builder()
-            .timeout(DEFAULT_TIMEOUT)
             .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
             .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
             .pool_max_idle_per_host(2)
@@ -202,6 +205,16 @@ impl OpenAIProvider {
         }
     }
 
+    /// Whether a tool call the model printed as text is recovered (review
+    /// E-07): on OpenAI-compatible servers, whose templates sometimes print
+    /// the call instead of returning it, and never on api.openai.com or
+    /// Azure. A native call always wins; recovery is strict
+    /// (`tool_call_recovery`): the whole reply, or a fenced block, must be
+    /// one call to an offered tool.
+    fn recovers_printed_calls(&self) -> bool {
+        self.base_url != DEFAULT_OPENAI_API_URL && self.auth_style == AuthStyle::Bearer
+    }
+
     /// Whether this is a named instance in strict mode.
     pub fn is_strict(&self) -> bool {
         self.compat.is_some()
@@ -238,10 +251,22 @@ impl OpenAIProvider {
         (self.api_key != NO_KEY).then_some(self.api_key.as_str())
     }
 
-    /// Send `request`, with the strict-mode header and total deadlines.
-    async fn send(&self, mut request: reqwest::RequestBuilder) -> Result<reqwest::Response> {
+    /// Send `request` with its deadlines. Strict mode: the configured header
+    /// and total deadlines. Otherwise: a 120 s total deadline for a
+    /// non-streaming request; 120 s for the headers of a streaming one, whose
+    /// body then only has the idle limit (see `stream`).
+    async fn send(
+        &self,
+        mut request: reqwest::RequestBuilder,
+        streaming: bool,
+    ) -> Result<reqwest::Response> {
         let Some(state) = &self.compat else {
-            return Ok(request.send().await?);
+            if streaming {
+                return super::deadline::send_streaming(request, DEFAULT_TIMEOUT).await;
+            }
+            return Ok(super::deadline::bounded(request, DEFAULT_TIMEOUT)
+                .send()
+                .await?);
         };
         if let Some(total) = state.timeouts.request {
             request = request.timeout(total);
@@ -497,7 +522,11 @@ impl OpenAIProvider {
 
     /// Convert OpenAI response to our generic format
     #[allow(clippy::wrong_self_convention)]
-    fn from_openai_response(&self, response: OpenAIResponse) -> Result<LLMResponse> {
+    fn from_openai_response(
+        &self,
+        response: OpenAIResponse,
+        offered: &[Tool],
+    ) -> Result<LLMResponse> {
         if self.is_strict() && response.choices.is_empty() {
             return Err(ProviderError::StreamError(
                 "protocol error: the reply has no choices".to_string(),
@@ -557,9 +586,29 @@ impl OpenAIProvider {
             });
         }
 
-        // Add visible text content if present
-        if !visible_text.is_empty() {
+        // A call printed as text, when the server returned none natively.
+        let has_native_calls = choice
+            .message
+            .tool_calls
+            .as_ref()
+            .is_some_and(|calls| !calls.is_empty());
+        let recovered = if self.recovers_printed_calls() && !has_native_calls {
+            super::tool_call_recovery::tool_call_from_content(&visible_text, offered)
+        } else {
+            None
+        };
+
+        // Add visible text content if present (not when it was the call).
+        if recovered.is_none() && !visible_text.is_empty() {
             content_blocks.push(ContentBlock::Text { text: visible_text });
+        }
+        if let Some((name, input)) = &recovered {
+            tracing::debug!("Recovered a tool call to '{name}' printed as text");
+            content_blocks.push(ContentBlock::ToolUse {
+                id: "call_recovered_0".to_string(),
+                name: name.clone(),
+                input: input.clone(),
+            });
         }
 
         // Convert tool_calls to ToolUse content blocks
@@ -612,6 +661,11 @@ impl OpenAIProvider {
                 "tool_calls" | "function_call" => Some(StopReason::ToolUse),
                 _ => None,
             });
+        let stop_reason = if recovered.is_some() {
+            Some(StopReason::ToolUse)
+        } else {
+            stop_reason
+        };
 
         Ok(LLMResponse {
             id: response.id,
@@ -796,6 +850,7 @@ impl Provider for OpenAIProvider {
 
         let model = request.model.clone();
         let message_count = request.messages.len();
+        let offered = request.tools.clone().unwrap_or_default();
         let openai_request = self.to_openai_request(request);
         // A named instance never retries: a generation request may use
         // minutes of compute even when no answer arrives (spec §8.3).
@@ -829,6 +884,7 @@ impl Provider for OpenAIProvider {
                             .post(&self.base_url)
                             .headers(self.headers()?)
                             .json(&openai_request),
+                        false,
                     )
                     .await?;
 
@@ -840,7 +896,7 @@ impl Provider for OpenAIProvider {
                 }
 
                 let openai_response: OpenAIResponse = self.read_json(response).await?;
-                let llm_response = self.from_openai_response(openai_response)?;
+                let llm_response = self.from_openai_response(openai_response, &offered)?;
 
                 tracing::info!(
                     "OpenAI API response: input_tokens={}, output_tokens={}, stop_reason={:?}",
@@ -873,6 +929,11 @@ impl Provider for OpenAIProvider {
             message_count
         );
 
+        let offered = if self.recovers_printed_calls() {
+            request.tools.clone().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let mut openai_request = self.to_openai_request(request);
         openai_request.stream = Some(true);
         // Request token usage in the final SSE chunk — required for Ollama to
@@ -896,6 +957,7 @@ impl Provider for OpenAIProvider {
                             .post(&self.base_url)
                             .headers(self.headers()?)
                             .json(&openai_request),
+                        true,
                     )
                     .await?;
 
@@ -911,7 +973,12 @@ impl Provider for OpenAIProvider {
         if strict {
             check_event_stream(response.headers())?;
         }
-        let idle = self.compat.as_ref().map(|c| c.timeouts.stream_idle);
+        // Strict: the configured idle limit. Otherwise 120 s of silence, the
+        // bound the old client-wide timeout put on the whole reply.
+        let idle = self
+            .compat
+            .as_ref()
+            .map_or(DEFAULT_TIMEOUT, |c| c.timeouts.stream_idle);
 
         // Parse the Server-Sent Events as the bytes arrive, so text reaches the
         // caller token by token. Dropping the returned stream drops the HTTP
@@ -921,22 +988,23 @@ impl Provider for OpenAIProvider {
         let events = futures::stream::unfold(
             (
                 bytes,
-                Some(OpenAIStreamState::new(model).with_strict(strict)),
+                Some(
+                    OpenAIStreamState::new(model)
+                        .with_strict(strict)
+                        .with_recovery(offered),
+                ),
             ),
             move |(mut bytes, state)| async move {
                 let mut state = state?;
                 // Any bytes, keep-alive comments included, reset the idle timer.
-                let next = match idle {
-                    Some(limit) => match tokio::time::timeout(limit, bytes.next()).await {
-                        Ok(next) => next,
-                        Err(_) => {
-                            return Some((
-                                vec![Err(ProviderError::Timeout(limit.as_secs()))],
-                                (bytes, None),
-                            ))
-                        }
-                    },
-                    None => bytes.next().await,
+                let next = match tokio::time::timeout(idle, bytes.next()).await {
+                    Ok(next) => next,
+                    Err(_) => {
+                        return Some((
+                            vec![Err(ProviderError::Timeout(idle.as_secs()))],
+                            (bytes, None),
+                        ))
+                    }
                 };
                 let events = match next {
                     Some(Ok(chunk)) => {
@@ -1298,6 +1366,12 @@ struct OpenAIStreamState {
     done: bool,
     /// A protocol or server error that ends the stream.
     error: Option<ProviderError>,
+    /// Tools offered with the request, when a call printed as text is
+    /// recovered (E-07); empty otherwise.
+    offered_tools: Vec<Tool>,
+    /// Text held back while the reply could still be a printed call (it
+    /// starts with `{` or a code fence).
+    withheld: String,
 }
 
 impl OpenAIStreamState {
@@ -1313,7 +1387,65 @@ impl OpenAIStreamState {
             usage: None,
             done: false,
             error: None,
+            offered_tools: Vec::new(),
+            withheld: String::new(),
         }
+    }
+
+    /// Recover a tool call printed as text, among `offered` (none: off).
+    fn with_recovery(mut self, offered: Vec<Tool>) -> Self {
+        self.offered_tools = offered;
+        self
+    }
+
+    fn open_text_block(&mut self, events: &mut Vec<StreamEvent>) {
+        if !self.text_block_started {
+            self.text_block_started = true;
+            events.push(StreamEvent::ContentBlockStart {
+                index: 0,
+                content_block: ContentBlock::Text {
+                    text: String::new(),
+                },
+            });
+        }
+    }
+
+    fn emit_text(&mut self, text: String, events: &mut Vec<StreamEvent>) {
+        if text.is_empty() {
+            return;
+        }
+        self.open_text_block(events);
+        events.push(StreamEvent::ContentBlockDelta {
+            index: 0,
+            delta: ContentDelta::TextDelta { text },
+        });
+    }
+
+    /// At the end: the held-back text is a tool call (when no native call
+    /// arrived and it parses as a call to an offered tool), else text.
+    fn settle_withheld(&mut self, events: &mut Vec<StreamEvent>) {
+        if self.withheld.is_empty() {
+            return;
+        }
+        let native = self.tool_calls.iter().any(|c| !c.is_empty());
+        if !native {
+            if let Some((name, input)) = super::tool_call_recovery::tool_call_from_content(
+                &self.withheld,
+                &self.offered_tools,
+            ) {
+                tracing::debug!("Recovered a tool call to '{name}' printed as text");
+                self.withheld.clear();
+                self.tool_calls = vec![StreamedToolCall {
+                    id: "call_recovered_0".to_string(),
+                    name,
+                    arguments: input.to_string(),
+                }];
+                self.finish_reason = Some("tool_calls".to_string());
+                return;
+            }
+        }
+        let text = std::mem::take(&mut self.withheld);
+        self.emit_text(text, events);
     }
 
     fn with_strict(mut self, strict: bool) -> Self {
@@ -1450,23 +1582,25 @@ impl OpenAIStreamState {
         }
 
         if let Some(content) = delta.content.as_ref().filter(|c| !c.is_empty()) {
-            if !self.text_block_started {
-                self.text_block_started = true;
-                events.push(StreamEvent::ContentBlockStart {
-                    index: 0,
-                    content_block: ContentBlock::Text {
-                        text: String::new(),
-                    },
-                });
+            // Only the start of a reply can be a printed call: hold it back
+            // while it may be one, stream everything else at once.
+            if !self.offered_tools.is_empty() && !self.text_block_started {
+                self.withheld.push_str(content);
+                if super::tool_call_recovery::maybe_tool_call_json(&self.withheld) {
+                    self.on_tool_fragments(delta);
+                    return;
+                }
+                let text = std::mem::take(&mut self.withheld);
+                self.emit_text(text, events);
+            } else {
+                self.emit_text(content.clone(), events);
             }
-            events.push(StreamEvent::ContentBlockDelta {
-                index: 0,
-                delta: ContentDelta::TextDelta {
-                    text: content.clone(),
-                },
-            });
         }
 
+        self.on_tool_fragments(delta);
+    }
+
+    fn on_tool_fragments(&mut self, delta: &OpenAIMessageDelta) {
         for fragment in &delta.tool_calls {
             let idx = fragment.index;
             if !tool_call_index_in_bounds(idx) {
@@ -1572,6 +1706,8 @@ impl OpenAIStreamState {
             });
         }
 
+        self.settle_withheld(&mut events);
+
         // Close the text block before emitting any tool call blocks.
         if self.text_block_started {
             events.push(StreamEvent::ContentBlockStop { index: 0 });
@@ -1588,15 +1724,17 @@ impl OpenAIStreamState {
                 if call.is_empty() {
                     continue;
                 }
-                // Skip incomplete tool calls from truncated or malformed responses.
-                if call.id.is_empty() || call.name.is_empty() {
-                    tracing::warn!(
-                        "Skipping incomplete streamed tool call at index {}: id='{}', name='{}'",
-                        i,
-                        call.id,
-                        call.name
-                    );
+                // A call without a name cannot be run: skipped, and said so.
+                // One without an id gets `call_<index>`, so it reaches the
+                // agent and is validated like any other (review M-11); it
+                // used to vanish with no result and no notice.
+                if call.name.is_empty() {
+                    tracing::warn!("Skipping streamed tool call {} without a name", i);
                     continue;
+                }
+                let mut call = call;
+                if call.id.is_empty() {
+                    call.id = format!("call_{i}");
                 }
                 let input = parse_tool_arguments(&call.name, &call.arguments);
                 let block_index = base_index + i;
@@ -2032,5 +2170,199 @@ mod streaming_tests {
         }
         assert_eq!(texts(&rest), [" there."]);
         assert!(matches!(rest.last(), Some(StreamEvent::MessageStop)));
+    }
+
+    // ── Printed tool calls (E-07) and calls without an id (M-11) ─────────
+
+    fn offered() -> Vec<Tool> {
+        vec![Tool {
+            name: "read_file".to_string(),
+            description: "Read a file".to_string(),
+            input_schema: json!({"type": "object", "properties": {"path": {"type": "string"}}}),
+        }]
+    }
+
+    fn tool_uses(events: &[StreamEvent]) -> Vec<(String, String, serde_json::Value)> {
+        events
+            .iter()
+            .filter_map(|e| match e {
+                StreamEvent::ContentBlockStart {
+                    content_block: ContentBlock::ToolUse { id, name, input },
+                    ..
+                } => Some((id.clone(), name.clone(), input.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn stop_reason(events: &[StreamEvent]) -> Option<StopReason> {
+        events.iter().find_map(|e| match e {
+            StreamEvent::MessageDelta { delta, .. } => delta.stop_reason.clone(),
+            _ => None,
+        })
+    }
+
+    fn run_stream(state: &mut OpenAIStreamState, parts: &[&str]) -> Vec<StreamEvent> {
+        let mut events = Vec::new();
+        for (i, part) in parts.iter().enumerate() {
+            let finish = (i + 1 == parts.len()).then_some("stop");
+            events.extend(state.on_bytes(sse(text_chunk(part, finish)).as_bytes()));
+        }
+        events
+    }
+
+    /// A call printed as the whole reply, split over chunks, becomes a
+    /// tool call; it is never shown as text.
+    #[test]
+    fn a_printed_call_is_recovered_from_the_stream() {
+        let mut state = OpenAIStreamState::new("m".into()).with_recovery(offered());
+        let mut events = run_stream(
+            &mut state,
+            &[
+                r#"{"name": "read_file", "#,
+                r#""arguments": {"path": "a.rs"}}"#,
+            ],
+        );
+        assert!(
+            texts(&events).is_empty(),
+            "held back while it may be a call"
+        );
+        events.extend(state.finish());
+        assert!(texts(&events).is_empty());
+        assert_eq!(
+            tool_uses(&events),
+            [(
+                "call_recovered_0".to_string(),
+                "read_file".to_string(),
+                json!({"path": "a.rs"})
+            )]
+        );
+        assert_eq!(stop_reason(&events), Some(StopReason::ToolUse));
+    }
+
+    /// Prose streams at once; only a reply that starts like a call waits.
+    #[test]
+    fn prose_is_not_held_back() {
+        let mut state = OpenAIStreamState::new("m".into()).with_recovery(offered());
+        let first = state.on_bytes(sse(text_chunk("Here is ", None)).as_bytes());
+        assert_eq!(texts(&first), ["Here is "]);
+        let rest = state.finish();
+        assert!(tool_uses(&rest).is_empty());
+    }
+
+    /// JSON that is not a call to an offered tool stays text, in full.
+    #[test]
+    fn json_that_is_not_an_offered_call_stays_text() {
+        let mut state = OpenAIStreamState::new("m".into()).with_recovery(offered());
+        let mut events = run_stream(
+            &mut state,
+            &[r#"{"name": "rm_rf", "#, r#""arguments": {}}"#],
+        );
+        events.extend(state.finish());
+        assert!(tool_uses(&events).is_empty());
+        assert_eq!(
+            texts(&events).concat(),
+            r#"{"name": "rm_rf", "arguments": {}}"#
+        );
+        assert_eq!(stop_reason(&events), Some(StopReason::EndTurn));
+    }
+
+    /// Without offered tools (api.openai.com, Azure) nothing is held back.
+    #[test]
+    fn recovery_is_off_without_offered_tools() {
+        let mut state = OpenAIStreamState::new("m".into());
+        let first = state.on_bytes(
+            sse(text_chunk(
+                r#"{"name": "read_file", "arguments": {}}"#,
+                None,
+            ))
+            .as_bytes(),
+        );
+        assert_eq!(texts(&first).len(), 1);
+        assert!(tool_uses(&state.finish()).is_empty());
+    }
+
+    /// A native call wins: the printed text is not handled a second time.
+    #[test]
+    fn a_native_call_is_never_doubled_by_recovery() {
+        let mut state = OpenAIStreamState::new("m".into()).with_recovery(offered());
+        let printed = r#"{"name": "read_file", "arguments": {"path": "b.rs"}}"#;
+        let mut events = state.on_bytes(sse(text_chunk(printed, None)).as_bytes());
+        events.extend(
+            state.on_bytes(
+                sse(
+                    json!({"id": "c1", "choices": [{"index": 0, "delta": {"tool_calls": [
+                {"index": 0, "id": "call_9", "type": "function",
+                 "function": {"name": "read_file", "arguments": "{\"path\":\"a.rs\"}"}}
+            ]}, "finish_reason": "tool_calls"}]}),
+                )
+                .as_bytes(),
+            ),
+        );
+        events.extend(state.finish());
+        let calls = tool_uses(&events);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, "call_9");
+        assert_eq!(texts(&events).concat(), printed);
+    }
+
+    /// M-11: a streamed call with a name and no id is kept (it used to be
+    /// dropped silently); one without a name is still skipped.
+    #[test]
+    fn a_streamed_call_without_an_id_is_kept() {
+        let mut state = OpenAIStreamState::new("m".into());
+        let mut events = state.on_bytes(
+            sse(
+                json!({"id": "c1", "choices": [{"index": 0, "delta": {"tool_calls": [
+                {"index": 0, "type": "function",
+                 "function": {"name": "read_file", "arguments": "{\"path\":\"a.rs\"}"}},
+                {"index": 1, "type": "function", "function": {"arguments": "{}"}}
+            ]}, "finish_reason": "tool_calls"}]}),
+            )
+            .as_bytes(),
+        );
+        events.extend(state.finish());
+        let calls = tool_uses(&events);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(
+            (calls[0].0.as_str(), calls[0].1.as_str()),
+            ("call_0", "read_file")
+        );
+    }
+
+    fn reply(content: &str) -> OpenAIResponse {
+        serde_json::from_value(json!({
+            "id": "r1",
+            "model": "m",
+            "choices": [{"index": 0, "finish_reason": "stop",
+                         "message": {"role": "assistant", "content": content}}]
+        }))
+        .unwrap()
+    }
+
+    /// Non-streaming: recovered on an OpenAI-compatible server, never on
+    /// api.openai.com.
+    #[test]
+    fn a_printed_call_is_recovered_from_a_complete_reply() {
+        let printed =
+            "```json\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"a.rs\"}}\n```";
+        let local = OpenAIProvider::local("http://localhost:1234/v1/chat/completions".into());
+        let response = local
+            .from_openai_response(reply(printed), &offered())
+            .unwrap();
+        assert_eq!(response.stop_reason, Some(StopReason::ToolUse));
+        assert!(matches!(
+            response.content.as_slice(),
+            [ContentBlock::ToolUse { name, .. }] if name == "read_file"
+        ));
+
+        let cloud = OpenAIProvider::new(format!("{}-{}", "test", "key"));
+        let response = cloud
+            .from_openai_response(reply(printed), &offered())
+            .unwrap();
+        assert!(matches!(
+            response.content.as_slice(),
+            [ContentBlock::Text { .. }]
+        ));
     }
 }

@@ -5,6 +5,18 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
+### Unreleased — Long Replies, Cancelled Replies and Printed Tool Calls
+
+Fixes from the review of the Strata integration spec (`docs/development/STRATA_SPEC_V1.5_REVIEW.md`).
+
+- **Long replies are no longer cut at 120 s** (E-05). OpenAI-compatible, Anthropic, Gemini and Qwen used a client-wide deadline (180 s for Qwen) that also counted the time spent reading a streamed reply, so a long answer stopped mid-sentence however steadily it arrived. A non-streaming request keeps its deadline; a stream must send its headers within it, then fails only after that long without any data.
+- **Esc keeps what was shown** (M-17). The text of a reply cancelled mid-stream is stored marked incomplete, with the ⚠ notice, and never sent back to the model, like a reply cut by the server. An interrupted or cancelled reply now also stays on screen at once instead of reappearing only when the session is reloaded.
+- **Tool calls printed as text are recovered on OpenAI-compatible servers** (E-07): LM Studio, llama.cpp server, vLLM, Strata, OpenRouter and the like, never api.openai.com or Azure. The same strict rules as native Ollama apply: only a call to an offered tool with explicit arguments, the whole reply or a ```json fenced block; a call the server returned natively always wins.
+- **A streamed tool call without an id is kept** (M-11) with the id `call_<n>`; it used to vanish with no result and no notice. A call without a name is still skipped.
+- **Unparseable stream events are logged by size, not content**, for Anthropic, Gemini and Qwen too (E-12).
+
+---
+
 ### Unreleased — One Order for API Keys (Keys Stored in the Keyring Are Now Used)
 
 Every provider now takes its API key from the first of: **environment variable**, **OS keyring**, **`api_key` in `config.toml`** (ADR 0008). Before, keys saved with `crustly keyring set` were never read for Anthropic, OpenAI, Gemini, Azure or Qwen, although the README said they were.
@@ -43,7 +55,7 @@ Crustly can use [Strata](https://github.com/Niko1221/Strata), or any other OpenA
 - Server error bodies that were not `{"error": {"message": …}}` were reported as "Unknown error"; their (sanitized) text is kept.
 
 #### Not Yet Done
-Validation against a pinned Strata release, per-reply `timings`, runtime metrics, and storing the partial text of a reply cancelled with `Esc`.
+Validation against a pinned Strata release, per-reply `timings` and runtime metrics.
 
 ---
 
