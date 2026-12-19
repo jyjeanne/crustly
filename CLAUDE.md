@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Crustly is a terminal AI coding assistant written in Rust (MSRV 1.95, edition 2021; CI builds on stable), a Rust reimplementation of Crush focused on performance and low resource use. Tokio, a Ratatui/Crossterm TUI, and SQLite through sqlx (WAL mode).
 
-LLM providers live in `src/llm/provider/` and are chosen by `factory::create_provider` from the config: Anthropic, OpenAI, Gemini (also serves Gemma), Azure, Qwen, native Ollama (`ollama` feature), and llama.cpp in-process (`llama-cpp` feature, ADR 0005). Named OpenAI-compatible endpoints (`[providers.openai_compatible.<name>]`, e.g. Strata; `[providers] primary` picks the main provider by name) are served by `OpenAIProvider` in strict mode (`openai_compatible.rs`, `sse.rs`, ADR 0007, `docs/guides/STRATA_GUIDE.md`). AWS Bedrock exists only as a config entry and an `aws-bedrock` feature; there is no Bedrock provider implementation.
+LLM providers live in `src/llm/provider/` and are chosen by `factory::create_provider` from the config: Anthropic, OpenAI, Gemini (also serves Gemma), Azure, Qwen, native Ollama (`ollama` feature), and llama.cpp in-process (`llama-cpp` feature, ADR 0005). Named OpenAI-compatible endpoints (`[providers.openai_compatible.<name>]`, e.g. Strata; `[providers] primary` picks the main provider by name) are served by `OpenAIProvider` in strict mode (`openai_compatible.rs`, `sse.rs`, ADR 0007, `docs/guides/STRATA_GUIDE.md`); `crustly openai-compatible list|doctor|metrics` diagnose them (`capability.rs`, `runtime_metrics.rs`: reported only, never on the request path). AWS Bedrock exists only as a config entry and an `aws-bedrock` feature; there is no Bedrock provider implementation.
 
 ## Commands
 

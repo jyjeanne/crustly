@@ -97,6 +97,26 @@ Add what HTTP cannot show: the Strata app/engine version and release tag, the
 model pack and quantization, your `strata-<model>.json` settings, OS, GPU and
 topology (§4).
 
+The doctor also prints what the chat template says it can do, with the source
+of each answer (`Capabilities:    tools yes (detected), …`). These are hints
+from `/props`; `unknown` means the server did not say. They change nothing in
+how Crustly talks to the server.
+
+### Runtime metrics
+
+```bash
+crustly openai-compatible metrics strata              # once
+crustly openai-compatible metrics strata --watch 5    # every 5 s, Ctrl-C to stop
+crustly openai-compatible metrics strata --json
+```
+
+Reads `GET /metrics` (JSON and Prometheus forms). A value the server does not
+report shows as `unknown`. "Expert lookups in VRAM" is Strata's `hit_rate`,
+not a prompt-cache hit rate; the prompt prefix cache comes from the
+`vllm:prefix_cache_*` counters when present. The command runs on its own:
+Crustly never reads metrics while answering, so a failing `/metrics` cannot
+affect a conversation.
+
 ## 3. Behaviour
 
 | Topic | What Crustly does |
@@ -158,7 +178,8 @@ RAM. Crustly logs no prompt or reply content by default.
 - Per-reply `timings` are read with llama.cpp's names (`prompt_ms`,
   `predicted_ms`, `prompt_n`, `predicted_n`) and shown as tokens/s like native
   Ollama; if Strata names them differently they are ignored. Runtime metrics
-  (`/metrics`) are not used.
+  are read only by `crustly openai-compatible metrics`; their names are not
+  yet confirmed on a pinned release.
 
 ### Validating a Strata release
 

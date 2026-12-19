@@ -1329,3 +1329,143 @@ async fn doctor_spares_a_sleeping_server_and_reports_a_fingerprint() {
     assert_eq!(json["key_source"], "environment variable");
     assert!(!json.to_string().contains(&key));
 }
+
+// ── Runtime metrics (FR-19, UT-12, AC-20) and capabilities (FR-20, UT-11) ────
+
+fn completion_body() -> serde_json::Value {
+    serde_json::json!({
+        "id": "c1", "model": "strata",
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": "OK"},
+                     "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4}
+    })
+}
+
+#[tokio::test]
+async fn ut12_json_metrics_are_read_and_missing_ones_stay_unknown() {
+    use crustly::llm::provider::runtime_metrics;
+    let server = serve(|path| match path {
+        "/metrics" => Reply::json(
+            200,
+            serde_json::json!({"strata": {"live_tok_s": 33.0, "last_hit_rate": 0.5}}),
+        ),
+        _ => Reply::json(404, serde_json::json!({})),
+    })
+    .await;
+    let m = runtime_metrics::fetch(&server.chat_url(), None, Duration::from_secs(2))
+        .await
+        .unwrap();
+    assert_eq!(m.live_tokens_per_second, Some(33.0));
+    assert_eq!(m.expert_vram_hit_rate, Some(0.5));
+    assert_eq!(m.prefix_cache_hit_rate, None);
+    assert_eq!(m.ram_used_bytes, None);
+    assert!(m.to_string().contains("RAM used:               unknown"));
+    // On demand only: the JSON and the Prometheus form, nothing else.
+    let paths: Vec<String> = server
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|r| r.path.clone())
+        .collect();
+    assert_eq!(paths, vec!["/metrics", "/metrics"]);
+}
+
+#[tokio::test]
+async fn ut12_prometheus_metrics_are_read() {
+    use crustly::llm::provider::runtime_metrics;
+    let server = serve(|_| Reply {
+        status: 200,
+        headers: vec![("content-type".into(), "text/plain; version=0.0.4".into())],
+        delay_head_ms: 0,
+        steps: vec![Step::Write(
+            b"# TYPE strata:live_tok_s gauge\nstrata:live_tok_s 7.5\n\
+              vllm:prefix_cache_hits_total 1\nvllm:prefix_cache_queries_total 4\n"
+                .to_vec(),
+        )],
+    })
+    .await;
+    let m = runtime_metrics::fetch(&server.chat_url(), None, Duration::from_secs(2))
+        .await
+        .unwrap();
+    assert_eq!(m.live_tokens_per_second, Some(7.5));
+    assert_eq!(m.prefix_cache_hit_rate, Some(0.25));
+    assert_eq!(m.expert_vram_hit_rate, None);
+}
+
+#[tokio::test]
+async fn ac20_a_metrics_failure_never_reaches_inference() {
+    use crustly::llm::provider::runtime_metrics;
+    let server = serve(|path| match path {
+        "/metrics" => Reply::json(500, serde_json::json!({"error": {"message": "boom"}})),
+        _ => Reply::json(200, completion_body()),
+    })
+    .await;
+    let key = format!("{}-{}", "metrics", "key-12345678");
+    let err = runtime_metrics::fetch(&server.chat_url(), Some(&key), Duration::from_secs(2))
+        .await
+        .unwrap_err();
+    assert_eq!(err.to_string(), "metrics unavailable: HTTP 500");
+    assert!(!err.to_string().contains(&key));
+
+    let reply = instance(&server, Some(&key))
+        .complete(request())
+        .await
+        .unwrap();
+    assert!(matches!(&reply.content[0], ContentBlock::Text { text } if text == "OK"));
+}
+
+#[tokio::test]
+async fn ut11_doctor_reports_template_capabilities_with_provenance() {
+    use crustly::llm::provider::capability::Cap;
+    let server = serve(|path| match path {
+        "/v1/models" => Reply::json(200, serde_json::json!({"data": [{"id": "strata"}]})),
+        "/props" => Reply::json(
+            200,
+            serde_json::json!({
+                "build_info": "b6000",
+                "model_path": "/home/someone/packs/model-q4.gguf",
+                "chat_template": "{{ messages }}",
+                "chat_template_caps": {"supports_tools": false, "supports_system_role": true}
+            }),
+        ),
+        "/health" => Reply::json(200, serde_json::json!({"status": "ok"})),
+        _ => Reply::json(200, completion_body()),
+    })
+    .await;
+    let d = oc::diagnose(&target(&server.base, None), true).await;
+    let caps = &d.capabilities;
+    assert_eq!(caps.model.tools, Cap::Detected(false));
+    assert_eq!(caps.model.system_role, Cap::Detected(true));
+    assert_eq!(caps.model.parallel_tool_calls, Cap::Unknown);
+    assert_eq!(caps.runtime.chat_completions, Cap::Verified(true));
+    assert_eq!(caps.fingerprint.engine_version.as_deref(), Some("b6000"));
+    assert_eq!(caps.fingerprint.model.as_deref(), Some("strata"));
+    assert_eq!(
+        caps.fingerprint.model_file.as_deref(),
+        Some("model-q4.gguf")
+    );
+    assert!(d
+        .warnings
+        .iter()
+        .any(|w| w.contains("does not support tools")));
+    let text = d.to_string();
+    assert!(
+        text.contains("Capabilities:    tools no (detected)"),
+        "{text}"
+    );
+    // A negative is reported, not acted on: the doctor still passes.
+    assert!(d.is_ok());
+
+    let json = d.to_json();
+    assert_eq!(
+        json["capabilities"]["model"]["tools"],
+        serde_json::json!({"source": "detected", "value": false})
+    );
+    assert_eq!(
+        json["capabilities"]["model"]["parallel_tool_calls"],
+        serde_json::json!({"source": "unknown"})
+    );
+    assert_eq!(json["fingerprint"]["model_file"], "model-q4.gguf");
+    assert!(!json.to_string().contains("someone"));
+}

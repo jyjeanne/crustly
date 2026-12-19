@@ -442,6 +442,19 @@ pub enum OpenAICompatibleCommands {
         #[arg(long)]
         json: bool,
     },
+    /// Read the server's runtime metrics (`GET /metrics`) once, or every
+    /// N seconds with --watch. Never part of a request: a failure here
+    /// cannot affect inference. Missing values show as unknown.
+    Metrics {
+        /// Instance name; may be omitted when only one is configured
+        name: Option<String>,
+        /// Print the metrics as JSON (names and numbers only)
+        #[arg(long)]
+        json: bool,
+        /// Read again every SECONDS (at least 1) until interrupted
+        #[arg(long, value_name = "SECONDS")]
+        watch: Option<u64>,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -1045,19 +1058,7 @@ async fn cmd_openai_compatible(
             inference,
             json,
         } => {
-            let name = match name {
-                Some(name) => name,
-                None if instances.len() == 1 => {
-                    instances.keys().next().cloned().unwrap_or_default()
-                }
-                None if instances.is_empty() => {
-                    anyhow::bail!("no [providers.openai_compatible.<name>] section is configured")
-                }
-                None => anyhow::bail!(
-                    "several instances are configured ({}); name one",
-                    instances.keys().cloned().collect::<Vec<_>>().join(", ")
-                ),
-            };
+            let name = pick_instance(instances, name)?;
             let cfg = instances
                 .get(&name)
                 .with_context(|| format!("no [providers.openai_compatible.{name}] section"))?;
@@ -1086,6 +1087,55 @@ async fn cmd_openai_compatible(
                 anyhow::bail!("{name}: at least one check failed")
             }
         }
+        OpenAICompatibleCommands::Metrics { name, json, watch } => {
+            use crate::llm::provider::runtime_metrics;
+            let name = pick_instance(instances, name)?;
+            let cfg = instances
+                .get(&name)
+                .with_context(|| format!("no [providers.openai_compatible.{name}] section"))?;
+            let endpoint = oc::normalize_chat_endpoint(&cfg.endpoint).map_err(|e| {
+                anyhow::anyhow!("[providers.openai_compatible.{name}] endpoint: {e}")
+            })?;
+            let key = oc::resolve_api_key_from_system(&name, cfg).map(oc::ResolvedKey::into_value);
+            let timeout = oc::HttpTimeouts::from(&cfg.timeouts)
+                .response_headers
+                .min(std::time::Duration::from_secs(10));
+            loop {
+                match runtime_metrics::fetch(&endpoint, key.as_deref(), timeout).await {
+                    Ok(metrics) if json => println!("{}", serde_json::to_string(&metrics)?),
+                    Ok(metrics) if metrics.is_empty() => {
+                        println!("{name}: /metrics answered with no value it recognises")
+                    }
+                    Ok(metrics) => println!("{metrics}"),
+                    Err(e) if watch.is_none() => anyhow::bail!("{name}: {e}"),
+                    Err(e) => eprintln!("{name}: {e}"),
+                }
+                let Some(seconds) = watch else { break };
+                tokio::time::sleep(std::time::Duration::from_secs(seconds.max(1))).await;
+                if !json {
+                    println!();
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+/// The instance a command names, or the only one configured.
+fn pick_instance(
+    instances: &std::collections::BTreeMap<String, crate::config::OpenAICompatibleConfig>,
+    name: Option<String>,
+) -> Result<String> {
+    match name {
+        Some(name) => Ok(name),
+        None if instances.len() == 1 => Ok(instances.keys().next().cloned().unwrap_or_default()),
+        None if instances.is_empty() => {
+            anyhow::bail!("no [providers.openai_compatible.<name>] section is configured")
+        }
+        None => anyhow::bail!(
+            "several instances are configured ({}); name one",
+            instances.keys().cloned().collect::<Vec<_>>().join(", ")
+        ),
     }
 }
 
