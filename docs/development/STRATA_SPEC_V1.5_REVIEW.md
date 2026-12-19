@@ -5,6 +5,7 @@
 | Reviewed document | `strata-integration-spec-v1.5.md` (1,159 lines) |
 | Crustly baseline | branch `master`, commit `f5eb2d19`, rustc 1.97.0 |
 | Method | Every **[C-Crustly]** and **[V]** statement about Crustly was checked against the source. Strata statements (**[C-Strata]**) could not be checked: no Strata release was run (no GPU, no pinned release in this environment). |
+| Follow-up | The corrected specification is `STRATA_INTEGRATION_SPEC_V1.6.md` (Appendix D maps every finding to its section). |
 | Outcome | 14 errors (wrong facts or internal contradictions), 21 gaps (missing information), answers to OQ-01…OQ-04 and OQ-11, and the implementation choices made where the spec left a decision open. |
 
 Severity: **High** = would lead to a wrong implementation or a regression; **Medium** = ambiguity an implementer must resolve; **Low** = editorial.
