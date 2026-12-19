@@ -29,6 +29,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 const DEFAULT_GEMINI_API_URL: &str = "https://generativelanguage.googleapis.com/v1beta";
+/// Total deadline of a non-streaming request; for a stream, the deadline of
+/// its headers and the longest silence between chunks (`deadline`, E-05).
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const DEFAULT_POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(90);
@@ -46,7 +48,6 @@ impl GeminiProvider {
     /// Create a new Gemini provider using the official Google AI API.
     pub fn new(api_key: String) -> Self {
         let client = Client::builder()
-            .timeout(DEFAULT_TIMEOUT)
             .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
             .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
             .pool_max_idle_per_host(2)
@@ -506,9 +507,9 @@ fn parse_gemini_sse(text: &str, model: &str) -> Vec<StreamEvent> {
             }
             Err(e) => {
                 tracing::warn!(
-                    "Failed to parse Gemini stream chunk: {}. Data: {}",
+                    "Failed to parse Gemini stream chunk: {} ({} bytes)",
                     e,
-                    json_str.chars().take(200).collect::<String>()
+                    json_str.len()
                 );
             }
         }
@@ -574,6 +575,7 @@ impl Provider for GeminiProvider {
                     .post(&url)
                     .headers(self.headers()?)
                     .json(&gemini_request)
+                    .timeout(DEFAULT_TIMEOUT)
                     .send()
                     .await?;
 
@@ -608,13 +610,14 @@ impl Provider for GeminiProvider {
 
         let response = retry_with_backoff(
             || async {
-                let response = self
-                    .client
-                    .post(&url)
-                    .headers(self.headers()?)
-                    .json(&gemini_request)
-                    .send()
-                    .await?;
+                let response = super::deadline::send_streaming(
+                    self.client
+                        .post(&url)
+                        .headers(self.headers()?)
+                        .json(&gemini_request),
+                    DEFAULT_TIMEOUT,
+                )
+                .await?;
 
                 if !response.status().is_success() {
                     return Err(self.handle_error(response).await);
@@ -626,18 +629,7 @@ impl Provider for GeminiProvider {
         )
         .await?;
 
-        let byte_stream = response.bytes_stream();
-        let mut raw_bytes = Vec::<u8>::new();
-        {
-            use futures::StreamExt as _;
-            let mut bs = byte_stream;
-            while let Some(chunk_result) = bs.next().await {
-                match chunk_result {
-                    Ok(chunk) => raw_bytes.extend_from_slice(&chunk),
-                    Err(e) => return Err(ProviderError::StreamError(e.to_string())),
-                }
-            }
-        }
+        let raw_bytes = super::deadline::collect_body(response, DEFAULT_TIMEOUT).await?;
 
         let text = String::from_utf8_lossy(&raw_bytes);
         let events = parse_gemini_sse(&text, &model);

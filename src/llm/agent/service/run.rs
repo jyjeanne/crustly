@@ -42,6 +42,8 @@ pub(super) struct AgentRun<'a> {
     pub chunk_tx: Option<&'a mpsc::UnboundedSender<String>>,
     pub cancel: &'a CancellationToken,
     pub pipeline: Pipeline,
+    /// The text of the reply in flight, kept when the request is cancelled.
+    pub partial: &'a super::PartialReply,
 }
 
 /// How a request ended.
@@ -413,11 +415,17 @@ impl AgentRun<'_> {
                 request,
                 self.chunk_tx,
                 &self.model_name,
+                Some(self.partial),
             );
+            self.partial.clear();
             let outcome = tokio::select! {
                 outcome = call => outcome,
+                // `partial` keeps the text streamed so far.
                 _ = self.cancel.cancelled() => return Err(AgentError::Cancelled),
             };
+            // The call ended on its own: a complete reply, or an error that
+            // carries its own partial text.
+            self.partial.clear();
             let error = match outcome {
                 Ok(response) => return Ok((response, budget)),
                 Err(e) => e,

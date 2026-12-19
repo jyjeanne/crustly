@@ -19,6 +19,7 @@ pub use types::*;
 // Provider implementations
 pub mod anthropic;
 pub mod azure;
+pub mod deadline;
 pub mod factory;
 pub mod gemini;
 #[cfg(feature = "gguf-management")]
