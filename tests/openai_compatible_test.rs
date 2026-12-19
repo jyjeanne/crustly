@@ -515,6 +515,18 @@ fn ac03_instance_does_not_displace_cloud_openai() {
         create_provider(&overridden).unwrap().default_model(),
         "qwen"
     );
+
+    // `primary` spelled as `create_named_provider` accepts it: `--model`
+    // reaches the instance it selects, not another provider.
+    let mut prefixed: Config = toml::from_str(&format!(
+        "[providers]\nprimary = \"openai_compatible.strata\"\n{with_instance}"
+    ))
+    .unwrap();
+    assert_eq!(
+        prefixed.providers.override_default_model("qwen").as_deref(),
+        Some("strata")
+    );
+    assert_eq!(create_provider(&prefixed).unwrap().default_model(), "qwen");
 }
 
 #[test]

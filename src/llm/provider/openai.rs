@@ -994,7 +994,7 @@ impl Provider for OpenAIProvider {
                     Ok(next) => next,
                     Err(_) => {
                         return Some((
-                            vec![Err(ProviderError::Timeout(idle.as_secs()))],
+                            state.failed(ProviderError::Timeout(idle.as_secs())),
                             (bytes, None),
                         ))
                     }
@@ -1003,7 +1003,7 @@ impl Provider for OpenAIProvider {
                     Some(Ok(chunk)) => {
                         let mut events = ok_events(state.on_bytes(&chunk));
                         if let Some(error) = state.error.take() {
-                            events.push(Err(error));
+                            events.extend(state.failed(error));
                         } else if !state.done {
                             return Some((events, (bytes, Some(state))));
                         } else {
@@ -1013,11 +1013,11 @@ impl Provider for OpenAIProvider {
                         }
                         events
                     }
-                    Some(Err(e)) if strict => vec![Err(ProviderError::IncompleteResponse {
+                    Some(Err(e)) if strict => state.failed(ProviderError::IncompleteResponse {
                         reason: format!("the connection was lost mid-reply ({})", e.without_url()),
                         partial_text: String::new(),
-                    })],
-                    Some(Err(e)) => vec![Err(ProviderError::StreamError(e.to_string()))],
+                    }),
+                    Some(Err(e)) => state.failed(ProviderError::StreamError(e.to_string())),
                     None => state.finish_checked(),
                 };
                 Some((events, (bytes, None)))
@@ -1659,27 +1659,42 @@ impl OpenAIStreamState {
         }
         let mut out = ok_events(events);
         if let Some(error) = self.error.take() {
-            out.push(Err(error));
+            out.extend(self.failed(error));
             return out;
         }
         if self.strict {
             // Receiving some content is not success: the server must say the
             // reply is over.
             if !self.done && self.finish_reason.is_none() {
-                out.push(Err(ProviderError::IncompleteResponse {
-                    reason: "the stream ended before the server signalled the end of the \
+                out.extend(
+                    self.failed(ProviderError::IncompleteResponse {
+                        reason: "the stream ended before the server signalled the end of the \
                              reply (no [DONE] and no finish reason)"
-                        .to_string(),
-                    partial_text: String::new(),
-                }));
+                            .to_string(),
+                        partial_text: String::new(),
+                    }),
+                );
                 return out;
             }
             if let Err(error) = self.check_tool_calls() {
-                out.push(Err(error));
+                out.extend(self.failed(error));
                 return out;
             }
         }
         out.extend(ok_events(self.closing_events()));
+        out
+    }
+
+    /// The events of a reply that fails with `error`: the text held back as
+    /// a possible printed call first, as plain text (a failed reply is never
+    /// a call, and the agent keeps its text as the partial reply), then the
+    /// error.
+    fn failed(&mut self, error: ProviderError) -> Vec<Result<StreamEvent>> {
+        let mut events = Vec::new();
+        let text = std::mem::take(&mut self.withheld);
+        self.emit_text(text, &mut events);
+        let mut out = ok_events(events);
+        out.push(Err(error));
         out
     }
 
@@ -2257,6 +2272,28 @@ mod streaming_tests {
             )]
         );
         assert_eq!(stop_reason(&events), Some(StopReason::ToolUse));
+    }
+
+    /// A reply cut while its start was held back as a possible call keeps
+    /// that text, ahead of the error, so it reaches the partial reply.
+    #[test]
+    fn held_back_text_is_released_when_the_reply_fails() {
+        let mut state = OpenAIStreamState::new("m".into())
+            .with_strict(true)
+            .with_recovery(offered());
+        let first = state.on_bytes(sse(text_chunk("```rust\nfn main() {}", None)).as_bytes());
+        assert!(texts(&first).is_empty(), "held back while it may be a call");
+        let rest = state.finish_checked();
+        let error_at = rest.iter().position(Result::is_err).expect("an error");
+        let before: Vec<StreamEvent> = rest[..error_at]
+            .iter()
+            .filter_map(|e| e.as_ref().ok().cloned())
+            .collect();
+        assert_eq!(texts(&before).concat(), "```rust\nfn main() {}");
+        assert!(matches!(
+            rest[error_at],
+            Err(ProviderError::IncompleteResponse { .. })
+        ));
     }
 
     /// Prose streams at once; only a reply that starts like a call waits.

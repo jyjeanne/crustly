@@ -197,7 +197,9 @@ impl MemoryRepository {
     }
 
     /// User and assistant messages of a session after `sequence`, in order:
-    /// (sequence, role, text). Tool output is stored apart and not read here.
+    /// (sequence, role, text). Tool output is stored apart and not read here,
+    /// and neither is an interrupted reply (`incomplete`): it is never sent
+    /// back to a model.
     pub async fn turns_after(
         &self,
         session: Uuid,
@@ -206,6 +208,7 @@ impl MemoryRepository {
         let rows = sqlx::query(
             "SELECT sequence, role, content FROM messages \
              WHERE session_id = ? AND sequence > ? AND role IN ('user', 'assistant') \
+             AND incomplete = 0 \
              ORDER BY sequence",
         )
         .bind(session.to_string())

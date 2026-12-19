@@ -5040,5 +5040,13 @@ mod tests {
                 if content.contains("Expected arguments"))
         });
         assert!(refused, "the model is told the expected arguments");
+        // The refused call is replayed with an object input: Anthropic,
+        // Gemini and Ollama reject a tool use whose input is a string.
+        let replayed = second
+            .messages
+            .iter()
+            .flat_map(|m| &m.content)
+            .all(|b| !matches!(b, ContentBlock::ToolUse { input, .. } if !input.is_object()));
+        assert!(replayed, "no tool use with a non-object input is replayed");
     }
 }

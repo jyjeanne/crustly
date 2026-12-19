@@ -237,7 +237,7 @@ impl AgentRun<'_> {
 
             self.context.add_message(Message {
                 role: Role::Assistant,
-                content: response.content.clone(),
+                content: history_content(&response.content),
             });
             self.context.add_message(Message {
                 role: Role::User,
@@ -550,7 +550,7 @@ impl AgentRun<'_> {
                 .collect();
             self.context.add_message(Message {
                 role: Role::Assistant,
-                content: pending.content.clone(),
+                content: history_content(&pending.content),
             });
             if !not_run.is_empty() {
                 self.context.add_message(Message {
@@ -602,6 +602,28 @@ impl AgentRun<'_> {
             (Err(e), None) => Err(AgentError::Provider(e)),
         }
     }
+}
+
+/// A reply as it goes back into the history. A call whose arguments did not
+/// parse is kept with its raw text as input so that it is refused, never run
+/// (see `parse_tool_arguments`); replayed as is, that text would make every
+/// later request fail on the providers that require the input of a tool use
+/// to be an object (Anthropic, Gemini, Ollama). The refusal already sits in
+/// its tool result, so the call is replayed with `{}`.
+fn history_content(content: &[ContentBlock]) -> Vec<ContentBlock> {
+    content
+        .iter()
+        .map(|block| match block {
+            ContentBlock::ToolUse { id, name, input } if !input.is_object() => {
+                ContentBlock::ToolUse {
+                    id: id.clone(),
+                    name: name.clone(),
+                    input: serde_json::json!({}),
+                }
+            }
+            other => other.clone(),
+        })
+        .collect()
 }
 
 fn log_blocks(response: &LLMResponse) {

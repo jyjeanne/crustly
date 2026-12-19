@@ -917,10 +917,17 @@ impl ProviderConfigs {
         // `[providers] primary` naming an instance, then the first enabled
         // instance: the same order as `create_provider`.
         let instance = match self.primary.as_deref() {
-            Some(primary) => self
-                .openai_compatible
-                .contains_key(primary)
-                .then(|| primary.to_string()),
+            // Named as `create_named_provider` reads it: trimmed, with or
+            // without the `openai_compatible.` prefix.
+            Some(primary) => {
+                let primary = primary.trim();
+                let primary = primary
+                    .strip_prefix("openai_compatible.")
+                    .unwrap_or(primary);
+                self.openai_compatible
+                    .contains_key(primary)
+                    .then(|| primary.to_string())
+            }
             None => self
                 .openai_compatible
                 .iter()

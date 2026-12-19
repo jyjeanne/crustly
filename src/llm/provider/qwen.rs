@@ -1533,6 +1533,13 @@ impl Provider for QwenProvider {
         "qwen"
     }
 
+    /// A `base_url` on this machine or a private network (vLLM, LM Studio);
+    /// DashScope is not local.
+    fn is_local(&self) -> bool {
+        reqwest::Url::parse(&self.base_url)
+            .is_ok_and(|url| super::openai_compatible::endpoint_is_local(&url))
+    }
+
     fn default_model(&self) -> &str {
         self.custom_default_model.as_deref().unwrap_or("qwen3-8b")
     }
@@ -1870,6 +1877,17 @@ struct QwenError {
 mod tests {
     use super::*;
     use futures::stream::StreamExt;
+
+    /// A local deployment counts as local, so a cloud `[fallback]` is
+    /// announced (FR-14); DashScope does not.
+    #[test]
+    fn a_local_base_url_is_local() {
+        assert!(QwenProvider::local("http://localhost:8000/v1/chat/completions".into()).is_local());
+        assert!(
+            QwenProvider::local("http://192.168.1.9:8000/v1/chat/completions".into()).is_local()
+        );
+        assert!(!QwenProvider::dashscope_intl(format!("{}-{}", "test", "key")).is_local());
+    }
 
     #[test]
     fn find_after_ignores_a_match_before_start() {
