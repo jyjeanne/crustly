@@ -1247,3 +1247,42 @@ async fn ac17_connection_diagnostic() {
     assert!(d.to_string().contains("qwen-pack (unloaded)"));
     assert_eq!(d.health, Health::Unknown);
 }
+
+/// ADR 0008: the diagnostic names where the key came from and never prints
+/// it, even when the server echoes it back in an error.
+#[tokio::test]
+async fn doctor_output_never_contains_the_key() {
+    let key = format!("{}-{}", "echoed", "key-9876543210abcdef");
+    let echoed = key.clone();
+    let server = serve(move |path| match path {
+        "/v1/models" => Reply::json(
+            401,
+            serde_json::json!({"error": {"message": format!("invalid api key {echoed}")}}),
+        ),
+        _ => Reply::json(
+            401,
+            serde_json::json!({"error": {"message": format!("Bearer {echoed} rejected")}}),
+        ),
+    })
+    .await;
+    let d = oc::diagnose(&target(&server.base, Some(&key)), true).await;
+    let text = d.to_string();
+    assert_eq!(d.auth, AuthState::Failed(401));
+    assert!(!text.contains(&key), "{text}");
+    assert!(!text.contains("9876543210abcdef"), "{text}");
+    assert!(!format!("{d:?}").contains(&key));
+
+    let accepted = serve(|path| match path {
+        "/v1/models" => Reply::json(200, serde_json::json!({"data": [{"id": "m"}]})),
+        _ => Reply::json(
+            200,
+            completion(serde_json::json!({"role": "assistant", "content": "OK"})),
+        ),
+    })
+    .await;
+    let d = oc::diagnose(&target(&accepted.base, Some(&key)), true).await;
+    let text = d.to_string();
+    assert_eq!(d.auth, AuthState::Accepted);
+    assert!(text.contains("environment variable"), "{text}");
+    assert!(!text.contains(&key), "{text}");
+}

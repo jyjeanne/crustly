@@ -249,23 +249,8 @@ impl From<&OpenAICompatibleTimeouts> for HttpTimeouts {
 
 // ── API key ──────────────────────────────────────────────────────────────────
 
-/// Where an instance's key came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum KeySource {
-    Keyring,
-    Environment,
-    ConfigFile,
-}
-
-impl KeySource {
-    pub fn label(self) -> &'static str {
-        match self {
-            KeySource::Keyring => "OS keyring",
-            KeySource::Environment => "environment variable",
-            KeySource::ConfigFile => "config file",
-        }
-    }
-}
+use crate::config::credentials::{self, KeyLookup, KeySpec};
+pub use crate::config::credentials::{KeySource, ResolvedKey};
 
 /// `STRATA_API_KEY` for an instance named `strata`.
 pub fn default_api_key_env(name: &str) -> String {
@@ -275,46 +260,40 @@ pub fn default_api_key_env(name: &str) -> String {
 /// The keyring entry of an instance: `crustly keyring set strata KEY` stores
 /// `strata_api_key`.
 pub fn keyring_entry(name: &str) -> String {
-    format!("{}_api_key", name.to_ascii_lowercase())
+    credentials::keyring_entry(name)
 }
 
-/// The key of instance `name`: keyring entry, then environment variable,
-/// then the config file. Blank values count as absent. `keyring` and `env`
-/// are the lookups, injectable for tests.
-pub fn resolve_api_key(
-    name: &str,
-    cfg: &OpenAICompatibleConfig,
-    keyring: impl Fn(&str) -> Option<String>,
-    env: impl Fn(&str) -> Option<String>,
-) -> Option<(String, KeySource)> {
-    let present = |v: Option<String>| v.map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
-    if let Some(key) = present(keyring(&keyring_entry(name))) {
-        return Some((key, KeySource::Keyring));
-    }
+/// Where the key of instance `name` may live: `api_key_env` (default
+/// `<NAME>_API_KEY`), the keyring entry `<name>_api_key`, `api_key`.
+pub fn key_spec(name: &str, cfg: &OpenAICompatibleConfig) -> KeySpec {
     let var = cfg
         .api_key_env
         .clone()
         .unwrap_or_else(|| default_api_key_env(name));
-    if let Some(key) = present(env(&var)) {
-        return Some((key, KeySource::Environment));
+    KeySpec {
+        provider: name.to_string(),
+        env_vars: vec![var],
+        keyring_entry: keyring_entry(name),
     }
-    present(cfg.api_key.clone()).map(|k| (k, KeySource::ConfigFile))
 }
 
-/// [`resolve_api_key`] with the OS keyring and the process environment.
+/// The key of instance `name`, by the rule every provider follows
+/// (ADR 0008): environment variable, then keyring entry, then the config
+/// file. Blank values count as absent.
+pub fn resolve_api_key(
+    name: &str,
+    cfg: &OpenAICompatibleConfig,
+    lookup: &dyn KeyLookup,
+) -> Option<ResolvedKey> {
+    credentials::resolve(&key_spec(name, cfg), cfg.api_key.as_deref(), lookup)
+}
+
+/// [`resolve_api_key`] with the process environment and the OS keyring.
 pub fn resolve_api_key_from_system(
     name: &str,
     cfg: &OpenAICompatibleConfig,
-) -> Option<(String, KeySource)> {
-    resolve_api_key(
-        name,
-        cfg,
-        |entry| {
-            crate::config::SecretString::from_keyring_optional(entry)
-                .map(|s| s.expose_secret().to_string())
-        },
-        |var| std::env::var(var).ok(),
-    )
+) -> Option<ResolvedKey> {
+    resolve_api_key(name, cfg, &credentials::SystemLookup)
 }
 
 // ── Server messages ──────────────────────────────────────────────────────────
@@ -996,41 +975,41 @@ mod tests {
         }
     }
 
-    /// UT-03: keyring, then environment, then config file; blanks are absent.
+    /// UT-03: environment, then keyring, then config file; blanks are absent.
     #[test]
     fn key_resolution_precedence() {
+        use crate::config::credentials::tests::FakeLookup;
         let k1 = format!("key-{}", "one");
         let k2 = format!("key-{}", "two");
         let k3 = format!("key-{}", "three");
-        let none = |_: &str| None;
         let c = cfg(Some(&k3), None);
+        let got = |lookup: &FakeLookup, c: &OpenAICompatibleConfig| {
+            resolve_api_key("strata", c, lookup).map(|k| (k.expose().to_string(), k.source))
+        };
 
-        let from_keyring = resolve_api_key(
-            "strata",
-            &c,
-            |e| (e == "strata_api_key").then(|| k1.clone()),
-            |_| Some(k2.clone()),
-        );
-        assert_eq!(from_keyring, Some((k1.clone(), KeySource::Keyring)));
+        let both = FakeLookup::default()
+            .with_keyring("strata_api_key", &k1)
+            .with_env("STRATA_API_KEY", &k2);
+        assert_eq!(got(&both, &c), Some((k2.clone(), KeySource::Environment)));
 
-        let from_env = resolve_api_key("strata", &c, none, |v| {
-            (v == "STRATA_API_KEY").then(|| k2.clone())
-        });
-        assert_eq!(from_env, Some((k2.clone(), KeySource::Environment)));
+        let keyring = FakeLookup::default()
+            .with_keyring("strata_api_key", &k1)
+            .with_env("STRATA_API_KEY", "  ");
+        assert_eq!(got(&keyring, &c), Some((k1.clone(), KeySource::Keyring)));
 
-        let from_file = resolve_api_key("strata", &c, none, |_| Some("  ".into()));
-        assert_eq!(from_file, Some((k3, KeySource::ConfigFile)));
+        let none = FakeLookup::default();
+        assert_eq!(got(&none, &c), Some((k3, KeySource::ConfigFile)));
 
         let custom_env = cfg(None, Some("MY_KEY"));
-        let r = resolve_api_key("strata", &custom_env, none, |v| {
-            (v == "MY_KEY").then(|| k2.clone())
-        });
-        assert_eq!(r, Some((k2, KeySource::Environment)));
-
+        let custom = FakeLookup::default()
+            .with_env("MY_KEY", &k2)
+            .with_env("STRATA_API_KEY", &k1);
         assert_eq!(
-            resolve_api_key("strata", &cfg(None, None), none, none),
-            None
+            got(&custom, &custom_env),
+            Some((k2, KeySource::Environment))
         );
+
+        assert_eq!(got(&none, &cfg(None, None)), None);
         assert_eq!(default_api_key_env("my-strata"), "MY_STRATA_API_KEY");
     }
 

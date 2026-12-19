@@ -44,8 +44,8 @@ default_model = "qwen2.5-coder-7b-instruct"
 # context_window = 32768                  # optional; else discovered, else 8192
 # discover       = true                   # ask GET /props, /v1/models at start-up
 # # local = true                          # default: derived from the host
-# # API key (optional): keyring `crustly keyring set strata KEY`, then
-# # STRATA_API_KEY (or api_key_env = "..."), then api_key = "..." here.
+# # API key (optional): STRATA_API_KEY (or api_key_env = "..."), then the
+# # keyring (`crustly keyring set strata KEY`), then api_key = "..." here.
 #
 # [providers.openai_compatible.strata.timeouts]
 # connect_seconds          = 10
