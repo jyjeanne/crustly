@@ -296,6 +296,51 @@ pub fn resolve_api_key_from_system(
     resolve_api_key(name, cfg, &credentials::SystemLookup)
 }
 
+// ── Per-reply timings ────────────────────────────────────────────────────────
+
+/// What a reply's `timings` object says (spec v1.6 §12.2, ADR-012).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReplyTimings {
+    pub perf: super::types::PerfMetrics,
+    /// `prompt_n`: prompt tokens evaluated for this reply.
+    pub prompt_tokens: Option<u32>,
+    /// `predicted_n`: tokens generated.
+    pub output_tokens: Option<u32>,
+}
+
+/// Read a `timings` object in the llama.cpp server shape, which Strata is
+/// expected to share (field names unconfirmed: OQ-09): `prompt_n`,
+/// `prompt_ms`, `predicted_n`, `predicted_ms`. Every field is optional; a
+/// missing or malformed one stays unknown (`None`), never zero. `None` when
+/// neither duration is present.
+pub fn timings_from_value(value: &Value) -> Option<ReplyTimings> {
+    let obj = value.as_object()?;
+    let num = |key: &str| {
+        obj.get(key)
+            .and_then(Value::as_f64)
+            .filter(|n| n.is_finite() && *n >= 0.0)
+    };
+    let ms = |key: &str| num(key).map(|n| n.round() as u64);
+    let count = |key: &str| num(key).and_then(|n| u32::try_from(n.round() as u64).ok());
+
+    let prompt_ms = ms("prompt_ms");
+    let predicted_ms = ms("predicted_ms");
+    if prompt_ms.is_none() && predicted_ms.is_none() {
+        return None;
+    }
+    Some(ReplyTimings {
+        perf: super::types::PerfMetrics {
+            load_duration_ms: None,
+            prompt_eval_duration_ms: prompt_ms,
+            eval_duration_ms: predicted_ms,
+            total_duration_ms: prompt_ms.zip(predicted_ms).map(|(p, g)| p + g),
+            model_was_loaded: None,
+        },
+        prompt_tokens: count("prompt_n"),
+        output_tokens: count("predicted_n"),
+    })
+}
+
 // ── Server messages ──────────────────────────────────────────────────────────
 
 static BEARER: LazyLock<Regex> =
@@ -435,6 +480,22 @@ pub fn context_from_props(props: &Value) -> Option<u32> {
     .find_map(as_positive_u32)
 }
 
+/// The engine version `GET /props` reports: `build_info` (llama.cpp
+/// server), else `version`, `engine_version` or `server_version`. At most
+/// 100 characters, sanitized.
+pub fn server_version_from_props(props: &Value) -> Option<String> {
+    ["build_info", "version", "engine_version", "server_version"]
+        .iter()
+        .find_map(|k| props.get(*k).and_then(Value::as_str))
+        .map(|v| {
+            sanitize_server_message(v, None)
+                .chars()
+                .take(100)
+                .collect::<String>()
+        })
+        .filter(|v| !v.trim().is_empty())
+}
+
 /// What `GET /v1/models` says about the loaded model. Unknown fields stay
 /// unknown (`None`), never zero.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -568,6 +629,9 @@ pub enum Health {
     Healthy,
     Unavailable(u16),
     Unknown,
+    /// Not asked, so as not to wake a sleeping or unloaded model: whether
+    /// `/health` can load one is not documented (spec v1.6 OQ-16).
+    NotChecked(&'static str),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -592,10 +656,60 @@ pub struct Diagnosis {
     pub label: String,
     pub inference: InferenceState,
     pub key_source: Option<KeySource>,
+    /// Engine version from `GET /props`, for the compatibility baseline
+    /// (spec v1.6 §2.3, AC-21).
+    pub server_version: Option<String>,
+    /// `GET /props` says the server is sleeping (idle unload).
+    pub sleeping: Option<bool>,
     pub warnings: Vec<String>,
 }
 
 impl Diagnosis {
+    /// The compatibility fingerprint as JSON (`doctor --json`): what a test
+    /// report must record about this endpoint. Never carries the key.
+    pub fn to_json(&self) -> Value {
+        let model = self.model.as_ref();
+        serde_json::json!({
+            "crustly_version": env!("CARGO_PKG_VERSION"),
+            "instance": self.name,
+            "endpoint": self.endpoint,
+            "protocol": "openai_chat_completions",
+            "reachable": self.reachability == Reachability::Reachable,
+            "authentication": match &self.auth {
+                AuthState::Accepted => "accepted".to_string(),
+                AuthState::NotRequired => "not_required".to_string(),
+                AuthState::Failed(status) => format!("failed_{status}"),
+                AuthState::NotConfigured => "not_configured".to_string(),
+                AuthState::Unknown => "unknown".to_string(),
+            },
+            "key_source": self.key_source.map(KeySource::label),
+            "host_check": match &self.host_check {
+                HostCheck::Accepted => "accepted",
+                HostCheck::Rejected(_) => "rejected",
+                HostCheck::Unknown => "unknown",
+            },
+            "health": match &self.health {
+                Health::Healthy => "healthy".to_string(),
+                Health::Unavailable(status) => format!("unavailable_{status}"),
+                Health::Unknown => "unknown".to_string(),
+                Health::NotChecked(_) => "not_checked".to_string(),
+            },
+            "server_version": self.server_version,
+            "sleeping": self.sleeping,
+            "loaded_model": model.and_then(|m| m.id.clone()),
+            "model_unloaded": model.map(|m| m.unloaded),
+            "context_limit": self.context,
+            "configured_context": self.configured_context,
+            "model_label": self.label,
+            "inference": match &self.inference {
+                InferenceState::Successful => "successful",
+                InferenceState::Failed(_) => "failed",
+                InferenceState::NotExecuted => "not_executed",
+            },
+            "ok": self.is_ok(),
+        })
+    }
+
     /// Whether every check that ran passed.
     pub fn is_ok(&self) -> bool {
         self.reachability == Reachability::Reachable
@@ -630,6 +744,7 @@ impl std::fmt::Display for Diagnosis {
             Health::Healthy => "healthy".to_string(),
             Health::Unavailable(status) => format!("unavailable (HTTP {status})"),
             Health::Unknown => "unknown".to_string(),
+            Health::NotChecked(why) => format!("not checked ({why})"),
         };
         let model = match &self.model {
             Some(m) if m.unloaded => format!("{} (unloaded)", m.id.as_deref().unwrap_or("?")),
@@ -653,6 +768,11 @@ impl std::fmt::Display for Diagnosis {
         writeln!(f, "Authentication:  {auth}")?;
         writeln!(f, "Host check:      {host}")?;
         writeln!(f, "Runtime health:  {health}")?;
+        writeln!(
+            f,
+            "Server version:  {}",
+            self.server_version.as_deref().unwrap_or("unknown")
+        )?;
         writeln!(f, "Loaded model:    {model}")?;
         writeln!(f, "Context limit:   {context}")?;
         writeln!(f, "Selected label:  {}", self.label)?;
@@ -703,6 +823,8 @@ pub async fn diagnose(target: &DoctorTarget, run_inference: bool) -> Diagnosis {
         label: target.label.clone(),
         inference: InferenceState::NotExecuted,
         key_source: target.key_source,
+        server_version: None,
+        sleeping: None,
         warnings: exposure_warnings(&target.endpoint, key.is_some()),
     };
     let probe_timeout = target.timeouts.connect + Duration::from_secs(10);
@@ -762,8 +884,29 @@ pub async fn diagnose(target: &DoctorTarget, run_inference: bool) -> Diagnosis {
         }
     }
 
-    // Health: optional; a missing endpoint stays unknown.
-    if let Ok(response) = client
+    // Props: engine version, sleeping state, and the context size when the
+    // models listing had none. Documented never to load a model.
+    if let Some(props) = get_json(
+        &client,
+        root_url(&target.endpoint, "/props"),
+        key,
+        probe_timeout,
+    )
+    .await
+    {
+        if diagnosis.context.is_none() {
+            diagnosis.context = context_from_props(&props);
+        }
+        diagnosis.server_version = server_version_from_props(&props);
+        diagnosis.sleeping = props.get("is_sleeping").and_then(Value::as_bool);
+    }
+
+    // Health: optional; a missing endpoint stays unknown. Not asked while the
+    // model is asleep or unloaded, in case asking would load it (OQ-16).
+    let unloaded = diagnosis.model.as_ref().is_some_and(|m| m.unloaded);
+    if diagnosis.sleeping == Some(true) || unloaded {
+        diagnosis.health = Health::NotChecked("the model is unloaded");
+    } else if let Ok(response) = client
         .get(root_url(&target.endpoint, "/health"))
         .timeout(probe_timeout)
         .send()
@@ -774,20 +917,6 @@ pub async fn diagnose(target: &DoctorTarget, run_inference: bool) -> Diagnosis {
             404 | 405 => Health::Unknown,
             other => Health::Unavailable(other),
         };
-    }
-
-    // Props: context size when the models listing had none.
-    if diagnosis.context.is_none() {
-        if let Some(props) = get_json(
-            &client,
-            root_url(&target.endpoint, "/props"),
-            key,
-            probe_timeout,
-        )
-        .await
-        {
-            diagnosis.context = context_from_props(&props);
-        }
     }
 
     if run_inference {
@@ -1125,5 +1254,52 @@ mod tests {
         assert_eq!(t.response_headers, Duration::from_secs(300));
         assert_eq!(t.stream_idle, Duration::from_secs(120));
         assert_eq!(t.request, None);
+    }
+
+    /// ADR-012: llama.cpp-shaped timings become per-reply metrics; anything
+    /// missing or malformed stays unknown.
+    #[test]
+    fn reply_timings_are_read_tolerantly() {
+        let full = timings_from_value(&serde_json::json!({
+            "prompt_n": 120, "prompt_ms": 250.4, "prompt_per_second": 479.2,
+            "predicted_n": 64, "predicted_ms": 1600.0, "predicted_per_second": 40.0
+        }))
+        .unwrap();
+        assert_eq!(full.perf.prompt_eval_duration_ms, Some(250));
+        assert_eq!(full.perf.eval_duration_ms, Some(1600));
+        assert_eq!(full.perf.total_duration_ms, Some(1850));
+        assert_eq!(full.perf.load_duration_ms, None);
+        assert_eq!(full.perf.model_was_loaded, None);
+        assert_eq!(
+            (full.prompt_tokens, full.output_tokens),
+            (Some(120), Some(64))
+        );
+        assert_eq!(full.perf.tokens_per_second(64), Some(40.0));
+
+        let partial =
+            timings_from_value(&serde_json::json!({"predicted_ms": 500, "prompt_ms": "x"}))
+                .unwrap();
+        assert_eq!(partial.perf.prompt_eval_duration_ms, None);
+        assert_eq!(partial.perf.total_duration_ms, None);
+        assert_eq!(partial.output_tokens, None);
+
+        assert!(timings_from_value(&serde_json::json!({"predicted_n": 5})).is_none());
+        assert!(timings_from_value(&serde_json::json!({"predicted_ms": -1})).is_none());
+        assert!(timings_from_value(&serde_json::json!([1, 2])).is_none());
+    }
+
+    #[test]
+    fn server_version_is_read_from_props() {
+        let v = |j| server_version_from_props(&j);
+        assert_eq!(
+            v(serde_json::json!({"build_info": "b5000-abc123"})).as_deref(),
+            Some("b5000-abc123")
+        );
+        assert_eq!(
+            v(serde_json::json!({"version": "0.2.34"})).as_deref(),
+            Some("0.2.34")
+        );
+        assert_eq!(v(serde_json::json!({"build_info": 5})), None);
+        assert_eq!(v(serde_json::json!({})), None);
     }
 }

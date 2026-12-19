@@ -1245,7 +1245,8 @@ async fn ac17_connection_diagnostic() {
     .await;
     let d = oc::diagnose(&target(&unloaded.base, None), false).await;
     assert!(d.to_string().contains("qwen-pack (unloaded)"));
-    assert_eq!(d.health, Health::Unknown);
+    // Not asked while the model is unloaded (OQ-16).
+    assert!(matches!(d.health, Health::NotChecked(_)));
 }
 
 /// ADR 0008: the diagnostic names where the key came from and never prints
@@ -1285,4 +1286,46 @@ async fn doctor_output_never_contains_the_key() {
     assert_eq!(d.auth, AuthState::Accepted);
     assert!(text.contains("environment variable"), "{text}");
     assert!(!text.contains(&key), "{text}");
+}
+
+/// OQ-16 and AC-21: a sleeping server is not asked `/health` (in case that
+/// would load the model); the JSON fingerprint records the engine version,
+/// the model and the context, never the key.
+#[tokio::test]
+async fn doctor_spares_a_sleeping_server_and_reports_a_fingerprint() {
+    let server = serve(|path| match path {
+        "/v1/models" => Reply::json(
+            200,
+            serde_json::json!({"data": [{"id": "qwen-pack", "status": "unloaded"}]}),
+        ),
+        "/props" => Reply::json(
+            200,
+            serde_json::json!({"build_info": "b5000-abc123", "is_sleeping": true,
+                               "default_generation_settings": {"n_ctx": 16384}}),
+        ),
+        _ => Reply::json(200, serde_json::json!({"status": "ok"})),
+    })
+    .await;
+    let key = format!("{}-{}", "fingerprint", "key-55554444");
+    let d = oc::diagnose(&target(&server.base, Some(&key)), false).await;
+    assert!(matches!(d.health, Health::NotChecked(_)));
+    assert!(!server
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|r| r.path == "/health"));
+    assert_eq!(d.server_version.as_deref(), Some("b5000-abc123"));
+    assert_eq!(d.sleeping, Some(true));
+    assert_eq!(d.context, Some(16_384));
+    assert!(d.to_string().contains("Server version:  b5000-abc123"));
+
+    let json = d.to_json();
+    assert_eq!(json["server_version"], "b5000-abc123");
+    assert_eq!(json["loaded_model"], "qwen-pack");
+    assert_eq!(json["model_unloaded"], true);
+    assert_eq!(json["context_limit"], 16_384);
+    assert_eq!(json["health"], "not_checked");
+    assert_eq!(json["key_source"], "environment variable");
+    assert!(!json.to_string().contains(&key));
 }

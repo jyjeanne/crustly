@@ -73,15 +73,29 @@ Endpoint:        reachable
 Authentication:  not configured (server accepts requests without a key)
 Host check:      accepted
 Runtime health:  healthy
+Server version:  <build_info from /props> / unknown
 Loaded model:    <id> / <id> (unloaded) / unknown
 Context limit:   32768
 Selected label:  strata
 Inference test:  successful
 ```
 
-The doctor only calls `GET /v1/models`, `GET /health`, `GET /props` and, with
+The doctor only calls `GET /v1/models`, `GET /props`, `GET /health` and, with
 `--inference`, one Chat Completions request. It never loads or unloads a
-model. It exits 1 when a check fails.
+model, and it skips `/health` when `/props` says the server is sleeping or the
+listing says the model is unloaded ("not checked"), in case that call would
+load it. It exits 1 when a check fails.
+
+`--json` prints the same result as JSON, the compatibility fingerprint to
+attach to a bug or test report (never the key):
+
+```bash
+crustly openai-compatible doctor strata --json > strata-fingerprint.json
+```
+
+Add what HTTP cannot show: the Strata app/engine version and release tag, the
+model pack and quantization, your `strata-<model>.json` settings, OS, GPU and
+topology (§4).
 
 ## 3. Behaviour
 
@@ -139,8 +153,29 @@ RAM. Crustly logs no prompt or reply content by default.
 - Not yet validated against a pinned Strata release (spec Phase 0 items
   OQ-05…OQ-10): `[DONE]`/EOF behaviour, keep-alive format, `timings` field
   names, `tool_choice` handling, slot release after cancellation, the exact
-  body of the Host-check 403 (recognised by its wording).
-- Per-reply `timings` (tokens/s) and runtime metrics are not shown yet.
+  body of the Host-check 403 (recognised by its wording). The checks exist:
+  see "Validating a Strata release" below.
+- Per-reply `timings` are read with llama.cpp's names (`prompt_ms`,
+  `predicted_ms`, `prompt_n`, `predicted_n`) and shown as tokens/s like native
+  Ollama; if Strata names them differently they are ignored. Runtime metrics
+  (`/metrics`) are not used.
+
+### Validating a Strata release
+
+`tests/strata_real_test.rs` holds the spec's real-runtime checks RS-01…RS-14,
+ignored unless an endpoint is given:
+
+```bash
+export CRUSTLY_TEST_STRATA_ENDPOINT=http://127.0.0.1:8080/v1
+export CRUSTLY_TEST_STRATA_KEY=...          # only if the server needs one
+export CRUSTLY_TEST_STRATA_REPORT=report.jsonl
+cargo test --features openai --test strata_real_test -- --ignored --test-threads=1
+```
+
+RS-06 (restart the runtime when asked) needs `CRUSTLY_TEST_STRATA_RESTART=1`;
+run RS-07 once with and once without a key on the server, and RS-08 once per
+topology with `CRUSTLY_TEST_STRATA_TOPOLOGY=T1` … `T4`. Each test appends what
+it saw to the report, one JSON line per test ID; the key is never written.
 
 ## 8. Rollback
 
