@@ -437,6 +437,10 @@ pub enum OpenAICompatibleCommands {
         /// Also send one minimal Chat Completions request (at most 8 tokens)
         #[arg(long)]
         inference: bool,
+        /// Print the result as JSON: the compatibility fingerprint to record
+        /// with a test report (no key)
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -1036,7 +1040,11 @@ async fn cmd_openai_compatible(
             }
             Ok(())
         }
-        OpenAICompatibleCommands::Doctor { name, inference } => {
+        OpenAICompatibleCommands::Doctor {
+            name,
+            inference,
+            json,
+        } => {
             let name = match name {
                 Some(name) => name,
                 None if instances.len() == 1 => {
@@ -1067,7 +1075,11 @@ async fn cmd_openai_compatible(
                 timeouts: oc::HttpTimeouts::from(&cfg.timeouts),
             };
             let diagnosis = oc::diagnose(&target, inference).await;
-            println!("{diagnosis}");
+            if json {
+                println!("{}", serde_json::to_string_pretty(&diagnosis.to_json())?);
+            } else {
+                println!("{diagnosis}");
+            }
             if diagnosis.is_ok() {
                 Ok(())
             } else {

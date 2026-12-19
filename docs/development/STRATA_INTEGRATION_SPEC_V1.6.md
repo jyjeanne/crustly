@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Proposed. MVP implemented on branch `claude/happy-pascal-jstktz`; validation against a pinned Strata release (Phase 0 runtime items) outstanding |
-| Version | 1.6 |
+| Version | 1.6 (implementation status updated after `c485c4b1`: §12.2, §12.4, §15.6, OQ-16) |
 | Date | 19 December 2026 |
 | Target project | Crustly (https://github.com/jyjeanne/crustly) |
 | Target runtime | Strata (https://github.com/Niko1221/Strata) |
@@ -119,7 +119,7 @@ v1.5 described Crustly from its README; v1.6 checks every statement against the 
 
 **In scope (MVP):** Strata via the OpenAI-compatible provider as a named instance; Chat Completions streaming and non-streaming; tool calls; model label; error mapping; timeouts; cancellation; incomplete-turn storage; connection diagnostics; local, WSL2 and Docker documentation.
 
-**Optional or future** (Appendix B): runtime registry, capability persistence, Prometheus integration, runtime CLI commands, automatic start/stop, intelligent routing, per-reply `timings`.
+**Optional or future** (Appendix B): runtime registry, capability persistence, Prometheus integration, runtime CLI commands, automatic start/stop, intelligent routing, per-reply `timings` display (B.8; parsing is implemented, §12.2).
 
 **Out of scope:** a new inference engine; replacing Strata's scheduling or model loading; executing tools in the provider; downloading or installing Strata or models; guaranteeing any model's tool-calling quality; changing the agent loop's contract; guaranteeing performance on specific hardware.
 
@@ -306,7 +306,7 @@ Regression tests cover: existing endpoint and base-URL configurations; key sourc
 | `response_format` | Never sent together with `tools` on a named instance (Strata refuses the combination). |
 | `tool_choice` | `"auto"` whenever tools are present (existing behaviour; not a forced choice). Strata's handling is [V] (OQ-10) (M-12). |
 | `strata_*` fields | **Never** sent: `strata_mcp`, `strata_prefix`, `strata_checkpoint`, `return_progress`. |
-| Unknown response fields | Ignored (`timings`, `strata_rejected_tool_calls`, …). |
+| Unknown response fields | Ignored (`strata_rejected_tool_calls`, …); `timings` is read leniently (§12.2). |
 
 ### 4.3 Model identifier
 
@@ -318,7 +318,7 @@ The `model` value is an opaque label (default: the instance name). Strata ignore
 |---|---|---|
 | `GET /health` | Diagnostic only (§4.5) | No |
 | `GET /v1/models` | Loaded model, context limit, `unloaded` state | No |
-| `GET /props` | Context limit | No |
+| `GET /props` | Context limit, server version, `is_sleeping` (doctor) | No |
 | `GET /status`, `GET /slots` | Slot state in real-Strata cancellation tests | No |
 | `GET /metrics` | Future metrics (P2) | No |
 
@@ -326,7 +326,7 @@ Inference works when all of them are unavailable.
 
 ### 4.5 Health
 
-Health is diagnostic, never a precondition: only the doctor command calls `/health`, never an inference request; a 404/405 is reported as "unknown". Crustly never calls `/load` or `/unload`. Whether `/health` can load a model is [V] (M-21, OQ-16); if it can, the doctor must stop calling it on a sleeping server.
+Health is diagnostic, never a precondition: only the doctor command calls `/health`, never an inference request; a 404/405 is reported as "unknown". Crustly never calls `/load` or `/unload`. Whether `/health` can load a model is [V] (M-21, OQ-16), so the doctor reads `/props` first and does not call `/health` when `is_sleeping` is true or the model listing says the model is unloaded (reported as "not checked"). [Impl]
 
 ---
 
@@ -574,9 +574,18 @@ Never logged: API keys, `Authorization` headers, secrets, unfiltered headers, pr
 
 Endpoint and instance list (`crustly openai-compatible list`), connection diagnostic, sanitized HTTP error detail, completion/incomplete status, cancellation status, model label, key source.
 
-### 12.2 Per-reply metrics (deferred)
+### 12.2 Per-reply metrics [Impl] (parsing); field names [V]
 
-Strata's `timings` object would give throughput and time to first token per reply without polling, as native Ollama already does. Deferred until its field names are confirmed (OQ-09).
+When a reply carries a `timings` object (non-streaming body, or any chunk of a stream, usually the last), the OpenAI-compatible provider maps it to `PerfMetrics`, as native Ollama already does, so the existing tokens/second display needs no new code:
+
+| `timings` field (llama.cpp names) | Crustly |
+|---|---|
+| `prompt_ms` | `prompt_eval_duration_ms` |
+| `predicted_ms` | `eval_duration_ms` |
+| sum of both, when both are present | `total_duration_ms` |
+| `prompt_n`, `predicted_n` | input/output token counts, only when `usage` lacks them |
+
+Reading is lenient: unknown fields are ignored; a missing, negative or non-numeric value is unknown; an object with neither duration yields no metrics; `usage` always wins over `timings` counts. `load_duration_ms` and `model_was_loaded` stay unknown (not in `timings`). Tests: `reply_timings_are_read_tolerantly`, `stream_timings_become_perf_metrics`, `a_reply_without_timings_has_no_perf_metrics`. Whether Strata uses these names is RS-12 (OQ-09).
 
 ### 12.3 Runtime metrics (optional; P2)
 
@@ -584,7 +593,7 @@ Unchanged from v1.5: `GET /metrics`, off by default, never before a generation, 
 
 ### 12.4 Connection diagnostic (FR-16) [Impl] (M-19)
 
-`crustly openai-compatible doctor [name] [--inference]` (exit status non-zero when a check fails):
+`crustly openai-compatible doctor [name] [--inference] [--json]` (exit status non-zero when a check fails):
 
 ```text
 Instance:        <name>
@@ -592,7 +601,8 @@ URL:             <normalized endpoint>
 Endpoint:        reachable / unreachable (<reason>)
 Authentication:  successful (key from <source>) / not configured (server accepts requests without a key) / failed (HTTP <status>) / not configured / unknown
 Host check:      accepted / rejected (403: <message>) / unknown
-Runtime health:  healthy / unavailable (HTTP <status>) / unknown
+Runtime health:  healthy / unavailable (HTTP <status>) / unknown / not checked (the model is unloaded | the server is sleeping)
+Server version:  <build_info or version from /props> / unknown
 Loaded model:    <identifier> / <identifier> (unloaded) / unknown
 Context limit:   <n> / <n> (configured <c> is clamped) / unknown
 Selected label:  <model label>
@@ -600,6 +610,10 @@ Inference test:  successful / failed (<reason>) / not executed (use --inference)
 ```
 
 The second "not configured" form distinguishes a keyless server that accepts requests from a key that was accepted. Credentials and home paths are never displayed. The doctor never calls `/load` or `/unload`.
+
+Order: `/v1/models` (reachability, authentication, Host check, loaded model), `/props` (context, server version, `is_sleeping`), then `/health` unless the server is sleeping or the model unloaded (OQ-16), then the optional inference.
+
+`--json` prints the same result as the **compatibility fingerprint** to attach to a test report (AC-21): `crustly_version`, `instance`, `endpoint`, `protocol`, `reachable`, `authentication`, `key_source` (a label, never the key), `host_check`, `health`, `server_version`, `sleeping`, `loaded_model`, `model_unloaded`, `context_limit`, `configured_context`, `model_label`, `inference`, `ok`. The remaining §2.3 items (Strata settings file, model pack, hardware, topology) are not visible over HTTP and are added by the tester. Test: `doctor_spares_a_sleeping_server_and_reports_a_fingerprint`.
 
 ---
 
@@ -671,7 +685,31 @@ Scripted per path: success (streaming and not), tool calls, HTTP errors (400/401
 
 ### 15.6 Real-Strata tests [V]
 
-On a pinned release, model and settings: connection; discovery; non-streaming and streaming inference; cancellation (slot back to idle); a tool round trip; runtime restart; authentication on and off; Host check in T1–T4; first-token latency with stable and unstable prefix; `[DONE]`/EOF behaviour; keep-alive format; `timings` names; `tool_choice`; Host-check 403 body; overflow status and body. Test IDs: `RS-01`…`RS-14` in that order, recorded in the compatibility report.
+On a pinned release, model and settings. Implemented as `tests/strata_real_test.rs`: every test is `#[ignore]` and returns early unless `CRUSTLY_TEST_STRATA_ENDPOINT` is set (optional: `CRUSTLY_TEST_STRATA_MODEL`, `CRUSTLY_TEST_STRATA_KEY`, never recorded; `CRUSTLY_TEST_STRATA_REPORT` appends one JSON line per test). The numbering below replaces the unnumbered list of the first v1.6 text, which named 15 items for 14 IDs and disagreed with §16 (cancellation is RS-05, topologies RS-08); the Host-check body and overflow share RS-14.
+
+| ID | Check | Asserts | Records |
+|---|---|---|---|
+| RS-01 | Connection (doctor with inference) | reachable, key accepted or not required, Host accepted, inference successful | fingerprint |
+| RS-02 | Discovery | reachable | fingerprint (version, model, context) |
+| RS-03 | Non-streaming and streaming inference (~1,000-token reply) | non-empty reply; stream completes; first text before half the total time | sizes, latencies |
+| RS-04 | Tool round trip | a native `read_file` call with a `path`; the answer uses the tool result | call, answer |
+| RS-05 | Cancellation | the next request after dropping a stream answers within 30 s (slot freed) | delay |
+| RS-06 | Runtime restart (operator, `CRUSTLY_TEST_STRATA_RESTART=1`) | a Connection/RuntimeBusy/Timeout error while down; success once back | category, recovery time |
+| RS-07 | Authentication (run once with a key, once without) | with a key: a wrong key is refused, category Authentication; without: not required | doctor states |
+| RS-08 | Host check per topology (`CRUSTLY_TEST_STRATA_TOPOLOGY` = T1…T4) | Host accepted | topology, warnings |
+| RS-09 | First-token latency, cold, stable and unstable prefix | all complete | three latencies |
+| RS-10 | `[DONE]`/EOF | some completion signal; the provider calls the stream complete | content type, sentinel, last line |
+| RS-11 | Keep-alive format during a long prefill | data events arrive | comment lines, other fields |
+| RS-12 | `timings` names | if `timings` is parseable, `PerfMetrics` is set | field names, metrics |
+| RS-13 | `tool_choice` (`auto`, `none`, `required`, named) | `auto` accepted (the only value Crustly sends) | status and call count per value |
+| RS-14 | Host-check 403 body; context overflow status and body | overflow maps to category `Context` | both bodies (300 chars) |
+
+```bash
+CRUSTLY_TEST_STRATA_ENDPOINT=http://127.0.0.1:8080/v1 CRUSTLY_TEST_STRATA_REPORT=report.jsonl \
+  cargo test --features openai --test strata_real_test -- --ignored --test-threads=1
+```
+
+The suite was exercised against a scripted llama.cpp-style stand-in to check the harness itself; no result against a real Strata release has been recorded yet.
 
 ### 15.7 Agentic scenarios
 
@@ -711,7 +749,7 @@ Acceptance depends on behaviour and failure handling, not a line-coverage percen
 | AC-18 | Reasoning is not presented as the answer nor replayed as history. | FR-17 | Reasoning stream and response tests in `openai.rs` | ✔ |
 | AC-19 | T1–T4 tested and published; T5 documented; non-loopback exposure warned. | FR-18 | UT-13; RS-08 | Warnings ✔; topologies [V] |
 | AC-20 | Missing metrics display as unknown; polling failures never interrupt inference. | FR-19 | UT-12 | Out of scope (P2) |
-| AC-21 | The compatibility baseline (§2.3) is recorded for every reported result. | — | Process | Pending first real run |
+| AC-21 | The compatibility baseline (§2.3) is recorded for every reported result. | — | `doctor --json`; RS-01/RS-02 record it | Tooling ✔; first real run pending |
 
 **Acceptance classification.** AC-01…AC-07, AC-09…AC-19 and AC-21 are gates for the selected scope. AC-08 is informational. AC-20 applies only if metrics are implemented. A criterion marked "Mock ✔; real [V]" is closed for protocol correctness and still requires the pinned-runtime run before release.
 
@@ -799,7 +837,7 @@ Each criterion has exactly one owning phase.
 | ADR-009 | A local primary never reaches a non-local provider without explicit configuration and a visible warning. | Local-first privacy. |
 | ADR-010 | **Replaced.** One key rule for every provider: environment variable, OS keyring, config file. | The precedence v1.5 meant to keep did not exist (E-01); Crustly ADR 0008. |
 | ADR-011 | Volatile prompt content goes after the stable prefix; prefix changers are documented before any change. | Cache reuse at long contexts. |
-| ADR-012 | Prefer the response `timings` object for per-reply metrics over polling. | No extra requests (deferred until OQ-09). |
+| ADR-012 | Prefer the response `timings` object for per-reply metrics over polling. | No extra requests. Parsing implemented with llama.cpp names (§12.2); display through the existing `PerfMetrics` path. |
 | ADR-013 | Policy changes (no retry, strict completion, strict protocol errors) apply per named instance; shared bugs are fixed for all users. | NFR-04 without keeping known defects (E-04, E-05). |
 | ADR-014 | Printed-call recovery applies on OpenAI-compatible servers, never alongside native calls, never on api.openai.com or Azure. | Small models print calls; strict rules prevent false positives (E-07). |
 
@@ -839,14 +877,14 @@ Each criterion has exactly one owning phase.
 | OQ-06 | EOF behaviour; is `[DONE]` always sent? | High | Open; interim rule §6.4. |
 | OQ-07 | Does closing the connection free the slot immediately? | Medium | Open; documented as stopping the model. |
 | OQ-08 | Which model/pack fits the reference machine with usable tool calling? | Medium | Open. |
-| OQ-09 | Field names and units of `timings`? | Medium | Open; metrics deferred. |
+| OQ-09 | Field names and units of `timings`? | Medium | Open; parsed with llama.cpp names (§12.2), confirmed by RS-12. |
 | OQ-10 | `tool_choice` behaviour? | Medium | Open; Crustly sends `"auto"` (§4.2). |
 | OQ-11 | Reasoning display for the OpenAI-compatible provider? | Medium | **Resolved:** fixed for streaming (§5.4). |
 | OQ-12 | Officially supported WSL2 and Docker topologies? | Medium | Open (§13). |
 | OQ-13 | Is a runtime registry justified? | Low | **Deferred** (no second runtime planned). |
 | OQ-14 | Runtime metrics integrated or external? | Low | **Deferred** (external until OQ-09). |
 | OQ-15 | Exact body of Strata's Host-check 403 and of its context-overflow refusal? | Medium | Open; heuristics §8.1. |
-| OQ-16 | Does `GET /health` ever load a model? | Low | Open (M-21); the doctor treats it as optional. |
+| OQ-16 | Does `GET /health` ever load a model? | Low | Open (M-21); mitigated: the doctor skips `/health` on a sleeping server or an unloaded model. |
 | ~~OQ-A~~ | Anthropic-compatible API? | — | Resolved: yes (`/v1/messages`), not used. |
 | ~~OQ-B~~ | `GET /v1/models/{id}`? | — | Not documented; not used. |
 
@@ -880,7 +918,7 @@ Status values: **C** = documented in Strata docs read on 19 Dec 2026 (re-confirm
 |---|---|---|
 | `POST /v1/chat/completions` (stream and non-stream, tools) | C | Used. |
 | `POST /v1/responses`, `POST /v1/messages` | C | Not used; their paths are refused as endpoints. |
-| `GET /health` | C | Optional in the doctor; whether it loads a model V (OQ-16). |
+| `GET /health` | C | Optional in the doctor, skipped when sleeping or unloaded; whether it loads a model V (OQ-16). |
 | `GET /v1/models`, `GET /models` | C | Discovery and doctor (`/v1/models`). |
 | `GET /v1/models/{id}` | ND | Not used. |
 | `GET /props` | C | Context discovery (`n_ctx` and related fields). |
@@ -893,7 +931,7 @@ Status values: **C** = documented in Strata docs read on 19 Dec 2026 (re-confirm
 | Keep-alive during prompt read | C | Any bytes reset the idle timer; wire format V. |
 | `[DONE]` and EOF behaviour | V | Interim rule §6.4 (OQ-06). |
 | `reasoning_content` | C | Thinking, both paths; placement in chunks V. |
-| `timings` | C/V | Ignored until OQ-09. |
+| `timings` | C/V | Read leniently into `PerfMetrics` (§12.2); names V (RS-12). |
 | `strata_rejected_tool_calls` | C | Ignored; the text stays text. |
 | `tool_choice` | V | `"auto"` sent (OQ-10). |
 | Parallel tool calls | V | Preserved; executed per Crustly's policy. |
@@ -906,7 +944,7 @@ Status values: **C** = documented in Strata docs read on 19 Dec 2026 (re-confirm
 
 ## Appendix B — Deferred Features
 
-Unchanged from v1.5: B.1 runtime registry and `Protocol`/`Transport` separation; B.2 capability persistence; B.3 runtime CLI commands (the `openai-compatible list|doctor` commands cover the MVP); B.4 lifecycle management (Strata's `/load` and `/unload` stay unused); B.5 intelligent routing across runtimes (subject to FR-14); B.6 Strata-specific optimizations behind an opt-in profile (`strata_prefix`, `strata_checkpoint`, `return_progress`); B.7 Responses and Messages APIs, image input. Added: B.8 per-reply `timings` display (after OQ-09).
+Unchanged from v1.5: B.1 runtime registry and `Protocol`/`Transport` separation; B.2 capability persistence; B.3 runtime CLI commands (the `openai-compatible list|doctor` commands cover the MVP); B.4 lifecycle management (Strata's `/load` and `/unload` stay unused); B.5 intelligent routing across runtimes (subject to FR-14); B.6 Strata-specific optimizations behind an opt-in profile (`strata_prefix`, `strata_checkpoint`, `return_progress`); B.7 Responses and Messages APIs, image input. Added: B.8 per-reply `timings` display beyond the existing tokens/second line (time to first token, prefill speed); the parsing it needs is implemented (§12.2).
 
 ---
 

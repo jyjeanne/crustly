@@ -667,25 +667,18 @@ impl OpenAIProvider {
             stop_reason
         };
 
+        let timings = response
+            .timings
+            .as_ref()
+            .and_then(compat::timings_from_value);
         Ok(LLMResponse {
             id: response.id,
             model: response.model,
             content: content_blocks,
             stop_reason,
-            usage: TokenUsage {
-                input_tokens: response
-                    .usage
-                    .as_ref()
-                    .map(|u| u.prompt_tokens)
-                    .unwrap_or(0),
-                output_tokens: response
-                    .usage
-                    .as_ref()
-                    .map(|u| u.completion_tokens)
-                    .unwrap_or(0),
-            },
+            usage: usage_with_timings(response.usage.as_ref(), timings.as_ref()),
             cache_metrics: None,
-            perf_metrics: None,
+            perf_metrics: timings.map(|t| t.perf),
         })
     }
 
@@ -1240,6 +1233,9 @@ struct OpenAIResponse {
     // Ollama and some other local backends omit `usage` in certain responses.
     #[serde(default)]
     usage: Option<OpenAIUsage>,
+    /// Per-reply timings (llama.cpp server, Strata); read tolerantly.
+    #[serde(default)]
+    timings: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -1268,6 +1264,9 @@ struct OpenAIStreamChunk {
     /// Present in the final chunk when `stream_options.include_usage` is true.
     #[serde(default)]
     usage: Option<OpenAIUsage>,
+    /// Per-reply timings, in the last chunk (llama.cpp server, Strata).
+    #[serde(default)]
+    timings: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -1314,6 +1313,23 @@ struct OpenAIFunctionDelta {
     name: Option<String>,
     #[serde(default)]
     arguments: Option<String>,
+}
+
+/// Token counts from `usage`; where it is absent, from the reply's timings.
+fn usage_with_timings(
+    usage: Option<&OpenAIUsage>,
+    timings: Option<&compat::ReplyTimings>,
+) -> TokenUsage {
+    TokenUsage {
+        input_tokens: usage
+            .map(|u| u.prompt_tokens)
+            .or_else(|| timings.and_then(|t| t.prompt_tokens))
+            .unwrap_or(0),
+        output_tokens: usage
+            .map(|u| u.completion_tokens)
+            .or_else(|| timings.and_then(|t| t.output_tokens))
+            .unwrap_or(0),
+    }
 }
 
 fn ok_events(events: Vec<StreamEvent>) -> Vec<Result<StreamEvent>> {
@@ -1372,6 +1388,8 @@ struct OpenAIStreamState {
     /// Text held back while the reply could still be a printed call (it
     /// starts with `{` or a code fence).
     withheld: String,
+    /// Per-reply timings, when the server sends them.
+    timings: Option<compat::ReplyTimings>,
 }
 
 impl OpenAIStreamState {
@@ -1389,6 +1407,7 @@ impl OpenAIStreamState {
             error: None,
             offered_tools: Vec::new(),
             withheld: String::new(),
+            timings: None,
         }
     }
 
@@ -1558,6 +1577,9 @@ impl OpenAIStreamState {
         }
         if chunk.usage.is_some() {
             self.usage = chunk.usage;
+        }
+        if let Some(timings) = chunk.timings.as_ref().and_then(compat::timings_from_value) {
+            self.timings = Some(timings);
         }
 
         let Some(choice) = chunk.choices.first() else {
@@ -1762,11 +1784,8 @@ impl OpenAIStreamState {
                     stop_reason,
                     stop_sequence: None,
                 },
-                usage: TokenUsage {
-                    input_tokens: self.usage.as_ref().map_or(0, |u| u.prompt_tokens),
-                    output_tokens: self.usage.as_ref().map_or(0, |u| u.completion_tokens),
-                },
-                perf_metrics: None,
+                usage: usage_with_timings(self.usage.as_ref(), self.timings.as_ref()),
+                perf_metrics: self.timings.take().map(|t| t.perf),
             });
         }
         events.push(StreamEvent::MessageStop);
@@ -2364,5 +2383,51 @@ mod streaming_tests {
             response.content.as_slice(),
             [ContentBlock::Text { .. }]
         ));
+    }
+
+    /// ADR-012: the last chunk's `timings` become the reply's perf metrics;
+    /// without `usage`, its token counts fill in.
+    #[test]
+    fn stream_timings_become_perf_metrics() {
+        let mut state = OpenAIStreamState::new("m".into());
+        let mut events = state.on_bytes(sse(text_chunk("Hi", None)).as_bytes());
+        events.extend(state.on_bytes(
+            sse(json!({"id": "c1", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                       "timings": {"prompt_n": 10, "prompt_ms": 20.0,
+                                   "predicted_n": 8, "predicted_ms": 200.0}}))
+            .as_bytes(),
+        ));
+        events.extend(state.on_bytes(b"data: [DONE]\n\n"));
+        events.extend(state.finish());
+        let (usage, perf) = events
+            .iter()
+            .find_map(|e| match e {
+                StreamEvent::MessageDelta {
+                    usage,
+                    perf_metrics,
+                    ..
+                } => Some((*usage, perf_metrics.clone())),
+                _ => None,
+            })
+            .expect("a message delta");
+        assert_eq!((usage.input_tokens, usage.output_tokens), (10, 8));
+        let perf = perf.expect("perf metrics from timings");
+        assert_eq!(perf.eval_duration_ms, Some(200));
+        assert_eq!(perf.tokens_per_second(8), Some(40.0));
+    }
+
+    /// No `timings`: no perf metrics, as before.
+    #[test]
+    fn a_reply_without_timings_has_no_perf_metrics() {
+        let mut state = OpenAIStreamState::new("m".into());
+        let mut events = state.on_bytes(sse(text_chunk("Hi", Some("stop"))).as_bytes());
+        events.extend(state.finish());
+        assert!(events.iter().all(|e| !matches!(
+            e,
+            StreamEvent::MessageDelta {
+                perf_metrics: Some(_),
+                ..
+            }
+        )));
     }
 }
