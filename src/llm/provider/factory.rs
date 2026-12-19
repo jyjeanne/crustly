@@ -11,7 +11,7 @@ use super::{
     qwen::{QwenProvider, ToolCallParser},
     Provider,
 };
-use crate::config::{Config, ProviderConfig, QwenProviderConfig};
+use crate::config::{Config, OpenAICompatibleConfig, ProviderConfig, QwenProviderConfig};
 use anyhow::{Context, Result};
 use async_trait::async_trait;
 use std::sync::Arc;
@@ -115,6 +115,10 @@ impl Provider for FailoverProvider {
         self.chain.first().map(|p| p.name()).unwrap_or("failover")
     }
 
+    fn is_local(&self) -> bool {
+        self.chain.iter().all(|p| p.is_local())
+    }
+
     fn default_model(&self) -> &str {
         self.chain.first().map(|p| p.default_model()).unwrap_or("")
     }
@@ -159,6 +163,23 @@ impl Provider for FailoverProvider {
 /// picking up an unrelated provider or landing on the generic "No provider
 /// configured" message, which doesn't mention Azure at all.
 pub fn create_provider(config: &Config) -> Result<Arc<dyn Provider>> {
+    // `[providers] primary` names the main provider explicitly.
+    if let Some(primary) = &config.providers.primary {
+        return create_named_provider(config, primary)
+            .with_context(|| format!("[providers] primary = \"{primary}\""));
+    }
+
+    // A named OpenAI-compatible instance is only present when the user
+    // added one, so trying them first changes nothing for other configs.
+    if let Some((name, instance)) = config
+        .providers
+        .openai_compatible
+        .iter()
+        .find(|(_, cfg)| cfg.enabled)
+    {
+        return create_openai_compatible(name, instance);
+    }
+
     // Try Qwen first
     if let Some(provider) = try_create_qwen(config)? {
         return Ok(provider);
@@ -200,6 +221,19 @@ pub fn create_provider(config: &Config) -> Result<Arc<dyn Provider>> {
 /// priority order, this builds exactly the one asked for, and fails when it
 /// is not configured.
 pub fn create_named_provider(config: &Config, name: &str) -> Result<Arc<dyn Provider>> {
+    let instance_name = name.trim();
+    let instance_name = instance_name
+        .strip_prefix("openai_compatible.")
+        .unwrap_or(instance_name);
+    if let Some(instance) = config.providers.openai_compatible.get(instance_name) {
+        if !instance.enabled {
+            anyhow::bail!(
+                "provider '{instance_name}' is disabled \
+                 ([providers.openai_compatible.{instance_name}] enabled = false)"
+            );
+        }
+        return create_openai_compatible(instance_name, instance);
+    }
     let key = name.trim().to_ascii_lowercase().replace('-', "_");
     let provider = match key.as_str() {
         "anthropic" => return create_anthropic(config),
@@ -210,8 +244,8 @@ pub fn create_named_provider(config: &Config, name: &str) -> Result<Arc<dyn Prov
         "ollama" => try_create_ollama(config)?,
         "llama_cpp" | "llamacpp" => try_create_llama_cpp(config)?,
         _ => anyhow::bail!(
-            "unknown provider '{name}'; use anthropic, openai, gemini, azure, qwen, ollama \
-             or llama_cpp"
+            "unknown provider '{name}'; use anthropic, openai, gemini, azure, qwen, ollama, \
+             llama_cpp or the name of a [providers.openai_compatible.<name>] section"
         ),
     };
     provider.with_context(|| {
@@ -514,12 +548,23 @@ fn try_create_openai(config: &Config) -> Result<Option<Arc<dyn Provider>>> {
         _ => return Ok(None),
     };
 
-    // Local LLM (LM Studio, Ollama, etc.)
+    // OpenAI-compatible server (LM Studio, Ollama, OpenRouter, ...). The
+    // README's `/v1` base form is completed to the Chat Completions
+    // endpoint; a configured key is sent (it used to be dropped whenever a
+    // base_url was set, so authenticated servers always answered 401).
     if let Some(base_url) = &openai_config.base_url {
-        tracing::info!("Using local LLM at: {}", base_url);
+        let url = super::openai_compatible::normalize_legacy_base_url(base_url);
+        tracing::info!("Using OpenAI-compatible endpoint at: {}", url);
 
-        let provider = configure_openai(OpenAIProvider::local(base_url.clone()), openai_config);
-        return Ok(Some(Arc::new(provider)));
+        let provider = match openai_config
+            .api_key
+            .as_ref()
+            .filter(|k| !k.trim().is_empty())
+        {
+            Some(key) => OpenAIProvider::with_base_url(key.clone(), url),
+            None => OpenAIProvider::local(url),
+        };
+        return Ok(Some(Arc::new(configure_openai(provider, openai_config))));
     }
 
     // Official OpenAI API
@@ -531,6 +576,43 @@ fn try_create_openai(config: &Config) -> Result<Option<Arc<dyn Provider>>> {
     }
 
     Ok(None)
+}
+
+/// Build the named OpenAI-compatible instance `name` (strict mode).
+fn create_openai_compatible(
+    name: &str,
+    instance: &OpenAICompatibleConfig,
+) -> Result<Arc<dyn Provider>> {
+    use super::openai_compatible as oc;
+    let endpoint = oc::normalize_chat_endpoint(&instance.endpoint)
+        .map_err(|e| anyhow::anyhow!("[providers.openai_compatible.{name}] endpoint: {e}"))?;
+    let key = oc::resolve_api_key_from_system(name, instance);
+    for warning in oc::exposure_warnings(&endpoint, key.is_some()) {
+        tracing::warn!("{name}: {warning}");
+    }
+    let local = instance
+        .local
+        .unwrap_or_else(|| oc::endpoint_is_local(&endpoint));
+    tracing::info!(
+        "Using OpenAI-compatible instance '{}' at {} ({}, key: {})",
+        name,
+        endpoint,
+        if local { "local" } else { "remote" },
+        key.as_ref().map_or("none", |(_, source)| source.label())
+    );
+    let provider = OpenAIProvider::compatible(
+        name,
+        endpoint,
+        key.map(|(k, _)| k),
+        instance.model_label(name),
+        oc::HttpTimeouts::from(&instance.timeouts),
+        local,
+        instance.context_window,
+    );
+    if instance.discover {
+        provider.spawn_context_discovery();
+    }
+    Ok(Arc::new(provider))
 }
 
 /// Configure OpenAI provider with custom model

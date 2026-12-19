@@ -81,10 +81,10 @@ impl MessageRepository {
             r#"
             INSERT INTO messages (id, session_id, role, content, sequence,
                                  created_at, token_count, cost, provider_name, perf_metrics_json,
-                                 tool_log)
+                                 tool_log, incomplete)
             VALUES (?, ?, ?, ?,
                     (SELECT COALESCE(MAX(sequence), 0) + 1 FROM messages WHERE session_id = ?),
-                    ?, ?, ?, ?, ?, ?)
+                    ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(message.id.to_string())
@@ -98,6 +98,7 @@ impl MessageRepository {
         .bind(&message.provider_name)
         .bind(&message.perf_metrics_json)
         .bind(&message.tool_log)
+        .bind(i64::from(message.incomplete))
         .execute(&mut *tx)
         .await
         .context("Failed to create message")?;

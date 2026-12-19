@@ -14,13 +14,29 @@
 //! - Local LLMs via LM Studio (http://localhost:1234/v1)
 //! - Ollama with OpenAI compatibility (http://localhost:11434/v1)
 //! - LocalAI and other compatible APIs
+//!
+//! ## Strict mode (named OpenAI-compatible instances)
+//! [`OpenAIProvider::compatible`] serves `[providers.openai_compatible.<name>]`
+//! (e.g. a local Strata server) through this same code, with stricter rules
+//! that would change behaviour for cloud OpenAI users if applied everywhere:
+//! no automatic retry, separate header / stream-idle / total timeouts, no
+//! redirects, a stream that ends without `[DONE]` or a finish reason is an
+//! [`ProviderError::IncompleteResponse`], malformed events and duplicate
+//! tool-call ids are protocol errors, and `response_format` is not sent with
+//! tools. See `docs/guides/STRATA_GUIDE.md`.
 
 use super::error::{ProviderError, Result};
+use super::openai_compatible::{
+    self as compat, error_message_from_body, error_type_from_body, is_host_check_rejection,
+    sanitize_server_message, ContextWindow, HttpTimeouts,
+};
 use super::r#trait::{Provider, ProviderStream};
+use super::sse::{SseDecoder, SseItem};
 use super::types::*;
 use async_trait::async_trait;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use std::time::Duration;
 
 const DEFAULT_OPENAI_API_URL: &str = "https://api.openai.com/v1/chat/completions";
@@ -55,6 +71,16 @@ enum AuthStyle {
     ApiKeyHeader,
 }
 
+/// The API-key placeholder of a provider that sends no key.
+const NO_KEY: &str = "not-needed";
+
+/// Settings of a named OpenAI-compatible instance (strict mode).
+struct CompatState {
+    timeouts: HttpTimeouts,
+    local: bool,
+    context: ContextWindow,
+}
+
 /// OpenAI provider for GPT models
 #[derive(Clone)]
 pub struct OpenAIProvider {
@@ -63,6 +89,10 @@ pub struct OpenAIProvider {
     client: Client,
     custom_default_model: Option<String>,
     auth_style: AuthStyle,
+    /// `name()`: "openai", or the instance name in strict mode.
+    name: String,
+    /// Set for a named OpenAI-compatible instance.
+    compat: Option<Arc<CompatState>>,
 }
 
 impl OpenAIProvider {
@@ -82,6 +112,8 @@ impl OpenAIProvider {
             client,
             custom_default_model: None,
             auth_style: AuthStyle::Bearer,
+            name: "openai".to_string(),
+            compat: None,
         }
     }
 
@@ -96,11 +128,13 @@ impl OpenAIProvider {
             .expect("Failed to create HTTP client");
 
         Self {
-            api_key: "not-needed".to_string(),
+            api_key: NO_KEY.to_string(),
             base_url,
             client,
             custom_default_model: None,
             auth_style: AuthStyle::Bearer,
+            name: "openai".to_string(),
+            compat: None,
         }
     }
 
@@ -120,6 +154,102 @@ impl OpenAIProvider {
             client,
             custom_default_model: None,
             auth_style: AuthStyle::Bearer,
+            name: "openai".to_string(),
+            compat: None,
+        }
+    }
+
+    /// A named OpenAI-compatible instance (`[providers.openai_compatible.<name>]`)
+    /// in strict mode: `endpoint` is the normalized Chat Completions URL,
+    /// `api_key` is sent as a bearer token only when present, `model` is the
+    /// label sent as `model`.
+    pub fn compatible(
+        name: &str,
+        endpoint: reqwest::Url,
+        api_key: Option<String>,
+        model: String,
+        timeouts: HttpTimeouts,
+        local: bool,
+        context_window: Option<u32>,
+    ) -> Self {
+        // No total timeout on the client: a streamed reply may legitimately
+        // last longer than any fixed bound. `send` applies the header and
+        // total deadlines per request, the stream applies the idle timeout.
+        // No redirects, so the Authorization header never reaches another
+        // origin.
+        let client = Client::builder()
+            .connect_timeout(timeouts.connect)
+            .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
+            .pool_max_idle_per_host(2)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .expect("Failed to create HTTP client");
+        Self {
+            api_key: api_key
+                .map(|k| k.trim().to_string())
+                .filter(|k| !k.is_empty())
+                .unwrap_or_else(|| NO_KEY.to_string()),
+            base_url: endpoint.to_string(),
+            client,
+            custom_default_model: Some(model),
+            auth_style: AuthStyle::Bearer,
+            name: name.to_string(),
+            compat: Some(Arc::new(CompatState {
+                timeouts,
+                local,
+                context: ContextWindow::new(context_window),
+            })),
+        }
+    }
+
+    /// Whether this is a named instance in strict mode.
+    pub fn is_strict(&self) -> bool {
+        self.compat.is_some()
+    }
+
+    /// Ask the server for its context size in the background (strict mode
+    /// only; needs a Tokio runtime). The result applies from the next
+    /// request; inference never waits for it.
+    pub fn spawn_context_discovery(&self) {
+        let Some(state) = self.compat.clone() else {
+            return;
+        };
+        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let Ok(endpoint) = reqwest::Url::parse(&self.base_url) else {
+            return;
+        };
+        let client = self.client.clone();
+        let key = self.api_key().map(str::to_string);
+        let name = self.name.clone();
+        handle.spawn(async move {
+            if let Some(n) =
+                compat::discover_context_window(&client, &endpoint, key.as_deref()).await
+            {
+                tracing::info!("{name}: the server reports a {n}-token context window");
+                state.context.record_discovered(n, &name);
+            }
+        });
+    }
+
+    /// The configured key, if any.
+    fn api_key(&self) -> Option<&str> {
+        (self.api_key != NO_KEY).then_some(self.api_key.as_str())
+    }
+
+    /// Send `request`, with the strict-mode header and total deadlines.
+    async fn send(&self, mut request: reqwest::RequestBuilder) -> Result<reqwest::Response> {
+        let Some(state) = &self.compat else {
+            return Ok(request.send().await?);
+        };
+        if let Some(total) = state.timeouts.request {
+            request = request.timeout(total);
+        }
+        let wait = state.timeouts.response_headers;
+        match tokio::time::timeout(wait, request.send()).await {
+            Ok(response) => Ok(response?),
+            Err(_) => Err(ProviderError::Timeout(wait.as_secs())),
         }
     }
 
@@ -151,8 +281,8 @@ impl OpenAIProvider {
     fn headers(&self) -> Result<reqwest::header::HeaderMap> {
         let mut headers = reqwest::header::HeaderMap::new();
 
-        // Only add authorization if not using local
-        if self.api_key != "not-needed" {
+        // Only add authorization when a key is configured.
+        if self.api_key != NO_KEY {
             match self.auth_style {
                 AuthStyle::Bearer => {
                     headers.insert(
@@ -327,6 +457,16 @@ impl OpenAIProvider {
         // responding with plain text.
         let tool_choice = tools.as_ref().map(|_| "auto".to_string());
 
+        // Some local runtimes (Strata) refuse `response_format` together
+        // with tools; a named instance does not send the combination.
+        let response_format = match request.response_format {
+            Some(_) if self.is_strict() && tools.is_some() => {
+                tracing::debug!("{}: response_format not sent with tools", self.name);
+                None
+            }
+            other => other,
+        };
+
         // Map Anthropic-style thinking config to OpenAI/Ollama reasoning_effort.
         // This enables the reasoning trace on thinking-capable models such as
         // DeepSeek-R1, Qwen3, and GPT-OSS served through Ollama.
@@ -351,13 +491,18 @@ impl OpenAIProvider {
             tools,
             tool_choice,
             reasoning_effort,
-            response_format: request.response_format,
+            response_format,
         }
     }
 
     /// Convert OpenAI response to our generic format
     #[allow(clippy::wrong_self_convention)]
-    fn from_openai_response(&self, response: OpenAIResponse) -> LLMResponse {
+    fn from_openai_response(&self, response: OpenAIResponse) -> Result<LLMResponse> {
+        if self.is_strict() && response.choices.is_empty() {
+            return Err(ProviderError::StreamError(
+                "protocol error: the reply has no choices".to_string(),
+            ));
+        }
         let choice = response
             .choices
             .into_iter()
@@ -423,17 +568,26 @@ impl OpenAIProvider {
                 "Converting {} tool calls from OpenAI response",
                 tool_calls.len()
             );
-            for tool_call in tool_calls {
-                // Parse arguments JSON string
+            let mut seen_ids = std::collections::HashSet::new();
+            for (i, mut tool_call) in tool_calls.into_iter().enumerate() {
+                if self.is_strict() {
+                    if tool_call.function.name.is_empty() {
+                        return Err(ProviderError::StreamError(format!(
+                            "protocol error: tool call {i} has no name"
+                        )));
+                    }
+                    if tool_call.id.is_empty() {
+                        tool_call.id = format!("call_{i}");
+                    }
+                    if !seen_ids.insert(tool_call.id.clone()) {
+                        return Err(ProviderError::StreamError(format!(
+                            "protocol error: duplicate tool call id '{}'",
+                            tool_call.id
+                        )));
+                    }
+                }
                 let input =
-                    serde_json::from_str(&tool_call.function.arguments).unwrap_or_else(|e| {
-                        tracing::warn!(
-                            "Failed to parse tool arguments for {}: {}",
-                            tool_call.function.name,
-                            e
-                        );
-                        serde_json::json!({})
-                    });
+                    parse_tool_arguments(&tool_call.function.name, &tool_call.function.arguments);
 
                 tracing::debug!(
                     "Converted tool call: {} with id {}",
@@ -459,7 +613,7 @@ impl OpenAIProvider {
                 _ => None,
             });
 
-        LLMResponse {
+        Ok(LLMResponse {
             id: response.id,
             model: response.model,
             content: content_blocks,
@@ -478,68 +632,161 @@ impl OpenAIProvider {
             },
             cache_metrics: None,
             perf_metrics: None,
-        }
+        })
     }
 
-    /// Handle API error response
+    /// Handle API error response.
+    ///
+    /// The server's message is kept (sanitized: the key, bearer tokens and
+    /// home paths removed, at most 500 characters). A named instance adds
+    /// a hint for the cases a local runtime produces: refused key, refused
+    /// `Host` header, busy or loading server.
     async fn handle_error(&self, response: reqwest::Response) -> ProviderError {
         let status = response.status().as_u16();
 
-        // Extract Retry-After header for rate limits
-        let retry_after = response.headers().get("retry-after").and_then(|v| {
-            v.to_str().ok().and_then(|s| {
-                // Retry-After can be either seconds or HTTP date
-                // Try parsing as seconds first
-                s.parse::<u64>().ok()
-            })
-        });
+        // Retry-After can be either seconds or an HTTP date; only seconds
+        // are used.
+        let retry_after = response
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.trim().parse::<u64>().ok());
 
-        // Try to parse error body
-        if let Ok(error_body) = response.json::<OpenAIErrorResponse>().await {
-            let message = if status == 429 {
-                // Enhance rate limit error message
-                if let Some(secs) = retry_after {
-                    format!(
-                        "{} (retry after {} seconds)",
-                        error_body.error.message, secs
-                    )
-                } else {
-                    format!(
-                        "{} (rate limited, please retry later)",
-                        error_body.error.message
-                    )
-                }
-            } else {
-                error_body.error.message
-            };
+        let body = response.text().await.unwrap_or_default();
+        let error_type = error_type_from_body(&body);
+        let message = error_message_from_body(&body)
+            .map(|m| sanitize_server_message(&m, self.api_key()))
+            .unwrap_or_else(|| format!("HTTP {status} with no error message"));
 
-            return if status == 429 {
-                ProviderError::RateLimitExceeded(message)
-            } else {
-                ProviderError::ApiError {
-                    status,
-                    message,
-                    error_type: Some(error_body.error.error_type.unwrap_or_default()),
-                }
+        if status == 429 {
+            let message = match retry_after {
+                Some(secs) => format!("{message} (retry after {secs} seconds)"),
+                None => format!("{message} (rate limited, please retry later)"),
             };
+            return ProviderError::RateLimitExceeded(message);
         }
 
-        // Fallback error
-        if status == 429 {
-            let message = if let Some(secs) = retry_after {
-                format!("Rate limit exceeded (retry after {} seconds)", secs)
-            } else {
-                "Rate limit exceeded, please retry later".to_string()
-            };
-            ProviderError::RateLimitExceeded(message)
+        let (message, error_type) = if self.is_strict() {
+            self.explain_status(status, message, error_type, retry_after)
         } else {
-            ProviderError::ApiError {
-                status,
-                message: "Unknown error".to_string(),
-                error_type: None,
+            (message, error_type)
+        };
+        ProviderError::ApiError {
+            status,
+            message,
+            error_type,
+        }
+    }
+
+    /// Strict mode: the message of a failed request with what to do about it.
+    fn explain_status(
+        &self,
+        status: u16,
+        message: String,
+        error_type: Option<String>,
+        retry_after: Option<u64>,
+    ) -> (String, Option<String>) {
+        let name = &self.name;
+        match status {
+            401 => (
+                format!(
+                    "authentication failed: {message} (check the API key of \
+                     [providers.openai_compatible.{name}])"
+                ),
+                error_type,
+            ),
+            403 if is_host_check_rejection(&message) => (
+                format!(
+                    "{message} (the server refused the Host header: add this host name to \
+                     the server's allowed hosts, use its IP address, or configure an API key)"
+                ),
+                Some(super::error::HOST_NOT_ALLOWED.to_string()),
+            ),
+            403 => (
+                format!(
+                    "access refused: {message} (check the API key of \
+                     [providers.openai_compatible.{name}])"
+                ),
+                error_type,
+            ),
+            503 => {
+                let retry = retry_after
+                    .map(|s| format!("; the server suggests retrying after {s} s"))
+                    .unwrap_or_default();
+                (
+                    format!(
+                        "{message} (the server is busy or cannot load the model right now{retry})"
+                    ),
+                    error_type,
+                )
+            }
+            _ => (message, error_type),
+        }
+    }
+
+    /// Strict mode: read a non-streaming body, bounded by the idle timeout.
+    async fn read_json<T: serde::de::DeserializeOwned>(
+        &self,
+        response: reqwest::Response,
+    ) -> Result<T> {
+        let Some(state) = &self.compat else {
+            return Ok(response.json().await?);
+        };
+        let idle = state.timeouts.stream_idle;
+        let bytes = tokio::time::timeout(idle, response.bytes())
+            .await
+            .map_err(|_| ProviderError::Timeout(idle.as_secs()))??;
+        serde_json::from_slice(&bytes).map_err(|e| {
+            ProviderError::StreamError(format!("protocol error: the reply is not valid JSON ({e})"))
+        })
+    }
+}
+
+/// Tool-call arguments as JSON. Empty arguments are `{}` (a call without
+/// arguments). Arguments that do not parse are kept as a JSON string: the
+/// agent then refuses the call as "not a JSON object" with the expected
+/// arguments listed. Replacing them with `{}` used to turn a malformed call
+/// into a valid one for tools without required arguments.
+fn parse_tool_arguments(name: &str, raw: &str) -> serde_json::Value {
+    if raw.trim().is_empty() {
+        return serde_json::json!({});
+    }
+    serde_json::from_str(raw).unwrap_or_else(|e| {
+        tracing::warn!(
+            "Tool arguments for '{}' are not valid JSON ({}; {} bytes); the call will be refused",
+            name,
+            e,
+            raw.len()
+        );
+        serde_json::Value::String(raw.to_string())
+    })
+}
+
+/// Strict mode: a streamed reply must be `text/event-stream` in UTF-8. A
+/// missing `Content-Type` is accepted.
+fn check_event_stream(headers: &reqwest::header::HeaderMap) -> Result<()> {
+    let Some(value) = headers.get(reqwest::header::CONTENT_TYPE) else {
+        return Ok(());
+    };
+    let value = value.to_str().unwrap_or_default().to_ascii_lowercase();
+    let mut parts = value.split(';');
+    let mime = parts.next().unwrap_or_default().trim();
+    if mime != "text/event-stream" {
+        return Err(ProviderError::StreamError(format!(
+            "protocol error: expected a text/event-stream reply, got '{mime}'"
+        )));
+    }
+    for part in parts {
+        if let Some(charset) = part.trim().strip_prefix("charset=") {
+            let charset = charset.trim_matches('"');
+            if !charset.eq_ignore_ascii_case("utf-8") && !charset.eq_ignore_ascii_case("utf8") {
+                return Err(ProviderError::StreamError(format!(
+                    "protocol error: unsupported stream charset '{charset}'"
+                )));
             }
         }
     }
+    Ok(())
 }
 
 #[async_trait]
@@ -550,7 +797,13 @@ impl Provider for OpenAIProvider {
         let model = request.model.clone();
         let message_count = request.messages.len();
         let openai_request = self.to_openai_request(request);
-        let retry_config = RetryConfig::default();
+        // A named instance never retries: a generation request may use
+        // minutes of compute even when no answer arrives (spec §8.3).
+        let retry_config = if self.is_strict() {
+            RetryConfig::no_retry()
+        } else {
+            RetryConfig::default()
+        };
 
         let tool_count = openai_request.tools.as_ref().map(|t| t.len()).unwrap_or(0);
         tracing::info!(
@@ -571,11 +824,12 @@ impl Provider for OpenAIProvider {
             || async {
                 tracing::debug!("Sending request to OpenAI API: {}", self.base_url);
                 let response = self
-                    .client
-                    .post(&self.base_url)
-                    .headers(self.headers()?)
-                    .json(&openai_request)
-                    .send()
+                    .send(
+                        self.client
+                            .post(&self.base_url)
+                            .headers(self.headers()?)
+                            .json(&openai_request),
+                    )
                     .await?;
 
                 let status = response.status();
@@ -585,8 +839,8 @@ impl Provider for OpenAIProvider {
                     return Err(self.handle_error(response).await);
                 }
 
-                let openai_response: OpenAIResponse = response.json().await?;
-                let llm_response = self.from_openai_response(openai_response);
+                let openai_response: OpenAIResponse = self.read_json(response).await?;
+                let llm_response = self.from_openai_response(openai_response)?;
 
                 tracing::info!(
                     "OpenAI API response: input_tokens={}, output_tokens={}, stop_reason={:?}",
@@ -626,17 +880,23 @@ impl Provider for OpenAIProvider {
         openai_request.stream_options = Some(OpenAIStreamOptions {
             include_usage: true,
         });
-        let retry_config = RetryConfig::default();
+        let strict = self.is_strict();
+        let retry_config = if strict {
+            RetryConfig::no_retry()
+        } else {
+            RetryConfig::default()
+        };
 
         // Retry the stream connection establishment
         let response = retry_with_backoff(
             || async {
                 let response = self
-                    .client
-                    .post(&self.base_url)
-                    .headers(self.headers()?)
-                    .json(&openai_request)
-                    .send()
+                    .send(
+                        self.client
+                            .post(&self.base_url)
+                            .headers(self.headers()?)
+                            .json(&openai_request),
+                    )
                     .await?;
 
                 if !response.status().is_success() {
@@ -648,6 +908,10 @@ impl Provider for OpenAIProvider {
             &retry_config,
         )
         .await?;
+        if strict {
+            check_event_stream(response.headers())?;
+        }
+        let idle = self.compat.as_ref().map(|c| c.timeouts.stream_idle);
 
         // Parse the Server-Sent Events as the bytes arrive, so text reaches the
         // caller token by token. Dropping the returned stream drops the HTTP
@@ -655,22 +919,45 @@ impl Provider for OpenAIProvider {
         use futures::StreamExt as _;
         let bytes = Box::pin(response.bytes_stream());
         let events = futures::stream::unfold(
-            (bytes, Some(OpenAIStreamState::new(model))),
-            |(mut bytes, state)| async move {
+            (
+                bytes,
+                Some(OpenAIStreamState::new(model).with_strict(strict)),
+            ),
+            move |(mut bytes, state)| async move {
                 let mut state = state?;
-                let events = match bytes.next().await {
-                    Some(Ok(chunk)) => {
-                        let mut events = state.on_bytes(&chunk);
-                        if !state.done {
-                            return Some((ok_events(events), (bytes, Some(state))));
+                // Any bytes, keep-alive comments included, reset the idle timer.
+                let next = match idle {
+                    Some(limit) => match tokio::time::timeout(limit, bytes.next()).await {
+                        Ok(next) => next,
+                        Err(_) => {
+                            return Some((
+                                vec![Err(ProviderError::Timeout(limit.as_secs()))],
+                                (bytes, None),
+                            ))
                         }
-                        // `[DONE]` arrived: finish without waiting for the
-                        // server to close the connection.
-                        events.extend(state.finish());
-                        ok_events(events)
+                    },
+                    None => bytes.next().await,
+                };
+                let events = match next {
+                    Some(Ok(chunk)) => {
+                        let mut events = ok_events(state.on_bytes(&chunk));
+                        if let Some(error) = state.error.take() {
+                            events.push(Err(error));
+                        } else if !state.done {
+                            return Some((events, (bytes, Some(state))));
+                        } else {
+                            // `[DONE]` arrived: finish without waiting for
+                            // the server to close the connection.
+                            events.extend(state.finish_checked());
+                        }
+                        events
                     }
+                    Some(Err(e)) if strict => vec![Err(ProviderError::IncompleteResponse {
+                        reason: format!("the connection was lost mid-reply ({})", e.without_url()),
+                        partial_text: String::new(),
+                    })],
                     Some(Err(e)) => vec![Err(ProviderError::StreamError(e.to_string()))],
-                    None => ok_events(state.finish()),
+                    None => state.finish_checked(),
                 };
                 Some((events, (bytes, None)))
             },
@@ -696,7 +983,19 @@ impl Provider for OpenAIProvider {
     }
 
     fn name(&self) -> &str {
-        "openai"
+        &self.name
+    }
+
+    fn is_local(&self) -> bool {
+        match &self.compat {
+            Some(state) => state.local,
+            // `[providers.openai] base_url` pointed at a local server.
+            None => {
+                self.base_url != DEFAULT_OPENAI_API_URL
+                    && reqwest::Url::parse(&self.base_url)
+                        .is_ok_and(|url| compat::endpoint_is_local(&url))
+            }
+        }
     }
 
     fn default_model(&self) -> &str {
@@ -706,6 +1005,9 @@ impl Provider for OpenAIProvider {
     }
 
     fn supported_models(&self) -> Vec<String> {
+        if self.is_strict() {
+            return vec![self.default_model().to_string()];
+        }
         vec![
             "gpt-4-turbo-preview".to_string(),
             "gpt-4".to_string(),
@@ -716,6 +1018,9 @@ impl Provider for OpenAIProvider {
     }
 
     fn context_window(&self, model: &str) -> Option<u32> {
+        if let Some(state) = &self.compat {
+            return Some(state.context.effective());
+        }
         match model {
             "gpt-4-turbo-preview" => Some(128_000),
             "gpt-4" => Some(8_192),
@@ -736,6 +1041,10 @@ impl Provider for OpenAIProvider {
             .and_then(|p| p.cost(input_tokens as u64, output_tokens as u64))
         {
             return cost;
+        }
+        if self.is_strict() {
+            // A named instance usually serves a local model: no price.
+            return 0.0;
         }
         // Costs per million tokens (as of 2024)
         let (input_cost, output_cost) = match model {
@@ -882,6 +1191,7 @@ struct OpenAIUsage {
 #[derive(Debug, Clone, Deserialize)]
 #[allow(dead_code)]
 struct OpenAIStreamChunk {
+    #[serde(default)]
     id: String,
     /// Some providers omit `model` from streaming chunks.
     #[serde(default)]
@@ -905,6 +1215,9 @@ struct OpenAIStreamChoice {
 struct OpenAIMessageDelta {
     role: Option<String>,
     content: Option<String>,
+    /// Streamed reasoning (DeepSeek, Strata, llama.cpp-based servers).
+    #[serde(default)]
+    reasoning_content: Option<String>,
     // Tool call deltas arrive as partial fragments across multiple SSE chunks.
     // Each entry may only carry `index`, `id`, `type`, or `function.{name,arguments}`.
     #[serde(default)]
@@ -947,11 +1260,18 @@ struct StreamedToolCall {
     arguments: String,
 }
 
+impl StreamedToolCall {
+    /// A slot no fragment filled (a gap in the indices).
+    fn is_empty(&self) -> bool {
+        self.id.is_empty() && self.name.is_empty() && self.arguments.is_empty()
+    }
+}
+
 /// Parses an OpenAI-compatible Server-Sent Events body into [`StreamEvent`]s
 /// as the bytes arrive.
 ///
-/// Text deltas are forwarded as soon as their line is complete. Tool calls
-/// arrive as fragments spread over many chunks:
+/// Text and reasoning deltas are forwarded as soon as their event is
+/// complete. Tool calls arrive as fragments spread over many chunks:
 ///
 /// ```text
 /// chunk 1: { tool_calls: [{ index:0, id:"call_abc", type:"function", function:{name:"read_file"} }] }
@@ -960,12 +1280,14 @@ struct StreamedToolCall {
 /// chunk N: { finish_reason: "tool_calls" }
 /// ```
 ///
-/// so they are assembled here and emitted as `ToolUse` blocks when the stream ends.
+/// so they are assembled here and emitted as `ToolUse` blocks when the stream
+/// ends. A fragment is never parsed on its own.
 struct OpenAIStreamState {
     /// Model name from the request, used when the chunks don't carry one.
     request_model: String,
-    /// Bytes of an SSE line not yet terminated by `\n`.
-    pending_line: Vec<u8>,
+    decoder: SseDecoder,
+    /// Named-instance rules (see the module documentation).
+    strict: bool,
     message_started: bool,
     text_block_started: bool,
     tool_calls: Vec<StreamedToolCall>,
@@ -974,74 +1296,116 @@ struct OpenAIStreamState {
     usage: Option<OpenAIUsage>,
     /// Set once the `[DONE]` marker has been read.
     done: bool,
+    /// A protocol or server error that ends the stream.
+    error: Option<ProviderError>,
 }
 
 impl OpenAIStreamState {
     fn new(request_model: String) -> Self {
         Self {
             request_model,
-            pending_line: Vec::new(),
+            decoder: SseDecoder::lossy(),
+            strict: false,
             message_started: false,
             text_block_started: false,
             tool_calls: Vec::new(),
             finish_reason: None,
             usage: None,
             done: false,
+            error: None,
         }
     }
 
-    /// Events for the complete SSE lines in `bytes`, available immediately.
+    fn with_strict(mut self, strict: bool) -> Self {
+        self.strict = strict;
+        self.decoder = if strict {
+            SseDecoder::strict()
+        } else {
+            SseDecoder::lossy()
+        };
+        self
+    }
+
+    /// Events for the complete SSE events in `bytes`, available immediately.
     fn on_bytes(&mut self, bytes: &[u8]) -> Vec<StreamEvent> {
         let mut events = Vec::new();
-        if self.done {
+        if self.done || self.error.is_some() {
             return events;
         }
-        self.pending_line.extend_from_slice(bytes);
-        while let Some(end) = self.pending_line.iter().position(|&b| b == b'\n') {
-            let line: Vec<u8> = self.pending_line.drain(..=end).collect();
-            // A complete line never ends inside a multi-byte UTF-8 character,
-            // so decoding line by line is safe even when a network chunk
-            // splits one.
-            let line = String::from_utf8_lossy(&line);
-            self.on_line(line.trim_end_matches(['\n', '\r']), &mut events);
-            if self.done {
-                self.pending_line.clear();
-                break;
-            }
-        }
+        let items = self.decoder.feed(bytes);
+        self.on_items(items, &mut events);
         events
     }
 
-    fn on_line(&mut self, line: &str, events: &mut Vec<StreamEvent>) {
-        let Some(json_str) = line.strip_prefix("data: ") else {
-            if !line.trim().is_empty()
-                && !line.starts_with("event:")
-                && !line.starts_with("id:")
-                && !line.starts_with("retry:")
-            {
-                tracing::debug!("OpenAI: Unexpected SSE line format: {}", line);
+    fn on_items(&mut self, items: Vec<SseItem>, events: &mut Vec<StreamEvent>) {
+        for item in items {
+            match item {
+                SseItem::Comment => {}
+                SseItem::InvalidUtf8 => {
+                    self.error = Some(ProviderError::StreamError(
+                        "protocol error: the stream is not valid UTF-8".to_string(),
+                    ));
+                }
+                SseItem::Data(data) => self.on_data(&data, events),
             }
-            return;
-        };
+            if self.done || self.error.is_some() {
+                return;
+            }
+        }
+    }
 
-        if json_str == "[DONE]" {
+    fn on_data(&mut self, data: &str, events: &mut Vec<StreamEvent>) {
+        let data = data.trim();
+        if data.is_empty() {
+            return;
+        }
+        if data == "[DONE]" {
             tracing::trace!("OpenAI stream completed with [DONE] marker");
             self.done = true;
             return;
         }
 
-        let chunk = match serde_json::from_str::<OpenAIStreamChunk>(json_str) {
-            Ok(chunk) => chunk,
-            Err(e) => {
-                tracing::warn!(
-                    "Failed to parse OpenAI stream chunk: {}. Data: {}",
-                    e,
-                    json_str.chars().take(200).collect::<String>()
-                );
-                return;
+        match serde_json::from_str::<OpenAIStreamChunk>(data) {
+            Ok(chunk) => self.on_chunk(chunk, events),
+            // Servers that omit the blank line between events send several
+            // `data:` lines that the SSE rules join into one: each line is
+            // its own chunk.
+            Err(_) if data.contains('\n') => {
+                for line in data.lines() {
+                    let line = line.trim();
+                    self.on_data(line.strip_prefix("data:").unwrap_or(line), events);
+                    if self.done || self.error.is_some() {
+                        return;
+                    }
+                }
             }
-        };
+            Err(e) => {
+                // An error event mid-stream (`{"error": {...}}`).
+                if let Some(message) = serde_json::from_str::<serde_json::Value>(data)
+                    .ok()
+                    .filter(|v| v.get("error").is_some())
+                    .and_then(|_| error_message_from_body(data))
+                {
+                    self.error = Some(ProviderError::StreamError(format!(
+                        "the server reported an error mid-reply: {}",
+                        sanitize_server_message(&message, None)
+                    )));
+                } else if self.strict {
+                    self.error = Some(ProviderError::StreamError(format!(
+                        "protocol error: invalid stream event ({e})"
+                    )));
+                } else {
+                    tracing::warn!(
+                        "Failed to parse OpenAI stream chunk: {} ({} bytes)",
+                        e,
+                        data.len()
+                    );
+                }
+            }
+        }
+    }
 
+    fn on_chunk(&mut self, chunk: OpenAIStreamChunk, events: &mut Vec<StreamEvent>) {
         // The first chunk carries the id and model for MessageStart.
         if !self.message_started {
             self.message_started = true;
@@ -1074,6 +1438,17 @@ impl OpenAIStreamState {
             return;
         };
 
+        // Reasoning is routed apart from the answer: it is never shown as
+        // the reply nor sent back as history.
+        if let Some(reasoning) = delta.reasoning_content.as_ref().filter(|r| !r.is_empty()) {
+            events.push(StreamEvent::ContentBlockDelta {
+                index: 0,
+                delta: ContentDelta::ThinkingDelta {
+                    thinking: reasoning.clone(),
+                },
+            });
+        }
+
         if let Some(content) = delta.content.as_ref().filter(|c| !c.is_empty()) {
             if !self.text_block_started {
                 self.text_block_started = true;
@@ -1102,11 +1477,11 @@ impl OpenAIStreamState {
                 self.tool_calls.resize_with(idx + 1, Default::default);
             }
             let call = &mut self.tool_calls[idx];
-            if let Some(id) = &fragment.id {
+            if let Some(id) = fragment.id.as_ref().filter(|id| !id.is_empty()) {
                 call.id.clone_from(id);
             }
             if let Some(function) = &fragment.function {
-                if let Some(name) = &function.name {
+                if let Some(name) = function.name.as_ref().filter(|n| !n.is_empty()) {
                     call.name.clone_from(name);
                 }
                 if let Some(arguments) = &function.arguments {
@@ -1116,33 +1491,85 @@ impl OpenAIStreamState {
         }
     }
 
-    /// Closing events once the byte stream has ended or `[DONE]` was read.
-    fn finish(mut self) -> Vec<StreamEvent> {
+    /// Closing events once the byte stream has ended or `[DONE]` was read,
+    /// or the error that makes the reply unusable.
+    fn finish_checked(mut self) -> Vec<Result<StreamEvent>> {
         let mut events = Vec::new();
 
-        // A last line the server did not terminate with a newline.
-        if !self.done && !self.pending_line.is_empty() {
-            let line =
-                String::from_utf8_lossy(&std::mem::take(&mut self.pending_line)).into_owned();
-            self.on_line(line.trim_end_matches('\r'), &mut events);
+        // A last event the server did not terminate.
+        if !self.done && self.error.is_none() {
+            let items = self.decoder.finish();
+            self.on_items(items, &mut events);
         }
+        let mut out = ok_events(events);
+        if let Some(error) = self.error.take() {
+            out.push(Err(error));
+            return out;
+        }
+        if self.strict {
+            // Receiving some content is not success: the server must say the
+            // reply is over.
+            if !self.done && self.finish_reason.is_none() {
+                out.push(Err(ProviderError::IncompleteResponse {
+                    reason: "the stream ended before the server signalled the end of the \
+                             reply (no [DONE] and no finish reason)"
+                        .to_string(),
+                    partial_text: String::new(),
+                }));
+                return out;
+            }
+            if let Err(error) = self.check_tool_calls() {
+                out.push(Err(error));
+                return out;
+            }
+        }
+        out.extend(ok_events(self.closing_events()));
+        out
+    }
+
+    /// Strict mode: every assembled call has a name and a unique id. A call
+    /// without an id gets `call_<index>`; one without a name was cut short.
+    fn check_tool_calls(&mut self) -> Result<()> {
+        let mut seen = std::collections::HashSet::new();
+        for (i, call) in self.tool_calls.iter_mut().enumerate() {
+            if call.is_empty() {
+                continue;
+            }
+            if call.name.is_empty() {
+                return Err(ProviderError::IncompleteResponse {
+                    reason: format!("tool call {i} arrived without a name"),
+                    partial_text: String::new(),
+                });
+            }
+            if call.id.is_empty() {
+                call.id = format!("call_{i}");
+            }
+            if !seen.insert(call.id.clone()) {
+                return Err(ProviderError::StreamError(format!(
+                    "protocol error: duplicate tool call id '{}'",
+                    call.id
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    fn closing_events(mut self) -> Vec<StreamEvent> {
+        let mut events = Vec::new();
 
         // MessageStart must be the first event even if no chunk parsed.
         if !self.message_started {
-            events.insert(
-                0,
-                StreamEvent::MessageStart {
-                    message: StreamMessage {
-                        id: "unknown".to_string(),
-                        model: self.request_model.clone(),
-                        role: Role::Assistant,
-                        usage: TokenUsage {
-                            input_tokens: 0,
-                            output_tokens: 0,
-                        },
+            events.push(StreamEvent::MessageStart {
+                message: StreamMessage {
+                    id: "unknown".to_string(),
+                    model: self.request_model.clone(),
+                    role: Role::Assistant,
+                    usage: TokenUsage {
+                        input_tokens: 0,
+                        output_tokens: 0,
                     },
                 },
-            );
+            });
         }
 
         // Close the text block before emitting any tool call blocks.
@@ -1158,6 +1585,9 @@ impl OpenAIStreamState {
             // Block indices start at 1 when a text block was opened at index 0.
             let base_index = usize::from(self.text_block_started);
             for (i, call) in std::mem::take(&mut self.tool_calls).into_iter().enumerate() {
+                if call.is_empty() {
+                    continue;
+                }
                 // Skip incomplete tool calls from truncated or malformed responses.
                 if call.id.is_empty() || call.name.is_empty() {
                     tracing::warn!(
@@ -1168,14 +1598,7 @@ impl OpenAIStreamState {
                     );
                     continue;
                 }
-                let input = serde_json::from_str(&call.arguments).unwrap_or_else(|e| {
-                    tracing::warn!(
-                        "Failed to parse streamed tool arguments for '{}': {}",
-                        call.name,
-                        e
-                    );
-                    serde_json::json!({})
-                });
+                let input = parse_tool_arguments(&call.name, &call.arguments);
                 let block_index = base_index + i;
                 events.push(StreamEvent::ContentBlockStart {
                     index: block_index,
@@ -1211,18 +1634,15 @@ impl OpenAIStreamState {
         events.push(StreamEvent::MessageStop);
         events
     }
-}
 
-#[derive(Debug, Clone, Deserialize)]
-struct OpenAIErrorResponse {
-    error: OpenAIError,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-struct OpenAIError {
-    message: String,
-    #[serde(rename = "type")]
-    error_type: Option<String>,
+    /// The closing events, errors dropped (tests of the lenient mode).
+    #[cfg(test)]
+    fn finish(self) -> Vec<StreamEvent> {
+        self.finish_checked()
+            .into_iter()
+            .filter_map(|e| e.ok())
+            .collect()
+    }
 }
 
 #[cfg(test)]

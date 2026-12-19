@@ -40,6 +40,10 @@ pub struct DisplayMessage {
     pub tokens_per_second: Option<f64>,
 }
 
+/// Shown under an assistant message whose reply was interrupted.
+pub const INCOMPLETE_NOTICE: &str =
+    "_⚠ Incomplete reply (interrupted before the server finished); not sent back to the model._";
+
 impl From<Message> for DisplayMessage {
     fn from(msg: Message) -> Self {
         let perf_metrics = msg
@@ -47,10 +51,15 @@ impl From<Message> for DisplayMessage {
             .as_deref()
             .and_then(|json| serde_json::from_str(json).ok());
 
+        let content = if msg.incomplete {
+            format!("{}\n\n{}", msg.content, INCOMPLETE_NOTICE)
+        } else {
+            msg.content
+        };
         Self {
             id: msg.id,
             role: msg.role,
-            content: msg.content,
+            content,
             thinking_text: None,
             thinking_expanded: false,
             timestamp: msg.created_at,
@@ -3821,6 +3830,7 @@ mod tests {
             provider_name: None,
             perf_metrics_json: None,
             tool_log: None,
+            incomplete: false,
         };
 
         let display_msg: DisplayMessage = msg.into();

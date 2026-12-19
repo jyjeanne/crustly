@@ -124,6 +124,11 @@ impl AgentContext {
         let mut context = Self::new(session_id, max_tokens);
 
         for db_msg in db_messages {
+            // Rule for interrupted replies (spec FR-12): excluded from the
+            // rebuilt context, never replayed as a clean turn.
+            if db_msg.incomplete {
+                continue;
+            }
             let role = match db_msg.role.as_str() {
                 "user" => Role::User,
                 "assistant" => Role::Assistant,

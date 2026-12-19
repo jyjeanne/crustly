@@ -60,7 +60,41 @@ pub enum ProviderError {
     /// Internal error
     #[error("Internal error: {0}")]
     Internal(String),
+
+    /// The reply ended before the server signalled its completion (a
+    /// dropped connection, a stream without `[DONE]` or finish reason, an
+    /// idle timeout mid-reply). `partial_text` is the visible text received
+    /// so far (filled in by the agent, which assembles it); no tool call of
+    /// such a reply is ever executed, and the reply is never replayed as a
+    /// clean turn.
+    #[error("Incomplete response: {reason}")]
+    IncompleteResponse {
+        reason: String,
+        partial_text: String,
+    },
 }
+
+/// What kind of failure an error is, for messages and policy (spec §8.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorCategory {
+    Configuration,
+    Connection,
+    Authentication,
+    HostNotAllowed,
+    Request,
+    Context,
+    RateLimited,
+    /// 503: the server is busy or loading the model (`Retry-After`).
+    RuntimeBusy,
+    RuntimeError,
+    Protocol,
+    IncompleteResponse,
+    Timeout,
+    Internal,
+}
+
+/// `error_type` given to a 403 from a server's Host-header check.
+pub const HOST_NOT_ALLOWED: &str = "host_not_allowed";
 
 impl ProviderError {
     /// Check if error is retryable
@@ -82,6 +116,7 @@ impl ProviderError {
     pub fn is_context_overflow(&self) -> bool {
         match self {
             ProviderError::ContextLengthExceeded(_) => true,
+            ProviderError::ApiError { status: 413, .. } => true,
             ProviderError::ApiError {
                 message,
                 error_type,
@@ -92,6 +127,48 @@ impl ProviderError {
             }
             ProviderError::InvalidRequest(message) => mentions_context_overflow(message),
             _ => false,
+        }
+    }
+
+    /// The §8.1 category of this error.
+    pub fn category(&self) -> ErrorCategory {
+        match self {
+            ProviderError::HttpError(e) if e.is_timeout() => ErrorCategory::Timeout,
+            ProviderError::HttpError(e) if e.is_decode() || e.is_body() => ErrorCategory::Protocol,
+            ProviderError::HttpError(e) if e.is_builder() => ErrorCategory::Configuration,
+            ProviderError::HttpError(_) => ErrorCategory::Connection,
+            ProviderError::ApiError {
+                status, error_type, ..
+            } => match status {
+                401 => ErrorCategory::Authentication,
+                403 if error_type.as_deref() == Some(HOST_NOT_ALLOWED) => {
+                    ErrorCategory::HostNotAllowed
+                }
+                403 => ErrorCategory::Authentication,
+                408 => ErrorCategory::Timeout,
+                413 => ErrorCategory::Context,
+                429 => ErrorCategory::RateLimited,
+                503 => ErrorCategory::RuntimeBusy,
+                500..=599 => ErrorCategory::RuntimeError,
+                _ if self.is_context_overflow() => ErrorCategory::Context,
+                _ => ErrorCategory::Request,
+            },
+            ProviderError::InvalidApiKey => ErrorCategory::Configuration,
+            ProviderError::RateLimitExceeded(_) => ErrorCategory::RateLimited,
+            ProviderError::InvalidRequest(_) if self.is_context_overflow() => {
+                ErrorCategory::Context
+            }
+            ProviderError::InvalidRequest(_) | ProviderError::ModelNotFound(_) => {
+                ErrorCategory::Request
+            }
+            ProviderError::ContextLengthExceeded(_) => ErrorCategory::Context,
+            ProviderError::StreamingNotSupported | ProviderError::ToolsNotSupported => {
+                ErrorCategory::Configuration
+            }
+            ProviderError::JsonError(_) | ProviderError::StreamError(_) => ErrorCategory::Protocol,
+            ProviderError::Timeout(_) => ErrorCategory::Timeout,
+            ProviderError::Internal(_) => ErrorCategory::Internal,
+            ProviderError::IncompleteResponse { .. } => ErrorCategory::IncompleteResponse,
         }
     }
 
@@ -154,6 +231,12 @@ mod tests {
         .is_context_overflow());
 
         assert!(!api("Bad Request").is_context_overflow());
+        assert!(ProviderError::ApiError {
+            status: 413,
+            message: "Payload Too Large".to_string(),
+            error_type: None,
+        }
+        .is_context_overflow());
         assert!(!ProviderError::InvalidApiKey.is_context_overflow());
         assert!(!ProviderError::Timeout(30).is_context_overflow());
     }
@@ -179,6 +262,44 @@ mod tests {
             error_type: None,
         };
         assert!(!client_error.is_retryable());
+    }
+
+    /// UT-06: status mapping, including 503 and the Host-check 403.
+    #[test]
+    fn categories_follow_status_and_kind() {
+        let api = |status: u16, error_type: Option<&str>| ProviderError::ApiError {
+            status,
+            message: "m".to_string(),
+            error_type: error_type.map(str::to_string),
+        };
+        assert_eq!(api(401, None).category(), ErrorCategory::Authentication);
+        assert_eq!(api(403, None).category(), ErrorCategory::Authentication);
+        assert_eq!(
+            api(403, Some(HOST_NOT_ALLOWED)).category(),
+            ErrorCategory::HostNotAllowed
+        );
+        assert_eq!(api(400, None).category(), ErrorCategory::Request);
+        assert_eq!(api(404, None).category(), ErrorCategory::Request);
+        assert_eq!(api(408, None).category(), ErrorCategory::Timeout);
+        assert_eq!(api(413, None).category(), ErrorCategory::Context);
+        assert_eq!(api(429, None).category(), ErrorCategory::RateLimited);
+        assert_eq!(api(503, None).category(), ErrorCategory::RuntimeBusy);
+        assert_eq!(api(500, None).category(), ErrorCategory::RuntimeError);
+        assert_eq!(
+            api(502, Some("structured_output_failed")).category(),
+            ErrorCategory::RuntimeError
+        );
+        let incomplete = ProviderError::IncompleteResponse {
+            reason: "eof".to_string(),
+            partial_text: String::new(),
+        };
+        assert_eq!(incomplete.category(), ErrorCategory::IncompleteResponse);
+        assert!(!incomplete.is_retryable());
+        assert_eq!(ProviderError::Timeout(5).category(), ErrorCategory::Timeout);
+        assert_eq!(
+            ProviderError::StreamError("x".into()).category(),
+            ErrorCategory::Protocol
+        );
     }
 
     #[test]

@@ -150,6 +150,8 @@ pub struct OllamaProvider {
     /// the provider-level fields above. Different Ollama models want different
     /// tuning, so a single global set silently degrades all but one.
     per_model: std::collections::HashMap<String, ModelOverrides>,
+    /// The host is this machine or a private network (see `is_local`).
+    local: bool,
 }
 
 impl OllamaProvider {
@@ -175,8 +177,17 @@ impl OllamaProvider {
             Ollama::default()
         });
 
+        let with_scheme = if host.contains("://") {
+            host.clone()
+        } else {
+            format!("http://{host}")
+        };
+        let local = reqwest::Url::parse(&with_scheme)
+            .map(|url| super::openai_compatible::endpoint_is_local(&url))
+            .unwrap_or(true);
         Self {
             client,
+            local,
             custom_default_model: None,
             keep_alive: None,
             num_ctx: Some(DEFAULT_NUM_CTX),
@@ -631,6 +642,10 @@ impl Provider for OllamaProvider {
 
     fn name(&self) -> &str {
         "ollama"
+    }
+
+    fn is_local(&self) -> bool {
+        self.local
     }
 
     fn default_model(&self) -> &str {
