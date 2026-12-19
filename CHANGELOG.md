@@ -7,6 +7,17 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ### Unreleased — Strata: Reply Timings, Doctor Fingerprint, Release Checks
 
+#### ⚠️ Compatibility
+- **An OpenAI key from the environment or the keyring is no longer sent over plain HTTP to another machine.** With `[providers.openai] base_url = "http://192.168.1.20:1234/v1"` (or `OPENAI_BASE_URL`), an `OPENAI_API_KEY` exported for other tools used to go to that server in clear text. It is now withheld, with a warning. HTTPS endpoints (OpenRouter, Groq) and servers on this machine still receive it. To send a key to a LAN server over HTTP, write `api_key` in `[providers.openai]`.
+
+#### Fixes from a second review
+- After a tool call whose arguments did not parse, the next request failed on Anthropic, Gemini and Ollama (the call was replayed with a string input). It is now replayed with `{}`; the refusal stays in its tool result.
+- Memory extraction no longer reads interrupted replies (FR-12).
+- `--model` reaches the instance `[providers] primary` selects when it is written `openai_compatible.<name>` or with spaces.
+- Text held back as a possible printed tool call is kept when the stream then fails, so it is shown and stored as the partial reply.
+- A local Qwen deployment (`base_url` on this machine or the LAN) counts as local: a cloud `[fallback]` is announced (FR-14).
+
+
 - **Tokens/s for llama.cpp-style servers.** When an OpenAI-compatible reply carries a `timings` object (llama.cpp server, Strata), its prefill and generation times become the same performance metrics native Ollama reports, streamed or not. Unknown or missing fields are ignored; `usage` still wins for token counts.
 - **`crustly openai-compatible doctor --json`** prints the result as a compatibility fingerprint (Crustly version, endpoint, server version from `/props`, model, context, check results; never the key) to attach to a report. The text output gains a `Server version` line.
 - **The doctor no longer calls `/health` on a sleeping server or an unloaded model** (shown as "not checked"), in case that request would load it (spec OQ-16).

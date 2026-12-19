@@ -11,6 +11,7 @@ use super::{
     qwen::{QwenProvider, ToolCallParser},
     Provider,
 };
+use crate::config::credentials::KeySource;
 use crate::config::{Config, OpenAICompatibleConfig, ProviderConfig, QwenProviderConfig};
 use anyhow::{Context, Result};
 use async_trait::async_trait;
@@ -556,13 +557,40 @@ fn try_create_openai(config: &Config) -> Result<Option<Arc<dyn Provider>>> {
         let url = super::openai_compatible::normalize_legacy_base_url(base_url);
         tracing::info!("Using OpenAI-compatible endpoint at: {}", url);
 
-        let provider = match openai_config
+        let source = config
+            .providers
+            .key_sources
+            .get("openai")
+            .map(|p| p.source)
+            .unwrap_or(KeySource::ConfigFile);
+        let key = openai_config
             .api_key
             .as_ref()
-            .filter(|k| !k.trim().is_empty())
-        {
-            Some(key) => OpenAIProvider::with_base_url(key.clone(), url),
-            None => OpenAIProvider::local(url),
+            .filter(|k| !k.trim().is_empty());
+        let provider = match key_for_base_url(&url, key.is_some(), source) {
+            BaseUrlKey::Send => {
+                if source != KeySource::ConfigFile {
+                    tracing::info!(
+                        "Sending the OpenAI key from the {} to {}",
+                        source.label(),
+                        reqwest::Url::parse(&url)
+                            .ok()
+                            .and_then(|u| u.host_str().map(str::to_string))
+                            .unwrap_or_default()
+                    );
+                }
+                OpenAIProvider::with_base_url(key.cloned().unwrap_or_default(), url)
+            }
+            BaseUrlKey::Withheld => {
+                tracing::warn!(
+                    "Not sending the OpenAI key from the {} to {url}: plain HTTP to another \
+                     machine would expose it. Use https, or set api_key in [providers.openai] \
+                     to send a key to this server.",
+                    source.label()
+                );
+                OpenAIProvider::local(url)
+            }
+            BaseUrlKey::None => OpenAIProvider::local(url),
         };
         return Ok(Some(Arc::new(configure_openai(provider, openai_config))));
     }
@@ -576,6 +604,37 @@ fn try_create_openai(config: &Config) -> Result<Option<Arc<dyn Provider>>> {
     }
 
     Ok(None)
+}
+
+/// Whether `[providers.openai]` sends its key to a custom `base_url`.
+#[derive(Debug, PartialEq, Eq)]
+enum BaseUrlKey {
+    Send,
+    /// A key from the environment or keyring, over plain HTTP to another
+    /// machine: not sent. Such a key is often the cloud OpenAI key, kept for
+    /// other tools.
+    Withheld,
+    None,
+}
+
+/// HTTPS: the key is sent (the README's OpenRouter and Groq setups pass it
+/// in `OPENAI_API_KEY`). Plain HTTP on this machine: sent, it does not
+/// leave it. Plain HTTP to another host: only a key written in the
+/// section, next to the URL it goes to.
+fn key_for_base_url(url: &str, has_key: bool, source: KeySource) -> BaseUrlKey {
+    if !has_key {
+        return BaseUrlKey::None;
+    }
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return BaseUrlKey::Send;
+    };
+    let cleartext_remote =
+        parsed.scheme() == "http" && !super::openai_compatible::endpoint_is_loopback(&parsed);
+    if cleartext_remote && source != KeySource::ConfigFile {
+        BaseUrlKey::Withheld
+    } else {
+        BaseUrlKey::Send
+    }
 }
 
 /// Build the named OpenAI-compatible instance `name` (strict mode).
@@ -661,6 +720,25 @@ mod tests {
     };
     use super::*;
     use crate::config::{Config, ProviderConfig, ProviderConfigs, QwenProviderConfig};
+
+    #[test]
+    fn a_cloud_key_is_not_sent_in_clear_text_to_another_machine() {
+        use KeySource::*;
+        let lan = "http://192.168.1.20:1234/v1/chat/completions";
+        let local = "http://localhost:1234/v1/chat/completions";
+        let tls = "https://openrouter.ai/api/v1/chat/completions";
+        assert_eq!(
+            key_for_base_url(lan, true, Environment),
+            BaseUrlKey::Withheld
+        );
+        assert_eq!(key_for_base_url(lan, true, Keyring), BaseUrlKey::Withheld);
+        assert_eq!(key_for_base_url(lan, true, ConfigFile), BaseUrlKey::Send);
+        for source in [Environment, Keyring, ConfigFile] {
+            assert_eq!(key_for_base_url(local, true, source), BaseUrlKey::Send);
+            assert_eq!(key_for_base_url(tls, true, source), BaseUrlKey::Send);
+            assert_eq!(key_for_base_url(lan, false, source), BaseUrlKey::None);
+        }
+    }
     use async_trait::async_trait;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
