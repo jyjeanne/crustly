@@ -46,6 +46,13 @@ pub trait Provider: Send + Sync {
     /// Get the provider name
     fn name(&self) -> &str;
 
+    /// Whether inference runs on this machine or a private network, so a
+    /// conversation sent here stays local. Used to warn before a
+    /// `[fallback]` moves a local conversation to a cloud provider.
+    fn is_local(&self) -> bool {
+        false
+    }
+
     /// Get the default model for this provider
     fn default_model(&self) -> &str;
 

@@ -184,6 +184,10 @@ fn configure_agent(
         println!("☁  Fallback provider (used only when the main one fails):");
         let provider = crate::llm::provider::create_named_provider(config, name)
             .with_context(|| format!("[fallback] provider = \"{name}\""))?;
+        if let Some(warning) = local_fallback_warning(service.provider(), provider.as_ref()) {
+            eprintln!("⚠  {warning}");
+            tracing::warn!("{warning}");
+        }
         service = service.with_fallback(crate::llm::agent::Fallback {
             provider,
             on_error: config.fallback.on_error,
@@ -192,6 +196,25 @@ fn configure_agent(
     }
 
     Ok(service)
+}
+
+/// The warning shown when a local main provider falls back to one that is
+/// not local: the conversation would leave the machine (spec FR-14). The
+/// reply answered by the fallback also says so.
+fn local_fallback_warning(
+    main: &dyn crate::llm::provider::Provider,
+    fallback: &dyn crate::llm::provider::Provider,
+) -> Option<String> {
+    (main.is_local() && !fallback.is_local()).then(|| {
+        format!(
+            "The main provider '{}' is local, but [fallback] provider '{}' is not: when the \
+             fallback is used, the conversation (prompt, history, tool results) is sent to \
+             '{}'. Remove [fallback] to keep everything local.",
+            main.name(),
+            fallback.name(),
+            fallback.name()
+        )
+    })
 }
 
 /// The long-term memory store on `pool`, when `[memory] long_term` is on.
@@ -390,6 +413,30 @@ pub enum Commands {
     LlamaCpp {
         #[command(subcommand)]
         operation: LlamaCppCommands,
+    },
+
+    /// Named OpenAI-compatible endpoints (`[providers.openai_compatible.<name>]`,
+    /// e.g. a local Strata server)
+    OpenaiCompatible {
+        #[command(subcommand)]
+        operation: OpenAICompatibleCommands,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum OpenAICompatibleCommands {
+    /// List the configured instances
+    List,
+    /// Check an instance: reachability, authentication, Host check, health,
+    /// loaded model and context size. Never loads or unloads a model.
+    ///
+    /// Exits 1 when a check fails.
+    Doctor {
+        /// Instance name; may be omitted when only one is configured
+        name: Option<String>,
+        /// Also send one minimal Chat Completions request (at most 8 tokens)
+        #[arg(long)]
+        inference: bool,
     },
 }
 
@@ -950,9 +997,83 @@ pub async fn run() -> Result<std::process::ExitCode> {
             max_iterations,
         }) => cmd_autoplan(&config, goal, max_iterations).await,
         Some(Commands::Ollama { operation }) => cmd_ollama(&config, operation).await,
+        Some(Commands::OpenaiCompatible { operation }) => {
+            cmd_openai_compatible(&config, operation).await
+        }
         Some(Commands::LlamaCpp { .. }) => unreachable!("handled by the early return above"),
     };
     result.map(|()| std::process::ExitCode::SUCCESS)
+}
+
+/// `crustly openai-compatible ...`
+async fn cmd_openai_compatible(
+    config: &crate::config::Config,
+    operation: OpenAICompatibleCommands,
+) -> Result<()> {
+    use crate::llm::provider::openai_compatible as oc;
+    let instances = &config.providers.openai_compatible;
+    match operation {
+        OpenAICompatibleCommands::List => {
+            if instances.is_empty() {
+                println!(
+                    "No [providers.openai_compatible.<name>] section is configured.\n\
+                     See docs/guides/STRATA_GUIDE.md for an example."
+                );
+                return Ok(());
+            }
+            for (name, cfg) in instances {
+                let endpoint = oc::normalize_chat_endpoint(&cfg.endpoint)
+                    .map(|u| u.to_string())
+                    .unwrap_or_else(|e| format!("invalid endpoint: {e}"));
+                let primary = config.providers.primary.as_deref() == Some(name.as_str());
+                println!(
+                    "{name}{}{}  {endpoint}  model label: {}",
+                    if primary { " (primary)" } else { "" },
+                    if cfg.enabled { "" } else { " (disabled)" },
+                    cfg.model_label(name)
+                );
+            }
+            Ok(())
+        }
+        OpenAICompatibleCommands::Doctor { name, inference } => {
+            let name = match name {
+                Some(name) => name,
+                None if instances.len() == 1 => {
+                    instances.keys().next().cloned().unwrap_or_default()
+                }
+                None if instances.is_empty() => {
+                    anyhow::bail!("no [providers.openai_compatible.<name>] section is configured")
+                }
+                None => anyhow::bail!(
+                    "several instances are configured ({}); name one",
+                    instances.keys().cloned().collect::<Vec<_>>().join(", ")
+                ),
+            };
+            let cfg = instances
+                .get(&name)
+                .with_context(|| format!("no [providers.openai_compatible.{name}] section"))?;
+            let endpoint = oc::normalize_chat_endpoint(&cfg.endpoint).map_err(|e| {
+                anyhow::anyhow!("[providers.openai_compatible.{name}] endpoint: {e}")
+            })?;
+            let key = oc::resolve_api_key_from_system(&name, cfg);
+            let target = oc::DoctorTarget {
+                name: name.clone(),
+                endpoint,
+                key_source: key.as_ref().map(|(_, source)| *source),
+                api_key: key.map(|(k, _)| k),
+                label: cfg.model_label(&name),
+                configured_context: cfg.context_window,
+                timeouts: oc::HttpTimeouts::from(&cfg.timeouts),
+            };
+            let diagnosis = oc::diagnose(&target, inference).await;
+            println!("{diagnosis}");
+            if diagnosis.is_ok() {
+                Ok(())
+            } else {
+                anyhow::bail!("{name}: at least one check failed")
+            }
+        }
+    }
 }
 
 /// Load configuration from file or defaults
@@ -3909,6 +4030,22 @@ mod tests {
         assert_eq!(status[0].name, "broken");
         assert!(!status[0].connected);
         assert!(status[0].error.is_some());
+    }
+
+    /// AC-15: a local main provider with a cloud fallback is announced; a
+    /// local fallback or a cloud main provider is not.
+    #[test]
+    fn a_cloud_fallback_of_a_local_provider_is_announced() {
+        use crate::llm::provider::OpenAIProvider;
+        let local = OpenAIProvider::local("http://127.0.0.1:8080/v1/chat/completions".into());
+        let other_local =
+            OpenAIProvider::local("http://192.168.1.5:1234/v1/chat/completions".into());
+        let cloud = OpenAIProvider::new(format!("{}-{}", "cloud", "key-3333"));
+
+        let warning = local_fallback_warning(&local, &cloud).expect("a warning");
+        assert!(warning.contains("is sent to"), "{warning}");
+        assert!(local_fallback_warning(&local, &other_local).is_none());
+        assert!(local_fallback_warning(&cloud, &local).is_none());
     }
 }
 

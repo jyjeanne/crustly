@@ -12,7 +12,7 @@ mod r#trait;
 pub mod types;
 
 // Re-exports
-pub use error::{ProviderError, Result};
+pub use error::{ErrorCategory, ProviderError, Result};
 pub use r#trait::{Provider, ProviderCapabilities, ProviderStream};
 pub use types::*;
 
@@ -36,8 +36,10 @@ pub mod ollama;
 #[cfg(feature = "ollama")]
 pub mod ollama_models;
 pub mod openai;
+pub mod openai_compatible;
 pub mod prompt_cache;
 pub mod qwen;
+pub mod sse;
 #[cfg(test)]
 mod test_support;
 

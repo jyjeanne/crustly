@@ -3,10 +3,12 @@
 //! Handles application configuration loading, validation, and management.
 
 pub mod crabrace;
+pub mod openai_compatible;
 pub mod secrets;
 pub mod update;
 
 pub use crabrace::{CrabraceConfig, CrabraceIntegration};
+pub use openai_compatible::{OpenAICompatibleConfig, OpenAICompatibleTimeouts};
 pub use secrets::{ProviderSecrets, SecretString};
 pub use update::{ProviderUpdater, UpdateResult};
 
@@ -863,6 +865,17 @@ pub struct ProviderConfigs {
     /// `llama-cpp-2-integration-plan.md`.
     #[serde(default)]
     pub llama_cpp: Option<LlamaCppProviderConfig>,
+
+    /// Named OpenAI-compatible endpoints (`[providers.openai_compatible.<name>]`),
+    /// e.g. a local Strata server next to a cloud `[providers.openai]`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub openai_compatible: std::collections::BTreeMap<String, OpenAICompatibleConfig>,
+
+    /// The main provider, by name: a built-in (`openai`, `ollama`...) or an
+    /// `openai_compatible` instance. Unset: the first configured provider in
+    /// the priority order of `create_provider`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primary: Option<String>,
 }
 
 impl ProviderConfigs {
@@ -879,7 +892,57 @@ impl ProviderConfigs {
     ///
     /// Returns the name of the provider that took the override, or `None` if no
     /// provider is enabled and configured to take it.
-    pub fn override_default_model(&mut self, model: &str) -> Option<&'static str> {
+    pub fn override_default_model(&mut self, model: &str) -> Option<String> {
+        // `[providers] primary` naming an instance, then the first enabled
+        // instance: the same order as `create_provider`.
+        let instance = match self.primary.as_deref() {
+            Some(primary) => self
+                .openai_compatible
+                .contains_key(primary)
+                .then(|| primary.to_string()),
+            None => self
+                .openai_compatible
+                .iter()
+                .find(|(_, cfg)| cfg.enabled)
+                .map(|(name, _)| name.clone()),
+        };
+        if let Some(name) = instance {
+            if let Some(cfg) = self.openai_compatible.get_mut(&name) {
+                cfg.default_model = Some(model.to_string());
+                return Some(name);
+            }
+        }
+        if let Some(primary) = self.primary.clone() {
+            let key = primary.trim().to_ascii_lowercase().replace('-', "_");
+            let slot = match key.as_str() {
+                "openai" => self.openai.as_mut(),
+                "anthropic" => self.anthropic.as_mut(),
+                "gemini" => self.gemini.as_mut(),
+                "azure" => self.azure.as_mut(),
+                "qwen" => {
+                    return self.qwen.as_mut().map(|q| {
+                        q.default_model = Some(model.to_string());
+                        "qwen".to_string()
+                    })
+                }
+                "ollama" => {
+                    return self.ollama.as_mut().map(|o| {
+                        o.default_model = Some(model.to_string());
+                        "ollama".to_string()
+                    })
+                }
+                _ => None,
+            };
+            if let Some(cfg) = slot {
+                cfg.default_model = Some(model.to_string());
+                return Some(key);
+            }
+        }
+        self.override_builtin_default_model(model)
+            .map(str::to_string)
+    }
+
+    fn override_builtin_default_model(&mut self, model: &str) -> Option<&'static str> {
         if let Some(qwen) = self.qwen.as_mut() {
             if qwen.enabled && (qwen.base_url.is_some() || qwen.api_key.is_some()) {
                 qwen.default_model = Some(model.to_string());
@@ -1752,6 +1815,10 @@ impl Config {
             anyhow::bail!("Crabrace is enabled but base_url is empty");
         }
 
+        for (name, instance) in &self.providers.openai_compatible {
+            instance.validate(name).map_err(|e| anyhow::anyhow!(e))?;
+        }
+
         tracing::debug!("Configuration validation passed");
         Ok(())
     }
@@ -1796,7 +1863,9 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            providers.override_default_model("qwen2.5-coder:7b"),
+            providers
+                .override_default_model("qwen2.5-coder:7b")
+                .as_deref(),
             Some("ollama")
         );
         assert_eq!(
@@ -1820,7 +1889,10 @@ mod tests {
             }),
             ..Default::default()
         };
-        assert_eq!(providers.override_default_model("qwen3-8b"), Some("qwen"));
+        assert_eq!(
+            providers.override_default_model("qwen3-8b").as_deref(),
+            Some("qwen")
+        );
         assert_eq!(
             providers.qwen.as_ref().unwrap().default_model.as_deref(),
             Some("qwen3-8b"),
@@ -1844,7 +1916,12 @@ mod tests {
             }),
             ..Default::default()
         };
-        assert_eq!(providers.override_default_model("qwen2.5-coder:7b"), None);
+        assert_eq!(
+            providers
+                .override_default_model("qwen2.5-coder:7b")
+                .as_deref(),
+            None
+        );
         assert!(providers.ollama.as_ref().unwrap().default_model.is_none());
     }
 
@@ -1869,7 +1946,9 @@ mod tests {
         };
 
         assert_eq!(
-            providers.override_default_model("qwen2.5-coder:7b"),
+            providers
+                .override_default_model("qwen2.5-coder:7b")
+                .as_deref(),
             Some("ollama"),
             "the disabled Qwen must be skipped, so Ollama takes the override",
         );
@@ -1901,7 +1980,9 @@ mod tests {
         };
 
         assert_eq!(
-            providers.override_default_model("gemma-4-31b-it"),
+            providers
+                .override_default_model("gemma-4-31b-it")
+                .as_deref(),
             Some("gemini")
         );
         assert_eq!(
@@ -1940,7 +2021,9 @@ mod tests {
         };
 
         assert_eq!(
-            providers.override_default_model("claude-3-5-sonnet-20240620"),
+            providers
+                .override_default_model("claude-3-5-sonnet-20240620")
+                .as_deref(),
             Some("anthropic")
         );
         assert!(providers.gemini.as_ref().unwrap().default_model.is_none());

@@ -491,10 +491,15 @@ impl AgentRun<'_> {
         // name, and budgets against its own (usually much larger) window.
         let model = fallback.provider.default_model().to_string();
         tracing::warn!(
-            "[FAILOVER] {}; sending the rest of this request to {} ({})",
+            "[FAILOVER] {}; sending the rest of this request to {} ({}){}",
             reason,
             fallback.provider.name(),
-            model
+            model,
+            if self.provider.is_local() && !fallback.provider.is_local() {
+                ": the conversation leaves this machine"
+            } else {
+                ""
+            }
         );
         let window = fallback
             .provider

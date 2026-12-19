@@ -1533,6 +1533,10 @@ impl Provider for LlamaCppProvider {
         "llama-cpp"
     }
 
+    fn is_local(&self) -> bool {
+        true
+    }
+
     fn default_model(&self) -> &str {
         &self.display_name
     }

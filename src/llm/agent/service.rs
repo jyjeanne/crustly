@@ -391,12 +391,14 @@ fn apply_streamed_tool_input(block: ContentBlock, json_buf: &str) -> ContentBloc
             Ok(value) => value,
             Err(e) => {
                 tracing::warn!(
-                    "Failed to parse streamed tool arguments for '{}': {} (raw: {})",
+                    "Failed to parse streamed tool arguments for '{}': {} ({} bytes)",
                     name,
                     e,
-                    json_buf.chars().take(200).collect::<String>()
+                    json_buf.len()
                 );
-                input
+                // Kept as text, so the call is refused as not being an
+                // object instead of running with the empty start input.
+                serde_json::Value::String(json_buf.to_string())
             }
         };
         ContentBlock::ToolUse {
@@ -406,6 +408,29 @@ fn apply_streamed_tool_input(block: ContentBlock, json_buf: &str) -> ContentBloc
         }
     } else {
         block
+    }
+}
+
+/// The error of a stream that failed after `partial` text had arrived: an
+/// [`ProviderError::IncompleteResponse`] carrying that text, so the caller
+/// can store it marked incomplete. A failure before any text keeps its own
+/// kind (a timeout before the first token can still go to `[fallback]`).
+/// The tool calls of an interrupted reply are dropped: none is executed.
+fn interrupted(
+    error: crate::llm::provider::ProviderError,
+    partial: &str,
+) -> crate::llm::provider::ProviderError {
+    use crate::llm::provider::ProviderError;
+    match error {
+        ProviderError::IncompleteResponse { reason, .. } => ProviderError::IncompleteResponse {
+            reason,
+            partial_text: partial.to_string(),
+        },
+        other if !partial.is_empty() => ProviderError::IncompleteResponse {
+            reason: other.to_string(),
+            partial_text: partial.to_string(),
+        },
+        other => other,
     }
 }
 
@@ -446,7 +471,11 @@ async fn drain_stream_to_response(
 
     futures::pin_mut!(stream);
     while let Some(event_result) = stream.next().await {
-        match event_result? {
+        let event = match event_result {
+            Ok(event) => event,
+            Err(error) => return Err(interrupted(error, &text_buf)),
+        };
+        match event {
             StreamEvent::MessageStart { message } => {
                 response_id = message.id.clone();
             }
@@ -496,7 +525,7 @@ async fn drain_stream_to_response(
             StreamEvent::MessageStop => break,
             // Propagate provider-emitted error events as hard errors.
             StreamEvent::Error { error } => {
-                return Err(ProviderError::StreamError(error));
+                return Err(interrupted(ProviderError::StreamError(error), &text_buf));
             }
             StreamEvent::Ping => {}
         }
@@ -840,6 +869,11 @@ impl AgentService {
             .token_calibration
             .get_mut()
             .unwrap_or_else(|e| e.into_inner()) = 1.0;
+    }
+
+    /// The main provider.
+    pub fn provider(&self) -> &dyn Provider {
+        self.provider.as_ref()
     }
 
     /// Get the provider name
@@ -1444,7 +1478,14 @@ impl AgentService {
             pipeline,
         }
         .run()
-        .await?;
+        .await;
+        let outcome = match outcome {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                Self::store_incomplete_reply(&message_service, session_id, &error).await;
+                return Err(error);
+            }
+        };
         let response = &outcome.response;
 
         // Resolve text: `stored` is persisted/replayed to the model, `display`
@@ -1531,6 +1572,34 @@ impl AgentService {
                 .map(|b| b.usage(selection.is_core_only())),
             tool_summary,
         })
+    }
+
+    /// Keep the visible part of an interrupted reply, marked incomplete, so
+    /// the user still has it in the history; it is left out of the context
+    /// rebuilt from the database. A failure to store is only logged.
+    async fn store_incomplete_reply(
+        message_service: &MessageService,
+        session_id: Uuid,
+        error: &AgentError,
+    ) {
+        let AgentError::Provider(crate::llm::provider::ProviderError::IncompleteResponse {
+            partial_text,
+            reason,
+        }) = error
+        else {
+            return;
+        };
+        let (_, visible) = crate::llm::provider::extract_think_tags(partial_text);
+        if visible.trim().is_empty() {
+            return;
+        }
+        tracing::warn!("Reply interrupted ({reason}); storing its partial text as incomplete");
+        if let Err(e) = message_service
+            .create_incomplete_message(session_id, visible)
+            .await
+        {
+            tracing::warn!("Could not store the incomplete reply: {e:#}");
+        }
     }
 
     /// Call the provider for one tool-loop iteration.
@@ -4383,5 +4452,235 @@ mod tests {
             .unwrap();
         assert_eq!(count, 0, "a refused global save is not stored");
         assert!(store.take_notices().is_empty(), "and not announced");
+    }
+
+    // ── Interrupted replies (Strata spec FR-12, AC-13) ─────────────────────────
+
+    /// A provider whose stream sends `text`, a complete tool call, then fails
+    /// with `error`.
+    struct InterruptedProvider {
+        text: Vec<&'static str>,
+        error: fn() -> crate::llm::provider::ProviderError,
+    }
+
+    #[async_trait]
+    impl Provider for InterruptedProvider {
+        async fn complete(&self, _r: LLMRequest) -> crate::llm::provider::Result<LLMResponse> {
+            Err((self.error)())
+        }
+
+        async fn stream(&self, _r: LLMRequest) -> crate::llm::provider::Result<ProviderStream> {
+            let mut events: Vec<crate::llm::provider::Result<StreamEvent>> =
+                vec![Ok(StreamEvent::MessageStart {
+                    message: crate::llm::provider::StreamMessage {
+                        id: "m".to_string(),
+                        model: "scripted-model".to_string(),
+                        role: crate::llm::provider::Role::Assistant,
+                        usage: TokenUsage {
+                            input_tokens: 0,
+                            output_tokens: 0,
+                        },
+                    },
+                })];
+            for t in &self.text {
+                events.push(Ok(StreamEvent::ContentBlockDelta {
+                    index: 0,
+                    delta: crate::llm::provider::ContentDelta::TextDelta {
+                        text: t.to_string(),
+                    },
+                }));
+            }
+            events.push(Ok(StreamEvent::ContentBlockStart {
+                index: 1,
+                content_block: ContentBlock::ToolUse {
+                    id: "call-1".to_string(),
+                    name: "write_file".to_string(),
+                    input: serde_json::json!({"path": "a.rs"}),
+                },
+            }));
+            events.push(Ok(StreamEvent::ContentBlockStop { index: 1 }));
+            events.push(Err((self.error)()));
+            Ok(Box::pin(futures::stream::iter(events)))
+        }
+
+        fn name(&self) -> &str {
+            "interrupted"
+        }
+        fn default_model(&self) -> &str {
+            "scripted-model"
+        }
+        fn supported_models(&self) -> Vec<String> {
+            vec!["scripted-model".to_string()]
+        }
+        fn context_window(&self, _model: &str) -> Option<u32> {
+            Some(128_000)
+        }
+        fn calculate_cost(&self, _m: &str, _i: u32, _o: u32) -> f64 {
+            0.0
+        }
+    }
+
+    /// Counts its executions.
+    struct CountingTool {
+        name: &'static str,
+        runs: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    #[async_trait]
+    impl crate::llm::tools::Tool for CountingTool {
+        fn name(&self) -> &str {
+            self.name
+        }
+        fn description(&self) -> &str {
+            "Counts its runs"
+        }
+        fn input_schema(&self) -> serde_json::Value {
+            // No required argument: `{}` would be accepted.
+            serde_json::json!({"type": "object", "properties": {"path": {"type": "string"}}})
+        }
+        fn capabilities(&self) -> Vec<ToolCapability> {
+            vec![ToolCapability::WriteFiles]
+        }
+        fn requires_approval(&self) -> bool {
+            false
+        }
+        async fn execute(
+            &self,
+            _input: serde_json::Value,
+            _context: &ToolExecutionContext,
+        ) -> crate::llm::tools::Result<crate::llm::tools::ToolResult> {
+            self.runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(crate::llm::tools::ToolResult::success("ok".to_string()))
+        }
+    }
+
+    async fn run_interrupted(
+        error: fn() -> crate::llm::provider::ProviderError,
+    ) -> (
+        Result<AgentResponse>,
+        Vec<crate::db::models::Message>,
+        usize,
+    ) {
+        let context = test_context().await;
+        let session = session_for(&context).await;
+        let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut registry = ToolRegistry::new();
+        registry.register(Arc::new(CountingTool {
+            name: "write_file",
+            runs: runs.clone(),
+        }));
+        let provider = Arc::new(InterruptedProvider {
+            text: vec!["partial ", "reply"],
+            error,
+        });
+        let service = AgentService::new(provider, context.clone())
+            .with_tool_registry(Arc::new(registry))
+            .with_auto_approve_tools(true);
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let result = service
+            .send_message_with_tools_and_mode_streaming(
+                session,
+                "write it".to_string(),
+                None,
+                false,
+                tx,
+                CancellationToken::new(),
+            )
+            .await;
+        let stored = MessageService::new(context)
+            .list_messages_for_session(session)
+            .await
+            .unwrap();
+        (
+            result,
+            stored,
+            runs.load(std::sync::atomic::Ordering::SeqCst),
+        )
+    }
+
+    /// AC-13: a reply cut mid-stream is an error carrying its partial text,
+    /// is stored marked incomplete, its tool call is not executed, and the
+    /// context rebuilt from the database leaves it out.
+    #[tokio::test]
+    async fn an_interrupted_reply_is_stored_incomplete_and_never_replayed() {
+        let (result, stored, runs) =
+            run_interrupted(|| crate::llm::provider::ProviderError::IncompleteResponse {
+                reason: "connection lost".to_string(),
+                partial_text: String::new(),
+            })
+            .await;
+
+        match result {
+            Err(AgentError::Provider(
+                crate::llm::provider::ProviderError::IncompleteResponse { partial_text, .. },
+            )) => assert_eq!(partial_text, "partial reply"),
+            other => panic!("expected an incomplete response, got {other:?}"),
+        }
+        assert_eq!(runs, 0, "no tool of an interrupted reply runs");
+
+        assert_eq!(stored.len(), 2);
+        assert_eq!(stored[0].role, "user");
+        assert!(!stored[0].incomplete);
+        assert_eq!(stored[1].role, "assistant");
+        assert_eq!(stored[1].content, "partial reply");
+        assert!(stored[1].incomplete);
+
+        let rebuilt = AgentContext::from_db_messages(Uuid::new_v4(), stored, 128_000);
+        assert_eq!(rebuilt.messages.len(), 1, "only the user turn is replayed");
+        assert_eq!(rebuilt.messages[0].role, crate::llm::provider::Role::User);
+    }
+
+    /// Any stream error after text counts as an interruption (a timeout, a
+    /// transport error), so the partial reply is kept the same way.
+    #[tokio::test]
+    async fn a_timeout_after_text_is_an_interruption() {
+        let (result, stored, runs) =
+            run_interrupted(|| crate::llm::provider::ProviderError::Timeout(120)).await;
+        assert!(matches!(
+            result,
+            Err(AgentError::Provider(
+                crate::llm::provider::ProviderError::IncompleteResponse { .. }
+            ))
+        ));
+        assert_eq!(runs, 0);
+        assert!(stored.iter().any(|m| m.incomplete));
+    }
+
+    /// §7.5: arguments that were not valid JSON reach the agent as text and
+    /// are refused, even for a tool that `{}` would satisfy.
+    #[tokio::test]
+    async fn unparseable_tool_arguments_are_refused_not_run() {
+        let context = test_context().await;
+        let session = session_for(&context).await;
+        let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut registry = ToolRegistry::new();
+        registry.register(Arc::new(CountingTool {
+            name: "write_file",
+            runs: runs.clone(),
+        }));
+        let provider = Arc::new(ScriptedProvider::new(
+            128_000,
+            vec![
+                Ok(tool_call(
+                    "write_file",
+                    serde_json::Value::String("{oops".to_string()),
+                )),
+                Ok(text_reply("gave up")),
+            ],
+        ));
+        let service = AgentService::new(provider.clone(), context)
+            .with_tool_registry(Arc::new(registry))
+            .with_auto_approve_tools(true);
+        service
+            .send_message_with_tools(session, "write it".to_string(), None)
+            .await
+            .unwrap();
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let second = &provider.requests()[1];
+        let refused = second.messages.iter().flat_map(|m| &m.content).any(|b| {
+            matches!(b, ContentBlock::ToolResult { content, is_error: Some(true), .. }
+                if content.contains("Expected arguments"))
+        });
+        assert!(refused, "the model is told the expected arguments");
     }
 }

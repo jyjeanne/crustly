@@ -5,6 +5,31 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
+### Unreleased — Strata and Named OpenAI-Compatible Endpoints
+
+Crustly can use [Strata](https://github.com/Niko1221/Strata), or any other OpenAI-compatible server, as a named endpoint next to a cloud OpenAI configuration instead of in its place. Guide: `docs/guides/STRATA_GUIDE.md`; design: ADR 0007; review of the integration spec: `docs/development/STRATA_SPEC_V1.5_REVIEW.md`.
+
+#### What It Does
+- **`[providers.openai_compatible.<name>]`.** An endpoint in any of the forms `http://host:port`, `…/v1` or `…/v1/chat/completions`, an optional key (keyring `<name>_api_key`, then `<NAME>_API_KEY`, then the file), a model label, a context window (else discovered from `GET /props` / `GET /v1/models` in the background, else 8,192; a configured value above the reported one is clamped), and connect / response-header / stream-idle / total timeouts.
+- **`[providers] primary = "<name>"`** picks the main provider by name. Without it the first enabled instance is the main provider; configurations without one resolve as before. `[fallback]` and `--model` accept instance names.
+- **Strict requests.** No automatic retries, no redirects, never a `strata_*` field, no `response_format` with tools. A stream must end with `[DONE]` or a finish reason; malformed events, invalid UTF-8, duplicate tool-call ids and a wrong content type are errors, never a successful reply. Errors keep the server's message (key and paths removed) and explain refused keys, refused `Host` headers and busy (503) servers.
+- **Interrupted replies** are kept in the history with a ⚠ notice, stored marked incomplete (new `messages.incomplete` column), never sent back to the model, and none of their tool calls run.
+- **`crustly openai-compatible list` / `doctor [name] [--inference]`** check reachability, authentication, the Host check, health, the loaded model and the context size, without loading a model.
+- **Local-first warning.** With a local main provider and a cloud `[fallback]`, Crustly warns at start-up and logs when the conversation leaves the machine.
+
+#### Fixes for Every OpenAI-Compatible User
+- `OPENAI_BASE_URL="http://localhost:1234/v1"` (the README's form) posted to `/v1` and failed; the `/v1` and host-only forms now reach `/v1/chat/completions`. Other values are unchanged.
+- An `api_key` set together with `base_url` was never sent; it is now (OpenRouter, Groq and authenticated servers answered 401).
+- Tool arguments that were not valid JSON were replaced by `{}`, which a tool without required arguments accepted; such a call is now refused with the expected arguments.
+- Streamed `reasoning_content` was dropped; it is shown as thinking.
+- SSE decoding handles `data:` without a space, multi-line events, comments and error events; unparseable chunks are no longer logged with their content.
+- Server error bodies that were not `{"error": {"message": …}}` were reported as "Unknown error"; their (sanitized) text is kept.
+
+#### Not Yet Done
+Validation against a pinned Strata release, per-reply `timings`, runtime metrics, and storing the partial text of a reply cancelled with `Esc`. The OS keyring is still not read for the built-in providers (only for named instances): see review item E-01.
+
+---
+
 ### Unreleased — Claimed Edits Are Checked
 
 A small model sometimes reads a file, then answers that it "has been updated" without ever calling an edit tool; gemma4:e2b did so in about a third of a series of one-line edit tasks. When an answer says files were changed (in English or French: "I have updated…", "greet.py has been updated", "j'ai modifié…") and no tool that can change files succeeded during the request, Crustly now sends the answer back once, telling the model the files are unchanged, so it makes the edit or says it did not. It applies when the request can edit files (not in plan mode or read-only sub-agents).
