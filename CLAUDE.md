@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Crustly is a terminal AI coding assistant written in Rust (MSRV 1.95, edition 2021; CI builds on stable), a Rust reimplementation of Crush focused on performance and low resource use. Tokio, a Ratatui/Crossterm TUI, and SQLite through sqlx (WAL mode).
 
-LLM providers live in `src/llm/provider/` and are chosen by `factory::create_provider` from the config: Anthropic, OpenAI, Gemini (also serves Gemma), Azure, Qwen, native Ollama (`ollama` feature), and llama.cpp in-process (`llama-cpp` feature, ADR 0005). AWS Bedrock exists only as a config entry and an `aws-bedrock` feature; there is no Bedrock provider implementation.
+LLM providers live in `src/llm/provider/` and are chosen by `factory::create_provider` from the config: Anthropic, OpenAI, Gemini (also serves Gemma), Azure, Qwen, native Ollama (`ollama` feature), and llama.cpp in-process (`llama-cpp` feature, ADR 0005). Named OpenAI-compatible endpoints (`[providers.openai_compatible.<name>]`, e.g. Strata; `[providers] primary` picks the main provider by name) are served by `OpenAIProvider` in strict mode (`openai_compatible.rs`, `sse.rs`, ADR 0007, `docs/guides/STRATA_GUIDE.md`); `crustly openai-compatible list|doctor|metrics` diagnose them (`capability.rs`, `runtime_metrics.rs`: reported only, never on the request path). AWS Bedrock exists only as a config entry and an `aws-bedrock` feature; there is no Bedrock provider implementation.
 
 ## Commands
 
@@ -37,7 +37,7 @@ cargo bench --bench memory_recall                         # criterion; also `dat
 
 - Never use `--all-features` (CONTRIBUTING.md still suggests it): it also enables the llama.cpp GPU backends (`llama-cpp-cuda`, `-metal`, `-vulkan`, `-rocm`, `-opencl`, `-mkl`), each of which needs its GPU SDK.
 - Code in `src/llm/provider/llama_cpp*.rs` only compiles with `llama-cpp`. Keep pure logic in ungated modules (e.g. `provider/prompt_cache.rs`) so it is tested without cmake.
-- Ignored tests need external services: a running Ollama with a tool-capable model (provider tests), `CRUSTLY_BENCH_OLLAMA_URL`/`CRUSTLY_BENCH_MODEL` (embedding benchmark in `tests/memory_benchmark_test.rs`), `CRUSTLY_TEST_OKF_MCP` (path to a real okf-mcp).
+- Ignored tests need external services: a running Ollama with a tool-capable model (provider tests), `CRUSTLY_BENCH_OLLAMA_URL`/`CRUSTLY_BENCH_MODEL` (embedding benchmark in `tests/memory_benchmark_test.rs`), `CRUSTLY_TEST_OKF_MCP` (path to a real okf-mcp), `CRUSTLY_TEST_STRATA_ENDPOINT` (a running Strata for `tests/strata_real_test.rs`, RS-01…RS-14, run with `--test-threads=1`, and `tests/strata_agentic_test.rs`, the AC-08 report, `CRUSTLY_TEST_STRATA_RUNS`).
 
 ## Architecture
 
@@ -73,7 +73,7 @@ Each provider converts `ContentBlock`s to its own wire format (`openai.rs`, `oll
 
 ## Configuration
 
-Layers merged key by key, lowest first: defaults, the user config (`~/.config/crustly/config.toml`; `%APPDATA%\crustly\config.toml` on Windows), the project's `.crustly/config.toml` (cwd or an ancestor), `./crustly.toml`, environment variables. Secrets prefer the OS keyring over environment variables (`config/secrets.rs`). `config.toml.example` documents the keys. Bad memory settings fall back to defaults (`MemoryConfig::sanitized`) instead of stopping startup.
+Layers merged key by key, lowest first: defaults, the user config (`~/.config/crustly/config.toml`; `%APPDATA%\crustly\config.toml` on Windows), the project's `.crustly/config.toml` (cwd or an ancestor), `./crustly.toml`, environment variables. API keys, for every provider: environment variable, then OS keyring entry `<provider>_api_key`, then `api_key` in the config (`config/credentials.rs`, ADR 0008); never log a key. `config.toml.example` documents the keys. Bad memory settings fall back to defaults (`MemoryConfig::sanitized`) instead of stopping startup.
 
 ## Conventions
 

@@ -40,6 +40,10 @@ pub struct DisplayMessage {
     pub tokens_per_second: Option<f64>,
 }
 
+/// Shown under an assistant message whose reply was interrupted.
+pub const INCOMPLETE_NOTICE: &str =
+    "_⚠ Incomplete reply (interrupted before the server finished); not sent back to the model._";
+
 impl From<Message> for DisplayMessage {
     fn from(msg: Message) -> Self {
         let perf_metrics = msg
@@ -47,10 +51,15 @@ impl From<Message> for DisplayMessage {
             .as_deref()
             .and_then(|json| serde_json::from_str(json).ok());
 
+        let content = if msg.incomplete {
+            format!("{}\n\n{}", msg.content, INCOMPLETE_NOTICE)
+        } else {
+            msg.content
+        };
         Self {
             id: msg.id,
             role: msg.role,
-            content: msg.content,
+            content,
             thinking_text: None,
             thinking_expanded: false,
             timestamp: msg.created_at,
@@ -1064,6 +1073,7 @@ impl App {
                         self.fail_current_plan_task(&error).await?;
                     }
                     self.show_error(error);
+                    self.show_stored_incomplete_reply(session_id).await;
                 } else {
                     if self.processing_session == Some(session_id) {
                         self.processing_session = None;
@@ -3160,6 +3170,28 @@ impl App {
     }
 
     /// Show an error message
+    /// An interrupted or cancelled reply is stored marked incomplete before
+    /// the error is reported; show it in place of the streamed text that
+    /// `show_error` clears, so the transcript matches the history.
+    async fn show_stored_incomplete_reply(&mut self, session_id: Uuid) {
+        let messages = match self
+            .message_service
+            .list_messages_for_session(session_id)
+            .await
+        {
+            Ok(messages) => messages,
+            Err(e) => {
+                tracing::debug!("Could not look for an incomplete reply: {e}");
+                return;
+            }
+        };
+        if let Some(last) = messages.into_iter().last() {
+            if last.incomplete && !self.messages.iter().any(|m| m.id == last.id) {
+                self.messages.push(DisplayMessage::from(last));
+            }
+        }
+    }
+
     fn show_error(&mut self, error: String) {
         self.is_processing = false;
         self.streaming_response = None;
@@ -3821,6 +3853,7 @@ mod tests {
             provider_name: None,
             perf_metrics_json: None,
             tool_log: None,
+            incomplete: false,
         };
 
         let display_msg: DisplayMessage = msg.into();

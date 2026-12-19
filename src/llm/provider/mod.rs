@@ -12,13 +12,15 @@ mod r#trait;
 pub mod types;
 
 // Re-exports
-pub use error::{ProviderError, Result};
+pub use error::{ErrorCategory, ProviderError, Result};
 pub use r#trait::{Provider, ProviderCapabilities, ProviderStream};
 pub use types::*;
 
 // Provider implementations
 pub mod anthropic;
 pub mod azure;
+pub mod capability;
+pub mod deadline;
 pub mod factory;
 pub mod gemini;
 #[cfg(feature = "gguf-management")]
@@ -36,8 +38,11 @@ pub mod ollama;
 #[cfg(feature = "ollama")]
 pub mod ollama_models;
 pub mod openai;
+pub mod openai_compatible;
 pub mod prompt_cache;
 pub mod qwen;
+pub mod runtime_metrics;
+pub mod sse;
 #[cfg(test)]
 mod test_support;
 

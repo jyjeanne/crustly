@@ -42,6 +42,8 @@ pub(super) struct AgentRun<'a> {
     pub chunk_tx: Option<&'a mpsc::UnboundedSender<String>>,
     pub cancel: &'a CancellationToken,
     pub pipeline: Pipeline,
+    /// The text of the reply in flight, kept when the request is cancelled.
+    pub partial: &'a super::PartialReply,
 }
 
 /// How a request ended.
@@ -402,7 +404,7 @@ impl AgentRun<'_> {
                 budget.available(),
                 budget.window
             );
-            let request = AgentService::build_request(
+            let request = self.service.build_request(
                 &self.model_name,
                 &self.context,
                 self.tools,
@@ -413,11 +415,17 @@ impl AgentRun<'_> {
                 request,
                 self.chunk_tx,
                 &self.model_name,
+                Some(self.partial),
             );
+            self.partial.clear();
             let outcome = tokio::select! {
                 outcome = call => outcome,
+                // `partial` keeps the text streamed so far.
                 _ = self.cancel.cancelled() => return Err(AgentError::Cancelled),
             };
+            // The call ended on its own: a complete reply, or an error that
+            // carries its own partial text.
+            self.partial.clear();
             let error = match outcome {
                 Ok(response) => return Ok((response, budget)),
                 Err(e) => e,
@@ -491,10 +499,15 @@ impl AgentRun<'_> {
         // name, and budgets against its own (usually much larger) window.
         let model = fallback.provider.default_model().to_string();
         tracing::warn!(
-            "[FAILOVER] {}; sending the rest of this request to {} ({})",
+            "[FAILOVER] {}; sending the rest of this request to {} ({}){}",
             reason,
             fallback.provider.name(),
-            model
+            model,
+            if self.provider.is_local() && !fallback.provider.is_local() {
+                ": the conversation leaves this machine"
+            } else {
+                ""
+            }
         );
         let window = fallback
             .provider
@@ -571,7 +584,8 @@ impl AgentRun<'_> {
         }
         let max_tokens = budget.completion_budget().min(2048);
         let request =
-            AgentService::build_request(&self.model_name, &self.context, &no_tools, max_tokens);
+            self.service
+                .build_request(&self.model_name, &self.context, &no_tools, max_tokens);
         let outcome = tokio::select! {
             outcome = self.provider.complete(request) => outcome,
             _ = self.cancel.cancelled() => return Err(AgentError::Cancelled),
@@ -594,12 +608,9 @@ fn log_blocks(response: &LLMResponse) {
     tracing::debug!("Response has {} content blocks", response.content.len());
     for (i, block) in response.content.iter().enumerate() {
         match block {
+            // Size only: no reply content in logs (NFR-02, E-12).
             ContentBlock::Text { text } => {
-                tracing::debug!(
-                    "Block {}: Text ({}...)",
-                    i,
-                    &text.chars().take(50).collect::<String>()
-                );
+                tracing::debug!("Block {}: Text ({} bytes)", i, text.len());
             }
             ContentBlock::ToolUse { id, name, .. } => {
                 tracing::debug!("Block {}: ToolUse {{ name: {}, id: {} }}", i, name, id);

@@ -327,6 +327,16 @@ pub struct PerfMetrics {
     /// `true` if the model was already loaded (warm start), `false` if it
     /// had to be loaded first (cold start), `None` if unknown/unsupported.
     pub model_was_loaded: Option<bool>,
+    /// Prompt tokens actually evaluated during prefill (llama.cpp
+    /// `prompt_n`, Ollama `prompt_eval_count`). Excludes tokens served from
+    /// the prompt cache, so it can be smaller than the request's input
+    /// tokens. Absent in metrics stored before it existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_eval_count: Option<u32>,
+    /// Prompt tokens reused from the server's prompt cache (llama.cpp
+    /// `cache_n`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached_prompt_tokens: Option<u32>,
 }
 
 impl PerfMetrics {
@@ -335,6 +345,23 @@ impl PerfMetrics {
     pub fn tokens_per_second(&self, output_tokens: u32) -> Option<f64> {
         let ms = self.eval_duration_ms?;
         (ms > 0).then(|| output_tokens as f64 / (ms as f64 / 1000.0))
+    }
+
+    /// Prefill throughput in tokens/second: evaluated prompt tokens over the
+    /// prefill duration. `None` unless both are known and the duration is
+    /// not zero (spec v1.6 B.8).
+    pub fn prompt_tokens_per_second(&self) -> Option<f64> {
+        let ms = self.prompt_eval_duration_ms?;
+        let n = self.prompt_eval_count?;
+        (ms > 0).then(|| n as f64 / (ms as f64 / 1000.0))
+    }
+
+    /// Server-side time before the first generated token: model load (when
+    /// known) plus prefill. Network time is not included. `None` without a
+    /// prefill duration.
+    pub fn time_to_first_token_ms(&self) -> Option<u64> {
+        let prefill = self.prompt_eval_duration_ms?;
+        Some(self.load_duration_ms.unwrap_or(0) + prefill)
     }
 }
 
@@ -554,6 +581,36 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(pm.tokens_per_second(100), Some(50.0));
+    }
+
+    #[test]
+    fn prefill_speed_needs_a_count_and_a_duration() {
+        let pm = PerfMetrics {
+            prompt_eval_duration_ms: Some(500),
+            prompt_eval_count: Some(1_000),
+            load_duration_ms: Some(120),
+            ..Default::default()
+        };
+        assert_eq!(pm.prompt_tokens_per_second(), Some(2_000.0));
+        assert_eq!(pm.time_to_first_token_ms(), Some(620));
+        let zero = PerfMetrics {
+            prompt_eval_duration_ms: Some(0),
+            prompt_eval_count: Some(10),
+            ..Default::default()
+        };
+        assert_eq!(zero.prompt_tokens_per_second(), None);
+        assert_eq!(PerfMetrics::default().prompt_tokens_per_second(), None);
+        assert_eq!(PerfMetrics::default().time_to_first_token_ms(), None);
+    }
+
+    #[test]
+    fn perf_metrics_stored_before_the_prompt_count_still_load() {
+        let old = r#"{"load_duration_ms":0,"prompt_eval_duration_ms":50,"eval_duration_ms":400,"total_duration_ms":450,"model_was_loaded":true}"#;
+        let pm: PerfMetrics = serde_json::from_str(old).unwrap();
+        assert_eq!(pm.prompt_eval_count, None);
+        assert_eq!(pm.cached_prompt_tokens, None);
+        // And new fields are left out when unknown, so stored JSON is unchanged.
+        assert_eq!(serde_json::to_string(&pm).unwrap(), old);
     }
 
     #[test]

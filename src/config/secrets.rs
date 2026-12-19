@@ -101,34 +101,17 @@ impl SecretString {
         Ok(())
     }
 
-    /// Load secret with fallback priority: keyring → env → none
-    ///
-    /// This is the recommended way to load API keys. It tries:
-    /// 1. OS keyring (most secure, persistent)
-    /// 2. Environment variable (temporary, less secure)
-    /// 3. None (not configured)
+    /// Load a secret by the unified rule (ADR 0008): environment variable,
+    /// then OS keyring entry; blank values count as absent. There is no
+    /// config-file step here: see [`super::credentials::resolve`] for it.
     pub fn load_with_fallback(key_name: &str, env_var: &str) -> Option<Self> {
-        // Try keyring first (most secure)
-        if let Some(secret) = Self::from_keyring_optional(key_name) {
-            tracing::debug!("Loaded '{}' from OS keyring", key_name);
-            return Some(secret);
-        }
-
-        // Fall back to environment variable
-        if let Some(secret) = Self::from_env_optional(env_var) {
-            tracing::debug!(
-                "Loaded '{}' from environment variable {}",
-                key_name,
-                env_var
-            );
-            return Some(secret);
-        }
-
-        tracing::debug!(
-            "No secret found for '{}' in keyring or environment",
-            key_name
-        );
-        None
+        use super::credentials::{resolve, KeySpec, SystemLookup};
+        let spec = KeySpec {
+            provider: key_name.to_string(),
+            env_vars: vec![env_var.to_string()],
+            keyring_entry: key_name.to_string(),
+        };
+        resolve(&spec, None, &SystemLookup).map(|k| k.into_secret())
     }
 
     /// Get a reference to the inner string
@@ -229,18 +212,14 @@ impl ProviderSecrets {
         }
     }
 
-    /// Load all provider secrets with fallback (keyring → env → none)
-    ///
-    /// This is the recommended method. It tries to load each API key from:
-    /// 1. OS keyring (most secure, persistent)
-    /// 2. Environment variable (temporary)
-    /// 3. None (not configured)
+    /// Load all provider secrets by the unified rule (ADR 0008):
+    /// environment variable, then OS keyring entry (`<provider>_api_key`).
     pub fn load_with_fallback() -> Self {
         Self {
             anthropic: SecretString::load_with_fallback("anthropic_api_key", "ANTHROPIC_API_KEY"),
             openai: SecretString::load_with_fallback("openai_api_key", "OPENAI_API_KEY"),
             gemini: SecretString::load_with_fallback("gemini_api_key", "GEMINI_API_KEY"),
-            azure: SecretString::load_with_fallback("azure_openai_key", "AZURE_OPENAI_KEY"),
+            azure: SecretString::load_with_fallback("azure_api_key", "AZURE_OPENAI_KEY"),
         }
     }
 
@@ -250,7 +229,7 @@ impl ProviderSecrets {
             "anthropic" => (self.anthropic.as_ref(), "anthropic_api_key"),
             "openai" => (self.openai.as_ref(), "openai_api_key"),
             "gemini" => (self.gemini.as_ref(), "gemini_api_key"),
-            "azure" => (self.azure.as_ref(), "azure_openai_key"),
+            "azure" => (self.azure.as_ref(), "azure_api_key"),
             _ => anyhow::bail!("Unknown provider: {}", provider),
         };
 
@@ -267,7 +246,7 @@ impl ProviderSecrets {
             "anthropic" => "anthropic_api_key",
             "openai" => "openai_api_key",
             "gemini" => "gemini_api_key",
-            "azure" => "azure_openai_key",
+            "azure" => "azure_api_key",
             _ => anyhow::bail!("Unknown provider: {}", provider),
         };
 

@@ -3,10 +3,14 @@
 //! Handles application configuration loading, validation, and management.
 
 pub mod crabrace;
+pub mod credentials;
+pub mod openai_compatible;
 pub mod secrets;
 pub mod update;
 
 pub use crabrace::{CrabraceConfig, CrabraceIntegration};
+pub use credentials::{KeyProvenance, KeySource};
+pub use openai_compatible::{OpenAICompatibleConfig, OpenAICompatibleTimeouts};
 pub use secrets::{ProviderSecrets, SecretString};
 pub use update::{ProviderUpdater, UpdateResult};
 
@@ -863,9 +867,39 @@ pub struct ProviderConfigs {
     /// `llama-cpp-2-integration-plan.md`.
     #[serde(default)]
     pub llama_cpp: Option<LlamaCppProviderConfig>,
+
+    /// Named OpenAI-compatible endpoints (`[providers.openai_compatible.<name>]`),
+    /// e.g. a local Strata server next to a cloud `[providers.openai]`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub openai_compatible: std::collections::BTreeMap<String, OpenAICompatibleConfig>,
+
+    /// The main provider, by name: a built-in (`openai`, `ollama`...) or an
+    /// `openai_compatible` instance. Unset: the first configured provider in
+    /// the priority order of `create_provider`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primary: Option<String>,
+
+    /// Where each built-in provider's key came from (environment, keyring or
+    /// config file), filled when the config is loaded. Never serialized and
+    /// never holds a key.
+    #[serde(skip)]
+    pub key_sources: std::collections::BTreeMap<String, KeyProvenance>,
 }
 
 impl ProviderConfigs {
+    /// The section of a built-in provider that uses [`ProviderConfig`].
+    fn builtin_section(&mut self, name: &str) -> Option<&mut Option<ProviderConfig>> {
+        match name {
+            "anthropic" => Some(&mut self.anthropic),
+            "openai" => Some(&mut self.openai),
+            "gemini" => Some(&mut self.gemini),
+            "azure" => Some(&mut self.azure),
+            "bedrock" => Some(&mut self.bedrock),
+            "vertex" => Some(&mut self.vertex),
+            _ => None,
+        }
+    }
+
     /// Point the provider that `create_provider` will actually select at `model`,
     /// overriding its `default_model` for this run only (nothing is written back
     /// to config.toml).
@@ -879,7 +913,57 @@ impl ProviderConfigs {
     ///
     /// Returns the name of the provider that took the override, or `None` if no
     /// provider is enabled and configured to take it.
-    pub fn override_default_model(&mut self, model: &str) -> Option<&'static str> {
+    pub fn override_default_model(&mut self, model: &str) -> Option<String> {
+        // `[providers] primary` naming an instance, then the first enabled
+        // instance: the same order as `create_provider`.
+        let instance = match self.primary.as_deref() {
+            Some(primary) => self
+                .openai_compatible
+                .contains_key(primary)
+                .then(|| primary.to_string()),
+            None => self
+                .openai_compatible
+                .iter()
+                .find(|(_, cfg)| cfg.enabled)
+                .map(|(name, _)| name.clone()),
+        };
+        if let Some(name) = instance {
+            if let Some(cfg) = self.openai_compatible.get_mut(&name) {
+                cfg.default_model = Some(model.to_string());
+                return Some(name);
+            }
+        }
+        if let Some(primary) = self.primary.clone() {
+            let key = primary.trim().to_ascii_lowercase().replace('-', "_");
+            let slot = match key.as_str() {
+                "openai" => self.openai.as_mut(),
+                "anthropic" => self.anthropic.as_mut(),
+                "gemini" => self.gemini.as_mut(),
+                "azure" => self.azure.as_mut(),
+                "qwen" => {
+                    return self.qwen.as_mut().map(|q| {
+                        q.default_model = Some(model.to_string());
+                        "qwen".to_string()
+                    })
+                }
+                "ollama" => {
+                    return self.ollama.as_mut().map(|o| {
+                        o.default_model = Some(model.to_string());
+                        "ollama".to_string()
+                    })
+                }
+                _ => None,
+            };
+            if let Some(cfg) = slot {
+                cfg.default_model = Some(model.to_string());
+                return Some(key);
+            }
+        }
+        self.override_builtin_default_model(model)
+            .map(str::to_string)
+    }
+
+    fn override_builtin_default_model(&mut self, model: &str) -> Option<&'static str> {
         if let Some(qwen) = self.qwen.as_mut() {
             if qwen.enabled && (qwen.base_url.is_some() || qwen.api_key.is_some()) {
                 qwen.default_model = Some(model.to_string());
@@ -981,6 +1065,19 @@ pub struct ProviderConfig {
     /// Default model to use
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_model: Option<String>,
+}
+
+impl ProviderConfig {
+    /// An enabled section with nothing set: what a key or base URL found
+    /// outside the config files creates.
+    pub fn enabled_empty() -> Self {
+        Self {
+            enabled: true,
+            api_key: None,
+            base_url: None,
+            default_model: None,
+        }
+    }
 }
 
 /// Qwen-specific provider configuration
@@ -1578,29 +1675,52 @@ impl Config {
         Ok(config)
     }
 
-    /// Load provider API keys from environment variables
-    fn load_provider_api_keys(config: &mut Self) -> Result<()> {
-        // Anthropic
-        if let Ok(api_key) = std::env::var("ANTHROPIC_API_KEY") {
-            let provider = config.providers.anthropic.get_or_insert(ProviderConfig {
-                enabled: true,
-                api_key: None,
-                base_url: None,
-                default_model: None,
-            });
-            provider.api_key = Some(api_key);
+    /// Resolve the key of every built-in provider that takes one, by
+    /// ADR 0008: environment variable, then OS keyring entry, then `api_key`
+    /// from the config files. A key found in the environment or the keyring
+    /// enables a provider that has no config section, as an environment
+    /// variable always did; a section with `enabled = false` stays disabled.
+    /// Where each key came from is kept in `providers.key_sources`.
+    pub fn resolve_provider_api_keys(config: &mut Self, lookup: &dyn credentials::KeyLookup) {
+        let providers = &mut config.providers;
+        for spec in credentials::builtin_specs() {
+            let current = match spec.provider.as_str() {
+                "qwen" => providers.qwen.as_ref().and_then(|p| p.api_key.clone()),
+                name => providers
+                    .builtin_section(name)
+                    .and_then(|p| p.as_ref())
+                    .and_then(|p| p.api_key.clone()),
+            };
+            let Some(key) = credentials::resolve(&spec, current.as_deref(), lookup) else {
+                continue;
+            };
+            providers
+                .key_sources
+                .insert(spec.provider.clone(), key.provenance());
+            let value = Some(key.into_value());
+            match spec.provider.as_str() {
+                "qwen" => {
+                    providers
+                        .qwen
+                        .get_or_insert_with(QwenProviderConfig::default)
+                        .api_key = value
+                }
+                name => {
+                    if let Some(section) = providers.builtin_section(name) {
+                        section
+                            .get_or_insert_with(ProviderConfig::enabled_empty)
+                            .api_key = value;
+                    }
+                }
+            }
         }
+    }
 
-        // OpenAI
-        if let Ok(api_key) = std::env::var("OPENAI_API_KEY") {
-            let provider = config.providers.openai.get_or_insert(ProviderConfig {
-                enabled: true,
-                api_key: None,
-                base_url: None,
-                default_model: None,
-            });
-            provider.api_key = Some(api_key);
-        }
+    /// Load provider API keys (environment, then OS keyring, then config
+    /// file: [`credentials`]) and the provider settings read from
+    /// environment variables.
+    fn load_provider_api_keys(config: &mut Self) -> Result<()> {
+        Self::resolve_provider_api_keys(config, &credentials::SystemLookup);
 
         // OpenAI base URL (for LM Studio, Ollama, etc.)
         if let Ok(base_url) = std::env::var("OPENAI_BASE_URL") {
@@ -1613,28 +1733,8 @@ impl Config {
             provider.base_url = Some(base_url);
         }
 
-        // Google Gemini
-        if let Ok(api_key) = std::env::var("GEMINI_API_KEY") {
-            let provider = config.providers.gemini.get_or_insert(ProviderConfig {
-                enabled: true,
-                api_key: None,
-                base_url: None,
-                default_model: None,
-            });
-            provider.api_key = Some(api_key);
-        }
-
         // AWS credentials are typically loaded via AWS SDK default chain
         // Azure uses AZURE_OPENAI_KEY and AZURE_OPENAI_ENDPOINT
-        if let Ok(api_key) = std::env::var("AZURE_OPENAI_KEY") {
-            let provider = config.providers.azure.get_or_insert(ProviderConfig {
-                enabled: true,
-                api_key: None,
-                base_url: None,
-                default_model: None,
-            });
-            provider.api_key = Some(api_key);
-        }
 
         if let Ok(endpoint) = std::env::var("AZURE_OPENAI_ENDPOINT") {
             let provider = config.providers.azure.get_or_insert(ProviderConfig {
@@ -1644,24 +1744,6 @@ impl Config {
                 default_model: None,
             });
             provider.base_url = Some(endpoint);
-        }
-
-        // Qwen/DashScope
-        if let Ok(api_key) = std::env::var("DASHSCOPE_API_KEY") {
-            let provider = config.providers.qwen.get_or_insert(QwenProviderConfig {
-                enabled: true,
-                api_key: None,
-                base_url: None,
-                default_model: None,
-                tool_parser: None,
-                enable_thinking: false,
-                thinking_budget: None,
-                region: None,
-                top_p: None,
-                top_k: None,
-                repetition_penalty: None,
-            });
-            provider.api_key = Some(api_key);
         }
 
         // Qwen base URL (for vLLM, LM Studio, etc.)
@@ -1752,6 +1834,10 @@ impl Config {
             anyhow::bail!("Crabrace is enabled but base_url is empty");
         }
 
+        for (name, instance) in &self.providers.openai_compatible {
+            instance.validate(name).map_err(|e| anyhow::anyhow!(e))?;
+        }
+
         tracing::debug!("Configuration validation passed");
         Ok(())
     }
@@ -1777,6 +1863,156 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    // ── API key resolution (ADR 0008) ──────────────────────────────────────
+
+    mod key_resolution {
+        use super::super::credentials::tests::{capture_logs, FakeLookup};
+        use super::super::credentials::{builtin_specs, KeySource};
+        use super::super::Config;
+
+        fn key(tag: &str) -> String {
+            format!("{}-{}-{}", "test", tag, "fedcba9876543210")
+        }
+
+        fn parse(toml: &str) -> Config {
+            toml::from_str(toml).unwrap()
+        }
+
+        fn api_key(config: &Config, provider: &str) -> Option<String> {
+            let p = &config.providers;
+            match provider {
+                "anthropic" => p.anthropic.as_ref().and_then(|c| c.api_key.clone()),
+                "openai" => p.openai.as_ref().and_then(|c| c.api_key.clone()),
+                "gemini" => p.gemini.as_ref().and_then(|c| c.api_key.clone()),
+                "azure" => p.azure.as_ref().and_then(|c| c.api_key.clone()),
+                "qwen" => p.qwen.as_ref().and_then(|c| c.api_key.clone()),
+                other => panic!("unknown provider {other}"),
+            }
+        }
+
+        /// Every built-in provider, every combination of the three sources.
+        #[test]
+        fn every_builtin_provider_follows_the_same_precedence() {
+            for spec in builtin_specs() {
+                let name = spec.provider.as_str();
+                let env_var = spec.env_vars[0].as_str();
+                for mask in 0..8u8 {
+                    let (env, keyring, file) = (mask & 4 != 0, mask & 2 != 0, mask & 1 != 0);
+                    let mut config = if file {
+                        parse(&format!(
+                            "[providers.{name}]\napi_key = \"{}\"\n",
+                            key("file")
+                        ))
+                    } else {
+                        Config::default()
+                    };
+                    let mut lookup = FakeLookup::default();
+                    if env {
+                        lookup = lookup.with_env(env_var, &key("env"));
+                    }
+                    if keyring {
+                        lookup = lookup.with_keyring(&spec.keyring_entry, &key("keyring"));
+                    }
+                    Config::resolve_provider_api_keys(&mut config, &lookup);
+
+                    let expected = if env {
+                        Some(("env", KeySource::Environment))
+                    } else if keyring {
+                        Some(("keyring", KeySource::Keyring))
+                    } else if file {
+                        Some(("file", KeySource::ConfigFile))
+                    } else {
+                        None
+                    };
+                    let case = format!("{name}: env={env} keyring={keyring} file={file}");
+                    assert_eq!(
+                        api_key(&config, name),
+                        expected.map(|(t, _)| key(t)),
+                        "{case}"
+                    );
+                    assert_eq!(
+                        config.providers.key_sources.get(name).map(|p| p.source),
+                        expected.map(|(_, s)| s),
+                        "{case}"
+                    );
+                }
+            }
+        }
+
+        /// A key stored with `crustly keyring set` makes the provider usable
+        /// with no config section, as an environment variable always did.
+        #[test]
+        fn a_keyring_key_enables_a_provider_without_a_section() {
+            let mut config = Config::default();
+            let lookup = FakeLookup::default().with_keyring("anthropic_api_key", &key("keyring"));
+            Config::resolve_provider_api_keys(&mut config, &lookup);
+            let anthropic = config.providers.anthropic.as_ref().unwrap();
+            assert!(anthropic.enabled);
+            assert_eq!(anthropic.api_key, Some(key("keyring")));
+            assert_eq!(
+                config.providers.key_sources["anthropic"].describe(),
+                "OS keyring entry anthropic_api_key"
+            );
+            assert!(config.providers.openai.is_none());
+        }
+
+        #[test]
+        fn a_disabled_section_stays_disabled() {
+            let mut config = parse("[providers.openai]\nenabled = false\n");
+            let lookup = FakeLookup::default().with_keyring("openai_api_key", &key("keyring"));
+            Config::resolve_provider_api_keys(&mut config, &lookup);
+            let openai = config.providers.openai.as_ref().unwrap();
+            assert!(!openai.enabled);
+            assert_eq!(openai.api_key, Some(key("keyring")));
+        }
+
+        /// No key anywhere: nothing is created; a blank `api_key` in the file
+        /// is left as written; blank env and keyring values are skipped.
+        #[test]
+        fn missing_and_blank_keys() {
+            let mut config = Config::default();
+            Config::resolve_provider_api_keys(&mut config, &FakeLookup::default());
+            assert!(config.providers.anthropic.is_none());
+            assert!(config.providers.qwen.is_none());
+            assert!(config.providers.key_sources.is_empty());
+
+            let mut config = parse("[providers.gemini]\napi_key = \"\"\n");
+            let lookup = FakeLookup::default()
+                .with_env("GEMINI_API_KEY", "")
+                .with_keyring("gemini_api_key", "  ");
+            Config::resolve_provider_api_keys(&mut config, &lookup);
+            assert_eq!(api_key(&config, "gemini").as_deref(), Some(""));
+            assert!(config.providers.key_sources.is_empty());
+
+            let lookup = FakeLookup::default()
+                .with_env("GEMINI_API_KEY", "")
+                .with_keyring("gemini_api_key", &key("keyring"));
+            Config::resolve_provider_api_keys(&mut config, &lookup);
+            assert_eq!(api_key(&config, "gemini"), Some(key("keyring")));
+        }
+
+        /// The resolved key is never serialized with the provenance, and no
+        /// log line carries a key.
+        #[test]
+        fn keys_never_reach_logs_or_provenance() {
+            let lookup = FakeLookup::default()
+                .with_env("OPENAI_API_KEY", &key("env"))
+                .with_keyring("anthropic_api_key", &key("keyring"));
+            let mut config = parse(&format!(
+                "[providers.anthropic]\napi_key = \"{}\"\n[providers.gemini]\napi_key = \"{}\"\n",
+                key("file"),
+                key("file2")
+            ));
+            let logs = capture_logs(|| Config::resolve_provider_api_keys(&mut config, &lookup));
+            let provenance = format!("{:?}", config.providers.key_sources);
+            for tag in ["env", "keyring", "file", "file2"] {
+                assert!(!logs.contains(&key(tag)), "key in logs: {logs}");
+                assert!(!provenance.contains(&key(tag)), "key in provenance");
+            }
+            assert!(logs.contains("takes precedence over api_key"), "{logs}");
+        }
+    }
+
     use super::*;
     use tempfile::NamedTempFile;
 
@@ -1796,7 +2032,9 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            providers.override_default_model("qwen2.5-coder:7b"),
+            providers
+                .override_default_model("qwen2.5-coder:7b")
+                .as_deref(),
             Some("ollama")
         );
         assert_eq!(
@@ -1820,7 +2058,10 @@ mod tests {
             }),
             ..Default::default()
         };
-        assert_eq!(providers.override_default_model("qwen3-8b"), Some("qwen"));
+        assert_eq!(
+            providers.override_default_model("qwen3-8b").as_deref(),
+            Some("qwen")
+        );
         assert_eq!(
             providers.qwen.as_ref().unwrap().default_model.as_deref(),
             Some("qwen3-8b"),
@@ -1844,7 +2085,12 @@ mod tests {
             }),
             ..Default::default()
         };
-        assert_eq!(providers.override_default_model("qwen2.5-coder:7b"), None);
+        assert_eq!(
+            providers
+                .override_default_model("qwen2.5-coder:7b")
+                .as_deref(),
+            None
+        );
         assert!(providers.ollama.as_ref().unwrap().default_model.is_none());
     }
 
@@ -1869,7 +2115,9 @@ mod tests {
         };
 
         assert_eq!(
-            providers.override_default_model("qwen2.5-coder:7b"),
+            providers
+                .override_default_model("qwen2.5-coder:7b")
+                .as_deref(),
             Some("ollama"),
             "the disabled Qwen must be skipped, so Ollama takes the override",
         );
@@ -1901,7 +2149,9 @@ mod tests {
         };
 
         assert_eq!(
-            providers.override_default_model("gemma-4-31b-it"),
+            providers
+                .override_default_model("gemma-4-31b-it")
+                .as_deref(),
             Some("gemini")
         );
         assert_eq!(
@@ -1940,7 +2190,9 @@ mod tests {
         };
 
         assert_eq!(
-            providers.override_default_model("claude-3-5-sonnet-20240620"),
+            providers
+                .override_default_model("claude-3-5-sonnet-20240620")
+                .as_deref(),
             Some("anthropic")
         );
         assert!(providers.gemini.as_ref().unwrap().default_model.is_none());

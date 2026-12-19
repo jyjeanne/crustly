@@ -42,6 +42,10 @@ pub struct Message {
     /// Summary of the tool calls that produced this (assistant) message;
     /// see `llm::agent::project_memory::summarize_tool_calls`.
     pub tool_log: Option<String>,
+    /// The reply was interrupted: shown with a warning, never replayed to
+    /// the model (see migration `20261219000001_message_incomplete`).
+    #[serde(default)]
+    pub incomplete: bool,
 }
 
 /// File model
@@ -256,6 +260,7 @@ impl Message {
             provider_name: None,
             perf_metrics_json: None,
             tool_log: None,
+            incomplete: false,
         }
     }
 }
@@ -318,6 +323,12 @@ impl<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> for Message {
             provider_name: row.try_get("provider_name")?,
             perf_metrics_json: row.try_get("perf_metrics_json")?,
             tool_log: row.try_get("tool_log")?,
+            incomplete: row
+                .try_get::<Option<i64>, _>("incomplete")
+                .ok()
+                .flatten()
+                .unwrap_or(0)
+                != 0,
         })
     }
 }

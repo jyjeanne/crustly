@@ -45,6 +45,7 @@ impl MessageService {
             provider_name: None,
             perf_metrics_json: None,
             tool_log: None,
+            incomplete: false,
         };
 
         repo.create(&mut message)
@@ -113,6 +114,22 @@ impl MessageService {
     }
 
     /// Record the summary of the tool calls that produced this message.
+    /// Store the partial text of an interrupted assistant reply, marked
+    /// incomplete: kept for the user, left out of rebuilt context.
+    pub async fn create_incomplete_message(
+        &self,
+        session_id: Uuid,
+        partial_text: String,
+    ) -> Result<Message> {
+        let repo = MessageRepository::new(self.context.pool());
+        let mut message = Message::new(session_id, "assistant".to_string(), partial_text, 0);
+        message.incomplete = true;
+        repo.create(&mut message)
+            .await
+            .context("Failed to create incomplete message")?;
+        Ok(message)
+    }
+
     pub async fn update_message_tool_log(&self, id: Uuid, tool_log: &str) -> Result<()> {
         let mut message = self.get_message_required(id).await?;
         message.tool_log = Some(tool_log.to_string());
@@ -382,6 +399,7 @@ mod tests {
             eval_duration_ms: Some(400),
             total_duration_ms: Some(450),
             model_was_loaded: Some(true),
+            ..Default::default()
         };
         message_service
             .update_message_metrics(message.id, "ollama", Some(&perf))
