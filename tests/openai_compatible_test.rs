@@ -1082,20 +1082,37 @@ async fn connection_refused_is_not_retried() {
     let port = listener.local_addr().unwrap().port();
     drop(listener);
     let url = reqwest::Url::parse(&format!("http://127.0.0.1:{port}/v1/chat/completions")).unwrap();
+    // How long one refused attempt takes here: immediate on Linux and
+    // macOS, about 2 s on Windows, which retries the SYN before reporting
+    // the refusal. The header deadline (it covers connecting) must outlast
+    // it, or the error would be a timeout.
+    let probe = Instant::now();
+    assert!(tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .is_err());
+    let one_attempt = probe.elapsed();
     let provider = OpenAIProvider::compatible(
         "strata",
         url,
         None,
         "strata".into(),
-        timeouts(1_000, 1_000),
+        HttpTimeouts {
+            connect: Duration::from_secs(30),
+            ..timeouts(1_000, 30_000)
+        },
         true,
         None,
     );
     let started = Instant::now();
     let error = provider.complete(request()).await.unwrap_err();
-    assert_eq!(error.category(), ErrorCategory::Connection);
-    // The default retry policy would wait 100 + 200 + 400 ms.
-    assert!(started.elapsed() < Duration::from_millis(500));
+    assert_eq!(error.category(), ErrorCategory::Connection, "{error}");
+    // One attempt only: the default retry policy would make three, with
+    // 100 + 200 + 400 ms of backoff between them.
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < one_attempt * 2 + Duration::from_millis(300),
+        "{elapsed:?} for one attempt of {one_attempt:?}: was it retried?"
+    );
 }
 
 /// The legacy provider keeps its retries (no change for cloud OpenAI).
