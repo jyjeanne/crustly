@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_message_thinking_block_toggles_between_collapsed_and_expanded
-resource: src/tui/render.rs#L3821-L3847
+resource: src/tui/render.rs#L3906-L3932
 tags:
 - test
 visibility: private

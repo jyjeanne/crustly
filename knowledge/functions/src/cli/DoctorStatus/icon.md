@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: icon
-resource: src/cli/mod.rs#L2834-L2840
+resource: src/cli/mod.rs#L3051-L3057
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_json_mode_sets_response_mime_type
-resource: src/llm/provider/gemini.rs#L1118-L1129
+resource: src/llm/provider/gemini.rs#L1110-L1121
 tags:
 - test
 visibility: private

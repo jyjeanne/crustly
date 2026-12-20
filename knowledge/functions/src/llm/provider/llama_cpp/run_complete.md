@@ -1,13 +1,16 @@
 ---
 type: Rust Function
 title: run_complete
-resource: src/llm/provider/llama_cpp.rs#L693-L838
+resource: src/llm/provider/llama_cpp.rs#L693-L839
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
   - target: functions/src/llm/provider/llama_cpp/prepare_generation
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/PartialReply/take
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/llama_cpp/token_to_piece_bytes
@@ -35,6 +38,7 @@ relationships:
 # Calls
 
 - [prepare_generation](../../../../../functions/src/llm/provider/llama_cpp/prepare_generation.md)
+- [take](../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 - [token_to_piece_bytes](../../../../../functions/src/llm/provider/llama_cpp/token_to_piece_bytes.md)
 - [maybe_swap_to_constrained_sampler](../../../../../functions/src/llm/provider/llama_cpp/maybe_swap_to_constrained_sampler.md)
 - [decode_one_more](../../../../../functions/src/llm/provider/llama_cpp/decode_one_more.md)

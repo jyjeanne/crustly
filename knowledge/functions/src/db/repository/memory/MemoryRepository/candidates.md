@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: candidates
-resource: src/db/repository/memory.rs#L496-L513
+resource: src/db/repository/memory.rs#L499-L516
 generated:
   by: okf-rs/0.8.0
 relationships:

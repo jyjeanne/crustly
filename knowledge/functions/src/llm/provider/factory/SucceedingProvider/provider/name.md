@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: name
-resource: src/llm/provider/factory.rs#L644-L646
+resource: src/llm/provider/factory.rs#L804-L806
 tags:
 - test
 visibility: private

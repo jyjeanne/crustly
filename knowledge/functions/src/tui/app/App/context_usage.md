@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: context_usage
-resource: src/tui/app.rs#L519-L521
+resource: src/tui/app.rs#L528-L530
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: paste_from_clipboard
-resource: src/tui/app.rs#L686-L693
+resource: src/tui/app.rs#L695-L702
 visibility: private
 generated:
   by: okf-rs/0.8.0

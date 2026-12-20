@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/db/models.rs#L223-L236
+resource: src/db/models.rs#L227-L240
 generated:
   by: okf-rs/0.8.0
 relationships:

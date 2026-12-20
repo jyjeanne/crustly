@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: ProviderConfigs
-resource: src/config/mod.rs#L823-L866
+resource: src/config/mod.rs#L827-L887
 generated:
   by: okf-rs/0.8.0
 ---

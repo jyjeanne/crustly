@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: set_llama_cpp_models_dir
-resource: src/tui/app.rs#L895-L897
+resource: src/tui/app.rs#L904-L906
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_sampling
-resource: src/llm/provider/qwen.rs#L187-L199
+resource: src/llm/provider/qwen.rs#L189-L201
 generated:
   by: okf-rs/0.8.0
 relationships:

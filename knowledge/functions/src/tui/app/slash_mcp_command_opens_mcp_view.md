@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: slash_mcp_command_opens_mcp_view
-resource: src/tui/app.rs#L4896-L4910
+resource: src/tui/app.rs#L4929-L4943
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: check_and_load_plan
-resource: src/tui/app.rs#L2747-L2897
+resource: src/tui/app.rs#L2757-L2907
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -16,6 +16,9 @@ relationships:
   - target: functions/src/services/plan/PlanService/create
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/agent/prefix/PrefixChange/kind
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/tools/skill/SkillSource/display
     resolved_by: tree-sitter
     confidence: exact
@@ -34,6 +37,7 @@ relationships:
 - [get_most_recent_plan](../../../../../functions/src/services/plan/PlanService/get_most_recent_plan.md)
 - [exists](../../../../../functions/src/memory/code_knowledge/CodeKnowledge/exists.md)
 - [create](../../../../../functions/src/services/plan/PlanService/create.md)
+- [kind](../../../../../functions/src/llm/agent/prefix/PrefixChange/kind.md)
 - [display](../../../../../functions/src/llm/tools/skill/SkillSource/display.md)
 
 # Called by

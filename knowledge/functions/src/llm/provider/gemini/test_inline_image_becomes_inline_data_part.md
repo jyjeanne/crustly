@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_inline_image_becomes_inline_data_part
-resource: src/llm/provider/gemini.rs#L1147-L1163
+resource: src/llm/provider/gemini.rs#L1139-L1155
 tags:
 - test
 visibility: private

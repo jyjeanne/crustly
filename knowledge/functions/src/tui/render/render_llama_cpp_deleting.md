@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_llama_cpp_deleting
-resource: src/tui/render.rs#L2994-L3021
+resource: src/tui/render.rs#L3026-L3053
 visibility: private
 generated:
   by: okf-rs/0.8.0

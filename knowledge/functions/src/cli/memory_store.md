@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memory_store
-resource: src/cli/mod.rs#L199-L208
+resource: src/cli/mod.rs#L222-L231
 visibility: private
 generated:
   by: okf-rs/0.8.0

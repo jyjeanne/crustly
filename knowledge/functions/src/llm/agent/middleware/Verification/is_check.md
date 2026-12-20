@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: is_check
-resource: src/llm/agent/middleware.rs#L508-L511
+resource: src/llm/agent/middleware.rs#L511-L514
 visibility: private
 generated:
   by: okf-rs/0.8.0

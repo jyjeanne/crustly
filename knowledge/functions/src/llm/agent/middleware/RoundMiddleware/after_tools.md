@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: after_tools
-resource: src/llm/agent/middleware.rs#L85
+resource: src/llm/agent/middleware.rs#L88
 visibility: private
 generated:
   by: okf-rs/0.8.0

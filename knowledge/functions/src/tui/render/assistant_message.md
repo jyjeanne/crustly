@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: assistant_message
-resource: src/tui/render.rs#L3898-L3912
+resource: src/tui/render.rs#L3984-L3998
 tags:
 - test
 visibility: private

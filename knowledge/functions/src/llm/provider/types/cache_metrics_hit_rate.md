@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cache_metrics_hit_rate
-resource: src/llm/provider/types.rs#L540-L548
+resource: src/llm/provider/types.rs#L567-L575
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_supported_models_includes_gemma4
-resource: src/llm/provider/ollama.rs#L1091-L1096
+resource: src/llm/provider/ollama.rs#L1113-L1118
 tags:
 - test
 visibility: private

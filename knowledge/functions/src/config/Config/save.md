@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: save
-resource: src/config/mod.rs#L1760-L1775
+resource: src/config/mod.rs#L1853-L1868
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -10,9 +10,6 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/tui/error/ErrorInfo/with_context
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/memory/project/write
     resolved_by: tree-sitter
     confidence: exact
   called_by:
@@ -32,7 +29,6 @@ relationships:
 
 - [context](../../../../functions/src/services/ServiceManager/context.md)
 - [with_context](../../../../functions/src/tui/error/ErrorInfo/with_context.md)
-- [write](../../../../functions/src/memory/project/write.md)
 
 # Called by
 

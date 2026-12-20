@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: ToolExecution
-resource: src/db/models.rs#L73-L83
+resource: src/db/models.rs#L77-L87
 generated:
   by: okf-rs/0.8.0
 ---

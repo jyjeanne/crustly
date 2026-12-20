@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_model_json_from_local_gguf_model_carries_every_field
-resource: src/cli/mod.rs#L3634-L3663
+resource: src/cli/mod.rs#L3851-L3880
 tags:
 - test
 visibility: private

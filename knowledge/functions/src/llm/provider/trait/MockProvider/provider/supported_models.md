@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supported_models
-resource: src/llm/provider/trait.rs#L113-L115
+resource: src/llm/provider/trait.rs#L120-L122
 tags:
 - test
 visibility: private

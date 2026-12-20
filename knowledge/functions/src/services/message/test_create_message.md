@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_create_message
-resource: src/services/message.rs#L277-L293
+resource: src/services/message.rs#L294-L310
 tags:
 - test
 visibility: private

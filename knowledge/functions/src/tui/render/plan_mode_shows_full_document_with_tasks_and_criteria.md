@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: plan_mode_shows_full_document_with_tasks_and_criteria
-resource: src/tui/render.rs#L4013-L4044
+resource: src/tui/render.rs#L4099-L4130
 tags:
 - test
 visibility: private

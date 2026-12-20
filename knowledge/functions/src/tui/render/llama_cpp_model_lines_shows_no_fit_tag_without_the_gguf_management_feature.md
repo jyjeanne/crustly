@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_model_lines_shows_no_fit_tag_without_the_gguf_management_feature
-resource: src/tui/render.rs#L3597-L3610
+resource: src/tui/render.rs#L3629-L3642
 tags:
 - test
 visibility: private

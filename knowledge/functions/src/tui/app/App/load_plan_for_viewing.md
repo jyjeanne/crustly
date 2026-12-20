@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: load_plan_for_viewing
-resource: src/tui/app.rs#L2674-L2742
+resource: src/tui/app.rs#L2684-L2752
 visibility: private
 generated:
   by: okf-rs/0.8.0

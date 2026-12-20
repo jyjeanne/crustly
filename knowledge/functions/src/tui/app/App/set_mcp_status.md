@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: set_mcp_status
-resource: src/tui/app.rs#L986-L988
+resource: src/tui/app.rs#L995-L997
 generated:
   by: okf-rs/0.8.0
 relationships:

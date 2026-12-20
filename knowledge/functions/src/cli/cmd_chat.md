@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_chat
-resource: src/cli/mod.rs#L2021-L2129
+resource: src/cli/mod.rs#L2205-L2313
 visibility: private
 generated:
   by: okf-rs/0.8.0

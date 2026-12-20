@@ -1,13 +1,16 @@
 ---
 type: Rust Method
 title: finish
-resource: src/llm/agent/service/run.rs#L507-L578
+resource: src/llm/agent/service/run.rs#L532-L604
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
   - target: functions/src/llm/agent/context/AgentContext/add_message
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/run/history_content
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/types/Message/user
@@ -53,6 +56,7 @@ relationships:
 # Calls
 
 - [add_message](../../../../../../../functions/src/llm/agent/context/AgentContext/add_message.md)
+- [history_content](../../../../../../../functions/src/llm/agent/service/run/history_content.md)
 - [user](../../../../../../../functions/src/llm/provider/types/Message/user.md)
 - [new](../../../../../../../functions/src/llm/agent/service/RequestTools/new.md)
 - [make_room](../../../../../../../functions/src/llm/agent/service/AgentService/make_room.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: should_compact
-resource: src/llm/agent/context.rs#L210-L213
+resource: src/llm/agent/context.rs#L215-L218
 generated:
   by: okf-rs/0.8.0
 relationships:

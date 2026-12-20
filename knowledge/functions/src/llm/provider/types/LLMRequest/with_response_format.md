@@ -21,6 +21,9 @@ relationships:
   - target: functions/src/llm/provider/openai/test_new_fields_forwarded_to_openai_request
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/openai_compatible_test/ac14_request_carries_no_strata_fields
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -34,3 +37,4 @@ relationships:
 - [to_ollama_request_maps_thinking_and_response_format](../../../../../../functions/src/llm/provider/ollama/to_ollama_request_maps_thinking_and_response_format.md)
 - [test_llm_request_new_fields](../../../../../../functions/src/llm/provider/openai/test_llm_request_new_fields.md)
 - [test_new_fields_forwarded_to_openai_request](../../../../../../functions/src/llm/provider/openai/test_new_fields_forwarded_to_openai_request.md)
+- [ac14_request_carries_no_strata_fields](../../../../../../functions/tests/openai_compatible_test/ac14_request_carries_no_strata_fields.md)

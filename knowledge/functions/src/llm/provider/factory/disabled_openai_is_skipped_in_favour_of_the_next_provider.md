@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: disabled_openai_is_skipped_in_favour_of_the_next_provider
-resource: src/llm/provider/factory.rs#L989-L1015
+resource: src/llm/provider/factory.rs#L1149-L1175
 tags:
 - test
 visibility: private

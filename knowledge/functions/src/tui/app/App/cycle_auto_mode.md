@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: cycle_auto_mode
-resource: src/tui/app.rs#L975-L982
+resource: src/tui/app.rs#L984-L991
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: tool_parser
-resource: src/llm/provider/qwen.rs#L177-L179
+resource: src/llm/provider/qwen.rs#L179-L181
 generated:
   by: okf-rs/0.8.0
 relationships:

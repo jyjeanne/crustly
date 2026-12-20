@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_download_confirm_delete_shows_prompt
-resource: src/tui/render.rs#L3424-L3432
+resource: src/tui/render.rs#L3456-L3464
 tags:
 - test
 visibility: private

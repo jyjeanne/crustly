@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: OpenAIUsage
-resource: src/llm/provider/openai.rs#L877-L880
+resource: src/llm/provider/openai.rs#L1250-L1253
 visibility: private
 generated:
   by: okf-rs/0.8.0

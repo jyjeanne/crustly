@@ -22,9 +22,6 @@ relationships:
   - target: functions/src/config/MemoryConfig/default/default
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/memory/project/id_for_root
     resolved_by: tree-sitter
     confidence: exact
@@ -51,7 +48,6 @@ relationships:
 - [new](../../../functions/src/memory/MemoryStore/new.md)
 - [pool](../../../functions/src/db/Database/pool.md)
 - [default](../../../functions/src/config/MemoryConfig/default/default.md)
-- [write](../../../functions/src/memory/project/write.md)
 - [id_for_root](../../../functions/src/memory/project/id_for_root.md)
 - [register_project](../../../functions/src/memory/MemoryStore/register_project.md)
 

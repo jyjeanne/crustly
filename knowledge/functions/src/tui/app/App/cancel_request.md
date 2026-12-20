@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: cancel_request
-resource: src/tui/app.rs#L526-L535
+resource: src/tui/app.rs#L535-L544
 visibility: private
 generated:
   by: okf-rs/0.8.0

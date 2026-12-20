@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: configure_agent_loop
-resource: src/cli/mod.rs#L246-L281
+resource: src/cli/mod.rs#L269-L304
 visibility: private
 generated:
   by: okf-rs/0.8.0

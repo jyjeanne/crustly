@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_thinking_mode_configuration
-resource: src/llm/provider/qwen.rs#L2140-L2146
+resource: src/llm/provider/qwen.rs#L2153-L2159
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_model_lines_shows_wont_fit_when_estimate_exceeds_budget
-resource: src/tui/render.rs#L3572-L3580
+resource: src/tui/render.rs#L3604-L3612
 tags:
 - test
 visibility: private

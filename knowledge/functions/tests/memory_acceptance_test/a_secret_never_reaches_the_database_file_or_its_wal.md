@@ -15,10 +15,10 @@ relationships:
   - target: functions/src/memory/MemoryStore/register_project
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/memory/MemoryStore/forget
+  - target: functions/tests/strata_agentic_test/Workspace/read
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
+  - target: functions/src/memory/MemoryStore/forget
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/skill/SkillSource/display
@@ -37,7 +37,7 @@ relationships:
 
 - [open](../../../functions/tests/memory_acceptance_test/open.md)
 - [register_project](../../../functions/src/memory/MemoryStore/register_project.md)
+- [read](../../../functions/tests/strata_agentic_test/Workspace/read.md)
 - [forget](../../../functions/src/memory/MemoryStore/forget.md)
-- [push](../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [display](../../../functions/src/llm/tools/skill/SkillSource/display.md)
 - [contains](../../../functions/tests/memory_acceptance_test/contains.md)

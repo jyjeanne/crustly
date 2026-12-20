@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_info_panel_shows_provider_model_and_context_window
-resource: src/tui/render.rs#L3719-L3728
+resource: src/tui/render.rs#L3751-L3760
 tags:
 - test
 visibility: private

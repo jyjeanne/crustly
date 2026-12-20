@@ -12,6 +12,9 @@ relationships:
   - target: functions/src/db/repository/memory/MemoryRepository/fts_search
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/cli/cmd_memory
     resolved_by: tree-sitter-receiver
@@ -32,6 +35,7 @@ relationships:
 
 - [fts_match_expr](../../../../functions/src/memory/recall/fts_match_expr.md)
 - [fts_search](../../../../functions/src/db/repository/memory/MemoryRepository/fts_search.md)
+- [take](../../../../functions/src/llm/agent/service/PartialReply/take.md)
 
 # Called by
 

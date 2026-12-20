@@ -10,9 +10,6 @@ relationships:
   - target: functions/src/llm/agent/service/subagents/SubAgentManager/agents
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/src/llm/agent/service/subagents/SubAgentManager/run
     resolved_by: tree-sitter-receiver
@@ -29,7 +26,6 @@ relationships:
 # Calls
 
 - [agents](../../../../../../../functions/src/llm/agent/service/subagents/SubAgentManager/agents.md)
-- [push](../../../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 
 # Called by
 

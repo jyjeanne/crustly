@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supported_models
-resource: src/llm/provider/factory.rs#L706-L708
+resource: src/llm/provider/factory.rs#L866-L868
 tags:
 - test
 visibility: private

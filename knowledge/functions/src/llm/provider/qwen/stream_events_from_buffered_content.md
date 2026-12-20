@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: stream_events_from_buffered_content
-resource: src/llm/provider/qwen.rs#L1908-L1933
+resource: src/llm/provider/qwen.rs#L1921-L1946
 tags:
 - test
 visibility: private

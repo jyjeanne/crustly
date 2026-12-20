@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: errors_that_a_retry_cannot_fix_do_not_fall_back
-resource: src/llm/agent/service.rs#L4035-L4054
+resource: src/llm/agent/service.rs#L4242-L4261
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: approve
-resource: src/db/repository/memory.rs#L227-L240
+resource: src/db/repository/memory.rs#L230-L243
 generated:
   by: okf-rs/0.8.0
 relationships:

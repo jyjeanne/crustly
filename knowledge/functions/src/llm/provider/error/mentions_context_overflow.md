@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: mentions_context_overflow
-resource: src/llm/provider/error.rs#L108-L121
+resource: src/llm/provider/error.rs#L185-L198
 visibility: private
 generated:
   by: okf-rs/0.8.0

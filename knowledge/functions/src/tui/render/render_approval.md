@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_approval
-resource: src/tui/render.rs#L1901-L1938
+resource: src/tui/render.rs#L1913-L1950
 visibility: private
 generated:
   by: okf-rs/0.8.0

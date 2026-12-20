@@ -6,9 +6,6 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   called_by:
-  - target: functions/src/config/secrets/SecretString/load_with_fallback
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/config/secrets/ProviderSecrets/from_env
     resolved_by: tree-sitter
     confidence: exact
@@ -23,6 +20,5 @@ relationships:
 
 # Called by
 
-- [load_with_fallback](../../../../../functions/src/config/secrets/SecretString/load_with_fallback.md)
 - [from_env](../../../../../functions/src/config/secrets/ProviderSecrets/from_env.md)
 - [test_secret_string_from_env_optional](../../../../../functions/src/config/secrets/test_secret_string_from_env_optional.md)

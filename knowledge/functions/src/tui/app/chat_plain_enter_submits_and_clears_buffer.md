@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_plain_enter_submits_and_clears_buffer
-resource: src/tui/app.rs#L5127-L5138
+resource: src/tui/app.rs#L5160-L5171
 tags:
 - test
 visibility: private
@@ -10,9 +10,6 @@ generated:
 relationships:
   calls:
   - target: functions/src/tui/app/App/handle_chat_key
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/tui/app/key
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -24,4 +21,3 @@ relationships:
 # Calls
 
 - [handle_chat_key](../../../../functions/src/tui/app/App/handle_chat_key.md)
-- [key](../../../../functions/src/tui/app/key.md)

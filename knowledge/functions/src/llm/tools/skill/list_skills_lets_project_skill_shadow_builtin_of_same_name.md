@@ -9,9 +9,6 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/tools/skill/list_skills
     resolved_by: tree-sitter
     confidence: exact
@@ -23,5 +20,4 @@ relationships:
 
 # Calls
 
-- [write](../../../../../functions/src/memory/project/write.md)
 - [list_skills](../../../../../functions/src/llm/tools/skill/list_skills.md)

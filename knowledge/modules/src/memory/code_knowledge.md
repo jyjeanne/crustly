@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: code_knowledge
-resource: src/memory/code_knowledge.rs#L1-L843
+resource: src/memory/code_knowledge.rs#L1-L844
 generated:
   by: okf-rs/0.8.0
 relationships:

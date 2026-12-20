@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: display_name_defaults_to_the_file_stem
-resource: src/llm/provider/llama_cpp.rs#L1591-L1601
+resource: src/llm/provider/llama_cpp.rs#L1597-L1607
 tags:
 - test
 visibility: private

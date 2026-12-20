@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: openai
-resource: src/llm/provider/openai.rs#L1-L1616
+resource: src/llm/provider/openai.rs#L1-L2470
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -9,7 +9,13 @@ relationships:
   - target: external/super-error-providererror-result
     resolved_by: tree-sitter
     confidence: exact
+  - target: external/super-openai-compatible-self-as-compat-error-message-from-body-error-type-from-body-is-host-check-rejection-sanitize-server-message-contextwindow-httptimeouts
+    resolved_by: tree-sitter
+    confidence: exact
   - target: external/super-r-trait-provider-providerstream
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/super-sse-ssedecoder-sseitem
     resolved_by: tree-sitter
     confidence: exact
   - target: external/super-types
@@ -22,6 +28,9 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: external/serde-deserialize-serialize
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/std-sync-arc
     resolved_by: tree-sitter
     confidence: exact
   - target: external/std-time-duration
@@ -58,22 +67,34 @@ relationships:
 
 - [tool_call_index_in_bounds](../../../../functions/src/llm/provider/openai/tool_call_index_in_bounds.md)
 - [AuthStyle](../../../../classes/src/llm/provider/openai/AuthStyle.md)
+- [CompatState](../../../../classes/src/llm/provider/openai/CompatState.md)
 - [OpenAIProvider](../../../../classes/src/llm/provider/openai/OpenAIProvider.md)
 - [new](../../../../functions/src/llm/provider/openai/OpenAIProvider/new.md)
 - [local](../../../../functions/src/llm/provider/openai/OpenAIProvider/local.md)
 - [with_base_url](../../../../functions/src/llm/provider/openai/OpenAIProvider/with_base_url.md)
+- [compatible](../../../../functions/src/llm/provider/openai/OpenAIProvider/compatible.md)
+- [recovers_printed_calls](../../../../functions/src/llm/provider/openai/OpenAIProvider/recovers_printed_calls.md)
+- [is_strict](../../../../functions/src/llm/provider/openai/OpenAIProvider/is_strict.md)
+- [spawn_context_discovery](../../../../functions/src/llm/provider/openai/OpenAIProvider/spawn_context_discovery.md)
+- [api_key](../../../../functions/src/llm/provider/openai/OpenAIProvider/api_key.md)
+- [send](../../../../functions/src/llm/provider/openai/OpenAIProvider/send.md)
 - [with_default_model](../../../../functions/src/llm/provider/openai/OpenAIProvider/with_default_model.md)
 - [with_api_key_header](../../../../functions/src/llm/provider/openai/OpenAIProvider/with_api_key_header.md)
 - [headers](../../../../functions/src/llm/provider/openai/OpenAIProvider/headers.md)
 - [to_openai_request](../../../../functions/src/llm/provider/openai/OpenAIProvider/to_openai_request.md)
 - [from_openai_response](../../../../functions/src/llm/provider/openai/OpenAIProvider/from_openai_response.md)
 - [handle_error](../../../../functions/src/llm/provider/openai/OpenAIProvider/handle_error.md)
+- [explain_status](../../../../functions/src/llm/provider/openai/OpenAIProvider/explain_status.md)
+- [read_json](../../../../functions/src/llm/provider/openai/OpenAIProvider/read_json.md)
+- [parse_tool_arguments](../../../../functions/src/llm/provider/openai/parse_tool_arguments.md)
+- [check_event_stream](../../../../functions/src/llm/provider/openai/check_event_stream.md)
 - [complete](../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/complete.md)
 - [stream](../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/stream.md)
 - [supports_streaming](../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/supports_streaming.md)
 - [supports_tools](../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/supports_tools.md)
 - [supports_vision](../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/supports_vision.md)
 - [name](../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/name.md)
+- [is_local](../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/is_local.md)
 - [default_model](../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/default_model.md)
 - [supported_models](../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/supported_models.md)
 - [context_window](../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/context_window.md)
@@ -93,15 +114,27 @@ relationships:
 - [OpenAIMessageDelta](../../../../classes/src/llm/provider/openai/OpenAIMessageDelta.md)
 - [OpenAIToolCallDelta](../../../../classes/src/llm/provider/openai/OpenAIToolCallDelta.md)
 - [OpenAIFunctionDelta](../../../../classes/src/llm/provider/openai/OpenAIFunctionDelta.md)
+- [usage_with_timings](../../../../functions/src/llm/provider/openai/usage_with_timings.md)
 - [ok_events](../../../../functions/src/llm/provider/openai/ok_events.md)
 - [StreamedToolCall](../../../../classes/src/llm/provider/openai/StreamedToolCall.md)
+- [is_empty](../../../../functions/src/llm/provider/openai/StreamedToolCall/is_empty.md)
 - [OpenAIStreamState](../../../../classes/src/llm/provider/openai/OpenAIStreamState.md)
 - [new](../../../../functions/src/llm/provider/openai/OpenAIStreamState/new.md)
+- [with_recovery](../../../../functions/src/llm/provider/openai/OpenAIStreamState/with_recovery.md)
+- [open_text_block](../../../../functions/src/llm/provider/openai/OpenAIStreamState/open_text_block.md)
+- [emit_text](../../../../functions/src/llm/provider/openai/OpenAIStreamState/emit_text.md)
+- [settle_withheld](../../../../functions/src/llm/provider/openai/OpenAIStreamState/settle_withheld.md)
+- [with_strict](../../../../functions/src/llm/provider/openai/OpenAIStreamState/with_strict.md)
 - [on_bytes](../../../../functions/src/llm/provider/openai/OpenAIStreamState/on_bytes.md)
-- [on_line](../../../../functions/src/llm/provider/openai/OpenAIStreamState/on_line.md)
+- [on_items](../../../../functions/src/llm/provider/openai/OpenAIStreamState/on_items.md)
+- [on_data](../../../../functions/src/llm/provider/openai/OpenAIStreamState/on_data.md)
+- [on_chunk](../../../../functions/src/llm/provider/openai/OpenAIStreamState/on_chunk.md)
+- [on_tool_fragments](../../../../functions/src/llm/provider/openai/OpenAIStreamState/on_tool_fragments.md)
+- [finish_checked](../../../../functions/src/llm/provider/openai/OpenAIStreamState/finish_checked.md)
+- [failed](../../../../functions/src/llm/provider/openai/OpenAIStreamState/failed.md)
+- [check_tool_calls](../../../../functions/src/llm/provider/openai/OpenAIStreamState/check_tool_calls.md)
+- [closing_events](../../../../functions/src/llm/provider/openai/OpenAIStreamState/closing_events.md)
 - [finish](../../../../functions/src/llm/provider/openai/OpenAIStreamState/finish.md)
-- [OpenAIErrorResponse](../../../../classes/src/llm/provider/openai/OpenAIErrorResponse.md)
-- [OpenAIError](../../../../classes/src/llm/provider/openai/OpenAIError.md)
 - [test_openai_provider_creation](../../../../functions/src/llm/provider/openai/test_openai_provider_creation.md)
 - [test_local_provider_creation](../../../../functions/src/llm/provider/openai/test_local_provider_creation.md)
 - [with_api_key_header_sends_api_key_not_bearer](../../../../functions/src/llm/provider/openai/with_api_key_header_sends_api_key_not_bearer.md)
@@ -124,15 +157,36 @@ relationships:
 - [last_line_without_newline_is_parsed_at_the_end](../../../../functions/src/llm/provider/openai/last_line_without_newline_is_parsed_at_the_end.md)
 - [empty_stream_still_starts_and_stops_the_message](../../../../functions/src/llm/provider/openai/empty_stream_still_starts_and_stops_the_message.md)
 - [text_arrives_before_the_response_is_complete](../../../../functions/src/llm/provider/openai/text_arrives_before_the_response_is_complete.md)
+- [offered](../../../../functions/src/llm/provider/openai/offered.md)
+- [tool_uses](../../../../functions/src/llm/provider/openai/tool_uses.md)
+- [stop_reason](../../../../functions/src/llm/provider/openai/stop_reason.md)
+- [run_stream](../../../../functions/src/llm/provider/openai/run_stream.md)
+- [a_printed_call_is_recovered_from_the_stream](../../../../functions/src/llm/provider/openai/a_printed_call_is_recovered_from_the_stream.md)
+- [held_back_text_is_released_when_the_reply_fails](../../../../functions/src/llm/provider/openai/held_back_text_is_released_when_the_reply_fails.md)
+- [prose_is_not_held_back](../../../../functions/src/llm/provider/openai/prose_is_not_held_back.md)
+- [json_that_is_not_an_offered_call_stays_text](../../../../functions/src/llm/provider/openai/json_that_is_not_an_offered_call_stays_text.md)
+- [recovery_is_off_without_offered_tools](../../../../functions/src/llm/provider/openai/recovery_is_off_without_offered_tools.md)
+- [a_native_call_is_never_doubled_by_recovery](../../../../functions/src/llm/provider/openai/a_native_call_is_never_doubled_by_recovery.md)
+- [a_streamed_call_without_an_id_is_kept](../../../../functions/src/llm/provider/openai/a_streamed_call_without_an_id_is_kept.md)
+- [reply](../../../../functions/src/llm/provider/openai/reply.md)
+- [a_printed_call_is_recovered_from_a_complete_reply](../../../../functions/src/llm/provider/openai/a_printed_call_is_recovered_from_a_complete_reply.md)
+- [stream_timings_become_perf_metrics](../../../../functions/src/llm/provider/openai/stream_timings_become_perf_metrics.md)
+- [a_reply_without_timings_has_no_perf_metrics](../../../../functions/src/llm/provider/openai/a_reply_without_timings_has_no_perf_metrics.md)
 
 # Imports
 
 - `super::error::{ProviderError, Result}`
+- `super::openai_compatible::{
+    self as compat, error_message_from_body, error_type_from_body, is_host_check_rejection,
+    sanitize_server_message, ContextWindow, HttpTimeouts,
+}`
 - `super::r#trait::{Provider, ProviderStream}`
+- `super::sse::{SseDecoder, SseItem}`
 - `super::types::*`
 - `async_trait::async_trait`
 - `reqwest::Client`
 - `serde::{Deserialize, Serialize}`
+- `std::sync::Arc`
 - `std::time::Duration`
 - `super::retry::{retry_with_backoff, RetryConfig}`
 - `futures::StreamExt as _`

@@ -1,7 +1,7 @@
 ---
 type: Rust Enum
 title: ThinkSetting
-resource: src/config/mod.rs#L1162-L1165
+resource: src/config/mod.rs#L1266-L1269
 generated:
   by: okf-rs/0.8.0
 ---

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: before_round
-resource: src/llm/agent/middleware.rs#L122-L124
+resource: src/llm/agent/middleware.rs#L125-L127
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Enum
 title: StreamEvent
-resource: src/llm/provider/types.rs#L374-L401
+resource: src/llm/provider/types.rs#L401-L428
 generated:
   by: okf-rs/0.8.0
 ---

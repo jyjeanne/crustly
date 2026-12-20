@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: from_row
-resource: src/db/models.rs#L372-L399
+resource: src/db/models.rs#L383-L410
 visibility: private
 generated:
   by: okf-rs/0.8.0

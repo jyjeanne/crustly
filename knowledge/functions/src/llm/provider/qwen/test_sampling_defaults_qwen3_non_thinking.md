@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_sampling_defaults_qwen3_non_thinking
-resource: src/llm/provider/qwen.rs#L2461-L2469
+resource: src/llm/provider/qwen.rs#L2474-L2482
 tags:
 - test
 visibility: private

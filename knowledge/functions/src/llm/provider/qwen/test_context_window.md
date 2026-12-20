@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_context_window
-resource: src/llm/provider/qwen.rs#L2370-L2376
+resource: src/llm/provider/qwen.rs#L2383-L2389
 tags:
 - test
 visibility: private

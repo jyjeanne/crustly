@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: provider_context_window
-resource: src/tui/app.rs#L514-L516
+resource: src/tui/app.rs#L523-L525
 generated:
   by: okf-rs/0.8.0
 relationships:

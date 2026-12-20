@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: calibration
-resource: src/llm/agent/service.rs#L908-L913
+resource: src/llm/agent/service.rs#L980-L985
 visibility: private
 generated:
   by: okf-rs/0.8.0

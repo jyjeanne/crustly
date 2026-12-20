@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_hermes_tool_call_parsing
-resource: src/llm/provider/qwen.rs#L2149-L2161
+resource: src/llm/provider/qwen.rs#L2162-L2174
 tags:
 - test
 visibility: private

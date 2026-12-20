@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_from_qwen_response_detects_bare_json_call_mixed_with_hermes_call
-resource: src/llm/provider/qwen.rs#L2826-L2863
+resource: src/llm/provider/qwen.rs#L2839-L2876
 tags:
 - test
 visibility: private

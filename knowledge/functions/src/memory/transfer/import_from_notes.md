@@ -6,6 +6,9 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
+  - target: functions/src/llm/agent/prefix/PrefixChange/kind
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/services/ServiceManager/context
     resolved_by: tree-sitter
     confidence: exact
@@ -18,9 +21,6 @@ relationships:
   - target: functions/src/memory/MemoryStore/save
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/memory/transfer/remove_bullets
     resolved_by: tree-sitter
     confidence: exact
@@ -42,11 +42,11 @@ relationships:
 
 # Calls
 
+- [kind](../../../../functions/src/llm/agent/prefix/PrefixChange/kind.md)
 - [context](../../../../functions/src/services/ServiceManager/context.md)
 - [split_notes](../../../../functions/src/memory/transfer/split_notes.md)
 - [register_project](../../../../functions/src/memory/MemoryStore/register_project.md)
 - [save](../../../../functions/src/memory/MemoryStore/save.md)
-- [write](../../../../functions/src/memory/project/write.md)
 - [remove_bullets](../../../../functions/src/memory/transfer/remove_bullets.md)
 
 # Called by

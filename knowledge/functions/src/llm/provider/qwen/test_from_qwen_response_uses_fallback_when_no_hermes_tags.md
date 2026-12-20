@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_from_qwen_response_uses_fallback_when_no_hermes_tags
-resource: src/llm/provider/qwen.rs#L2742-L2777
+resource: src/llm/provider/qwen.rs#L2755-L2790
 tags:
 - test
 visibility: private

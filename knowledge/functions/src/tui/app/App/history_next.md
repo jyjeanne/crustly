@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: history_next
-resource: src/tui/app.rs#L639-L655
+resource: src/tui/app.rs#L648-L664
 visibility: private
 generated:
   by: okf-rs/0.8.0

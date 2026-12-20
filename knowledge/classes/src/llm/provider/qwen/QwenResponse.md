@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: QwenResponse
-resource: src/llm/provider/qwen.rs#L1791-L1796
+resource: src/llm/provider/qwen.rs#L1792-L1797
 visibility: private
 generated:
   by: okf-rs/0.8.0

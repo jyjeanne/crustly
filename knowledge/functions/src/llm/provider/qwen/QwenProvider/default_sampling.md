@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default_sampling
-resource: src/llm/provider/qwen.rs#L928-L946
+resource: src/llm/provider/qwen.rs#L929-L947
 visibility: private
 generated:
   by: okf-rs/0.8.0

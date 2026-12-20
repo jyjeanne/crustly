@@ -18,6 +18,12 @@ relationships:
   - target: functions/src/llm/agent/service/tool_work_is_remembered_across_requests
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/agent/service/run_interrupted
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/run_cancelled
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/services/message/create_test_service
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -54,6 +60,8 @@ relationships:
 - [prepare_message_context](../../../../../functions/src/llm/agent/service/AgentService/prepare_message_context.md)
 - [context_overflow_compacts_and_retries_the_round](../../../../../functions/src/llm/agent/service/context_overflow_compacts_and_retries_the_round.md)
 - [tool_work_is_remembered_across_requests](../../../../../functions/src/llm/agent/service/tool_work_is_remembered_across_requests.md)
+- [run_interrupted](../../../../../functions/src/llm/agent/service/run_interrupted.md)
+- [run_cancelled](../../../../../functions/src/llm/agent/service/run_cancelled.md)
 - [create_test_service](../../../../../functions/src/services/message/create_test_service.md)
 - [create_then_update_survives_a_file_backed_wal_pool](../../../../../functions/src/services/message/create_then_update_survives_a_file_backed_wal_pool.md)
 - [new](../../../../../functions/src/services/ServiceManager/new.md)

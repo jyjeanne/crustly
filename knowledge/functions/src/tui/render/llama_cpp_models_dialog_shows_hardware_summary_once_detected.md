@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_models_dialog_shows_hardware_summary_once_detected
-resource: src/tui/render.rs#L3634-L3646
+resource: src/tui/render.rs#L3666-L3678
 tags:
 - test
 visibility: private

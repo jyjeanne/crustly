@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: texts
-resource: src/llm/provider/openai.rs#L1463-L1474
+resource: src/llm/provider/openai.rs#L2055-L2066
 tags:
 - test
 visibility: private

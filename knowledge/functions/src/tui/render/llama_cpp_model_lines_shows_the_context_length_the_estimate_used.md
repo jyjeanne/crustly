@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_model_lines_shows_the_context_length_the_estimate_used
-resource: src/tui/render.rs#L3584-L3593
+resource: src/tui/render.rs#L3616-L3625
 tags:
 - test
 visibility: private

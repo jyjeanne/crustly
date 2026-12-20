@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_calculate_cost_local
-resource: src/llm/provider/qwen.rs#L2379-L2383
+resource: src/llm/provider/qwen.rs#L2392-L2396
 tags:
 - test
 visibility: private

@@ -13,9 +13,6 @@ relationships:
   - target: functions/src/memory/code_knowledge/CodeKnowledge/exists
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/src/llm/tools/sandbox/PathBoundaryRule/check
     resolved_by: tree-sitter
@@ -30,7 +27,6 @@ relationships:
 
 - [normalize_path](../../../../../functions/src/llm/tools/sandbox/normalize_path.md)
 - [exists](../../../../../functions/src/memory/code_knowledge/CodeKnowledge/exists.md)
-- [push](../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 
 # Called by
 

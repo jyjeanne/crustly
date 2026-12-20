@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: selected_memory
-resource: src/tui/app.rs#L2031-L2035
+resource: src/tui/app.rs#L2041-L2045
 visibility: private
 generated:
   by: okf-rs/0.8.0

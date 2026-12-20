@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: execute
-resource: src/llm/tools/edit.rs#L212-L414
+resource: src/llm/tools/edit.rs#L212-L443
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -23,9 +23,21 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/llm/tools/file_read_cache/FileFingerprint/of
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/memory/MemoryStore/find
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/memory/project/write
+  - target: functions/src/llm/tools/edit/repeated_neighbour
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/tools/edit/RepeatedNeighbour/trimmed
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/tools/edit/RepeatedNeighbour/note
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/tools/edit/RepeatedNeighbour/refusal
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/file_read_cache/FileReadCache/record
@@ -62,6 +74,12 @@ relationships:
   - target: functions/src/llm/tools/edit/test_edit_rejects_a_file_changed_since_it_was_read
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/tools/edit/an_edit_that_repeats_a_neighbour_keeps_it_once
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/tools/edit/a_replace_all_that_would_repeat_a_neighbour_is_refused
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/tools/edit/test_read_file_then_edit_file_succeeds
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -82,7 +100,11 @@ relationships:
 - [validate_file_path](../../../../../../../functions/src/llm/tools/error/validate_file_path.md)
 - [check](../../../../../../../functions/src/llm/tools/file_read_cache/FileReadCache/check.md)
 - [of](../../../../../../../functions/src/llm/tools/file_read_cache/FileFingerprint/of.md)
-- [write](../../../../../../../functions/src/memory/project/write.md)
+- [find](../../../../../../../functions/src/memory/MemoryStore/find.md)
+- [repeated_neighbour](../../../../../../../functions/src/llm/tools/edit/repeated_neighbour.md)
+- [trimmed](../../../../../../../functions/src/llm/tools/edit/RepeatedNeighbour/trimmed.md)
+- [note](../../../../../../../functions/src/llm/tools/edit/RepeatedNeighbour/note.md)
+- [refusal](../../../../../../../functions/src/llm/tools/edit/RepeatedNeighbour/refusal.md)
 - [record](../../../../../../../functions/src/llm/tools/file_read_cache/FileReadCache/record.md)
 - [success](../../../../../../../functions/src/llm/tools/trait/ToolResult/success.md)
 - [display](../../../../../../../functions/src/llm/tools/skill/SkillSource/display.md)
@@ -97,5 +119,7 @@ relationships:
 - [test_replace_lines_still_works](../../../../../../../functions/src/llm/tools/edit/test_replace_lines_still_works.md)
 - [test_edit_rejects_a_file_never_read_this_session](../../../../../../../functions/src/llm/tools/edit/test_edit_rejects_a_file_never_read_this_session.md)
 - [test_edit_rejects_a_file_changed_since_it_was_read](../../../../../../../functions/src/llm/tools/edit/test_edit_rejects_a_file_changed_since_it_was_read.md)
+- [an_edit_that_repeats_a_neighbour_keeps_it_once](../../../../../../../functions/src/llm/tools/edit/an_edit_that_repeats_a_neighbour_keeps_it_once.md)
+- [a_replace_all_that_would_repeat_a_neighbour_is_refused](../../../../../../../functions/src/llm/tools/edit/a_replace_all_that_would_repeat_a_neighbour_is_refused.md)
 - [test_read_file_then_edit_file_succeeds](../../../../../../../functions/src/llm/tools/edit/test_read_file_then_edit_file_succeeds.md)
 - [test_consecutive_edits_do_not_require_a_re_read_between_them](../../../../../../../functions/src/llm/tools/edit/test_consecutive_edits_do_not_require_a_re_read_between_them.md)

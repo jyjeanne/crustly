@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_status_code
-resource: src/llm/provider/error.rs#L185-L195
+resource: src/llm/provider/error.rs#L306-L316
 tags:
 - test
 visibility: private

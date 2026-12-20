@@ -9,6 +9,9 @@ relationships:
   - target: functions/src/llm/agent/compaction/compaction_refuses_when_nothing_would_be_dropped
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/prefix/request
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/types/test_message_creation
     resolved_by: tree-sitter
     confidence: exact
@@ -21,4 +24,5 @@ relationships:
 # Called by
 
 - [compaction_refuses_when_nothing_would_be_dropped](../../../../../../functions/src/llm/agent/compaction/compaction_refuses_when_nothing_would_be_dropped.md)
+- [request](../../../../../../functions/src/llm/agent/prefix/request.md)
 - [test_message_creation](../../../../../../functions/src/llm/provider/types/test_message_creation.md)

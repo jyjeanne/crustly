@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get_message_required
-resource: src/services/message.rs#L70-L74
+resource: src/services/message.rs#L71-L75
 generated:
   by: okf-rs/0.8.0
 relationships:

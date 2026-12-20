@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: extract_text_from_response
-resource: src/llm/agent/service.rs#L1634-L1651
+resource: src/llm/agent/service.rs#L1776-L1793
 visibility: private
 generated:
   by: okf-rs/0.8.0

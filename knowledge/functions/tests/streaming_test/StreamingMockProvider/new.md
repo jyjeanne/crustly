@@ -6,10 +6,6 @@ visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
-  calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/tests/streaming_test/test_streaming_basic
     resolved_by: tree-sitter-receiver
@@ -40,10 +36,6 @@ relationships:
 # Signature
 
 `fn new(text_chunks: Vec<&str>) -> Self`
-
-# Calls
-
-- [push](../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 
 # Called by
 

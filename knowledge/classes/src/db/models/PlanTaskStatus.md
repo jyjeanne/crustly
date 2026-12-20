@@ -1,7 +1,7 @@
 ---
 type: Rust Enum
 title: PlanTaskStatus
-resource: src/db/models.rs#L117-L123
+resource: src/db/models.rs#L121-L127
 generated:
   by: okf-rs/0.8.0
 ---

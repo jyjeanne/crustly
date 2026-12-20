@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: user_turn
-resource: src/llm/agent/service.rs#L548-L561
+resource: src/llm/agent/service.rs#L614-L627
 visibility: private
 generated:
   by: okf-rs/0.8.0

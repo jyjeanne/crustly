@@ -12,9 +12,6 @@ relationships:
   - target: functions/src/services/plan/setup_test_service
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/services/plan/PlanService/import_from_json
     resolved_by: tree-sitter
     confidence: exact
@@ -27,5 +24,4 @@ relationships:
 # Calls
 
 - [setup_test_service](../../../../functions/src/services/plan/setup_test_service.md)
-- [write](../../../../functions/src/memory/project/write.md)
 - [import_from_json](../../../../functions/src/services/plan/PlanService/import_from_json.md)

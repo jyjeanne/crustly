@@ -9,6 +9,9 @@ relationships:
   - target: functions/src/tui/error/ErrorInfo/with_context
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/services/ServiceManager/context
     resolved_by: tree-sitter
     confidence: exact
@@ -40,6 +43,7 @@ relationships:
 # Calls
 
 - [with_context](../../../../../functions/src/tui/error/ErrorInfo/with_context.md)
+- [take](../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 - [context](../../../../../functions/src/services/ServiceManager/context.md)
 - [send_request](../../../../../functions/src/mcp/client/MCPClient/send_request.md)
 

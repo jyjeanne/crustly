@@ -6,6 +6,10 @@ visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
+  calls:
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/llm/tools/registry/preview_input_truncates_a_large_payload
     resolved_by: tree-sitter
@@ -24,6 +28,10 @@ relationships:
 # Signature
 
 `fn preview_input(input: &Value) -> String`
+
+# Calls
+
+- [take](../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 
 # Called by
 

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_context_creation
-resource: src/llm/agent/context.rs#L255-L263
+resource: src/llm/agent/context.rs#L260-L268
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: an_expired_path_memory_is_not_sent
-resource: src/llm/agent/service/run.rs#L732-L736
+resource: src/llm/agent/service/run.rs#L777-L781
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_embed_provider
-resource: src/config/mod.rs#L239-L241
+resource: src/config/mod.rs#L243-L245
 visibility: private
 generated:
   by: okf-rs/0.8.0

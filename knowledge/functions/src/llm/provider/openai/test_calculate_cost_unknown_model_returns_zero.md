@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_calculate_cost_unknown_model_returns_zero
-resource: src/llm/provider/openai.rs#L1426-L1432
+resource: src/llm/provider/openai.rs#L2018-L2024
 tags:
 - test
 visibility: private

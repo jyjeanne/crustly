@@ -6,10 +6,6 @@ visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
-  calls:
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/src/llm/tools/todo_write/TodoWriteTool/tool/execute
     resolved_by: tree-sitter-receiver
@@ -19,10 +15,6 @@ relationships:
 # Signature
 
 `async fn save(&self, path: &Path) -> Result<()>`
-
-# Calls
-
-- [write](../../../../../../functions/src/memory/project/write.md)
 
 # Called by
 

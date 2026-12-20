@@ -29,12 +29,9 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/llm/tools/file_read_cache/FileFingerprint/of
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/tools/apply_patch/apply_hunks
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/memory/project/write
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/file_read_cache/FileReadCache/record
@@ -94,7 +91,6 @@ relationships:
 - [check](../../../../../../../functions/src/llm/tools/file_read_cache/FileReadCache/check.md)
 - [of](../../../../../../../functions/src/llm/tools/file_read_cache/FileFingerprint/of.md)
 - [apply_hunks](../../../../../../../functions/src/llm/tools/apply_patch/apply_hunks.md)
-- [write](../../../../../../../functions/src/memory/project/write.md)
 - [record](../../../../../../../functions/src/llm/tools/file_read_cache/FileReadCache/record.md)
 - [success](../../../../../../../functions/src/llm/tools/trait/ToolResult/success.md)
 - [display](../../../../../../../functions/src/llm/tools/skill/SkillSource/display.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: delete_key_ignored_for_uninstalled_suggestion
-resource: src/tui/app.rs#L4099-L4110
+resource: src/tui/app.rs#L4132-L4143
 tags:
 - test
 visibility: private
@@ -15,9 +15,6 @@ relationships:
   - target: functions/src/tui/app/App/handle_model_download_key
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/tui/app/key
-    resolved_by: tree-sitter
-    confidence: exact
 ---
 
 # Signature
@@ -28,4 +25,3 @@ relationships:
 
 - [open_model_download](../../../../functions/src/tui/app/App/open_model_download.md)
 - [handle_model_download_key](../../../../functions/src/tui/app/App/handle_model_download_key.md)
-- [key](../../../../functions/src/tui/app/key.md)

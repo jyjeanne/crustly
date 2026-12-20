@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: send_message_still_works_for_a_different_session_than_the_one_processing
-resource: src/tui/app.rs#L5994-L6013
+resource: src/tui/app.rs#L6027-L6046
 tags:
 - test
 visibility: private

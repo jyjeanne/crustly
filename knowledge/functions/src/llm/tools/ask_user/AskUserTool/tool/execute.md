@@ -10,6 +10,9 @@ relationships:
   - target: functions/src/llm/tools/trait/ToolResult/success
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/config/credentials/Captured/std-io-write/flush
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/tools/trait/ToolResult/error
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -29,6 +32,7 @@ relationships:
 # Calls
 
 - [success](../../../../../../../functions/src/llm/tools/trait/ToolResult/success.md)
+- [flush](../../../../../../../functions/src/config/credentials/Captured/std-io-write/flush.md)
 - [error](../../../../../../../functions/src/llm/tools/trait/ToolResult/error.md)
 - [with_metadata](../../../../../../../functions/src/llm/tools/trait/ToolResult/with_metadata.md)
 

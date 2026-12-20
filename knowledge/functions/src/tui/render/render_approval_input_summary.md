@@ -1,13 +1,13 @@
 ---
 type: Rust Function
 title: render_approval_input_summary
-resource: src/tui/render.rs#L1828-L1867
+resource: src/tui/render.rs#L1840-L1879
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
+  - target: functions/src/llm/agent/service/PartialReply/take
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/utils/truncate_at_char_boundary
@@ -25,7 +25,7 @@ relationships:
 
 # Calls
 
-- [push](../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
+- [take](../../../../functions/src/llm/agent/service/PartialReply/take.md)
 - [truncate_at_char_boundary](../../../../functions/src/utils/truncate_at_char_boundary.md)
 
 # Called by

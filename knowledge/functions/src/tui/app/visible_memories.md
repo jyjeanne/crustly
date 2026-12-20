@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: visible_memories
-resource: src/tui/app.rs#L69-L82
+resource: src/tui/app.rs#L78-L91
 generated:
   by: okf-rs/0.8.0
 relationships:

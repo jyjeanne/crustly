@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: key_release_events_are_ignored
-resource: src/tui/app.rs#L4275-L4303
+resource: src/tui/app.rs#L4308-L4336
 tags:
 - test
 visibility: private

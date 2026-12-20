@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: try_create_qwen
-resource: src/llm/provider/factory.rs#L422-L456
+resource: src/llm/provider/factory.rs#L457-L491
 visibility: private
 generated:
   by: okf-rs/0.8.0

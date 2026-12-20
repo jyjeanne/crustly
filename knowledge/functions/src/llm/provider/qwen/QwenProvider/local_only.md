@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: local_only
-resource: src/llm/provider/qwen.rs#L912-L918
+resource: src/llm/provider/qwen.rs#L913-L919
 visibility: private
 generated:
   by: okf-rs/0.8.0

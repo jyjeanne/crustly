@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supports_tools
-resource: src/llm/provider/ollama.rs#L619-L621
+resource: src/llm/provider/ollama.rs#L635-L637
 visibility: private
 generated:
   by: okf-rs/0.8.0

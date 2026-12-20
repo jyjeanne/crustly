@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: start_llama_cpp_delete
-resource: src/tui/app.rs#L3677-L3690
+resource: src/tui/app.rs#L3709-L3722
 visibility: private
 generated:
   by: okf-rs/0.8.0

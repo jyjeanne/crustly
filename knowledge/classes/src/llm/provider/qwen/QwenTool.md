@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: QwenTool
-resource: src/llm/provider/qwen.rs#L1778-L1781
+resource: src/llm/provider/qwen.rs#L1779-L1782
 visibility: private
 generated:
   by: okf-rs/0.8.0

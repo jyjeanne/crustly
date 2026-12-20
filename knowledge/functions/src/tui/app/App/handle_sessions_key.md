@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_sessions_key
-resource: src/tui/app.rs#L1641-L1659
+resource: src/tui/app.rs#L1651-L1669
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: auto_mode_defaults_to_interactive
-resource: src/tui/app.rs#L4834-L4837
+resource: src/tui/app.rs#L4867-L4870
 tags:
 - test
 visibility: private

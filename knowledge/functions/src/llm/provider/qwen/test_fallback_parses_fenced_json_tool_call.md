@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_fallback_parses_fenced_json_tool_call
-resource: src/llm/provider/qwen.rs#L2677-L2688
+resource: src/llm/provider/qwen.rs#L2690-L2701
 tags:
 - test
 visibility: private

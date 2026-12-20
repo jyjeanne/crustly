@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: as_str
-resource: src/db/models.rs#L126-L134
+resource: src/db/models.rs#L130-L138
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: provider_model
-resource: src/tui/app.rs#L508-L510
+resource: src/tui/app.rs#L517-L519
 generated:
   by: okf-rs/0.8.0
 relationships:

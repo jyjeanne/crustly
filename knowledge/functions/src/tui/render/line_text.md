@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: line_text
-resource: src/tui/render.rs#L3200-L3202
+resource: src/tui/render.rs#L3232-L3234
 tags:
 - test
 visibility: private

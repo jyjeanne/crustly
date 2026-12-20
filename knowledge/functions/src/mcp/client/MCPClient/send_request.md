@@ -7,9 +7,6 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/tui/error/ErrorInfo/with_context
     resolved_by: tree-sitter
     confidence: exact
@@ -43,7 +40,6 @@ relationships:
 
 # Calls
 
-- [push](../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [with_context](../../../../../functions/src/tui/error/ErrorInfo/with_context.md)
 - [read_response_line](../../../../../functions/src/mcp/client/MCPClient/read_response_line.md)
 - [match_response_line](../../../../../functions/src/mcp/client/match_response_line.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_calculate_totals
-resource: src/services/message.rs#L559-L595
+resource: src/services/message.rs#L577-L613
 tags:
 - test
 visibility: private

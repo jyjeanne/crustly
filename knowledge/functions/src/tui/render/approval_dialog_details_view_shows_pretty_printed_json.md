@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: approval_dialog_details_view_shows_pretty_printed_json
-resource: src/tui/render.rs#L4092-L4104
+resource: src/tui/render.rs#L4178-L4190
 tags:
 - test
 visibility: private

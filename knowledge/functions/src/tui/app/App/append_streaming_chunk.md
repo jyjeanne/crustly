@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: append_streaming_chunk
-resource: src/tui/app.rs#L2520-L2528
+resource: src/tui/app.rs#L2530-L2538
 visibility: private
 generated:
   by: okf-rs/0.8.0

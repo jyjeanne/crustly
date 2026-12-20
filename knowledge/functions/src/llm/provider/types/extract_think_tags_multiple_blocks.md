@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: extract_think_tags_multiple_blocks
-resource: src/llm/provider/types.rs#L583-L589
+resource: src/llm/provider/types.rs#L640-L646
 tags:
 - test
 visibility: private

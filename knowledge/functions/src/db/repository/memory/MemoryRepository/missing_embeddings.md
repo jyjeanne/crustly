@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: missing_embeddings
-resource: src/db/repository/memory.rs#L826-L838
+resource: src/db/repository/memory.rs#L829-L841
 generated:
   by: okf-rs/0.8.0
 relationships:

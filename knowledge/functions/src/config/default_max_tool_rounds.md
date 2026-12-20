@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_max_tool_rounds
-resource: src/config/mod.rs#L474-L476
+resource: src/config/mod.rs#L478-L480
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: dashscope_cn
-resource: src/llm/provider/qwen.rs#L128-L130
+resource: src/llm/provider/qwen.rs#L130-L132
 generated:
   by: okf-rs/0.8.0
 relationships:

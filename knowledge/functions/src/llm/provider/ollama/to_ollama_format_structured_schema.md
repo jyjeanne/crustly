@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: to_ollama_format_structured_schema
-resource: src/llm/provider/ollama.rs#L1518-L1527
+resource: src/llm/provider/ollama.rs#L1547-L1556
 tags:
 - test
 visibility: private

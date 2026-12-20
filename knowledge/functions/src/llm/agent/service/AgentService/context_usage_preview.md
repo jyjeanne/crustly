@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: context_usage_preview
-resource: src/llm/agent/service.rs#L899-L906
+resource: src/llm/agent/service.rs#L971-L978
 generated:
   by: okf-rs/0.8.0
 relationships:

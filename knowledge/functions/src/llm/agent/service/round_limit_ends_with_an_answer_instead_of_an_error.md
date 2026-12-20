@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: round_limit_ends_with_an_answer_instead_of_an_error
-resource: src/llm/agent/service.rs#L3122-L3156
+resource: src/llm/agent/service.rs#L3265-L3299
 tags:
 - test
 visibility: private
@@ -42,9 +42,6 @@ relationships:
   - target: functions/src/llm/agent/service/text_reply
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/last_user_text
-    resolved_by: tree-sitter
-    confidence: exact
 ---
 
 # Signature
@@ -64,4 +61,3 @@ relationships:
 - [requests](../../../../../functions/src/llm/agent/service/ScriptedProvider/requests.md)
 - [tool_call](../../../../../functions/src/llm/agent/service/tool_call.md)
 - [text_reply](../../../../../functions/src/llm/agent/service/text_reply.md)
-- [last_user_text](../../../../../functions/src/llm/agent/service/last_user_text.md)

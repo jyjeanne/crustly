@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default_model
-resource: src/llm/provider/qwen.rs#L1542-L1544
+resource: src/llm/provider/qwen.rs#L1543-L1545
 visibility: private
 generated:
   by: okf-rs/0.8.0

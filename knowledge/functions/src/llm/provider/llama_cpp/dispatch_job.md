@@ -13,7 +13,7 @@ relationships:
   - target: functions/src/llm/provider/llama_cpp/panic_to_provider_error
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/provider/llama_cpp/run_stream
+  - target: functions/src/llm/provider/openai/OpenAIProvider/send
     resolved_by: tree-sitter
     confidence: exact
   called_by:
@@ -30,7 +30,7 @@ relationships:
 
 - [run_complete](../../../../../functions/src/llm/provider/llama_cpp/run_complete.md)
 - [panic_to_provider_error](../../../../../functions/src/llm/provider/llama_cpp/panic_to_provider_error.md)
-- [run_stream](../../../../../functions/src/llm/provider/llama_cpp/run_stream.md)
+- [send](../../../../../functions/src/llm/provider/openai/OpenAIProvider/send.md)
 
 # Called by
 

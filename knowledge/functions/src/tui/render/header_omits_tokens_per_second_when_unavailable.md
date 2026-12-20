@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: header_omits_tokens_per_second_when_unavailable
-resource: src/tui/render.rs#L3292-L3299
+resource: src/tui/render.rs#L3324-L3331
 tags:
 - test
 visibility: private

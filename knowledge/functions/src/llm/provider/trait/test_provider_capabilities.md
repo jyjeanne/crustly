@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_provider_capabilities
-resource: src/llm/provider/trait.rs#L135-L141
+resource: src/llm/provider/trait.rs#L142-L148
 tags:
 - test
 visibility: private

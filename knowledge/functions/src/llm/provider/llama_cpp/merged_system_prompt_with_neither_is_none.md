@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: merged_system_prompt_with_neither_is_none
-resource: src/llm/provider/llama_cpp.rs#L1717-L1719
+resource: src/llm/provider/llama_cpp.rs#L1723-L1725
 tags:
 - test
 visibility: private

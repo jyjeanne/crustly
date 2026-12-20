@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supported_models
-resource: src/llm/provider/qwen.rs#L1546-L1570
+resource: src/llm/provider/qwen.rs#L1547-L1571
 visibility: private
 generated:
   by: okf-rs/0.8.0

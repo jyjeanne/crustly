@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_parse_gemini_sse_skips_malformed_lines
-resource: src/llm/provider/gemini.rs#L1373-L1383
+resource: src/llm/provider/gemini.rs#L1365-L1375
 tags:
 - test
 visibility: private

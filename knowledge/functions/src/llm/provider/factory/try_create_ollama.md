@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: try_create_ollama
-resource: src/llm/provider/factory.rs#L288-L303
+resource: src/llm/provider/factory.rs#L323-L338
 visibility: private
 generated:
   by: okf-rs/0.8.0

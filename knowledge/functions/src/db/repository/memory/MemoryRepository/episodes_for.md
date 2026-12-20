@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: episodes_for
-resource: src/db/repository/memory.rs#L276-L289
+resource: src/db/repository/memory.rs#L279-L292
 generated:
   by: okf-rs/0.8.0
 relationships:

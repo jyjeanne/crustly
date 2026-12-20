@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/llm/provider/ollama.rs#L727-L740
+resource: src/llm/provider/ollama.rs#L747-L760
 visibility: private
 generated:
   by: okf-rs/0.8.0

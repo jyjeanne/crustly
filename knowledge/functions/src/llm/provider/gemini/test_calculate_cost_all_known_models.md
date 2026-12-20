@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_calculate_cost_all_known_models
-resource: src/llm/provider/gemini.rs#L1203-L1217
+resource: src/llm/provider/gemini.rs#L1195-L1209
 tags:
 - test
 visibility: private

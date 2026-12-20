@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_new_fields_forwarded_to_openai_request
-resource: src/llm/provider/openai.rs#L1349-L1367
+resource: src/llm/provider/openai.rs#L1941-L1959
 tags:
 - test
 visibility: private

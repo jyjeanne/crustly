@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_nearly_full_window_is_cut_deeper_before_sending
-resource: src/llm/agent/service.rs#L3005-L3036
+resource: src/llm/agent/service.rs#L3148-L3179
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: slash_skills_command_opens_skills_view
-resource: src/tui/app.rs#L4885-L4893
+resource: src/tui/app.rs#L4918-L4926
 tags:
 - test
 visibility: private

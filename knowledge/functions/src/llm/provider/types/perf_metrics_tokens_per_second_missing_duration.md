@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: perf_metrics_tokens_per_second_missing_duration
-resource: src/llm/provider/types.rs#L560-L563
+resource: src/llm/provider/types.rs#L617-L620
 tags:
 - test
 visibility: private

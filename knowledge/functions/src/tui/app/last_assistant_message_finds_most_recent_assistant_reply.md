@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: last_assistant_message_finds_most_recent_assistant_reply
-resource: src/tui/app.rs#L5165-L5210
+resource: src/tui/app.rs#L5198-L5243
 tags:
 - test
 visibility: private

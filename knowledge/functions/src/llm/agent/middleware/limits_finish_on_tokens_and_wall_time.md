@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: limits_finish_on_tokens_and_wall_time
-resource: src/llm/agent/middleware.rs#L670-L692
+resource: src/llm/agent/middleware.rs#L876-L898
 tags:
 - test
 visibility: private

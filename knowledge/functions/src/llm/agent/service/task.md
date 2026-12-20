@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: task
-resource: src/llm/agent/service.rs#L3738-L3746
+resource: src/llm/agent/service.rs#L3945-L3953
 tags:
 - test
 visibility: private

@@ -10,9 +10,6 @@ relationships:
   - target: functions/src/tui/events/EventHandler/next
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/src/llm/tools/save_memory/SaveMemoryTool/tool/execute
     resolved_by: tree-sitter
@@ -29,7 +26,6 @@ relationships:
 # Calls
 
 - [next](../../../../../functions/src/tui/events/EventHandler/next.md)
-- [push](../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 
 # Called by
 

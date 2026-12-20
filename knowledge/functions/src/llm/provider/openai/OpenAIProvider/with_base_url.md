@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_base_url
-resource: src/llm/provider/openai.rs#L108-L124
+resource: src/llm/provider/openai.rs#L144-L163
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -14,6 +14,9 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/llm/provider/azure/AzureOpenAIProvider/with_endpoint
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/provider/factory/try_create_openai
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/llm/provider/openai/with_api_key_header_sends_api_key_not_bearer
@@ -33,4 +36,5 @@ relationships:
 
 - [new](../../../../../../functions/src/llm/provider/azure/AzureOpenAIProvider/new.md)
 - [with_endpoint](../../../../../../functions/src/llm/provider/azure/AzureOpenAIProvider/with_endpoint.md)
+- [try_create_openai](../../../../../../functions/src/llm/provider/factory/try_create_openai.md)
 - [with_api_key_header_sends_api_key_not_bearer](../../../../../../functions/src/llm/provider/openai/with_api_key_header_sends_api_key_not_bearer.md)

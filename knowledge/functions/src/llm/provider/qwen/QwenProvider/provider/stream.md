@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: stream
-resource: src/llm/provider/qwen.rs#L1346-L1523
+resource: src/llm/provider/qwen.rs#L1348-L1517
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -13,10 +13,13 @@ relationships:
   - target: functions/src/llm/provider/retry/retry_with_backoff
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/deadline/send_streaming
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/qwen/QwenProvider/headers
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/memory/code_knowledge/CodeKnowledge/status
+  - target: functions/tests/openai_compatible_test/Reply/json
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/ollama_models/PullProgress/is_success
@@ -25,7 +28,7 @@ relationships:
   - target: functions/src/llm/provider/qwen/QwenProvider/handle_error
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/tui/events/EventHandler/next
+  - target: functions/src/llm/provider/deadline/collect_body
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/qwen/QwenProvider/from_qwen_response
@@ -51,11 +54,12 @@ relationships:
 
 - [to_qwen_request](../../../../../../../functions/src/llm/provider/qwen/QwenProvider/to_qwen_request.md)
 - [retry_with_backoff](../../../../../../../functions/src/llm/provider/retry/retry_with_backoff.md)
+- [send_streaming](../../../../../../../functions/src/llm/provider/deadline/send_streaming.md)
 - [headers](../../../../../../../functions/src/llm/provider/qwen/QwenProvider/headers.md)
-- [status](../../../../../../../functions/src/memory/code_knowledge/CodeKnowledge/status.md)
+- [json](../../../../../../../functions/tests/openai_compatible_test/Reply/json.md)
 - [is_success](../../../../../../../functions/src/llm/provider/ollama_models/PullProgress/is_success.md)
 - [handle_error](../../../../../../../functions/src/llm/provider/qwen/QwenProvider/handle_error.md)
-- [next](../../../../../../../functions/src/tui/events/EventHandler/next.md)
+- [collect_body](../../../../../../../functions/src/llm/provider/deadline/collect_body.md)
 - [from_qwen_response](../../../../../../../functions/src/llm/provider/qwen/QwenProvider/from_qwen_response.md)
 - [llm_response_to_stream_events](../../../../../../../functions/src/llm/provider/qwen/llm_response_to_stream_events.md)
 

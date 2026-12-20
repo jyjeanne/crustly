@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: find_json_objects
-resource: src/llm/provider/qwen.rs#L350-L405
+resource: src/llm/provider/qwen.rs#L351-L406
 visibility: private
 generated:
   by: okf-rs/0.8.0

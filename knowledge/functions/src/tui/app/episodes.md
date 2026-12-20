@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: episodes
-resource: src/tui/app.rs#L6426-L6438
+resource: src/tui/app.rs#L6459-L6471
 tags:
 - test
 visibility: private

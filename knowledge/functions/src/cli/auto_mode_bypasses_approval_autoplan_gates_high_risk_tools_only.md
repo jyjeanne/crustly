@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: auto_mode_bypasses_approval_autoplan_gates_high_risk_tools_only
-resource: src/cli/mod.rs#L3322-L3355
+resource: src/cli/mod.rs#L3539-L3572
 tags:
 - test
 visibility: private

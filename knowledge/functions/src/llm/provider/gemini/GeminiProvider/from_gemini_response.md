@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: from_gemini_response
-resource: src/llm/provider/gemini.rs#L271-L343
+resource: src/llm/provider/gemini.rs#L272-L344
 visibility: private
 generated:
   by: okf-rs/0.8.0

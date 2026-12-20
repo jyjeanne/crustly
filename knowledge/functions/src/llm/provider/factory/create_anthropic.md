@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: create_anthropic
-resource: src/llm/provider/factory.rs#L546-L571
+resource: src/llm/provider/factory.rs#L687-L712
 visibility: private
 generated:
   by: okf-rs/0.8.0

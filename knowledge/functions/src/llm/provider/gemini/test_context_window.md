@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_context_window
-resource: src/llm/provider/gemini.rs#L925-L930
+resource: src/llm/provider/gemini.rs#L917-L922
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: try_create_azure
-resource: src/llm/provider/factory.rs#L229-L253
+resource: src/llm/provider/factory.rs#L264-L288
 visibility: private
 generated:
   by: okf-rs/0.8.0

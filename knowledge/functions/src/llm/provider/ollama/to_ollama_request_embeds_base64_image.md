@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: to_ollama_request_embeds_base64_image
-resource: src/llm/provider/ollama.rs#L1651-L1678
+resource: src/llm/provider/ollama.rs#L1680-L1707
 tags:
 - test
 visibility: private

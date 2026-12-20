@@ -6,6 +6,9 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   called_by:
+  - target: functions/src/cli/pick_instance
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/cli/cmd_ollama
     resolved_by: tree-sitter
     confidence: exact
@@ -24,13 +27,16 @@ relationships:
   - target: functions/src/llm/agent/service/tool_round/AgentService/execute_tool_round
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/capability/Fingerprint/from_props
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/deadline/idle_bytes
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/gemini/GeminiProvider/from_gemini_response
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/gemini/parse_gemini_sse
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/llm/provider/gemini/GeminiProvider/provider/stream
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/hardware_detect/parse_nvidia_smi_csv
@@ -60,10 +66,16 @@ relationships:
   - target: functions/src/llm/provider/ollama/a_reply_cut_off_before_the_done_chunk_is_an_error
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/ollama/ollama_stream_error_is_reported
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/ollama_models/pull_model
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/openai/OpenAIProvider/from_openai_response
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai/check_event_stream
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/openai/OpenAIProvider/provider/stream
@@ -75,7 +87,10 @@ relationships:
   - target: functions/src/llm/provider/qwen/QwenProvider/from_qwen_response
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/provider/qwen/QwenProvider/provider/stream
+  - target: functions/src/llm/provider/runtime_metrics/base_name
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/runtime_metrics/RuntimeMetrics/from_prometheus
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/bash/is_read_only_command
@@ -138,6 +153,24 @@ relationships:
   - target: functions/src/tui/app/App/try_handle_slash_command
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/openai_compatible_test/read_request
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/openai_compatible_test/collect
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/openai_compatible_test/ac05_first_text_arrives_before_completion
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/openai_compatible_test/ac11_dropping_the_stream_closes_the_connection
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/strata_real_test/stream_all
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/strata_real_test/rs05_cancellation_frees_the_slot
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/tests/streaming_test/test_streaming_basic
     resolved_by: tree-sitter
     confidence: exact
@@ -170,15 +203,17 @@ relationships:
 
 # Called by
 
+- [pick_instance](../../../../../functions/src/cli/pick_instance.md)
 - [cmd_ollama](../../../../../functions/src/cli/cmd_ollama.md)
 - [bundled_sqlite_supports_fts5_secure_delete](../../../../../functions/src/db/bundled_sqlite_supports_fts5_secure_delete.md)
 - [call_target](../../../../../functions/src/llm/agent/project_memory/call_target.md)
 - [send_message_with_tools_inner](../../../../../functions/src/llm/agent/service/AgentService/send_message_with_tools_inner.md)
 - [tool_work_is_remembered_across_requests](../../../../../functions/src/llm/agent/service/tool_work_is_remembered_across_requests.md)
 - [execute_tool_round](../../../../../functions/src/llm/agent/service/tool_round/AgentService/execute_tool_round.md)
+- [from_props](../../../../../functions/src/llm/provider/capability/Fingerprint/from_props.md)
+- [idle_bytes](../../../../../functions/src/llm/provider/deadline/idle_bytes.md)
 - [from_gemini_response](../../../../../functions/src/llm/provider/gemini/GeminiProvider/from_gemini_response.md)
 - [parse_gemini_sse](../../../../../functions/src/llm/provider/gemini/parse_gemini_sse.md)
-- [stream](../../../../../functions/src/llm/provider/gemini/GeminiProvider/provider/stream.md)
 - [parse_nvidia_smi_csv](../../../../../functions/src/llm/provider/hardware_detect/parse_nvidia_smi_csv.md)
 - [parse_rocm_smi_json](../../../../../functions/src/llm/provider/hardware_detect/parse_rocm_smi_json.md)
 - [parse_vulkaninfo_summary](../../../../../functions/src/llm/provider/hardware_detect/parse_vulkaninfo_summary.md)
@@ -188,12 +223,15 @@ relationships:
 - [streamed_tool_call_reaches_caller](../../../../../functions/src/llm/provider/ollama/streamed_tool_call_reaches_caller.md)
 - [text_arrives_before_the_response_is_complete](../../../../../functions/src/llm/provider/ollama/text_arrives_before_the_response_is_complete.md)
 - [a_reply_cut_off_before_the_done_chunk_is_an_error](../../../../../functions/src/llm/provider/ollama/a_reply_cut_off_before_the_done_chunk_is_an_error.md)
+- [ollama_stream_error_is_reported](../../../../../functions/src/llm/provider/ollama/ollama_stream_error_is_reported.md)
 - [pull_model](../../../../../functions/src/llm/provider/ollama_models/pull_model.md)
 - [from_openai_response](../../../../../functions/src/llm/provider/openai/OpenAIProvider/from_openai_response.md)
+- [check_event_stream](../../../../../functions/src/llm/provider/openai/check_event_stream.md)
 - [stream](../../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/stream.md)
 - [text_arrives_before_the_response_is_complete](../../../../../functions/src/llm/provider/openai/text_arrives_before_the_response_is_complete.md)
 - [from_qwen_response](../../../../../functions/src/llm/provider/qwen/QwenProvider/from_qwen_response.md)
-- [stream](../../../../../functions/src/llm/provider/qwen/QwenProvider/provider/stream.md)
+- [base_name](../../../../../functions/src/llm/provider/runtime_metrics/base_name.md)
+- [from_prometheus](../../../../../functions/src/llm/provider/runtime_metrics/RuntimeMetrics/from_prometheus.md)
 - [is_read_only_command](../../../../../functions/src/llm/tools/bash/is_read_only_command.md)
 - [resolve](../../../../../functions/src/llm/tools/forget_memory/resolve.md)
 - [strip_verbatim_prefix](../../../../../functions/src/llm/tools/sandbox/strip_verbatim_prefix.md)
@@ -214,6 +252,12 @@ relationships:
 - [next_event](../../../../../functions/src/tui/app/App/next_event.md)
 - [forget_command](../../../../../functions/src/tui/app/App/forget_command.md)
 - [try_handle_slash_command](../../../../../functions/src/tui/app/App/try_handle_slash_command.md)
+- [read_request](../../../../../functions/tests/openai_compatible_test/read_request.md)
+- [collect](../../../../../functions/tests/openai_compatible_test/collect.md)
+- [ac05_first_text_arrives_before_completion](../../../../../functions/tests/openai_compatible_test/ac05_first_text_arrives_before_completion.md)
+- [ac11_dropping_the_stream_closes_the_connection](../../../../../functions/tests/openai_compatible_test/ac11_dropping_the_stream_closes_the_connection.md)
+- [stream_all](../../../../../functions/tests/strata_real_test/stream_all.md)
+- [rs05_cancellation_frees_the_slot](../../../../../functions/tests/strata_real_test/rs05_cancellation_frees_the_slot.md)
 - [test_streaming_basic](../../../../../functions/tests/streaming_test/test_streaming_basic.md)
 - [test_streaming_single_chunk](../../../../../functions/tests/streaming_test/test_streaming_single_chunk.md)
 - [test_streaming_multiple_chunks](../../../../../functions/tests/streaming_test/test_streaming_multiple_chunks.md)

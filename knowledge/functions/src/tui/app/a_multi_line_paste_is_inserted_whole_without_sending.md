@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_multi_line_paste_is_inserted_whole_without_sending
-resource: src/tui/app.rs#L4700-L4715
+resource: src/tui/app.rs#L4733-L4748
 tags:
 - test
 visibility: private

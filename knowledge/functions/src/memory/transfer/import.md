@@ -15,9 +15,6 @@ relationships:
   - target: functions/src/memory/model/MemoryCategory/fromstr/from_str
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/memory/MemoryStore/save
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -42,7 +39,6 @@ relationships:
 - [id_for_root](../../../../functions/src/memory/project/id_for_root.md)
 - [register_project](../../../../functions/src/memory/MemoryStore/register_project.md)
 - [from_str](../../../../functions/src/memory/model/MemoryCategory/fromstr/from_str.md)
-- [push](../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [save](../../../../functions/src/memory/MemoryStore/save.md)
 
 # Called by

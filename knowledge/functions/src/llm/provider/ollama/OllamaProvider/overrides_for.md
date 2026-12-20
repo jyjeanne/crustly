@@ -1,11 +1,15 @@
 ---
 type: Rust Method
 title: overrides_for
-resource: src/llm/provider/ollama.rs#L213-L242
+resource: src/llm/provider/ollama.rs#L224-L253
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
+  calls:
+  - target: functions/src/llm/provider/runtime_metrics/RuntimeMetrics/or
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/llm/provider/ollama/OllamaProvider/to_ollama_request
     resolved_by: tree-sitter
@@ -27,6 +31,10 @@ relationships:
 # Signature
 
 `fn overrides_for(&self, model: &str) -> ModelOverrides`
+
+# Calls
+
+- [or](../../../../../../functions/src/llm/provider/runtime_metrics/RuntimeMetrics/or.md)
 
 # Called by
 

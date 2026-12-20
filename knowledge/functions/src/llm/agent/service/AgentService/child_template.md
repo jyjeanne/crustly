@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: child_template
-resource: src/llm/agent/service.rs#L1271-L1290
+resource: src/llm/agent/service.rs#L1358-L1377
 visibility: private
 generated:
   by: okf-rs/0.8.0

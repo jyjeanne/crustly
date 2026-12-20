@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: feature_row
-resource: src/tui/render.rs#L1121-L1132
+resource: src/tui/render.rs#L1133-L1144
 visibility: private
 generated:
   by: okf-rs/0.8.0

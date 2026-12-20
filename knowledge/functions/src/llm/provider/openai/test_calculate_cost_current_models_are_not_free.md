@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_calculate_cost_current_models_are_not_free
-resource: src/llm/provider/openai.rs#L1415-L1423
+resource: src/llm/provider/openai.rs#L2007-L2015
 tags:
 - test
 visibility: private

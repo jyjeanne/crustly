@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: send_message_streaming
-resource: src/llm/agent/service.rs#L1184-L1211
+resource: src/llm/agent/service.rs#L1271-L1298
 generated:
   by: okf-rs/0.8.0
 relationships:

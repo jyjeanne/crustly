@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_file_new
-resource: src/db/models.rs#L432-L440
+resource: src/db/models.rs#L443-L451
 tags:
 - test
 visibility: private

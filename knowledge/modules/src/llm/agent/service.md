@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: service
-resource: src/llm/agent/service.rs#L1-L4315
+resource: src/llm/agent/service.rs#L1-L5052
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -21,7 +21,7 @@ relationships:
   - target: external/super-middleware-tool-call-signature
     resolved_by: tree-sitter
     confidence: exact
-  - target: external/super-middleware-has-mutating-capability-limits-loopguard-pipeline-toolcallrecord-verification
+  - target: external/super-middleware-has-mutating-capability-editclaimguard-limits-loopguard-pipeline-toolcallrecord-verification
     resolved_by: tree-sitter
     confidence: exact
   - target: external/super-tool-profile-toolselection
@@ -114,6 +114,12 @@ relationships:
   - target: external/crate-memory-model-memorycategory-memorysource-newmemory
     resolved_by: tree-sitter
     confidence: exact
+  - target: external/super-super-prefix-prefixchange
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/crate-memory-model-memorycategory-memoryscope-memorysource-newmemory
+    resolved_by: tree-sitter
+    confidence: exact
   - target: external/crate-llm-tools-forget-memory-forgetmemorytool
     resolved_by: tree-sitter
     confidence: exact
@@ -141,6 +147,11 @@ relationships:
 - [Fallback](../../../../classes/src/llm/agent/service/Fallback.md)
 - [route_text_delta](../../../../functions/src/llm/agent/service/route_text_delta.md)
 - [apply_streamed_tool_input](../../../../functions/src/llm/agent/service/apply_streamed_tool_input.md)
+- [interrupted](../../../../functions/src/llm/agent/service/interrupted.md)
+- [PartialReply](../../../../classes/src/llm/agent/service/PartialReply.md)
+- [push](../../../../functions/src/llm/agent/service/PartialReply/push.md)
+- [clear](../../../../functions/src/llm/agent/service/PartialReply/clear.md)
+- [take](../../../../functions/src/llm/agent/service/PartialReply/take.md)
 - [drain_stream_to_response](../../../../functions/src/llm/agent/service/drain_stream_to_response.md)
 - [user_turn](../../../../functions/src/llm/agent/service/user_turn.md)
 - [new](../../../../functions/src/llm/agent/service/AgentService/new.md)
@@ -169,6 +180,7 @@ relationships:
 - [with_env](../../../../functions/src/llm/agent/service/AgentService/with_env.md)
 - [with_allow_sub_agents](../../../../functions/src/llm/agent/service/AgentService/with_allow_sub_agents.md)
 - [set_provider](../../../../functions/src/llm/agent/service/AgentService/set_provider.md)
+- [provider](../../../../functions/src/llm/agent/service/AgentService/provider.md)
 - [provider_name](../../../../functions/src/llm/agent/service/AgentService/provider_name.md)
 - [provider_model](../../../../functions/src/llm/agent/service/AgentService/provider_model.md)
 - [provider_context_window](../../../../functions/src/llm/agent/service/AgentService/provider_context_window.md)
@@ -184,6 +196,7 @@ relationships:
 - [round_pipeline](../../../../functions/src/llm/agent/service/AgentService/round_pipeline.md)
 - [log_progress](../../../../functions/src/llm/agent/service/AgentService/log_progress.md)
 - [build_request](../../../../functions/src/llm/agent/service/AgentService/build_request.md)
+- [prefix_stats](../../../../functions/src/llm/agent/service/AgentService/prefix_stats.md)
 - [send_message](../../../../functions/src/llm/agent/service/AgentService/send_message.md)
 - [send_message_streaming](../../../../functions/src/llm/agent/service/AgentService/send_message_streaming.md)
 - [send_message_with_tools](../../../../functions/src/llm/agent/service/AgentService/send_message_with_tools.md)
@@ -192,6 +205,8 @@ relationships:
 - [child_template](../../../../functions/src/llm/agent/service/AgentService/child_template.md)
 - [send_message_with_tools_and_mode_streaming](../../../../functions/src/llm/agent/service/AgentService/send_message_with_tools_and_mode_streaming.md)
 - [send_message_with_tools_inner](../../../../functions/src/llm/agent/service/AgentService/send_message_with_tools_inner.md)
+- [store_incomplete_reply](../../../../functions/src/llm/agent/service/AgentService/store_incomplete_reply.md)
+- [store_partial_text](../../../../functions/src/llm/agent/service/AgentService/store_partial_text.md)
 - [call_provider_streaming](../../../../functions/src/llm/agent/service/AgentService/call_provider_streaming.md)
 - [prepare_message_context](../../../../functions/src/llm/agent/service/AgentService/prepare_message_context.md)
 - [extract_text_from_response](../../../../functions/src/llm/agent/service/AgentService/extract_text_from_response.md)
@@ -297,6 +312,8 @@ relationships:
 - [a_cancelled_request_stops_with_cancelled](../../../../functions/src/llm/agent/service/a_cancelled_request_stops_with_cancelled.md)
 - [cancelling_during_an_approval_prompt_ends_the_request](../../../../functions/src/llm/agent/service/cancelling_during_an_approval_prompt_ends_the_request.md)
 - [verification_sends_the_model_back_to_check_its_edit](../../../../functions/src/llm/agent/service/verification_sends_the_model_back_to_check_its_edit.md)
+- [a_claimed_edit_that_was_not_made_is_sent_back](../../../../functions/src/llm/agent/service/a_claimed_edit_that_was_not_made_is_sent_back.md)
+- [a_request_that_cannot_edit_is_not_held_back](../../../../functions/src/llm/agent/service/a_request_that_cannot_edit_is_not_held_back.md)
 - [verification_is_off_unless_enabled](../../../../functions/src/llm/agent/service/verification_is_off_unless_enabled.md)
 - [tool_work_is_remembered_across_requests](../../../../functions/src/llm/agent/service/tool_work_is_remembered_across_requests.md)
 - [project_notes_are_added_to_the_system_prompt_when_enabled](../../../../functions/src/llm/agent/service/project_notes_are_added_to_the_system_prompt_when_enabled.md)
@@ -336,9 +353,44 @@ relationships:
 - [the_router_picks_the_model_for_the_request](../../../../functions/src/llm/agent/service/the_router_picks_the_model_for_the_request.md)
 - [memory_test_store](../../../../functions/src/llm/agent/service/memory_test_store.md)
 - [recall_block_reaches_the_model_but_not_the_database](../../../../functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database.md)
+- [prefix_plain_turns_only_extend_the_prompt](../../../../functions/src/llm/agent/service/prefix_plain_turns_only_extend_the_prompt.md)
+- [prefix_tool_rounds_extend_but_are_replayed_as_a_summary](../../../../functions/src/llm/agent/service/prefix_tool_rounds_extend_but_are_replayed_as_a_summary.md)
+- [prefix_the_recall_block_is_not_replayed](../../../../functions/src/llm/agent/service/prefix_the_recall_block_is_not_replayed.md)
+- [prefix_a_new_progress_log_changes_the_system_prompt](../../../../functions/src/llm/agent/service/prefix_a_new_progress_log_changes_the_system_prompt.md)
+- [prefix_the_final_answer_after_the_round_limit_drops_the_tools](../../../../functions/src/llm/agent/service/prefix_the_final_answer_after_the_round_limit_drops_the_tools.md)
 - [without_memory_the_user_turn_is_unchanged](../../../../functions/src/llm/agent/service/without_memory_the_user_turn_is_unchanged.md)
 - [a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory](../../../../functions/src/llm/agent/service/a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory.md)
 - [a_refused_global_save_stores_nothing](../../../../functions/src/llm/agent/service/a_refused_global_save_stores_nothing.md)
+- [InterruptedProvider](../../../../classes/src/llm/agent/service/InterruptedProvider.md)
+- [complete](../../../../functions/src/llm/agent/service/InterruptedProvider/provider/complete.md)
+- [stream](../../../../functions/src/llm/agent/service/InterruptedProvider/provider/stream.md)
+- [name](../../../../functions/src/llm/agent/service/InterruptedProvider/provider/name.md)
+- [default_model](../../../../functions/src/llm/agent/service/InterruptedProvider/provider/default_model.md)
+- [supported_models](../../../../functions/src/llm/agent/service/InterruptedProvider/provider/supported_models.md)
+- [context_window](../../../../functions/src/llm/agent/service/InterruptedProvider/provider/context_window.md)
+- [calculate_cost](../../../../functions/src/llm/agent/service/InterruptedProvider/provider/calculate_cost.md)
+- [CountingTool](../../../../classes/src/llm/agent/service/CountingTool.md)
+- [name](../../../../functions/src/llm/agent/service/CountingTool/crate-llm-tools-tool/name.md)
+- [description](../../../../functions/src/llm/agent/service/CountingTool/crate-llm-tools-tool/description.md)
+- [input_schema](../../../../functions/src/llm/agent/service/CountingTool/crate-llm-tools-tool/input_schema.md)
+- [capabilities](../../../../functions/src/llm/agent/service/CountingTool/crate-llm-tools-tool/capabilities.md)
+- [requires_approval](../../../../functions/src/llm/agent/service/CountingTool/crate-llm-tools-tool/requires_approval.md)
+- [execute](../../../../functions/src/llm/agent/service/CountingTool/crate-llm-tools-tool/execute.md)
+- [run_interrupted](../../../../functions/src/llm/agent/service/run_interrupted.md)
+- [an_interrupted_reply_is_stored_incomplete_and_never_replayed](../../../../functions/src/llm/agent/service/an_interrupted_reply_is_stored_incomplete_and_never_replayed.md)
+- [a_timeout_after_text_is_an_interruption](../../../../functions/src/llm/agent/service/a_timeout_after_text_is_an_interruption.md)
+- [StallingProvider](../../../../classes/src/llm/agent/service/StallingProvider.md)
+- [complete](../../../../functions/src/llm/agent/service/StallingProvider/provider/complete.md)
+- [stream](../../../../functions/src/llm/agent/service/StallingProvider/provider/stream.md)
+- [name](../../../../functions/src/llm/agent/service/StallingProvider/provider/name.md)
+- [default_model](../../../../functions/src/llm/agent/service/StallingProvider/provider/default_model.md)
+- [supported_models](../../../../functions/src/llm/agent/service/StallingProvider/provider/supported_models.md)
+- [context_window](../../../../functions/src/llm/agent/service/StallingProvider/provider/context_window.md)
+- [calculate_cost](../../../../functions/src/llm/agent/service/StallingProvider/provider/calculate_cost.md)
+- [run_cancelled](../../../../functions/src/llm/agent/service/run_cancelled.md)
+- [a_cancelled_reply_keeps_its_partial_text_as_incomplete](../../../../functions/src/llm/agent/service/a_cancelled_reply_keeps_its_partial_text_as_incomplete.md)
+- [a_reply_cancelled_before_any_text_stores_nothing](../../../../functions/src/llm/agent/service/a_reply_cancelled_before_any_text_stores_nothing.md)
+- [unparseable_tool_arguments_are_refused_not_run](../../../../functions/src/llm/agent/service/unparseable_tool_arguments_are_refused_not_run.md)
 
 # Imports
 
@@ -350,7 +402,8 @@ relationships:
 - `super::error::{AgentError, Result}`
 - `super::middleware::tool_call_signature`
 - `super::middleware::{
-    has_mutating_capability, Limits, LoopGuard, Pipeline, ToolCallRecord, Verification,
+    has_mutating_capability, EditClaimGuard, Limits, LoopGuard, Pipeline, ToolCallRecord,
+    Verification,
 }`
 - `super::tool_profile::ToolSelection`
 - `crate::config::ToolProfile`
@@ -385,6 +438,8 @@ relationships:
 - `crate::llm::tools::SubAgentLauncher`
 - `crate::memory::model::MemoryScope`
 - `crate::memory::model::{MemoryCategory, MemorySource, NewMemory}`
+- `super::super::prefix::PrefixChange`
+- `crate::memory::model::{MemoryCategory, MemoryScope, MemorySource, NewMemory}`
 - `crate::llm::tools::forget_memory::ForgetMemoryTool`
 - `crate::memory::model::{
             MemoryCategory, MemoryScope, MemorySource, NewMemory, SaveOutcome,

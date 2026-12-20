@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: finish_at_limit
-resource: src/llm/agent/middleware.rs#L397-L408
+resource: src/llm/agent/middleware.rs#L400-L411
 visibility: private
 generated:
   by: okf-rs/0.8.0

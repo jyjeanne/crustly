@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_fallback_rejects_unregistered_tool_name
-resource: src/llm/provider/qwen.rs#L2663-L2672
+resource: src/llm/provider/qwen.rs#L2676-L2685
 tags:
 - test
 visibility: private

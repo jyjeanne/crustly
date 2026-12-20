@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_ctrl_c
-resource: src/tui/app.rs#L759-L778
+resource: src/tui/app.rs#L768-L787
 visibility: private
 generated:
   by: okf-rs/0.8.0

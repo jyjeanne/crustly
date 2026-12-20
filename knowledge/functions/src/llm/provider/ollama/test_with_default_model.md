@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_with_default_model
-resource: src/llm/provider/ollama.rs#L987-L991
+resource: src/llm/provider/ollama.rs#L1009-L1013
 tags:
 - test
 visibility: private

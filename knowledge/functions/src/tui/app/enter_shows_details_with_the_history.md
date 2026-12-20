@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: enter_shows_details_with_the_history
-resource: src/tui/app.rs#L6335-L6346
+resource: src/tui/app.rs#L6368-L6379
 tags:
 - test
 visibility: private
@@ -18,9 +18,6 @@ relationships:
   - target: functions/src/tui/app/App/handle_key_event
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/tui/app/key
-    resolved_by: tree-sitter
-    confidence: exact
 ---
 
 # Signature
@@ -32,4 +29,3 @@ relationships:
 - [memory_screen_app](../../../../functions/src/tui/app/memory_screen_app.md)
 - [try_handle_slash_command](../../../../functions/src/tui/app/App/try_handle_slash_command.md)
 - [handle_key_event](../../../../functions/src/tui/app/App/handle_key_event.md)
-- [key](../../../../functions/src/tui/app/key.md)

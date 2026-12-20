@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: MockTool
-resource: src/llm/agent/service.rs#L2225
+resource: src/llm/agent/service.rs#L2367
 visibility: private
 generated:
   by: okf-rs/0.8.0

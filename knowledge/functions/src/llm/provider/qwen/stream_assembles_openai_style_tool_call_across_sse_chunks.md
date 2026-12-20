@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: stream_assembles_openai_style_tool_call_across_sse_chunks
-resource: src/llm/provider/qwen.rs#L2038-L2081
+resource: src/llm/provider/qwen.rs#L2051-L2094
 tags:
 - test
 visibility: private

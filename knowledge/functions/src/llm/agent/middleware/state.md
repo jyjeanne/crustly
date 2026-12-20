@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: state
-resource: src/llm/agent/middleware.rs#L561-L569
+resource: src/llm/agent/middleware.rs#L667-L676
 tags:
 - test
 visibility: private
@@ -9,6 +9,9 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   called_by:
+  - target: functions/src/llm/agent/middleware/a_claim_after_a_real_change_is_accepted
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/agent/middleware/loop_guard_stops_drift_but_not_silent_plan_building
     resolved_by: tree-sitter
     confidence: exact
@@ -41,6 +44,7 @@ relationships:
 
 # Called by
 
+- [a_claim_after_a_real_change_is_accepted](../../../../../functions/src/llm/agent/middleware/a_claim_after_a_real_change_is_accepted.md)
 - [loop_guard_stops_drift_but_not_silent_plan_building](../../../../../functions/src/llm/agent/middleware/loop_guard_stops_drift_but_not_silent_plan_building.md)
 - [limits_finish_with_a_notice_after_the_last_round](../../../../../functions/src/llm/agent/middleware/limits_finish_with_a_notice_after_the_last_round.md)
 - [limits_finish_on_tokens_and_wall_time](../../../../../functions/src/llm/agent/middleware/limits_finish_on_tokens_and_wall_time.md)

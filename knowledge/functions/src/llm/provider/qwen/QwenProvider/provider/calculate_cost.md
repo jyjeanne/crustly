@@ -1,15 +1,11 @@
 ---
 type: Rust Method
 title: calculate_cost
-resource: src/llm/provider/qwen.rs#L1612-L1640
+resource: src/llm/provider/qwen.rs#L1613-L1641
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
-  calls:
-  - target: functions/src/llm/provider/qwen/QwenProvider/is_local
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/src/llm/provider/qwen/test_calculate_cost_local
     resolved_by: tree-sitter-receiver
@@ -25,10 +21,6 @@ relationships:
 # Signature
 
 `fn calculate_cost(&self, model: &str, input_tokens: u32, output_tokens: u32) -> f64`
-
-# Calls
-
-- [is_local](../../../../../../../functions/src/llm/provider/qwen/QwenProvider/is_local.md)
 
 # Called by
 

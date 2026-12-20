@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: run
-resource: src/cli/mod.rs#L874-L956
+resource: src/cli/mod.rs#L939-L1024
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -42,6 +42,9 @@ relationships:
   - target: functions/src/cli/cmd_autoplan
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/cli/cmd_openai_compatible
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -62,3 +65,4 @@ relationships:
 - [cmd_keyring](../../../functions/src/cli/cmd_keyring.md)
 - [cmd_run](../../../functions/src/cli/cmd_run.md)
 - [cmd_autoplan](../../../functions/src/cli/cmd_autoplan.md)
+- [cmd_openai_compatible](../../../functions/src/cli/cmd_openai_compatible.md)

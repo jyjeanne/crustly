@@ -18,9 +18,6 @@ relationships:
   - target: functions/src/memory/MemoryStore/recall
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/tests/memory_store_test/request
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/memory/vector_index/VectorIndex/contains
     resolved_by: tree-sitter
     confidence: exact
@@ -35,5 +32,4 @@ relationships:
 - [register_project](../../../functions/src/memory/MemoryStore/register_project.md)
 - [save_request](../../../functions/tests/memory_store_test/save_request.md)
 - [recall](../../../functions/src/memory/MemoryStore/recall.md)
-- [request](../../../functions/tests/memory_store_test/request.md)
 - [contains](../../../functions/src/memory/vector_index/VectorIndex/contains.md)

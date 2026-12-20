@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: resolve_llama_cpp_model_path
-resource: src/cli/mod.rs#L2575-L2582
+resource: src/cli/mod.rs#L2792-L2799
 visibility: private
 generated:
   by: okf-rs/0.8.0

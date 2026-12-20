@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: to_ollama_tool_converts_valid_schema
-resource: src/llm/provider/ollama.rs#L1481-L1494
+resource: src/llm/provider/ollama.rs#L1510-L1523
 tags:
 - test
 visibility: private

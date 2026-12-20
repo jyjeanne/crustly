@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: create_message
-resource: src/services/message.rs#L24-L61
+resource: src/services/message.rs#L24-L62
 generated:
   by: okf-rs/0.8.0
 relationships:

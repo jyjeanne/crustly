@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: agent
-resource: src/llm/agent/mod.rs#L1-L22
+resource: src/llm/agent/mod.rs#L1-L23
 generated:
   by: okf-rs/0.8.0
 relationships:

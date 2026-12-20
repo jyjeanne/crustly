@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: token_count_prose_reasonable
-resource: src/llm/agent/context.rs#L386-L395
+resource: src/llm/agent/context.rs#L391-L400
 tags:
 - test
 visibility: private

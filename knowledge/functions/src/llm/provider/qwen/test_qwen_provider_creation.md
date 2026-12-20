@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_qwen_provider_creation
-resource: src/llm/provider/qwen.rs#L2119-L2123
+resource: src/llm/provider/qwen.rs#L2132-L2136
 tags:
 - test
 visibility: private

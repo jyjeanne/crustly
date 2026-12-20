@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memory_sanitized_restores_defaults_for_out_of_range_values
-resource: src/config/mod.rs#L2384-L2393
+resource: src/config/mod.rs#L2643-L2652
 tags:
 - test
 visibility: private

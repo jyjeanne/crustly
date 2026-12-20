@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_model_download_deleting
-resource: src/tui/render.rs#L2527-L2550
+resource: src/tui/render.rs#L2559-L2582
 visibility: private
 generated:
   by: okf-rs/0.8.0

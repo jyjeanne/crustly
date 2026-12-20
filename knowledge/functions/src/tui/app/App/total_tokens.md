@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: total_tokens
-resource: src/tui/app.rs#L3185-L3187
+resource: src/tui/app.rs#L3217-L3219
 generated:
   by: okf-rs/0.8.0
 relationships:

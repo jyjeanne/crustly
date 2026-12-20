@@ -16,8 +16,8 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/agent/tool_profile/ToolSelection/label
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
 ---
 
 # Signature

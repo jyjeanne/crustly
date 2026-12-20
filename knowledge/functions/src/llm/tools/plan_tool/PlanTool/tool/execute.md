@@ -25,9 +25,6 @@ relationships:
   - target: functions/src/plan/PlanTask/new
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/plan/PlanDocument/add_task
     resolved_by: tree-sitter
     confidence: exact
@@ -73,9 +70,6 @@ relationships:
   - target: functions/src/plan/PlanTask/skip
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/tools/trait/ToolResult/success
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -112,7 +106,6 @@ relationships:
 - [error](../../../../../../../functions/src/llm/tools/trait/ToolResult/error.md)
 - [new](../../../../../../../functions/src/plan/PlanDocument/new.md)
 - [new](../../../../../../../functions/src/plan/PlanTask/new.md)
-- [push](../../../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [add_task](../../../../../../../functions/src/plan/PlanDocument/add_task.md)
 - [validate_dependencies](../../../../../../../functions/src/plan/PlanDocument/validate_dependencies.md)
 - [get_validation_warnings](../../../../../../../functions/src/plan/PlanDocument/get_validation_warnings.md)
@@ -128,7 +121,6 @@ relationships:
 - [add_reflection](../../../../../../../functions/src/plan/PlanTask/add_reflection.md)
 - [record_tool_call](../../../../../../../functions/src/plan/PlanTask/record_tool_call.md)
 - [skip](../../../../../../../functions/src/plan/PlanTask/skip.md)
-- [write](../../../../../../../functions/src/memory/project/write.md)
 - [success](../../../../../../../functions/src/llm/tools/trait/ToolResult/success.md)
 - [complexity_stars](../../../../../../../functions/src/plan/PlanTask/complexity_stars.md)
 - [progress_percentage](../../../../../../../functions/src/plan/PlanDocument/progress_percentage.md)

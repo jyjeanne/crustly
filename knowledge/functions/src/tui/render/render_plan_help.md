@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_plan_help
-resource: src/tui/render.rs#L1428-L1480
+resource: src/tui/render.rs#L1440-L1492
 visibility: private
 generated:
   by: okf-rs/0.8.0

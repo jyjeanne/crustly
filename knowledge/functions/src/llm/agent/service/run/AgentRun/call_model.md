@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: call_model
-resource: src/llm/agent/service/run.rs#L355-L430
+resource: src/llm/agent/service/run.rs#L369-L450
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -37,6 +37,9 @@ relationships:
   - target: functions/src/llm/agent/service/AgentService/call_provider_streaming
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/PartialReply/clear
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/error/ProviderError/is_context_overflow
     resolved_by: tree-sitter
     confidence: exact
@@ -65,6 +68,7 @@ relationships:
 - [build_request](../../../../../../../functions/src/llm/agent/service/AgentService/build_request.md)
 - [completion_budget](../../../../../../../functions/src/llm/agent/budget/ContextBudget/completion_budget.md)
 - [call_provider_streaming](../../../../../../../functions/src/llm/agent/service/AgentService/call_provider_streaming.md)
+- [clear](../../../../../../../functions/src/llm/agent/service/PartialReply/clear.md)
 - [is_context_overflow](../../../../../../../functions/src/llm/provider/error/ProviderError/is_context_overflow.md)
 - [available](../../../../../../../functions/src/llm/agent/budget/ContextBudget/available.md)
 

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: format_hermes_tools
-resource: src/llm/provider/qwen.rs#L270-L291
+resource: src/llm/provider/qwen.rs#L271-L292
 visibility: private
 generated:
   by: okf-rs/0.8.0

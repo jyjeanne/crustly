@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_get_last_message
-resource: src/services/message.rs#L499-L518
+resource: src/services/message.rs#L517-L536
 tags:
 - test
 visibility: private

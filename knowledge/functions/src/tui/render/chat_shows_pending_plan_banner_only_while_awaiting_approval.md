@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_shows_pending_plan_banner_only_while_awaiting_approval
-resource: src/tui/render.rs#L3801-L3818
+resource: src/tui/render.rs#L3886-L3903
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: QwenProviderConfig
-resource: src/config/mod.rs#L988-L1039
+resource: src/config/mod.rs#L1092-L1143
 generated:
   by: okf-rs/0.8.0
 ---

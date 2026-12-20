@@ -6,10 +6,10 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/llm/agent/project_memory/call_target
+  - target: functions/src/llm/agent/service/PartialReply/take
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
+  - target: functions/src/llm/agent/project_memory/call_target
     resolved_by: tree-sitter
     confidence: exact
   called_by:
@@ -30,8 +30,8 @@ relationships:
 
 # Calls
 
+- [take](../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 - [call_target](../../../../../functions/src/llm/agent/project_memory/call_target.md)
-- [push](../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 
 # Called by
 

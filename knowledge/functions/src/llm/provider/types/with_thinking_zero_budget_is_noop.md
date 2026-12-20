@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: with_thinking_zero_budget_is_noop
-resource: src/llm/provider/types.rs#L531-L537
+resource: src/llm/provider/types.rs#L558-L564
 tags:
 - test
 visibility: private

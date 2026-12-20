@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default_local
-resource: src/llm/provider/ollama.rs#L158-L160
+resource: src/llm/provider/ollama.rs#L160-L162
 generated:
   by: okf-rs/0.8.0
 relationships:

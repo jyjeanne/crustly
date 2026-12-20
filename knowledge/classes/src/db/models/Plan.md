@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: Plan
-resource: src/db/models.rs#L100-L113
+resource: src/db/models.rs#L104-L117
 generated:
   by: okf-rs/0.8.0
 ---

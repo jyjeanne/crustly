@@ -9,6 +9,9 @@ relationships:
   - target: functions/src/llm/agent/service/subagents/SubAgentManager/agents
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/agent/service/subagents/SubAgentManager/current
     resolved_by: tree-sitter
     confidence: exact
@@ -31,6 +34,7 @@ relationships:
 # Calls
 
 - [agents](../../../../../../../functions/src/llm/agent/service/subagents/SubAgentManager/agents.md)
+- [take](../../../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 - [current](../../../../../../../functions/src/llm/agent/service/subagents/SubAgentManager/current.md)
 - [is_finished](../../../../../../../functions/src/llm/tools/trait/SubAgentStatus/is_finished.md)
 - [update](../../../../../../../functions/src/llm/agent/service/subagents/SubAgentManager/update.md)

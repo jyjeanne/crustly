@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: Fixed
-resource: src/llm/agent/middleware.rs#L757
+resource: src/llm/agent/middleware.rs#L963
 visibility: private
 generated:
   by: okf-rs/0.8.0

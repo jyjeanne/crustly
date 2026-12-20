@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_to_gemini_request_keeps_text_sent_with_tool_results
-resource: src/llm/provider/gemini.rs#L1011-L1034
+resource: src/llm/provider/gemini.rs#L1003-L1026
 tags:
 - test
 visibility: private

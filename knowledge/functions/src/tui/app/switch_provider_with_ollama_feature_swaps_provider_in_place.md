@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: switch_provider_with_ollama_feature_swaps_provider_in_place
-resource: src/tui/app.rs#L5316-L5334
+resource: src/tui/app.rs#L5349-L5367
 tags:
 - test
 visibility: private

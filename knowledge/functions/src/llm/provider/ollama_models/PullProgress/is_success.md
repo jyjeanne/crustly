@@ -30,10 +30,19 @@ relationships:
   - target: functions/src/llm/provider/openai/OpenAIProvider/provider/stream
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/openai_compatible/get_json
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai_compatible/inference_probe
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/qwen/QwenProvider/provider/complete
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/qwen/QwenProvider/provider/stream
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/runtime_metrics/get_text
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/http/HttpClientTool/tool/execute
@@ -67,8 +76,11 @@ relationships:
 - [pull_model_forwards_progress_and_completes](../../../../../../functions/src/llm/provider/ollama_models/pull_model_forwards_progress_and_completes.md)
 - [complete](../../../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/complete.md)
 - [stream](../../../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/stream.md)
+- [get_json](../../../../../../functions/src/llm/provider/openai_compatible/get_json.md)
+- [inference_probe](../../../../../../functions/src/llm/provider/openai_compatible/inference_probe.md)
 - [complete](../../../../../../functions/src/llm/provider/qwen/QwenProvider/provider/complete.md)
 - [stream](../../../../../../functions/src/llm/provider/qwen/QwenProvider/provider/stream.md)
+- [get_text](../../../../../../functions/src/llm/provider/runtime_metrics/get_text.md)
 - [execute](../../../../../../functions/src/llm/tools/http/HttpClientTool/tool/execute.md)
 - [execute](../../../../../../functions/src/llm/tools/web_fetch/WebFetchTool/tool/execute.md)
 - [execute](../../../../../../functions/src/llm/tools/web_search/WebSearchTool/tool/execute.md)

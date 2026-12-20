@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: fmt
-resource: src/config/secrets.rs#L161-L163
+resource: src/config/secrets.rs#L144-L146
 visibility: private
 generated:
   by: okf-rs/0.8.0

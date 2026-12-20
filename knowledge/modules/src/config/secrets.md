@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: secrets
-resource: src/config/secrets.rs#L1-L393
+resource: src/config/secrets.rs#L1-L372
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -19,6 +19,9 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: external/zeroize-zeroize-zeroizeondrop
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/super-credentials-resolve-keyspec-systemlookup
     resolved_by: tree-sitter
     confidence: exact
   - target: external/super
@@ -76,6 +79,7 @@ relationships:
 - `serde::{Deserialize, Serialize}`
 - `std::fmt`
 - `zeroize::{Zeroize, ZeroizeOnDrop}`
+- `super::credentials::{resolve, KeySpec, SystemLookup}`
 - `super::*`
 
 # Member of

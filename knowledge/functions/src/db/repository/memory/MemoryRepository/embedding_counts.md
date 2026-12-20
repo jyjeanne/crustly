@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: embedding_counts
-resource: src/db/repository/memory.rs#L853-L866
+resource: src/db/repository/memory.rs#L856-L869
 generated:
   by: okf-rs/0.8.0
 relationships:

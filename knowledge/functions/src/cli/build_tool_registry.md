@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: build_tool_registry
-resource: src/cli/mod.rs#L1825-L1876
+resource: src/cli/mod.rs#L2009-L2060
 visibility: private
 generated:
   by: okf-rs/0.8.0

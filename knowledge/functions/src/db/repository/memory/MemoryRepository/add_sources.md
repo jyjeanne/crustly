@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: add_sources
-resource: src/db/repository/memory.rs#L431-L442
+resource: src/db/repository/memory.rs#L434-L445
 generated:
   by: okf-rs/0.8.0
 relationships:

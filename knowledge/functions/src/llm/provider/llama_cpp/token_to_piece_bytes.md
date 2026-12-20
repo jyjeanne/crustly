@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: token_to_piece_bytes
-resource: src/llm/provider/llama_cpp.rs#L1132-L1134
+resource: src/llm/provider/llama_cpp.rs#L1134-L1136
 visibility: private
 generated:
   by: okf-rs/0.8.0

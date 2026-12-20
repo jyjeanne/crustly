@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_secret_string_from_env_optional
-resource: src/config/secrets.rs#L371-L384
+resource: src/config/secrets.rs#L350-L363
 tags:
 - test
 visibility: private

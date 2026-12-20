@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_supported_models_include_gemma
-resource: src/llm/provider/gemini.rs#L916-L922
+resource: src/llm/provider/gemini.rs#L908-L914
 tags:
 - test
 visibility: private

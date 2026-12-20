@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: is_empty
-resource: src/config/secrets.rs#L144-L146
+resource: src/config/secrets.rs#L127-L129
 generated:
   by: okf-rs/0.8.0
 relationships:

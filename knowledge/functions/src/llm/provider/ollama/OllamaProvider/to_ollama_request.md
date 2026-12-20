@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: to_ollama_request
-resource: src/llm/provider/ollama.rs#L282-L421
+resource: src/llm/provider/ollama.rs#L293-L437
 visibility: private
 generated:
   by: okf-rs/0.8.0

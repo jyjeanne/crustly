@@ -15,6 +15,9 @@ relationships:
   - target: functions/src/llm/tools/schema_check/schema
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -25,3 +28,4 @@ relationships:
 
 - [check_arguments](../../../../../functions/src/llm/tools/schema_check/check_arguments.md)
 - [schema](../../../../../functions/src/llm/tools/schema_check/schema.md)
+- [is_ok](../../../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)

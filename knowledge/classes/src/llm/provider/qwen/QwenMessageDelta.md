@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: QwenMessageDelta
-resource: src/llm/provider/qwen.rs#L1834-L1841
+resource: src/llm/provider/qwen.rs#L1835-L1842
 visibility: private
 generated:
   by: okf-rs/0.8.0

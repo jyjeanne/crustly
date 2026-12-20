@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: estimated_context_overflow_is_rejected_without_tools
-resource: src/llm/agent/service.rs#L2907-L2926
+resource: src/llm/agent/service.rs#L3050-L3069
 tags:
 - test
 visibility: private

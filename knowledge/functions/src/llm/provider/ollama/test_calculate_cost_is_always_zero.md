@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_calculate_cost_is_always_zero
-resource: src/llm/provider/ollama.rs#L1115-L1118
+resource: src/llm/provider/ollama.rs#L1137-L1140
 tags:
 - test
 visibility: private

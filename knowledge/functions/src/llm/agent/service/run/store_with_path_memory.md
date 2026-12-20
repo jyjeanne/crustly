@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: store_with_path_memory
-resource: src/llm/agent/service/run.rs#L677-L712
+resource: src/llm/agent/service/run.rs#L722-L757
 tags:
 - test
 visibility: private

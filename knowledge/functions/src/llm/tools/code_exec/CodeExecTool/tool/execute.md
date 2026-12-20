@@ -10,13 +10,7 @@ relationships:
   - target: functions/src/llm/tools/trait/ToolResult/error
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/error/CrustlyError/code
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/trait/ToolResult/success
@@ -31,7 +25,5 @@ relationships:
 # Calls
 
 - [error](../../../../../../../functions/src/llm/tools/trait/ToolResult/error.md)
-- [write](../../../../../../../functions/src/memory/project/write.md)
 - [code](../../../../../../../functions/src/error/CrustlyError/code.md)
-- [push](../../../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [success](../../../../../../../functions/src/llm/tools/trait/ToolResult/success.md)

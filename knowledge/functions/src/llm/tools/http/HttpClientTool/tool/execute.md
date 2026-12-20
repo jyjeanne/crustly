@@ -22,7 +22,16 @@ relationships:
   - target: functions/src/llm/tools/ssrf_guard/checked_redirect_policy
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/strata_real_test/Strata/request
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/db/models/PlanTaskStatus/parse
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/openai_compatible_test/Reply/json
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai/OpenAIProvider/send
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/memory/code_knowledge/CodeKnowledge/status
@@ -32,9 +41,6 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/gemini/GeminiPart/text
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/trait/ToolResult/success
@@ -63,11 +69,13 @@ relationships:
 - [error](../../../../../../../functions/src/llm/tools/trait/ToolResult/error.md)
 - [guard](../../../../../../../functions/src/llm/tools/ssrf_guard/guard.md)
 - [checked_redirect_policy](../../../../../../../functions/src/llm/tools/ssrf_guard/checked_redirect_policy.md)
+- [request](../../../../../../../functions/tests/strata_real_test/Strata/request.md)
 - [parse](../../../../../../../functions/src/db/models/PlanTaskStatus/parse.md)
+- [json](../../../../../../../functions/tests/openai_compatible_test/Reply/json.md)
+- [send](../../../../../../../functions/src/llm/provider/openai/OpenAIProvider/send.md)
 - [status](../../../../../../../functions/src/memory/code_knowledge/CodeKnowledge/status.md)
 - [is_success](../../../../../../../functions/src/llm/provider/ollama_models/PullProgress/is_success.md)
 - [text](../../../../../../../functions/src/llm/provider/gemini/GeminiPart/text.md)
-- [push](../../../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [success](../../../../../../../functions/src/llm/tools/trait/ToolResult/success.md)
 - [truncate_at_char_boundary](../../../../../../../functions/src/utils/truncate_at_char_boundary.md)
 

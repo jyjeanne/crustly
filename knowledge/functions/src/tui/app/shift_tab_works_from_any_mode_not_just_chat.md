@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: shift_tab_works_from_any_mode_not_just_chat
-resource: src/tui/app.rs#L4855-L4864
+resource: src/tui/app.rs#L4888-L4897
 tags:
 - test
 visibility: private
@@ -10,9 +10,6 @@ generated:
 relationships:
   calls:
   - target: functions/src/tui/app/App/handle_key_event
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/tui/app/key
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/tui/app/App/auto_mode
@@ -27,5 +24,4 @@ relationships:
 # Calls
 
 - [handle_key_event](../../../../functions/src/tui/app/App/handle_key_event.md)
-- [key](../../../../functions/src/tui/app/key.md)
 - [auto_mode](../../../../functions/src/tui/app/App/auto_mode.md)

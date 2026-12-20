@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: fts_search
-resource: src/db/repository/memory.rs#L611-L637
+resource: src/db/repository/memory.rs#L614-L640
 generated:
   by: okf-rs/0.8.0
 relationships:

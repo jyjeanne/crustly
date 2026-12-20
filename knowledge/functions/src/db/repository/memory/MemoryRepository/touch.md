@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: touch
-resource: src/db/repository/memory.rs#L445-L452
+resource: src/db/repository/memory.rs#L448-L455
 generated:
   by: okf-rs/0.8.0
 relationships:

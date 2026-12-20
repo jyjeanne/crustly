@@ -1,15 +1,12 @@
 ---
 type: Rust Method
 title: load_with_fallback
-resource: src/config/secrets.rs#L110-L132
+resource: src/config/secrets.rs#L107-L115
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/config/secrets/SecretString/from_keyring_optional
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/config/secrets/SecretString/from_env_optional
+  - target: functions/src/config/credentials/ResolvedKey/into_secret
     resolved_by: tree-sitter
     confidence: exact
   called_by:
@@ -24,8 +21,7 @@ relationships:
 
 # Calls
 
-- [from_keyring_optional](../../../../../functions/src/config/secrets/SecretString/from_keyring_optional.md)
-- [from_env_optional](../../../../../functions/src/config/secrets/SecretString/from_env_optional.md)
+- [into_secret](../../../../../functions/src/config/credentials/ResolvedKey/into_secret.md)
 
 # Called by
 

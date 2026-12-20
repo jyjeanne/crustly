@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: DummyProvider
-resource: src/tui/render.rs#L3146
+resource: src/tui/render.rs#L3178
 visibility: private
 generated:
   by: okf-rs/0.8.0

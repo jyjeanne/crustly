@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: context_window_reflects_the_per_model_num_ctx_that_is_actually_requested
-resource: src/llm/provider/ollama.rs#L1051-L1075
+resource: src/llm/provider/ollama.rs#L1073-L1097
 tags:
 - test
 visibility: private

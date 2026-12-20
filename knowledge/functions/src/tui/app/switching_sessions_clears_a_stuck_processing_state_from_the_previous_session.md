@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: switching_sessions_clears_a_stuck_processing_state_from_the_previous_session
-resource: src/tui/app.rs#L5830-L5854
+resource: src/tui/app.rs#L5863-L5887
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_approval_callback
-resource: src/llm/agent/service.rs#L762-L765
+resource: src/llm/agent/service.rs#L829-L832
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -27,6 +27,9 @@ relationships:
   - target: functions/src/llm/agent/service/subagents/ChildTemplate/build
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/strata_agentic_test/run_once
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -42,3 +45,4 @@ relationships:
 - [a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory](../../../../../../functions/src/llm/agent/service/a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory.md)
 - [a_refused_global_save_stores_nothing](../../../../../../functions/src/llm/agent/service/a_refused_global_save_stores_nothing.md)
 - [build](../../../../../../functions/src/llm/agent/service/subagents/ChildTemplate/build.md)
+- [run_once](../../../../../../functions/tests/strata_agentic_test/run_once.md)

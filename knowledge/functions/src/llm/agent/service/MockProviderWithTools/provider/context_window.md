@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: context_window
-resource: src/llm/agent/service.rs#L2215-L2217
+resource: src/llm/agent/service.rs#L2357-L2359
 tags:
 - test
 visibility: private

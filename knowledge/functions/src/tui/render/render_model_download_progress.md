@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_model_download_progress
-resource: src/tui/render.rs#L2426-L2479
+resource: src/tui/render.rs#L2458-L2511
 visibility: private
 generated:
   by: okf-rs/0.8.0

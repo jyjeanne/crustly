@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: pending_for
-resource: src/db/repository/memory.rs#L264-L273
+resource: src/db/repository/memory.rs#L267-L276
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_model_fixture
-resource: src/tui/render.rs#L3470-L3488
+resource: src/tui/render.rs#L3502-L3520
 tags:
 - test
 visibility: private

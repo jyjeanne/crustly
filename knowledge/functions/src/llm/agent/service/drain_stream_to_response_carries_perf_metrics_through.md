@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: drain_stream_to_response_carries_perf_metrics_through
-resource: src/llm/agent/service.rs#L2371-L2423
+resource: src/llm/agent/service.rs#L2513-L2566
 tags:
 - test
 visibility: private

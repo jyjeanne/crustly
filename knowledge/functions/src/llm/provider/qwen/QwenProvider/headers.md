@@ -1,15 +1,12 @@
 ---
 type: Rust Method
 title: headers
-resource: src/llm/provider/qwen.rs#L246-L267
+resource: src/llm/provider/qwen.rs#L247-L268
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/llm/provider/qwen/QwenProvider/is_local
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/db/models/PlanTaskStatus/parse
     resolved_by: tree-sitter
     confidence: exact
@@ -28,7 +25,6 @@ relationships:
 
 # Calls
 
-- [is_local](../../../../../../functions/src/llm/provider/qwen/QwenProvider/is_local.md)
 - [parse](../../../../../../functions/src/db/models/PlanTaskStatus/parse.md)
 
 # Called by

@@ -25,6 +25,12 @@ relationships:
   - target: functions/src/llm/provider/ollama/OllamaStreamState/finish
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/openai/OpenAIProvider/from_openai_response
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai/OpenAIStreamState/settle_withheld
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/tool_call_recovery/tool_call_printed_as_content_is_recovered
     resolved_by: tree-sitter
     confidence: exact
@@ -60,6 +66,8 @@ relationships:
 - [run_stream](../../../../../functions/src/llm/provider/llama_cpp/run_stream.md)
 - [from_ollama_response](../../../../../functions/src/llm/provider/ollama/OllamaProvider/from_ollama_response.md)
 - [finish](../../../../../functions/src/llm/provider/ollama/OllamaStreamState/finish.md)
+- [from_openai_response](../../../../../functions/src/llm/provider/openai/OpenAIProvider/from_openai_response.md)
+- [settle_withheld](../../../../../functions/src/llm/provider/openai/OpenAIStreamState/settle_withheld.md)
 - [tool_call_printed_as_content_is_recovered](../../../../../functions/src/llm/provider/tool_call_recovery/tool_call_printed_as_content_is_recovered.md)
 - [tool_call_in_a_json_fence_is_recovered](../../../../../functions/src/llm/provider/tool_call_recovery/tool_call_in_a_json_fence_is_recovered.md)
 - [tool_call_in_a_fence_embedded_in_prose_is_recovered](../../../../../functions/src/llm/provider/tool_call_recovery/tool_call_in_a_fence_embedded_in_prose_is_recovered.md)

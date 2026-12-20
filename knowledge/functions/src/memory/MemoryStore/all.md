@@ -13,6 +13,9 @@ relationships:
   - target: functions/src/cli/cmd_memory
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/config/openai_compatible/is_valid_instance_name
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/agent/compaction/elide_tool_results_keeps_recent_output_and_frees_tokens
     resolved_by: tree-sitter
     confidence: exact
@@ -22,7 +25,16 @@ relationships:
   - target: functions/src/llm/agent/middleware/LoopGuard/roundmiddleware/on_tool_calls
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/prefix/appending_messages_keeps_the_prefix
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/unparseable_tool_arguments_are_refused_not_run
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/factory/FailoverProvider/provider/is_local
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/llama_cpp_models/parse_ollama_manifest
@@ -35,6 +47,9 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/llama_cpp_models/list_all_local_models_does_not_pair_across_directories
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai/a_reply_without_timings_has_no_perf_metrics
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/apply_patch/find_subsequence
@@ -91,6 +106,9 @@ relationships:
   - target: functions/tests/memory_transfer_test/export_then_import_recreates_the_memories_in_a_new_database
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/openai_compatible_test/ac14_request_carries_no_strata_fields
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -104,14 +122,19 @@ relationships:
 # Called by
 
 - [cmd_memory](../../../../functions/src/cli/cmd_memory.md)
+- [is_valid_instance_name](../../../../functions/src/config/openai_compatible/is_valid_instance_name.md)
 - [elide_tool_results_keeps_recent_output_and_frees_tokens](../../../../functions/src/llm/agent/compaction/elide_tool_results_keeps_recent_output_and_frees_tokens.md)
 - [compaction_integration_preserves_last_10_turns](../../../../functions/src/llm/agent/compaction/compaction_integration_preserves_last_10_turns.md)
 - [on_tool_calls](../../../../functions/src/llm/agent/middleware/LoopGuard/roundmiddleware/on_tool_calls.md)
+- [appending_messages_keeps_the_prefix](../../../../functions/src/llm/agent/prefix/appending_messages_keeps_the_prefix.md)
+- [unparseable_tool_arguments_are_refused_not_run](../../../../functions/src/llm/agent/service/unparseable_tool_arguments_are_refused_not_run.md)
 - [recall_block_reaches_the_model_but_not_the_database](../../../../functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database.md)
+- [is_local](../../../../functions/src/llm/provider/factory/FailoverProvider/provider/is_local.md)
 - [parse_ollama_manifest](../../../../functions/src/llm/provider/llama_cpp_models/parse_ollama_manifest.md)
 - [parse_split_gguf_filename](../../../../functions/src/llm/provider/llama_cpp_models/parse_split_gguf_filename.md)
 - [list_all_local_models_does_not_pair_when_two_candidates_are_ambiguous](../../../../functions/src/llm/provider/llama_cpp_models/list_all_local_models_does_not_pair_when_two_candidates_are_ambiguous.md)
 - [list_all_local_models_does_not_pair_across_directories](../../../../functions/src/llm/provider/llama_cpp_models/list_all_local_models_does_not_pair_across_directories.md)
+- [a_reply_without_timings_has_no_perf_metrics](../../../../functions/src/llm/provider/openai/a_reply_without_timings_has_no_perf_metrics.md)
 - [find_subsequence](../../../../functions/src/llm/tools/apply_patch/find_subsequence.md)
 - [namespaced_tool_name_matches_provider_function_name_pattern](../../../../functions/src/mcp/client/namespaced_tool_name_matches_provider_function_name_pattern.md)
 - [is_identifier](../../../../functions/src/memory/code_knowledge/is_identifier.md)
@@ -130,3 +153,4 @@ relationships:
 - [scope_and_category_filters_narrow_the_list](../../../../functions/src/tui/app/scope_and_category_filters_narrow_the_list.md)
 - [test_empty_markdown](../../../../functions/src/tui/markdown/test_empty_markdown.md)
 - [export_then_import_recreates_the_memories_in_a_new_database](../../../../functions/tests/memory_transfer_test/export_then_import_recreates_the_memories_in_a_new_database.md)
+- [ac14_request_carries_no_strata_fields](../../../../functions/tests/openai_compatible_test/ac14_request_carries_no_strata_fields.md)

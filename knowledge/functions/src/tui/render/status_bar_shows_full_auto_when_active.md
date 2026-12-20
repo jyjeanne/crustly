@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: status_bar_shows_full_auto_when_active
-resource: src/tui/render.rs#L3311-L3327
+resource: src/tui/render.rs#L3343-L3359
 tags:
 - test
 visibility: private

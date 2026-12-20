@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: on_final_answer
-resource: src/llm/agent/middleware.rs#L87-L89
+resource: src/llm/agent/middleware.rs#L90-L92
 visibility: private
 generated:
   by: okf-rs/0.8.0

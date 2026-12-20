@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: render
-resource: src/tui/render.rs#L1-L4173
+resource: src/tui/render.rs#L1-L4259
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -209,6 +209,7 @@ relationships:
 - [chat_input_renders_textarea_contents_and_hint](../../../functions/src/tui/render/chat_input_renders_textarea_contents_and_hint.md)
 - [model_info_panel_shows_provider_model_and_context_window](../../../functions/src/tui/render/model_info_panel_shows_provider_model_and_context_window.md)
 - [model_info_panel_shows_last_response_perf_metrics](../../../functions/src/tui/render/model_info_panel_shows_last_response_perf_metrics.md)
+- [prefill_speed_and_cached_tokens_are_shown_when_reported](../../../functions/src/tui/render/prefill_speed_and_cached_tokens_are_shown_when_reported.md)
 - [help_screen_lists_commands_from_every_section](../../../functions/src/tui/render/help_screen_lists_commands_from_every_section.md)
 - [help_screen_shows_shift_enter_when_kitty_protocol_active](../../../functions/src/tui/render/help_screen_shows_shift_enter_when_kitty_protocol_active.md)
 - [chat_shows_pending_plan_banner_only_while_awaiting_approval](../../../functions/src/tui/render/chat_shows_pending_plan_banner_only_while_awaiting_approval.md)

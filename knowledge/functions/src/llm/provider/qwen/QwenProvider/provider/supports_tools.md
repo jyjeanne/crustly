@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supports_tools
-resource: src/llm/provider/qwen.rs#L1529-L1531
+resource: src/llm/provider/qwen.rs#L1523-L1525
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: stream
-resource: src/llm/provider/trait.rs#L101-L103
+resource: src/llm/provider/trait.rs#L108-L110
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ctrl_y_with_no_response_yet_shows_error_without_touching_clipboard
-resource: src/tui/app.rs#L4598-L4610
+resource: src/tui/app.rs#L4631-L4643
 tags:
 - test
 visibility: private

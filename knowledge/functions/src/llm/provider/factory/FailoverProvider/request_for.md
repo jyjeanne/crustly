@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: request_for
-resource: src/llm/provider/factory.rs#L44-L54
+resource: src/llm/provider/factory.rs#L45-L55
 visibility: private
 generated:
   by: okf-rs/0.8.0

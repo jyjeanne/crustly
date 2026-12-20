@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: input_is_blank
-resource: src/tui/app.rs#L557-L562
+resource: src/tui/app.rs#L566-L571
 visibility: private
 generated:
   by: okf-rs/0.8.0

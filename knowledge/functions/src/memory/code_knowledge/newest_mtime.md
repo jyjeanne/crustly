@@ -6,10 +6,6 @@ visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
-  calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/src/memory/code_knowledge/CodeKnowledge/bundle_time
     resolved_by: tree-sitter
@@ -22,10 +18,6 @@ relationships:
 # Signature
 
 `fn newest_mtime(dir: &Path) -> Option<std::time::SystemTime>`
-
-# Calls
-
-- [push](../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 
 # Called by
 

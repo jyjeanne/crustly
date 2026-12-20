@@ -15,6 +15,9 @@ relationships:
   - target: functions/src/db/retry/retry_db_operation
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -25,3 +28,4 @@ relationships:
 
 - [default](../../../../functions/src/db/retry/DbRetryConfig/default/default.md)
 - [retry_db_operation](../../../../functions/src/db/retry/retry_db_operation.md)
+- [is_ok](../../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: to_qwen_request
-resource: src/llm/provider/qwen.rs#L623-L906
+resource: src/llm/provider/qwen.rs#L624-L907
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -16,10 +16,10 @@ relationships:
   - target: functions/src/llm/provider/qwen/QwenProvider/format_native_qwen_result
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/provider/qwen/QwenProvider/is_local
+  - target: functions/src/llm/provider/qwen/QwenProvider/default_sampling
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/provider/qwen/QwenProvider/default_sampling
+  - target: functions/src/llm/provider/runtime_metrics/RuntimeMetrics/or
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/qwen/QwenProvider/local_only
@@ -67,8 +67,8 @@ relationships:
 - [format_hermes_tools](../../../../../../functions/src/llm/provider/qwen/QwenProvider/format_hermes_tools.md)
 - [format_native_qwen_tools](../../../../../../functions/src/llm/provider/qwen/QwenProvider/format_native_qwen_tools.md)
 - [format_native_qwen_result](../../../../../../functions/src/llm/provider/qwen/QwenProvider/format_native_qwen_result.md)
-- [is_local](../../../../../../functions/src/llm/provider/qwen/QwenProvider/is_local.md)
 - [default_sampling](../../../../../../functions/src/llm/provider/qwen/QwenProvider/default_sampling.md)
+- [or](../../../../../../functions/src/llm/provider/runtime_metrics/RuntimeMetrics/or.md)
 - [local_only](../../../../../../functions/src/llm/provider/qwen/QwenProvider/local_only.md)
 
 # Called by

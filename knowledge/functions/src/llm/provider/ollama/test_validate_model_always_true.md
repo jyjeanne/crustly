@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_validate_model_always_true
-resource: src/llm/provider/ollama.rs#L1085-L1088
+resource: src/llm/provider/ollama.rs#L1107-L1110
 tags:
 - test
 visibility: private

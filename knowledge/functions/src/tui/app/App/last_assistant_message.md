@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: last_assistant_message
-resource: src/tui/app.rs#L545-L547
+resource: src/tui/app.rs#L554-L556
 generated:
   by: okf-rs/0.8.0
 relationships:

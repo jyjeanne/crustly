@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: read_file_tool
-resource: src/llm/provider/ollama.rs#L1719-L1728
+resource: src/llm/provider/ollama.rs#L1749-L1758
 tags:
 - test
 visibility: private

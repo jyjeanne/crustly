@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_tool_call_index_in_bounds
-resource: src/llm/provider/openai.rs#L1435-L1440
+resource: src/llm/provider/openai.rs#L2027-L2032
 tags:
 - test
 visibility: private

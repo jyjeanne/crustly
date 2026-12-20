@@ -1,12 +1,18 @@
 ---
 type: Rust Module
 title: config
-resource: src/config/mod.rs#L1-L2426
+resource: src/config/mod.rs#L1-L2685
 generated:
   by: okf-rs/0.8.0
 relationships:
   imports:
   - target: external/pub-use-crabrace-crabraceconfig-crabraceintegration
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/pub-use-credentials-keyprovenance-keysource
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/pub-use-openai-compatible-openaicompatibleconfig-openaicompatibletimeouts
     resolved_by: tree-sitter
     confidence: exact
   - target: external/pub-use-secrets-providersecrets-secretstring
@@ -28,6 +34,15 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: external/crate-llm-tools-sandbox-allowall-andpolicy-bashcommandallowlist-denypathprefixrule-denytoolrule
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/super-super-credentials-tests-capture-logs-fakelookup
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/super-super-credentials-builtin-specs-keysource
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/super-super-config
     resolved_by: tree-sitter
     confidence: exact
   - target: external/super
@@ -109,11 +124,14 @@ relationships:
 - [Config](../../classes/src/config/Config.md)
 - [DebugConfig](../../classes/src/config/DebugConfig.md)
 - [ProviderConfigs](../../classes/src/config/ProviderConfigs.md)
+- [builtin_section](../../functions/src/config/ProviderConfigs/builtin_section.md)
 - [override_default_model](../../functions/src/config/ProviderConfigs/override_default_model.md)
+- [override_builtin_default_model](../../functions/src/config/ProviderConfigs/override_builtin_default_model.md)
 - [llama_cpp_models_dir](../../functions/src/config/ProviderConfigs/llama_cpp_models_dir.md)
 - [llama_cpp_extra_model_paths](../../functions/src/config/ProviderConfigs/llama_cpp_extra_model_paths.md)
 - [llama_cpp_ollama_models_dir](../../functions/src/config/ProviderConfigs/llama_cpp_ollama_models_dir.md)
 - [ProviderConfig](../../classes/src/config/ProviderConfig.md)
+- [enabled_empty](../../functions/src/config/ProviderConfig/enabled_empty.md)
 - [QwenProviderConfig](../../classes/src/config/QwenProviderConfig.md)
 - [default](../../functions/src/config/QwenProviderConfig/default/default.md)
 - [OllamaProviderConfig](../../classes/src/config/OllamaProviderConfig.md)
@@ -141,9 +159,18 @@ relationships:
 - [local_config_path](../../functions/src/config/Config/local_config_path.md)
 - [from_layers](../../functions/src/config/Config/from_layers.md)
 - [apply_env_overrides](../../functions/src/config/Config/apply_env_overrides.md)
+- [resolve_provider_api_keys](../../functions/src/config/Config/resolve_provider_api_keys.md)
 - [load_provider_api_keys](../../functions/src/config/Config/load_provider_api_keys.md)
 - [validate](../../functions/src/config/Config/validate.md)
 - [save](../../functions/src/config/Config/save.md)
+- [key](../../functions/src/config/key.md)
+- [parse](../../functions/src/config/parse.md)
+- [api_key](../../functions/src/config/api_key.md)
+- [every_builtin_provider_follows_the_same_precedence](../../functions/src/config/every_builtin_provider_follows_the_same_precedence.md)
+- [a_keyring_key_enables_a_provider_without_a_section](../../functions/src/config/a_keyring_key_enables_a_provider_without_a_section.md)
+- [a_disabled_section_stays_disabled](../../functions/src/config/a_disabled_section_stays_disabled.md)
+- [missing_and_blank_keys](../../functions/src/config/missing_and_blank_keys.md)
+- [keys_never_reach_logs_or_provenance](../../functions/src/config/keys_never_reach_logs_or_provenance.md)
 - [model_override_targets_the_selected_provider](../../functions/src/config/model_override_targets_the_selected_provider.md)
 - [model_override_respects_provider_precedence](../../functions/src/config/model_override_respects_provider_precedence.md)
 - [model_override_reports_when_no_provider_can_take_it](../../functions/src/config/model_override_reports_when_no_provider_can_take_it.md)
@@ -188,6 +215,8 @@ relationships:
 # Imports
 
 - `pub use crabrace::{CrabraceConfig, CrabraceIntegration}`
+- `pub use credentials::{KeyProvenance, KeySource}`
+- `pub use openai_compatible::{OpenAICompatibleConfig, OpenAICompatibleTimeouts}`
 - `pub use secrets::{ProviderSecrets, SecretString}`
 - `pub use update::{ProviderUpdater, UpdateResult}`
 - `anyhow::{Context, Result}`
@@ -197,6 +226,9 @@ relationships:
 - `crate::llm::tools::sandbox::{
             AllowAll, AndPolicy, BashCommandAllowlist, DenyPathPrefixRule, DenyToolRule,
         }`
+- `super::super::credentials::tests::{capture_logs, FakeLookup}`
+- `super::super::credentials::{builtin_specs, KeySource}`
+- `super::super::Config`
 - `super::*`
 - `tempfile::NamedTempFile`
 - `crate::llm::tools::sandbox::PolicyDecision`

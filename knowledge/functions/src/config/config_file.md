@@ -1,17 +1,13 @@
 ---
 type: Rust Function
 title: config_file
-resource: src/config/mod.rs#L2121-L2125
+resource: src/config/mod.rs#L2380-L2384
 tags:
 - test
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
-  calls:
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/src/config/test_from_layers_keeps_keys_the_later_file_does_not_set
     resolved_by: tree-sitter
@@ -36,10 +32,6 @@ relationships:
 # Signature
 
 `fn config_file(contents: &str) -> NamedTempFile`
-
-# Calls
-
-- [write](../../../functions/src/memory/project/write.md)
 
 # Called by
 

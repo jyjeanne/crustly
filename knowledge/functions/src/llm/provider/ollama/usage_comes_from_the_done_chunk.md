@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: usage_comes_from_the_done_chunk
-resource: src/llm/provider/ollama.rs#L1792-L1815
+resource: src/llm/provider/ollama.rs#L1822-L1846
 tags:
 - test
 visibility: private
@@ -13,8 +13,8 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/llm/provider/ollama/OllamaStreamState/on_chunk
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/provider/ollama/chunk
     resolved_by: tree-sitter
     confidence: exact

@@ -10,6 +10,12 @@ relationships:
   - target: functions/src/memory/embed/Prefixes/apply
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/openai_compatible_test/Reply/json
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai/OpenAIProvider/send
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/memory/code_knowledge/CodeKnowledge/status
     resolved_by: tree-sitter
     confidence: exact
@@ -44,6 +50,8 @@ relationships:
 # Calls
 
 - [apply](../../../../../../functions/src/memory/embed/Prefixes/apply.md)
+- [json](../../../../../../functions/tests/openai_compatible_test/Reply/json.md)
+- [send](../../../../../../functions/src/llm/provider/openai/OpenAIProvider/send.md)
 - [status](../../../../../../functions/src/memory/code_knowledge/CodeKnowledge/status.md)
 - [is_success](../../../../../../functions/src/llm/provider/ollama_models/PullProgress/is_success.md)
 - [text](../../../../../../functions/src/llm/provider/gemini/GeminiPart/text.md)

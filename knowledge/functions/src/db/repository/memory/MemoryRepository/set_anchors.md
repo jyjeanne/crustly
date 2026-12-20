@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: set_anchors
-resource: src/db/repository/memory.rs#L309-L333
+resource: src/db/repository/memory.rs#L312-L336
 generated:
   by: okf-rs/0.8.0
 relationships:

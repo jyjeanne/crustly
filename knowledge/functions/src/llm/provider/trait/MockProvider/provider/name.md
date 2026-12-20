@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: name
-resource: src/llm/provider/trait.rs#L105-L107
+resource: src/llm/provider/trait.rs#L112-L114
 tags:
 - test
 visibility: private

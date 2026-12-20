@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_system_prompt
-resource: src/llm/agent/context.rs#L278-L285
+resource: src/llm/agent/context.rs#L283-L290
 tags:
 - test
 visibility: private

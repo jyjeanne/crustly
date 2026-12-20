@@ -1,11 +1,15 @@
 ---
 type: Rust Method
 title: to_openai_request
-resource: src/llm/provider/openai.rs#L188-L356
+resource: src/llm/provider/openai.rs#L343-L521
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
+  calls:
+  - target: functions/src/llm/provider/openai/OpenAIProvider/is_strict
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/llm/provider/openai/OpenAIProvider/provider/complete
     resolved_by: tree-sitter
@@ -24,6 +28,10 @@ relationships:
 # Signature
 
 `fn to_openai_request(&self, request: LLMRequest) -> OpenAIRequest`
+
+# Calls
+
+- [is_strict](../../../../../../functions/src/llm/provider/openai/OpenAIProvider/is_strict.md)
 
 # Called by
 

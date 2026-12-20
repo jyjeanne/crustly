@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: build_memory_store
-resource: src/cli/mod.rs#L214-L244
+resource: src/cli/mod.rs#L237-L267
 visibility: private
 generated:
   by: okf-rs/0.8.0

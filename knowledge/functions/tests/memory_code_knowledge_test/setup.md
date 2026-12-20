@@ -7,9 +7,6 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/db/Database/connect
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -48,7 +45,6 @@ relationships:
 
 # Calls
 
-- [write](../../../functions/src/memory/project/write.md)
 - [connect](../../../functions/src/db/Database/connect.md)
 - [run_migrations](../../../functions/src/db/Database/run_migrations.md)
 - [new](../../../functions/src/memory/MemoryStore/new.md)

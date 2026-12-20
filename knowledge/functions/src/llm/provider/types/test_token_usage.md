@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_token_usage
-resource: src/llm/provider/types.rs#L504-L510
+resource: src/llm/provider/types.rs#L531-L537
 tags:
 - test
 visibility: private

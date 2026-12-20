@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: stale_session_response_chunk_is_dropped_after_switching_sessions
-resource: src/tui/app.rs#L5680-L5716
+resource: src/tui/app.rs#L5713-L5749
 tags:
 - test
 visibility: private

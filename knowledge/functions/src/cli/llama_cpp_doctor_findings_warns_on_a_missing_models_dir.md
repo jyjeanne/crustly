@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_doctor_findings_warns_on_a_missing_models_dir
-resource: src/cli/mod.rs#L3721-L3732
+resource: src/cli/mod.rs#L3938-L3949
 tags:
 - test
 visibility: private

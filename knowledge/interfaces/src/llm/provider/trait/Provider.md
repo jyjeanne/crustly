@@ -1,7 +1,7 @@
 ---
 type: Rust Trait
 title: Provider
-resource: src/llm/provider/trait.rs#L19-L65
+resource: src/llm/provider/trait.rs#L19-L72
 generated:
   by: okf-rs/0.8.0
 ---

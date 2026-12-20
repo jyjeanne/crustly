@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_session_new
-resource: src/db/models.rs#L407-L417
+resource: src/db/models.rs#L418-L428
 tags:
 - test
 visibility: private

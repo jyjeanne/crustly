@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: sub_agents_without_an_approval_prompt_cannot_run_gated_tools
-resource: src/llm/agent/service.rs#L3651-L3687
+resource: src/llm/agent/service.rs#L3858-L3894
 tags:
 - test
 visibility: private
@@ -28,9 +28,6 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/agent/service/AgentService/send_message_with_tools
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/llm/agent/service/tool_results
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/agent/service/ScriptedProvider/requests
@@ -60,7 +57,6 @@ relationships:
 - [with_tool_registry](../../../../../functions/src/llm/agent/service/AgentService/with_tool_registry.md)
 - [agent_registry](../../../../../functions/src/llm/agent/service/agent_registry.md)
 - [send_message_with_tools](../../../../../functions/src/llm/agent/service/AgentService/send_message_with_tools.md)
-- [tool_results](../../../../../functions/src/llm/agent/service/tool_results.md)
 - [requests](../../../../../functions/src/llm/agent/service/ScriptedProvider/requests.md)
 - [tool_call](../../../../../functions/src/llm/agent/service/tool_call.md)
 - [text_reply](../../../../../functions/src/llm/agent/service/text_reply.md)

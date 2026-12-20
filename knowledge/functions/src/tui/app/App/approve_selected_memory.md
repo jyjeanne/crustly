@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: approve_selected_memory
-resource: src/tui/app.rs#L2037-L2047
+resource: src/tui/app.rs#L2047-L2057
 visibility: private
 generated:
   by: okf-rs/0.8.0

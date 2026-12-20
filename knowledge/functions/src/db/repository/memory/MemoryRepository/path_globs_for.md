@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: path_globs_for
-resource: src/db/repository/memory.rs#L391-L412
+resource: src/db/repository/memory.rs#L394-L415
 generated:
   by: okf-rs/0.8.0
 relationships:

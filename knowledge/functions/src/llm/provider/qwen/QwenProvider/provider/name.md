@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: name
-resource: src/llm/provider/qwen.rs#L1538-L1540
+resource: src/llm/provider/qwen.rs#L1532-L1534
 visibility: private
 generated:
   by: okf-rs/0.8.0

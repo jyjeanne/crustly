@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: drain_valid_utf8_holds_back_an_incomplete_multibyte_sequence
-resource: src/llm/provider/llama_cpp.rs#L1655-L1669
+resource: src/llm/provider/llama_cpp.rs#L1661-L1675
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: format_elapsed
-resource: src/tui/render.rs#L506-L513
+resource: src/tui/render.rs#L518-L525
 visibility: private
 generated:
   by: okf-rs/0.8.0

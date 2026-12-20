@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_models_dialog_shows_display_name_not_the_raw_path
-resource: src/tui/render.rs#L3649-L3659
+resource: src/tui/render.rs#L3681-L3691
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: initialize
-resource: src/tui/app.rs#L781-L794
+resource: src/tui/app.rs#L790-L803
 generated:
   by: okf-rs/0.8.0
 relationships:

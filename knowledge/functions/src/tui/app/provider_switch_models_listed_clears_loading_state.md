@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: provider_switch_models_listed_clears_loading_state
-resource: src/tui/app.rs#L5239-L5253
+resource: src/tui/app.rs#L5272-L5286
 tags:
 - test
 visibility: private

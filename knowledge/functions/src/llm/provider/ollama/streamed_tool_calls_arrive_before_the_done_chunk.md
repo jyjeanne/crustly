@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: streamed_tool_calls_arrive_before_the_done_chunk
-resource: src/llm/provider/ollama.rs#L1367-L1384
+resource: src/llm/provider/ollama.rs#L1394-L1413
 tags:
 - test
 visibility: private

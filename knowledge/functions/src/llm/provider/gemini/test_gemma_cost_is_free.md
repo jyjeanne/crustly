@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_gemma_cost_is_free
-resource: src/llm/provider/gemini.rs#L933-L939
+resource: src/llm/provider/gemini.rs#L925-L931
 tags:
 - test
 visibility: private

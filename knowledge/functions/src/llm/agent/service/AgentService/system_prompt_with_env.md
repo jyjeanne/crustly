@@ -1,15 +1,15 @@
 ---
 type: Rust Method
 title: system_prompt_with_env
-resource: src/llm/agent/service.rs#L785-L787
+resource: src/llm/agent/service.rs#L852-L854
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
   - target: functions/src/llm/agent/service/AgentService/with_env
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   called_by:
   - target: functions/src/llm/agent/service/AgentService/prepare_message_context
     resolved_by: tree-sitter

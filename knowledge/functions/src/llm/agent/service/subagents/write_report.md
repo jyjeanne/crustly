@@ -10,9 +10,6 @@ relationships:
   - target: functions/src/llm/agent/service/subagents/agents_dir
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/memory/code_knowledge/CodeKnowledge/exists
     resolved_by: tree-sitter
     confidence: exact
@@ -29,7 +26,6 @@ relationships:
 # Calls
 
 - [agents_dir](../../../../../../functions/src/llm/agent/service/subagents/agents_dir.md)
-- [write](../../../../../../functions/src/memory/project/write.md)
 - [exists](../../../../../../functions/src/memory/code_knowledge/CodeKnowledge/exists.md)
 
 # Called by

@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: LoopGuard
-resource: src/llm/agent/middleware.rs#L246-L251
+resource: src/llm/agent/middleware.rs#L249-L254
 generated:
   by: okf-rs/0.8.0
 ---

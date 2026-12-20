@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: find_after_ignores_a_match_before_start
-resource: src/llm/provider/qwen.rs#L1880-L1887
+resource: src/llm/provider/qwen.rs#L1893-L1900
 tags:
 - test
 visibility: private

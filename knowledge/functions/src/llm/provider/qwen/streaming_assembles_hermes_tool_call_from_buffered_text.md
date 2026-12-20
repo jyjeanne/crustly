@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: streaming_assembles_hermes_tool_call_from_buffered_text
-resource: src/llm/provider/qwen.rs#L1938-L1962
+resource: src/llm/provider/qwen.rs#L1951-L1975
 tags:
 - test
 visibility: private

@@ -220,6 +220,9 @@ relationships:
   - target: functions/tests/plan_mode_integration_test/setup_test_env
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/strata_agentic_test/run_once
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -302,3 +305,4 @@ relationships:
 - [task_state_transitions_correct_order](../../../../functions/tests/plan_crash_recovery_test/task_state_transitions_correct_order.md)
 - [failed_task_stores_error_without_completion_timestamp](../../../../functions/tests/plan_crash_recovery_test/failed_task_stores_error_without_completion_timestamp.md)
 - [setup_test_env](../../../../functions/tests/plan_mode_integration_test/setup_test_env.md)
+- [run_once](../../../../functions/tests/strata_agentic_test/run_once.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: tool_work_is_remembered_across_requests
-resource: src/llm/agent/service.rs#L3373-L3437
+resource: src/llm/agent/service.rs#L3580-L3644
 tags:
 - test
 visibility: private

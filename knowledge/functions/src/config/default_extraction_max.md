@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_extraction_max
-resource: src/config/mod.rs#L305-L307
+resource: src/config/mod.rs#L309-L311
 visibility: private
 generated:
   by: okf-rs/0.8.0

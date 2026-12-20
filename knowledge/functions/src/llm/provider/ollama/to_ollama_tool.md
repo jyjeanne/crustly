@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: to_ollama_tool
-resource: src/llm/provider/ollama.rs#L862-L879
+resource: src/llm/provider/ollama.rs#L882-L899
 visibility: private
 generated:
   by: okf-rs/0.8.0

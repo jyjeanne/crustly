@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: call_provider_streaming
-resource: src/llm/agent/service.rs#L1532-L1544
+resource: src/llm/agent/service.rs#L1673-L1686
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -21,7 +21,7 @@ relationships:
 
 # Signature
 
-`async fn call_provider_streaming( provider: &Arc<dyn Provider>, request: LLMRequest, chunk_tx: Option<&mpsc::UnboundedSender<String>>, model_name: &str, ) -> crate::llm::provider::Result<LLMResponse>`
+`async fn call_provider_streaming( provider: &Arc<dyn Provider>, request: LLMRequest, chunk_tx: Option<&mpsc::UnboundedSender<String>>, model_name: &str, partial: Option<&PartialReply>, ) -> crate::llm::provider::Result<LLMResponse>`
 
 # Calls
 

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_image_url_source_is_skipped_without_panicking
-resource: src/llm/provider/gemini.rs#L1166-L1179
+resource: src/llm/provider/gemini.rs#L1158-L1171
 tags:
 - test
 visibility: private

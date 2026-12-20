@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: name
-resource: src/llm/provider/gemini.rs#L662-L664
+resource: src/llm/provider/gemini.rs#L654-L656
 visibility: private
 generated:
   by: okf-rs/0.8.0

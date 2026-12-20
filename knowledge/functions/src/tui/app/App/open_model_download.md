@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: open_model_download
-resource: src/tui/app.rs#L3342-L3360
+resource: src/tui/app.rs#L3374-L3392
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: try_build_constrained_sampler_does_not_panic_on_an_arbitrary_token_replay
-resource: src/llm/provider/llama_cpp.rs#L1818-L1838
+resource: src/llm/provider/llama_cpp.rs#L1824-L1844
 tags:
 - test
 visibility: private

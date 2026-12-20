@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_code_knowledge_timeout_ms
-resource: src/config/mod.rs#L187-L189
+resource: src/config/mod.rs#L191-L193
 visibility: private
 generated:
   by: okf-rs/0.8.0

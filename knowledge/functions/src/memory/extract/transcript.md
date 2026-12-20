@@ -9,6 +9,9 @@ relationships:
   - target: functions/src/memory/extract/redact_and_omit
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/memory/extract/long_user_messages_are_cut_and_answers_cut_shorter
     resolved_by: tree-sitter
@@ -34,6 +37,7 @@ relationships:
 # Calls
 
 - [redact_and_omit](../../../../functions/src/memory/extract/redact_and_omit.md)
+- [take](../../../../functions/src/llm/agent/service/PartialReply/take.md)
 
 # Called by
 

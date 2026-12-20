@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: drain_valid_utf8_full_ascii_chunk
-resource: src/llm/provider/llama_cpp.rs#L1642-L1646
+resource: src/llm/provider/llama_cpp.rs#L1648-L1652
 tags:
 - test
 visibility: private

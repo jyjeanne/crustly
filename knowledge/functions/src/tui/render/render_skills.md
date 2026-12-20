@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_skills
-resource: src/tui/render.rs#L820-L876
+resource: src/tui/render.rs#L832-L888
 visibility: private
 generated:
   by: okf-rs/0.8.0

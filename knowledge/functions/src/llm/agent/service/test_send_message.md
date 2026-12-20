@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_send_message
-resource: src/llm/agent/service.rs#L2064-L2075
+resource: src/llm/agent/service.rs#L2206-L2217
 tags:
 - test
 visibility: private

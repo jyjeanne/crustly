@@ -9,9 +9,6 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/tools/trait/ToolExecutionContext/new
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -22,8 +19,8 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/file_read_cache/FileFingerprint/of
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/tools/write/WriteTool/tool/execute
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -35,7 +32,6 @@ relationships:
 
 # Calls
 
-- [write](../../../../../functions/src/memory/project/write.md)
 - [new](../../../../../functions/src/llm/tools/trait/ToolExecutionContext/new.md)
 - [with_working_directory](../../../../../functions/src/llm/tools/trait/ToolExecutionContext/with_working_directory.md)
 - [record](../../../../../functions/src/llm/tools/file_read_cache/FileReadCache/record.md)

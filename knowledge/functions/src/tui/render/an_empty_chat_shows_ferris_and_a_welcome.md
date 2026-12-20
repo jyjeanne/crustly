@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: an_empty_chat_shows_ferris_and_a_welcome
-resource: src/tui/render.rs#L3951-L3963
+resource: src/tui/render.rs#L4037-L4049
 tags:
 - test
 visibility: private

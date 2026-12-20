@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_embed_base_url
-resource: src/config/mod.rs#L245-L247
+resource: src/config/mod.rs#L249-L251
 visibility: private
 generated:
   by: okf-rs/0.8.0

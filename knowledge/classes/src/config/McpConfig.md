@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: McpConfig
-resource: src/config/mod.rs#L736-L739
+resource: src/config/mod.rs#L740-L743
 generated:
   by: okf-rs/0.8.0
 ---

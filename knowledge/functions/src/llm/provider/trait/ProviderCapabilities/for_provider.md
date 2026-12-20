@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: for_provider
-resource: src/llm/provider/trait.rs#L78-L85
+resource: src/llm/provider/trait.rs#L85-L92
 generated:
   by: okf-rs/0.8.0
 relationships:

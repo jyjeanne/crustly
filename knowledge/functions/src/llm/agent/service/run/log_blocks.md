@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: log_blocks
-resource: src/llm/agent/service/run.rs#L581-L598
+resource: src/llm/agent/service/run.rs#L629-L643
 visibility: private
 generated:
   by: okf-rs/0.8.0

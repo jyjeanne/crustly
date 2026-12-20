@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/llm/provider/anthropic.rs#L35-L45
+resource: src/llm/provider/anthropic.rs#L37-L46
 generated:
   by: okf-rs/0.8.0
 relationships:

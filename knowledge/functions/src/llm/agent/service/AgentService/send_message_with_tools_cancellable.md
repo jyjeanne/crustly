@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: send_message_with_tools_cancellable
-resource: src/llm/agent/service.rs#L1251-L1268
+resource: src/llm/agent/service.rs#L1338-L1355
 generated:
   by: okf-rs/0.8.0
 relationships:

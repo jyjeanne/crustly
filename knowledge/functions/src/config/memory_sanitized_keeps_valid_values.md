@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memory_sanitized_keeps_valid_values
-resource: src/config/mod.rs#L2396-L2405
+resource: src/config/mod.rs#L2655-L2664
 tags:
 - test
 visibility: private

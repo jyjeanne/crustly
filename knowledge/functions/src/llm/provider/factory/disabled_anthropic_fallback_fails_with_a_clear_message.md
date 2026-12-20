@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: disabled_anthropic_fallback_fails_with_a_clear_message
-resource: src/llm/provider/factory.rs#L1108-L1131
+resource: src/llm/provider/factory.rs#L1268-L1291
 tags:
 - test
 visibility: private

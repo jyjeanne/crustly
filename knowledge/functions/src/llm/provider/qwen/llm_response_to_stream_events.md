@@ -1,15 +1,11 @@
 ---
 type: Rust Function
 title: llm_response_to_stream_events
-resource: src/llm/provider/qwen.rs#L1650-L1723
+resource: src/llm/provider/qwen.rs#L1651-L1724
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
-  calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/src/llm/provider/qwen/QwenProvider/provider/stream
     resolved_by: tree-sitter
@@ -22,10 +18,6 @@ relationships:
 # Signature
 
 `fn llm_response_to_stream_events(response: LLMResponse) -> Vec<StreamEvent>`
-
-# Calls
-
-- [push](../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 
 # Called by
 

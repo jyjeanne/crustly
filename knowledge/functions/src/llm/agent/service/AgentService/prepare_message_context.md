@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: prepare_message_context
-resource: src/llm/agent/service.rs#L1550-L1631
+resource: src/llm/agent/service.rs#L1692-L1773
 visibility: private
 generated:
   by: okf-rs/0.8.0

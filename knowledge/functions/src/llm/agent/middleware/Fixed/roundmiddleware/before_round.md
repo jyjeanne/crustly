@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: before_round
-resource: src/llm/agent/middleware.rs#L759-L762
+resource: src/llm/agent/middleware.rs#L965-L968
 tags:
 - test
 visibility: private

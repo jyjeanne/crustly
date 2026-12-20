@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_from_layers_reports_the_file_with_a_syntax_error
-resource: src/config/mod.rs#L2210-L2222
+resource: src/config/mod.rs#L2469-L2481
 tags:
 - test
 visibility: private

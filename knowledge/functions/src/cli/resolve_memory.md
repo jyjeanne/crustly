@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: resolve_memory
-resource: src/cli/mod.rs#L1174-L1191
+resource: src/cli/mod.rs#L1358-L1375
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: LlamaCppProviderConfig
-resource: src/config/mod.rs#L1186-L1262
+resource: src/config/mod.rs#L1290-L1366
 generated:
   by: okf-rs/0.8.0
 ---

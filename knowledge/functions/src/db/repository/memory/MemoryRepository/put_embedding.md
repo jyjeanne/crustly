@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: put_embedding
-resource: src/db/repository/memory.rs#L762-L784
+resource: src/db/repository/memory.rs#L765-L787
 generated:
   by: okf-rs/0.8.0
 relationships:

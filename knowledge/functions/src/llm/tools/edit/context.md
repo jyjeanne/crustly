@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: context
-resource: src/llm/tools/edit.rs#L423-L426
+resource: src/llm/tools/edit.rs#L656-L659
 tags:
 - test
 visibility: private

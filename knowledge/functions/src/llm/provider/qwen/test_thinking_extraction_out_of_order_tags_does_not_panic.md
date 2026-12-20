@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_thinking_extraction_out_of_order_tags_does_not_panic
-resource: src/llm/provider/qwen.rs#L2346-L2356
+resource: src/llm/provider/qwen.rs#L2359-L2369
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: message_header_timestamp_is_shown_in_local_time
-resource: src/tui/render.rs#L3209-L3252
+resource: src/tui/render.rs#L3241-L3284
 tags:
 - test
 visibility: private

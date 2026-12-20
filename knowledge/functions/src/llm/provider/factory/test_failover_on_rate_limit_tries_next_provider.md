@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_failover_on_rate_limit_tries_next_provider
-resource: src/llm/provider/factory.rs#L662-L680
+resource: src/llm/provider/factory.rs#L822-L840
 tags:
 - test
 visibility: private
@@ -18,6 +18,9 @@ relationships:
   - target: functions/src/llm/provider/factory/FailoverProvider/provider/complete
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -29,3 +32,4 @@ relationships:
 - [new](../../../../../functions/src/llm/provider/factory/FailoverProvider/new.md)
 - [new](../../../../../functions/src/llm/provider/types/LLMRequest/new.md)
 - [complete](../../../../../functions/src/llm/provider/factory/FailoverProvider/provider/complete.md)
+- [is_ok](../../../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)

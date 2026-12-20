@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: altgr_backslash_reaches_the_input
-resource: src/tui/app.rs#L4506-L4525
+resource: src/tui/app.rs#L4539-L4558
 tags:
 - test
 visibility: private
@@ -10,9 +10,6 @@ generated:
 relationships:
   calls:
   - target: functions/src/tui/app/key_mod
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/tui/app/key
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/tui/app/App/handle_chat_key
@@ -30,6 +27,5 @@ relationships:
 # Calls
 
 - [key_mod](../../../../functions/src/tui/app/key_mod.md)
-- [key](../../../../functions/src/tui/app/key.md)
 - [handle_chat_key](../../../../functions/src/tui/app/App/handle_chat_key.md)
 - [input_text](../../../../functions/src/tui/app/App/input_text.md)

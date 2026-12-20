@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: validate_model
-resource: src/llm/provider/ollama.rs#L651-L654
+resource: src/llm/provider/ollama.rs#L671-L674
 visibility: private
 generated:
   by: okf-rs/0.8.0

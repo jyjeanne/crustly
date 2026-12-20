@@ -6,6 +6,9 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   called_by:
+  - target: functions/src/llm/agent/prefix/request
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/agent/service/AgentService/build_request
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -90,6 +93,9 @@ relationships:
   - target: functions/src/llm/provider/ollama/a_reply_cut_off_before_the_done_chunk_is_an_error
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/provider/ollama/ollama_stream_error_is_reported
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/provider/openai/test_llm_request_new_fields
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -156,6 +162,21 @@ relationships:
   - target: functions/tests/model_routing_test/zero_budget_does_not_enable_thinking
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/tests/openai_compatible_test/request
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/tests/strata_real_test/Strata/request
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/tests/strata_real_test/rs04_tool_round_trip
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/tests/strata_real_test/rs09_first_token_latency
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/tests/strata_real_test/rs14_host_check_and_overflow_bodies
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/tests/streaming_test/test_streaming_basic
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -191,6 +212,7 @@ relationships:
 
 # Called by
 
+- [request](../../../../../../functions/src/llm/agent/prefix/request.md)
 - [build_request](../../../../../../functions/src/llm/agent/service/AgentService/build_request.md)
 - [streamed_ollama_tool_call_survives_drain](../../../../../../functions/src/llm/agent/service/streamed_ollama_tool_call_survives_drain.md)
 - [test_failover_on_rate_limit_tries_next_provider](../../../../../../functions/src/llm/provider/factory/test_failover_on_rate_limit_tries_next_provider.md)
@@ -219,6 +241,7 @@ relationships:
 - [to_ollama_request_embeds_base64_image](../../../../../../functions/src/llm/provider/ollama/to_ollama_request_embeds_base64_image.md)
 - [text_arrives_before_the_response_is_complete](../../../../../../functions/src/llm/provider/ollama/text_arrives_before_the_response_is_complete.md)
 - [a_reply_cut_off_before_the_done_chunk_is_an_error](../../../../../../functions/src/llm/provider/ollama/a_reply_cut_off_before_the_done_chunk_is_an_error.md)
+- [ollama_stream_error_is_reported](../../../../../../functions/src/llm/provider/ollama/ollama_stream_error_is_reported.md)
 - [test_llm_request_new_fields](../../../../../../functions/src/llm/provider/openai/test_llm_request_new_fields.md)
 - [test_new_fields_forwarded_to_openai_request](../../../../../../functions/src/llm/provider/openai/test_new_fields_forwarded_to_openai_request.md)
 - [test_text_sent_with_tool_results_follows_them](../../../../../../functions/src/llm/provider/openai/test_text_sent_with_tool_results_follows_them.md)
@@ -241,6 +264,11 @@ relationships:
 - [extract](../../../../../../functions/src/memory/extraction/MemoryStore/extract.md)
 - [thinking_config_forces_temperature_one](../../../../../../functions/tests/model_routing_test/thinking_config_forces_temperature_one.md)
 - [zero_budget_does_not_enable_thinking](../../../../../../functions/tests/model_routing_test/zero_budget_does_not_enable_thinking.md)
+- [request](../../../../../../functions/tests/openai_compatible_test/request.md)
+- [request](../../../../../../functions/tests/strata_real_test/Strata/request.md)
+- [rs04_tool_round_trip](../../../../../../functions/tests/strata_real_test/rs04_tool_round_trip.md)
+- [rs09_first_token_latency](../../../../../../functions/tests/strata_real_test/rs09_first_token_latency.md)
+- [rs14_host_check_and_overflow_bodies](../../../../../../functions/tests/strata_real_test/rs14_host_check_and_overflow_bodies.md)
 - [test_streaming_basic](../../../../../../functions/tests/streaming_test/test_streaming_basic.md)
 - [test_streaming_single_chunk](../../../../../../functions/tests/streaming_test/test_streaming_single_chunk.md)
 - [test_streaming_multiple_chunks](../../../../../../functions/tests/streaming_test/test_streaming_multiple_chunks.md)

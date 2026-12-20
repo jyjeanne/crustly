@@ -9,7 +9,7 @@ relationships:
   - target: functions/src/cli/cmd_keyring
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/config/secrets/SecretString/load_with_fallback
+  - target: functions/src/config/credentials/SystemLookup/keylookup/keyring
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -21,4 +21,4 @@ relationships:
 # Called by
 
 - [cmd_keyring](../../../../../functions/src/cli/cmd_keyring.md)
-- [load_with_fallback](../../../../../functions/src/config/secrets/SecretString/load_with_fallback.md)
+- [keyring](../../../../../functions/src/config/credentials/SystemLookup/keylookup/keyring.md)

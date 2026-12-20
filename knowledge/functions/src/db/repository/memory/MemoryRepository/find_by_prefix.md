@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: find_by_prefix
-resource: src/db/repository/memory.rs#L482-L491
+resource: src/db/repository/memory.rs#L485-L494
 generated:
   by: okf-rs/0.8.0
 relationships:

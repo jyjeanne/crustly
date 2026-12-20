@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: try_create_gemini
-resource: src/llm/provider/factory.rs#L260-L284
+resource: src/llm/provider/factory.rs#L295-L319
 visibility: private
 generated:
   by: okf-rs/0.8.0

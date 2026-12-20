@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_thinking_config_forwarded
-resource: src/llm/provider/gemini.rs#L1103-L1115
+resource: src/llm/provider/gemini.rs#L1095-L1107
 tags:
 - test
 visibility: private

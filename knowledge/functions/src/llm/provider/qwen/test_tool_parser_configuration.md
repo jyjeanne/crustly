@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_tool_parser_configuration
-resource: src/llm/provider/qwen.rs#L2133-L2137
+resource: src/llm/provider/qwen.rs#L2146-L2150
 tags:
 - test
 visibility: private

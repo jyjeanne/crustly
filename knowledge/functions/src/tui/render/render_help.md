@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_help
-resource: src/tui/render.rs#L1381-L1425
+resource: src/tui/render.rs#L1393-L1437
 visibility: private
 generated:
   by: okf-rs/0.8.0

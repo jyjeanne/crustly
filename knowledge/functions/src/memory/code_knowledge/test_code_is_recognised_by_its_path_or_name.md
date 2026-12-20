@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_code_is_recognised_by_its_path_or_name
-resource: src/memory/code_knowledge.rs#L741-L751
+resource: src/memory/code_knowledge.rs#L742-L752
 tags:
 - test
 visibility: private

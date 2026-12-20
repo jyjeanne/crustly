@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: approval_dialog_shows_tool_name_capabilities_and_summarized_params
-resource: src/tui/render.rs#L4073-L4089
+resource: src/tui/render.rs#L4159-L4175
 tags:
 - test
 visibility: private

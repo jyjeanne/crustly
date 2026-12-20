@@ -9,9 +9,6 @@ relationships:
   - target: functions/src/memory/semantic/backfill
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/db/repository/memory/MemoryRepository/get
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -31,7 +28,6 @@ relationships:
 # Calls
 
 - [backfill](../../../../functions/src/memory/semantic/backfill.md)
-- [push](../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [get](../../../../functions/src/db/repository/memory/MemoryRepository/get.md)
 - [embed_and_store](../../../../functions/src/memory/semantic/embed_and_store.md)
 

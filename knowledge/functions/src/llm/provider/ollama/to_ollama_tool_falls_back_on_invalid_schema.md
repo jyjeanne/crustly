@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: to_ollama_tool_falls_back_on_invalid_schema
-resource: src/llm/provider/ollama.rs#L1497-L1509
+resource: src/llm/provider/ollama.rs#L1526-L1538
 tags:
 - test
 visibility: private

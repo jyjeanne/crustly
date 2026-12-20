@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: set_llama_cpp_config
-resource: src/tui/app.rs#L920-L925
+resource: src/tui/app.rs#L929-L934
 generated:
   by: okf-rs/0.8.0
 relationships:

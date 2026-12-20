@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_download_deleting_shows_status
-resource: src/tui/render.rs#L3435-L3442
+resource: src/tui/render.rs#L3467-L3474
 tags:
 - test
 visibility: private

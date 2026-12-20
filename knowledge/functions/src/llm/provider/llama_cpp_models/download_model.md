@@ -15,6 +15,12 @@ relationships:
   - target: functions/src/services/ServiceManager/context
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/openai_compatible_test/Reply/header
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai/OpenAIProvider/send
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/memory/code_knowledge/CodeKnowledge/status
     resolved_by: tree-sitter
     confidence: exact
@@ -25,6 +31,12 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/tests/memory_acceptance_test/open
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/strata_agentic_test/Workspace/read
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/config/credentials/Captured/std-io-write/flush
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/llama_cpp_models/to_hex
@@ -66,10 +78,14 @@ relationships:
 - [with_context](../../../../../functions/src/tui/error/ErrorInfo/with_context.md)
 - [next](../../../../../functions/src/tui/events/EventHandler/next.md)
 - [context](../../../../../functions/src/services/ServiceManager/context.md)
+- [header](../../../../../functions/tests/openai_compatible_test/Reply/header.md)
+- [send](../../../../../functions/src/llm/provider/openai/OpenAIProvider/send.md)
 - [status](../../../../../functions/src/memory/code_knowledge/CodeKnowledge/status.md)
 - [check_disk_space](../../../../../functions/src/llm/provider/llama_cpp_models/check_disk_space.md)
 - [available_space_at](../../../../../functions/src/llm/provider/llama_cpp_models/available_space_at.md)
 - [open](../../../../../functions/tests/memory_acceptance_test/open.md)
+- [read](../../../../../functions/tests/strata_agentic_test/Workspace/read.md)
+- [flush](../../../../../functions/src/config/credentials/Captured/std-io-write/flush.md)
 - [to_hex](../../../../../functions/src/llm/provider/llama_cpp_models/to_hex.md)
 - [display](../../../../../functions/src/llm/tools/skill/SkillSource/display.md)
 

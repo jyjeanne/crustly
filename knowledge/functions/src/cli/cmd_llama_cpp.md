@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_llama_cpp
-resource: src/cli/mod.rs#L2585-L2817
+resource: src/cli/mod.rs#L2802-L3034
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -40,6 +40,9 @@ relationships:
   - target: functions/src/llm/provider/llama_cpp_models/download_model
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/config/credentials/Captured/std-io-write/flush
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/services/ServiceManager/context
     resolved_by: tree-sitter
     confidence: exact
@@ -74,6 +77,7 @@ relationships:
 - [hardware_fit](../../../functions/src/llm/provider/llama_cpp_models/hardware_fit.md)
 - [resolve_download_source](../../../functions/src/llm/provider/llama_cpp_models/resolve_download_source.md)
 - [download_model](../../../functions/src/llm/provider/llama_cpp_models/download_model.md)
+- [flush](../../../functions/src/config/credentials/Captured/std-io-write/flush.md)
 - [context](../../../functions/src/services/ServiceManager/context.md)
 - [with_context](../../../functions/src/tui/error/ErrorInfo/with_context.md)
 - [resolve_llama_cpp_model_path](../../../functions/src/cli/resolve_llama_cpp_model_path.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_download_dialog_shows_prompt_and_suggestions
-resource: src/tui/render.rs#L3398-L3406
+resource: src/tui/render.rs#L3430-L3438
 tags:
 - test
 visibility: private

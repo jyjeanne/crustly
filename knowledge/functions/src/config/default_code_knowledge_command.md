@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_code_knowledge_command
-resource: src/config/mod.rs#L184-L186
+resource: src/config/mod.rs#L188-L190
 visibility: private
 generated:
   by: okf-rs/0.8.0

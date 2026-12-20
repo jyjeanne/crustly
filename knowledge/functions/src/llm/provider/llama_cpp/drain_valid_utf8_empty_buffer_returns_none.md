@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: drain_valid_utf8_empty_buffer_returns_none
-resource: src/llm/provider/llama_cpp.rs#L1649-L1652
+resource: src/llm/provider/llama_cpp.rs#L1655-L1658
 tags:
 - test
 visibility: private

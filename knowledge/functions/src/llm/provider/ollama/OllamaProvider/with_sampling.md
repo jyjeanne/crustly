@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_sampling
-resource: src/llm/provider/ollama.rs#L269-L279
+resource: src/llm/provider/ollama.rs#L280-L290
 generated:
   by: okf-rs/0.8.0
 relationships:

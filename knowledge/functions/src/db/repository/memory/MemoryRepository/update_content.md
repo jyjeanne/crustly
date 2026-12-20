@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: update_content
-resource: src/db/repository/memory.rs#L641-L666
+resource: src/db/repository/memory.rs#L644-L669
 generated:
   by: okf-rs/0.8.0
 relationships:

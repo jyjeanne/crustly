@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: map_ollama_error
-resource: src/llm/provider/ollama.rs#L932-L973
+resource: src/llm/provider/ollama.rs#L954-L995
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: parse_native_qwen_tool_calls
-resource: src/llm/provider/qwen.rs#L537-L593
+resource: src/llm/provider/qwen.rs#L538-L594
 visibility: private
 generated:
   by: okf-rs/0.8.0

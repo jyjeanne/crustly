@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chunk
-resource: src/llm/provider/ollama.rs#L1688-L1697
+resource: src/llm/provider/ollama.rs#L1717-L1727
 tags:
 - test
 visibility: private

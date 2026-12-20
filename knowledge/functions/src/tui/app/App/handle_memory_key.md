@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_memory_key
-resource: src/tui/app.rs#L1917-L2028
+resource: src/tui/app.rs#L1927-L2038
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -11,9 +11,6 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/tui/app/App/load_memory_history
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/tui/app/App/forget_selected_memory
@@ -48,7 +45,6 @@ relationships:
 
 - [clamp_memory_selection](../../../../../functions/src/tui/app/App/clamp_memory_selection.md)
 - [load_memory_history](../../../../../functions/src/tui/app/App/load_memory_history.md)
-- [push](../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [forget_selected_memory](../../../../../functions/src/tui/app/App/forget_selected_memory.md)
 - [is_cancel](../../../../../functions/src/tui/events/is_cancel.md)
 - [switch_mode](../../../../../functions/src/tui/app/App/switch_mode.md)

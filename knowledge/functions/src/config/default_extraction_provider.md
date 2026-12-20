@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_extraction_provider
-resource: src/config/mod.rs#L299-L301
+resource: src/config/mod.rs#L303-L305
 visibility: private
 generated:
   by: okf-rs/0.8.0

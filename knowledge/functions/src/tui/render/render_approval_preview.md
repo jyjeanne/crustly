@@ -1,15 +1,11 @@
 ---
 type: Rust Function
 title: render_approval_preview
-resource: src/tui/render.rs#L1786-L1802
+resource: src/tui/render.rs#L1798-L1814
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
-  calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/src/tui/render/render_approval
     resolved_by: tree-sitter
@@ -19,10 +15,6 @@ relationships:
 # Signature
 
 `fn render_approval_preview(request: &super::events::ToolApprovalRequest) -> Vec<Line<'_>>`
-
-# Calls
-
-- [push](../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 
 # Called by
 

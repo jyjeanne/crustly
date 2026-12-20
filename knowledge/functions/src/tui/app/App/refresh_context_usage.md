@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: refresh_context_usage
-resource: src/tui/app.rs#L539-L541
+resource: src/tui/app.rs#L548-L550
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: set_input_text
-resource: src/tui/app.rs#L572-L575
+resource: src/tui/app.rs#L581-L584
 visibility: private
 generated:
   by: okf-rs/0.8.0

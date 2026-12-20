@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_provider_switch
-resource: src/tui/render.rs#L2245-L2296
+resource: src/tui/render.rs#L2277-L2328
 visibility: private
 generated:
   by: okf-rs/0.8.0

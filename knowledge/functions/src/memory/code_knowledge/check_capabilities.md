@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: check_capabilities
-resource: src/memory/code_knowledge.rs#L657-L687
+resource: src/memory/code_knowledge.rs#L658-L688
 visibility: private
 generated:
   by: okf-rs/0.8.0

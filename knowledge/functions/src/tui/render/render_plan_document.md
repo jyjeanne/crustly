@@ -1,15 +1,12 @@
 ---
 type: Rust Function
 title: render_plan_document
-resource: src/tui/render.rs#L1525-L1615
+resource: src/tui/render.rs#L1537-L1627
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/tui/render/render_plan_task_lines
     resolved_by: tree-sitter
     confidence: exact
@@ -25,7 +22,6 @@ relationships:
 
 # Calls
 
-- [push](../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [render_plan_task_lines](../../../../functions/src/tui/render/render_plan_task_lines.md)
 
 # Called by

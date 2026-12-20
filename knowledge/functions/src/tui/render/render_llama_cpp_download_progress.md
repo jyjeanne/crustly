@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_llama_cpp_download_progress
-resource: src/tui/render.rs#L2886-L2942
+resource: src/tui/render.rs#L2918-L2974
 visibility: private
 generated:
   by: okf-rs/0.8.0

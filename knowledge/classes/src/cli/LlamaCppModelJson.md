@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: LlamaCppModelJson
-resource: src/cli/mod.rs#L498-L522
+resource: src/cli/mod.rs#L562-L586
 visibility: private
 generated:
   by: okf-rs/0.8.0

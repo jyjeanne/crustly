@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: autoplan_prompts_for_unlisted_tools_with_risky_capabilities
-resource: src/cli/mod.rs#L3447-L3465
+resource: src/cli/mod.rs#L3664-L3682
 tags:
 - test
 visibility: private

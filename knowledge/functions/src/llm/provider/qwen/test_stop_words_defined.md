@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_stop_words_defined
-resource: src/llm/provider/qwen.rs#L2881-L2886
+resource: src/llm/provider/qwen.rs#L2894-L2899
 tags:
 - test
 visibility: private

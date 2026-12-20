@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_allow_sub_agents
-resource: src/llm/agent/service.rs#L825-L828
+resource: src/llm/agent/service.rs#L892-L895
 generated:
   by: okf-rs/0.8.0
 relationships:

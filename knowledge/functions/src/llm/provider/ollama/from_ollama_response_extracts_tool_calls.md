@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: from_ollama_response_extracts_tool_calls
-resource: src/llm/provider/ollama.rs#L1340-L1361
+resource: src/llm/provider/ollama.rs#L1365-L1388
 tags:
 - test
 visibility: private

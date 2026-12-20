@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: auto_mode_bypasses_approval_interactive_never_bypasses
-resource: src/cli/mod.rs#L3303-L3319
+resource: src/cli/mod.rs#L3520-L3536
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memory_status_reports_semantic_recall_and_extraction_when_on
-resource: src/cli/mod.rs#L4044-L4096
+resource: src/cli/mod.rs#L4317-L4369
 tags:
 - test
 visibility: private

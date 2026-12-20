@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: build_approval_callback
-resource: src/cli/mod.rs#L1962-L2018
+resource: src/cli/mod.rs#L2146-L2202
 visibility: private
 generated:
   by: okf-rs/0.8.0

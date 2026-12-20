@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_ollama
-resource: src/cli/mod.rs#L2564-L2569
+resource: src/cli/mod.rs#L2781-L2786
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: parse_anthropic_sse_stream
-resource: src/llm/provider/anthropic.rs#L387-L438
+resource: src/llm/provider/anthropic.rs#L390-L441
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -20,7 +20,7 @@ relationships:
 
 # Signature
 
-`fn parse_anthropic_sse_stream( byte_stream: impl futures::Stream<Item = reqwest::Result<bytes::Bytes>> + Send + 'static, ) -> impl futures::Stream<Item = Result<StreamEvent>> + Send + 'static`
+`fn parse_anthropic_sse_stream( byte_stream: impl futures::Stream<Item = Result<bytes::Bytes>> + Send + 'static, ) -> impl futures::Stream<Item = Result<StreamEvent>> + Send + 'static`
 
 # Called by
 

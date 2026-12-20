@@ -75,6 +75,9 @@ relationships:
   - target: functions/tests/plan_mode_integration_test/setup_test_env
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/tests/strata_agentic_test/run_once
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
 ---
 
 # Signature
@@ -106,3 +109,4 @@ relationships:
 - [test_end_to_end_system_prompt](../../../../functions/tests/integration_test/test_end_to_end_system_prompt.md)
 - [test_database_persistence](../../../../functions/tests/integration_test/test_database_persistence.md)
 - [setup_test_env](../../../../functions/tests/plan_mode_integration_test/setup_test_env.md)
+- [run_once](../../../../functions/tests/strata_agentic_test/run_once.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supports_vision
-resource: src/llm/provider/ollama.rs#L623-L625
+resource: src/llm/provider/ollama.rs#L639-L641
 visibility: private
 generated:
   by: okf-rs/0.8.0

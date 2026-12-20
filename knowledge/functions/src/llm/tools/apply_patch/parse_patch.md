@@ -6,10 +6,6 @@ visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
-  calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/src/llm/tools/apply_patch/ApplyPatchTool/tool/validate_input
     resolved_by: tree-sitter
@@ -37,10 +33,6 @@ relationships:
 # Signature
 
 `fn parse_patch(text: &str) -> std::result::Result<Vec<FileOp>, String>`
-
-# Calls
-
-- [push](../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 
 # Called by
 

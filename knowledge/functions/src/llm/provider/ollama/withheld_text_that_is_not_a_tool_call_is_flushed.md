@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: withheld_text_that_is_not_a_tool_call_is_flushed
-resource: src/llm/provider/ollama.rs#L1781-L1789
+resource: src/llm/provider/ollama.rs#L1811-L1819
 tags:
 - test
 visibility: private
@@ -19,12 +19,9 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/ollama/OllamaStreamState/on_chunk
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/provider/ollama/chunk
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/llm/provider/ollama/stop_reason
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -40,4 +37,3 @@ relationships:
 - [read_file_tool](../../../../../functions/src/llm/provider/ollama/read_file_tool.md)
 - [on_chunk](../../../../../functions/src/llm/provider/ollama/OllamaStreamState/on_chunk.md)
 - [chunk](../../../../../functions/src/llm/provider/ollama/chunk.md)
-- [stop_reason](../../../../../functions/src/llm/provider/ollama/stop_reason.md)

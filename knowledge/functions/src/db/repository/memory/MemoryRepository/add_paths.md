@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: add_paths
-resource: src/db/repository/memory.rs#L294-L305
+resource: src/db/repository/memory.rs#L297-L308
 generated:
   by: okf-rs/0.8.0
 relationships:

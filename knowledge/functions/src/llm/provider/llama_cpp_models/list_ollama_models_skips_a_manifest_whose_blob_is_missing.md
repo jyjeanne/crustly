@@ -9,9 +9,6 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/provider/llama_cpp_models/list_ollama_models
     resolved_by: tree-sitter
     confidence: exact
@@ -23,5 +20,4 @@ relationships:
 
 # Calls
 
-- [write](../../../../../functions/src/memory/project/write.md)
 - [list_ollama_models](../../../../../functions/src/llm/provider/llama_cpp_models/list_ollama_models.md)

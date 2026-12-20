@@ -5,10 +5,6 @@ resource: src/services/plan.rs#L124-L137
 generated:
   by: okf-rs/0.8.0
 relationships:
-  calls:
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/src/services/plan/test_service_export_to_json
     resolved_by: tree-sitter
@@ -30,10 +26,6 @@ relationships:
 # Signature
 
 `pub async fn export_to_json( &self, plan: &PlanDocument, file_path: &std::path::Path, ) -> Result<()>`
-
-# Calls
-
-- [write](../../../../../functions/src/memory/project/write.md)
 
 # Called by
 

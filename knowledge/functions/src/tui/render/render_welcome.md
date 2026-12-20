@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_welcome
-resource: src/tui/render.rs#L653-L714
+resource: src/tui/render.rs#L665-L726
 visibility: private
 generated:
   by: okf-rs/0.8.0

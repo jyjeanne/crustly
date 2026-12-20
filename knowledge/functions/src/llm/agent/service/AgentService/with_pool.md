@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_pool
-resource: src/llm/agent/service.rs#L732-L735
+resource: src/llm/agent/service.rs#L799-L802
 generated:
   by: okf-rs/0.8.0
 ---

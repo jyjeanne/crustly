@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: extract_thinking
-resource: src/llm/provider/qwen.rs#L481-L500
+resource: src/llm/provider/qwen.rs#L482-L501
 visibility: private
 generated:
   by: okf-rs/0.8.0

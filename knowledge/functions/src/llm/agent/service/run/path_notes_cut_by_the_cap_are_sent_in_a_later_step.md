@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: path_notes_cut_by_the_cap_are_sent_in_a_later_step
-resource: src/llm/agent/service/run.rs#L608-L674
+resource: src/llm/agent/service/run.rs#L653-L719
 tags:
 - test
 visibility: private

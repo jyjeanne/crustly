@@ -16,9 +16,6 @@ relationships:
   - target: functions/src/memory/code_knowledge/CodeKnowledge/exists
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/memory/vector_index/VectorIndex/contains
     resolved_by: tree-sitter
     confidence: exact
@@ -46,7 +43,6 @@ relationships:
 - [error](../../../../../../../functions/src/llm/tools/trait/ToolResult/error.md)
 - [check_path](../../../../../../../functions/src/llm/tools/sandbox/check_path.md)
 - [exists](../../../../../../../functions/src/memory/code_knowledge/CodeKnowledge/exists.md)
-- [write](../../../../../../../functions/src/memory/project/write.md)
 - [contains](../../../../../../../functions/src/memory/vector_index/VectorIndex/contains.md)
 - [success](../../../../../../../functions/src/llm/tools/trait/ToolResult/success.md)
 - [display](../../../../../../../functions/src/llm/tools/skill/SkillSource/display.md)

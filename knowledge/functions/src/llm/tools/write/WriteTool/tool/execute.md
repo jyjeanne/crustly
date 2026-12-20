@@ -26,11 +26,8 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/llm/tools/file_read_cache/FileFingerprint/of
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/tools/file_read_cache/FileReadCache/record
     resolved_by: tree-sitter
     confidence: exact
@@ -86,7 +83,6 @@ relationships:
 - [contains](../../../../../../../functions/src/memory/vector_index/VectorIndex/contains.md)
 - [check](../../../../../../../functions/src/llm/tools/file_read_cache/FileReadCache/check.md)
 - [of](../../../../../../../functions/src/llm/tools/file_read_cache/FileFingerprint/of.md)
-- [write](../../../../../../../functions/src/memory/project/write.md)
 - [record](../../../../../../../functions/src/llm/tools/file_read_cache/FileReadCache/record.md)
 - [success](../../../../../../../functions/src/llm/tools/trait/ToolResult/success.md)
 - [with_metadata](../../../../../../../functions/src/llm/tools/trait/ToolResult/with_metadata.md)

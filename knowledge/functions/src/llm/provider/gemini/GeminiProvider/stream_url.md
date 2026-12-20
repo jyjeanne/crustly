@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: stream_url
-resource: src/llm/provider/gemini.rs#L105-L110
+resource: src/llm/provider/gemini.rs#L106-L111
 visibility: private
 generated:
   by: okf-rs/0.8.0

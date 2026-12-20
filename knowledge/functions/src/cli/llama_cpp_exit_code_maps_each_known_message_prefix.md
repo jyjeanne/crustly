@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_exit_code_maps_each_known_message_prefix
-resource: src/cli/mod.rs#L3666-L3682
+resource: src/cli/mod.rs#L3883-L3899
 tags:
 - test
 visibility: private

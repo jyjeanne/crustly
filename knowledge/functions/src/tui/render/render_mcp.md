@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_mcp
-resource: src/tui/render.rs#L1045-L1106
+resource: src/tui/render.rs#L1057-L1118
 visibility: private
 generated:
   by: okf-rs/0.8.0

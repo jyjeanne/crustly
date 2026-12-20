@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_model_lines_shows_no_fit_tag_when_budget_is_unknown
-resource: src/tui/render.rs#L3613-L3621
+resource: src/tui/render.rs#L3645-L3653
 tags:
 - test
 visibility: private

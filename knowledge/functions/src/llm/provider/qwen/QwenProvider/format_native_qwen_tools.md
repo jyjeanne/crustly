@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: format_native_qwen_tools
-resource: src/llm/provider/qwen.rs#L503-L534
+resource: src/llm/provider/qwen.rs#L504-L535
 visibility: private
 generated:
   by: okf-rs/0.8.0

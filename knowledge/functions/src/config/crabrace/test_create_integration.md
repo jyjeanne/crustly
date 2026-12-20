@@ -15,6 +15,9 @@ relationships:
   - target: functions/src/config/crabrace/CrabraceIntegration/new
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -25,3 +28,4 @@ relationships:
 
 - [default](../../../../functions/src/config/crabrace/CrabraceConfig/default/default.md)
 - [new](../../../../functions/src/config/crabrace/CrabraceIntegration/new.md)
+- [is_ok](../../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)

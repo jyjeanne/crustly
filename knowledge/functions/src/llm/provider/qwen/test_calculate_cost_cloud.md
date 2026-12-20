@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_calculate_cost_cloud
-resource: src/llm/provider/qwen.rs#L2386-L2391
+resource: src/llm/provider/qwen.rs#L2399-L2404
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_default_model
-resource: src/llm/provider/gemini.rs#L73-L76
+resource: src/llm/provider/gemini.rs#L74-L77
 generated:
   by: okf-rs/0.8.0
 relationships:

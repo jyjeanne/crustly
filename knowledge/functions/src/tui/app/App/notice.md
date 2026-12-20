@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: notice
-resource: src/tui/app.rs#L741-L746
+resource: src/tui/app.rs#L750-L755
 generated:
   by: okf-rs/0.8.0
 relationships:

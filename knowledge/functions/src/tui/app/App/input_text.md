@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: input_text
-resource: src/tui/app.rs#L550-L552
+resource: src/tui/app.rs#L559-L561
 generated:
   by: okf-rs/0.8.0
 relationships:

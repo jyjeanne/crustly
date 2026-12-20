@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_local_provider_creation
-resource: src/llm/provider/openai.rs#L1240-L1244
+resource: src/llm/provider/openai.rs#L1832-L1836
 tags:
 - test
 visibility: private

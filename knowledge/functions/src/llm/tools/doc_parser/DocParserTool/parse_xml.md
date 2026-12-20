@@ -7,7 +7,7 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
+  - target: functions/src/llm/agent/service/PartialReply/clear
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/doc_parser/DocParserTool/resolve_general_ref
@@ -25,7 +25,7 @@ relationships:
 
 # Calls
 
-- [push](../../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
+- [clear](../../../../../../functions/src/llm/agent/service/PartialReply/clear.md)
 - [resolve_general_ref](../../../../../../functions/src/llm/tools/doc_parser/DocParserTool/resolve_general_ref.md)
 
 # Called by

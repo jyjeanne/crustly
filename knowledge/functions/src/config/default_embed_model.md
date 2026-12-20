@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_embed_model
-resource: src/config/mod.rs#L242-L244
+resource: src/config/mod.rs#L246-L248
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ok_events
-resource: src/llm/provider/openai.rs#L938-L940
+resource: src/llm/provider/openai.rs#L1335-L1337
 visibility: private
 generated:
   by: okf-rs/0.8.0

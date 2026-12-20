@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default_model
-resource: src/llm/agent/service.rs#L2207-L2209
+resource: src/llm/agent/service.rs#L2349-L2351
 tags:
 - test
 visibility: private

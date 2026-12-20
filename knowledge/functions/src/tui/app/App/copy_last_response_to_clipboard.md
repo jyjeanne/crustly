@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: copy_last_response_to_clipboard
-resource: src/tui/app.rs#L662-L681
+resource: src/tui/app.rs#L671-L690
 visibility: private
 generated:
   by: okf-rs/0.8.0

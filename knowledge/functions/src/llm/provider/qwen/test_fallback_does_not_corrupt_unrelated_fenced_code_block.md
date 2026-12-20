@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_fallback_does_not_corrupt_unrelated_fenced_code_block
-resource: src/llm/provider/qwen.rs#L2694-L2706
+resource: src/llm/provider/qwen.rs#L2707-L2719
 tags:
 - test
 visibility: private

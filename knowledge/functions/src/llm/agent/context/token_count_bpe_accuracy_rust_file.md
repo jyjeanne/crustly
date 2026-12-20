@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: token_count_bpe_accuracy_rust_file
-resource: src/llm/agent/context.rs#L344-L378
+resource: src/llm/agent/context.rs#L349-L383
 tags:
 - test
 visibility: private

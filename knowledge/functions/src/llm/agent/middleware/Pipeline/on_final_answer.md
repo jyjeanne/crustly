@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: on_final_answer
-resource: src/llm/agent/middleware.rs#L136-L138
+resource: src/llm/agent/middleware.rs#L139-L141
 generated:
   by: okf-rs/0.8.0
 relationships:

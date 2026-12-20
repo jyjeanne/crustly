@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_calculate_cost_gemini_flash
-resource: src/llm/provider/gemini.rs#L942-L947
+resource: src/llm/provider/gemini.rs#L934-L939
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: factory
-resource: src/llm/provider/factory.rs#L1-L1260
+resource: src/llm/provider/factory.rs#L1-L1420
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -9,7 +9,10 @@ relationships:
   - target: external/super-anthropic-anthropicprovider-azure-azureopenaiprovider-error-providererror-gemini-geminiprovider-openai-openaiprovider-qwen-qwenprovider-toolcallparser-provider
     resolved_by: tree-sitter
     confidence: exact
-  - target: external/crate-config-config-providerconfig-qwenproviderconfig
+  - target: external/crate-config-credentials-keysource
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/crate-config-config-openaicompatibleconfig-providerconfig-qwenproviderconfig
     resolved_by: tree-sitter
     confidence: exact
   - target: external/anyhow-context-result
@@ -24,6 +27,9 @@ relationships:
   - target: external/super-ollama-modeloverrides-ollamaprovider
     resolved_by: tree-sitter
     confidence: exact
+  - target: external/super-openai-compatible-as-oc
+    resolved_by: tree-sitter
+    confidence: exact
   - target: external/super-super-error-providererror-result-as-providerresult-r-trait-providerstream-types-contentblock-llmrequest-llmresponse-stopreason-tokenusage
     resolved_by: tree-sitter
     confidence: exact
@@ -31,6 +37,9 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: external/crate-config-config-providerconfig-providerconfigs-qwenproviderconfig
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/keysource
     resolved_by: tree-sitter
     confidence: exact
   - target: external/std-sync-atomic-atomicusize-ordering
@@ -51,6 +60,7 @@ relationships:
 - [complete](../../../../functions/src/llm/provider/factory/FailoverProvider/provider/complete.md)
 - [stream](../../../../functions/src/llm/provider/factory/FailoverProvider/provider/stream.md)
 - [name](../../../../functions/src/llm/provider/factory/FailoverProvider/provider/name.md)
+- [is_local](../../../../functions/src/llm/provider/factory/FailoverProvider/provider/is_local.md)
 - [default_model](../../../../functions/src/llm/provider/factory/FailoverProvider/provider/default_model.md)
 - [supported_models](../../../../functions/src/llm/provider/factory/FailoverProvider/provider/supported_models.md)
 - [context_window](../../../../functions/src/llm/provider/factory/FailoverProvider/provider/context_window.md)
@@ -67,8 +77,12 @@ relationships:
 - [try_create_qwen](../../../../functions/src/llm/provider/factory/try_create_qwen.md)
 - [configure_qwen](../../../../functions/src/llm/provider/factory/configure_qwen.md)
 - [try_create_openai](../../../../functions/src/llm/provider/factory/try_create_openai.md)
+- [BaseUrlKey](../../../../classes/src/llm/provider/factory/BaseUrlKey.md)
+- [key_for_base_url](../../../../functions/src/llm/provider/factory/key_for_base_url.md)
+- [create_openai_compatible](../../../../functions/src/llm/provider/factory/create_openai_compatible.md)
 - [configure_openai](../../../../functions/src/llm/provider/factory/configure_openai.md)
 - [create_anthropic](../../../../functions/src/llm/provider/factory/create_anthropic.md)
+- [a_cloud_key_is_not_sent_in_clear_text_to_another_machine](../../../../functions/src/llm/provider/factory/a_cloud_key_is_not_sent_in_clear_text_to_another_machine.md)
 - [RateLimitedProvider](../../../../classes/src/llm/provider/factory/RateLimitedProvider.md)
 - [complete](../../../../functions/src/llm/provider/factory/RateLimitedProvider/provider/complete.md)
 - [stream](../../../../functions/src/llm/provider/factory/RateLimitedProvider/provider/stream.md)
@@ -127,11 +141,13 @@ relationships:
     qwen::{QwenProvider, ToolCallParser},
     Provider,
 }`
-- `crate::config::{Config, ProviderConfig, QwenProviderConfig}`
+- `crate::config::credentials::KeySource`
+- `crate::config::{Config, OpenAICompatibleConfig, ProviderConfig, QwenProviderConfig}`
 - `anyhow::{Context, Result}`
 - `async_trait::async_trait`
 - `std::sync::Arc`
 - `super::ollama::{ModelOverrides, OllamaProvider}`
+- `super::openai_compatible as oc`
 - `super::super::{
         error::{ProviderError, Result as ProviderResult},
         r#trait::ProviderStream,
@@ -139,6 +155,7 @@ relationships:
     }`
 - `super::*`
 - `crate::config::{Config, ProviderConfig, ProviderConfigs, QwenProviderConfig}`
+- `KeySource::*`
 - `std::sync::atomic::{AtomicUsize, Ordering}`
 
 # Member of

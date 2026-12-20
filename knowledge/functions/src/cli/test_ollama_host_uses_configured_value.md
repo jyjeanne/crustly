@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_ollama_host_uses_configured_value
-resource: src/cli/mod.rs#L3292-L3300
+resource: src/cli/mod.rs#L3509-L3517
 tags:
 - test
 visibility: private

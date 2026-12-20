@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: to_policy
-resource: src/config/mod.rs#L67-L93
+resource: src/config/mod.rs#L71-L97
 generated:
   by: okf-rs/0.8.0
 relationships:

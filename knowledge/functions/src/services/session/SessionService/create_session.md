@@ -184,6 +184,9 @@ relationships:
   - target: functions/tests/integration_test/test_database_persistence
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/strata_agentic_test/run_once
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -254,3 +257,4 @@ relationships:
 - [test_end_to_end_token_usage](../../../../../functions/tests/integration_test/test_end_to_end_token_usage.md)
 - [test_end_to_end_system_prompt](../../../../../functions/tests/integration_test/test_end_to_end_system_prompt.md)
 - [test_database_persistence](../../../../../functions/tests/integration_test/test_database_persistence.md)
+- [run_once](../../../../../functions/tests/strata_agentic_test/run_once.md)

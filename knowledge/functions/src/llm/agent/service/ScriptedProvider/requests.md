@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: requests
-resource: src/llm/agent/service.rs#L2521-L2523
+resource: src/llm/agent/service.rs#L2664-L2666
 tags:
 - test
 visibility: private
@@ -28,6 +28,9 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/agent/service/verification_sends_the_model_back_to_check_its_edit
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/a_claimed_edit_that_was_not_made_is_sent_back
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/agent/service/tool_work_is_remembered_across_requests
@@ -57,6 +60,9 @@ relationships:
   - target: functions/src/llm/agent/service/without_memory_the_user_turn_is_unchanged
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/unparseable_tool_arguments_are_refused_not_run
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/agent/service/auto_profile_sends_every_tool_on_a_large_window
     resolved_by: tree-sitter
     confidence: exact
@@ -70,6 +76,9 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/agent/service/a_cancelled_request_stops_with_cancelled
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/a_request_that_cannot_edit_is_not_held_back
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/agent/service/verification_is_off_unless_enabled
@@ -105,6 +114,7 @@ relationships:
 - [round_limit_ends_with_an_answer_instead_of_an_error](../../../../../../functions/src/llm/agent/service/round_limit_ends_with_an_answer_instead_of_an_error.md)
 - [stopping_mid_round_answers_every_pending_tool_call](../../../../../../functions/src/llm/agent/service/stopping_mid_round_answers_every_pending_tool_call.md)
 - [verification_sends_the_model_back_to_check_its_edit](../../../../../../functions/src/llm/agent/service/verification_sends_the_model_back_to_check_its_edit.md)
+- [a_claimed_edit_that_was_not_made_is_sent_back](../../../../../../functions/src/llm/agent/service/a_claimed_edit_that_was_not_made_is_sent_back.md)
 - [tool_work_is_remembered_across_requests](../../../../../../functions/src/llm/agent/service/tool_work_is_remembered_across_requests.md)
 - [project_notes_are_added_to_the_system_prompt_when_enabled](../../../../../../functions/src/llm/agent/service/project_notes_are_added_to_the_system_prompt_when_enabled.md)
 - [bad_tool_arguments_get_the_expected_arguments_back](../../../../../../functions/src/llm/agent/service/bad_tool_arguments_get_the_expected_arguments_back.md)
@@ -114,11 +124,13 @@ relationships:
 - [the_router_picks_the_model_for_the_request](../../../../../../functions/src/llm/agent/service/the_router_picks_the_model_for_the_request.md)
 - [recall_block_reaches_the_model_but_not_the_database](../../../../../../functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database.md)
 - [without_memory_the_user_turn_is_unchanged](../../../../../../functions/src/llm/agent/service/without_memory_the_user_turn_is_unchanged.md)
+- [unparseable_tool_arguments_are_refused_not_run](../../../../../../functions/src/llm/agent/service/unparseable_tool_arguments_are_refused_not_run.md)
 - [auto_profile_sends_every_tool_on_a_large_window](../../../../../../functions/src/llm/agent/service/auto_profile_sends_every_tool_on_a_large_window.md)
 - [context_overflow_with_nothing_to_free_is_an_error](../../../../../../functions/src/llm/agent/service/context_overflow_with_nothing_to_free_is_an_error.md)
 - [estimated_context_overflow_is_rejected_before_dispatch](../../../../../../functions/src/llm/agent/service/estimated_context_overflow_is_rejected_before_dispatch.md)
 - [estimated_context_overflow_is_rejected_without_tools](../../../../../../functions/src/llm/agent/service/estimated_context_overflow_is_rejected_without_tools.md)
 - [a_cancelled_request_stops_with_cancelled](../../../../../../functions/src/llm/agent/service/a_cancelled_request_stops_with_cancelled.md)
+- [a_request_that_cannot_edit_is_not_held_back](../../../../../../functions/src/llm/agent/service/a_request_that_cannot_edit_is_not_held_back.md)
 - [verification_is_off_unless_enabled](../../../../../../functions/src/llm/agent/service/verification_is_off_unless_enabled.md)
 - [sub_agent_tool_calls_are_approved_through_the_parent_s_prompt](../../../../../../functions/src/llm/agent/service/sub_agent_tool_calls_are_approved_through_the_parent_s_prompt.md)
 - [an_unknown_profile_fails_with_the_available_ones](../../../../../../functions/src/llm/agent/service/an_unknown_profile_fails_with_the_available_ones.md)

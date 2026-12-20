@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_debug_config_default
-resource: src/config/mod.rs#L2342-L2346
+resource: src/config/mod.rs#L2601-L2605
 tags:
 - test
 visibility: private

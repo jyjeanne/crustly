@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: forget_selected_memory
-resource: src/tui/app.rs#L2049-L2058
+resource: src/tui/app.rs#L2059-L2068
 visibility: private
 generated:
   by: okf-rs/0.8.0

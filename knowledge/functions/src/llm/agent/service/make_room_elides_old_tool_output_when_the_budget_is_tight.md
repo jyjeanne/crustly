@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: make_room_elides_old_tool_output_when_the_budget_is_tight
-resource: src/llm/agent/service.rs#L3040-L3072
+resource: src/llm/agent/service.rs#L3183-L3215
 tags:
 - test
 visibility: private

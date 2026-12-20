@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supports_vision
-resource: src/llm/provider/gemini.rs#L657-L660
+resource: src/llm/provider/gemini.rs#L649-L652
 visibility: private
 generated:
   by: okf-rs/0.8.0

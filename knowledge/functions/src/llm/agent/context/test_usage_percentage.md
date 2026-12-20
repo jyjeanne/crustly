@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_usage_percentage
-resource: src/llm/agent/context.rs#L307-L318
+resource: src/llm/agent/context.rs#L312-L323
 tags:
 - test
 visibility: private

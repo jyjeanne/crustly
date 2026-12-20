@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_init
-resource: src/cli/mod.rs#L977-L1006
+resource: src/cli/mod.rs#L1161-L1190
 visibility: private
 generated:
   by: okf-rs/0.8.0

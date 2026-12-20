@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_agent_service_creation
-resource: src/llm/agent/service.rs#L2058-L2061
+resource: src/llm/agent/service.rs#L2200-L2203
 tags:
 - test
 visibility: private

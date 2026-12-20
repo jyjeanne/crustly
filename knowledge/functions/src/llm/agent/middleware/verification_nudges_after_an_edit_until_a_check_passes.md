@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: verification_nudges_after_an_edit_until_a_check_passes
-resource: src/llm/agent/middleware.rs#L695-L719
+resource: src/llm/agent/middleware.rs#L901-L925
 tags:
 - test
 visibility: private

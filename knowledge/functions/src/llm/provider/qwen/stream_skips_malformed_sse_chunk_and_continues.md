@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: stream_skips_malformed_sse_chunk_and_continues
-resource: src/llm/provider/qwen.rs#L2086-L2116
+resource: src/llm/provider/qwen.rs#L2099-L2129
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: detect_command
-resource: src/llm/agent/middleware.rs#L493-L506
+resource: src/llm/agent/middleware.rs#L496-L509
 generated:
   by: okf-rs/0.8.0
 relationships:

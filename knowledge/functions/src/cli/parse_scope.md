@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: parse_scope
-resource: src/cli/mod.rs#L1162-L1170
+resource: src/cli/mod.rs#L1346-L1354
 visibility: private
 generated:
   by: okf-rs/0.8.0

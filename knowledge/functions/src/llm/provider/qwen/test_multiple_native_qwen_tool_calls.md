@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_multiple_native_qwen_tool_calls
-resource: src/llm/provider/qwen.rs#L2574-L2587
+resource: src/llm/provider/qwen.rs#L2587-L2600
 tags:
 - test
 visibility: private

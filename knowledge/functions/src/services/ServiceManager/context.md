@@ -246,6 +246,9 @@ relationships:
   - target: functions/src/services/message/MessageService/update_message_usage
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/services/message/MessageService/create_incomplete_message
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/services/message/MessageService/update_message_tool_log
     resolved_by: tree-sitter
     confidence: exact
@@ -373,6 +376,7 @@ relationships:
 - [get_message](../../../../functions/src/services/message/MessageService/get_message.md)
 - [update_message](../../../../functions/src/services/message/MessageService/update_message.md)
 - [update_message_usage](../../../../functions/src/services/message/MessageService/update_message_usage.md)
+- [create_incomplete_message](../../../../functions/src/services/message/MessageService/create_incomplete_message.md)
 - [update_message_tool_log](../../../../functions/src/services/message/MessageService/update_message_tool_log.md)
 - [update_message_metrics](../../../../functions/src/services/message/MessageService/update_message_metrics.md)
 - [delete_message](../../../../functions/src/services/message/MessageService/delete_message.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_ollama_provider_creation
-resource: src/llm/provider/ollama.rs#L980-L984
+resource: src/llm/provider/ollama.rs#L1002-L1006
 tags:
 - test
 visibility: private

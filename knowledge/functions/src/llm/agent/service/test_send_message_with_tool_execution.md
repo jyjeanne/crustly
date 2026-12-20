@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_send_message_with_tool_execution
-resource: src/llm/agent/service.rs#L2266-L2301
+resource: src/llm/agent/service.rs#L2408-L2443
 tags:
 - test
 visibility: private

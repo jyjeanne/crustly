@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_llama_cpp_confirm_delete
-resource: src/tui/render.rs#L2946-L2991
+resource: src/tui/render.rs#L2978-L3023
 visibility: private
 generated:
   by: okf-rs/0.8.0

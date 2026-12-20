@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: the_memories_screen_scrolls_to_the_selection
-resource: src/tui/render.rs#L4138-L4172
+resource: src/tui/render.rs#L4224-L4258
 tags:
 - test
 visibility: private

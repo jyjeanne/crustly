@@ -8,6 +8,10 @@ visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
+  calls:
+  - target: functions/tests/strata_agentic_test/Workspace/read
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/llm/provider/llama_cpp_models/download_model_writes_the_file_and_reports_progress
     resolved_by: tree-sitter
@@ -23,6 +27,10 @@ relationships:
 # Signature
 
 `async fn mock_http_server(body: Vec<u8>) -> String`
+
+# Calls
+
+- [read](../../../../../functions/tests/strata_agentic_test/Workspace/read.md)
 
 # Called by
 

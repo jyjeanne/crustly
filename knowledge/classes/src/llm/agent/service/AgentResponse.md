@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: AgentResponse
-resource: src/llm/agent/service.rs#L1713-L1748
+resource: src/llm/agent/service.rs#L1855-L1890
 generated:
   by: okf-rs/0.8.0
 ---

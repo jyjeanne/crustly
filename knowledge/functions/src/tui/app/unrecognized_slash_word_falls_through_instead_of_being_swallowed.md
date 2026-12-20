@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: unrecognized_slash_word_falls_through_instead_of_being_swallowed
-resource: src/tui/app.rs#L4923-L4935
+resource: src/tui/app.rs#L4956-L4968
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: help_section_header
-resource: src/tui/render.rs#L1135-L1141
+resource: src/tui/render.rs#L1147-L1153
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_full_json_schema_sets_response_schema
-resource: src/llm/provider/gemini.rs#L1132-L1144
+resource: src/llm/provider/gemini.rs#L1124-L1136
 tags:
 - test
 visibility: private

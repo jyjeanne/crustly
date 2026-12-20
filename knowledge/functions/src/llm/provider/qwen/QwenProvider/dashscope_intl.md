@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: dashscope_intl
-resource: src/llm/provider/qwen.rs#L123-L125
+resource: src/llm/provider/qwen.rs#L125-L127
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -34,6 +34,9 @@ relationships:
   - target: functions/src/llm/provider/qwen/test_sampling_config_override_wins_over_defaults
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/qwen/a_local_base_url_is_local
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -54,3 +57,4 @@ relationships:
 - [test_calculate_cost_unknown_cloud_model_returns_zero](../../../../../../functions/src/llm/provider/qwen/test_calculate_cost_unknown_cloud_model_returns_zero.md)
 - [test_sampling_defaults_dashscope_omits_vendor_extensions](../../../../../../functions/src/llm/provider/qwen/test_sampling_defaults_dashscope_omits_vendor_extensions.md)
 - [test_sampling_config_override_wins_over_defaults](../../../../../../functions/src/llm/provider/qwen/test_sampling_config_override_wins_over_defaults.md)
+- [a_local_base_url_is_local](../../../../../../functions/src/llm/provider/qwen/a_local_base_url_is_local.md)

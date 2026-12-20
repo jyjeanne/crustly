@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: would_exceed_limit
-resource: src/llm/agent/context.rs#L161-L163
+resource: src/llm/agent/context.rs#L166-L168
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get_message
-resource: src/services/message.rs#L64-L67
+resource: src/services/message.rs#L65-L68
 generated:
   by: okf-rs/0.8.0
 relationships:

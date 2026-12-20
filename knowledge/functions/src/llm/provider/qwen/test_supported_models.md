@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_supported_models
-resource: src/llm/provider/qwen.rs#L2359-L2367
+resource: src/llm/provider/qwen.rs#L2372-L2380
 tags:
 - test
 visibility: private

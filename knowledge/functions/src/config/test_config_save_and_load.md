@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_config_save_and_load
-resource: src/config/mod.rs#L2105-L2118
+resource: src/config/mod.rs#L2364-L2377
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_error
-resource: src/llm/provider/gemini.rs#L345-L354
+resource: src/llm/provider/gemini.rs#L346-L355
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_compaction_threshold
-resource: src/config/mod.rs#L615-L617
+resource: src/config/mod.rs#L619-L621
 visibility: private
 generated:
   by: okf-rs/0.8.0

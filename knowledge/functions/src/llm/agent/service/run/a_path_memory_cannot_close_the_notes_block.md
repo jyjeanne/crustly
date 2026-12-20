@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_path_memory_cannot_close_the_notes_block
-resource: src/llm/agent/service/run.rs#L739-L745
+resource: src/llm/agent/service/run.rs#L784-L790
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_supports_vision_detection
-resource: src/llm/provider/ollama.rs#L1121-L1127
+resource: src/llm/provider/ollama.rs#L1143-L1149
 tags:
 - test
 visibility: private

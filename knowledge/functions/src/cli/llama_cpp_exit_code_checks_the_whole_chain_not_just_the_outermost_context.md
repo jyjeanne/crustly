@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_exit_code_checks_the_whole_chain_not_just_the_outermost_context
-resource: src/cli/mod.rs#L3685-L3694
+resource: src/cli/mod.rs#L3902-L3911
 tags:
 - test
 visibility: private

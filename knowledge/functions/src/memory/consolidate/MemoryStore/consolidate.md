@@ -36,9 +36,6 @@ relationships:
   - target: functions/src/memory/semantic/near_duplicate_to_archive
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/db/repository/memory/MemoryRepository/supersede
     resolved_by: tree-sitter
     confidence: exact
@@ -97,7 +94,6 @@ relationships:
 - [pair_similarity](../../../../../functions/src/memory/consolidate/pair_similarity.md)
 - [contains](../../../../../functions/src/memory/vector_index/VectorIndex/contains.md)
 - [near_duplicate_to_archive](../../../../../functions/src/memory/semantic/near_duplicate_to_archive.md)
-- [push](../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [supersede](../../../../../functions/src/db/repository/memory/MemoryRepository/supersede.md)
 - [lesson_from_episodes](../../../../../functions/src/memory/consolidate/MemoryStore/lesson_from_episodes.md)
 

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_build_gemini_error_rate_limit_with_retry_after
-resource: src/llm/provider/gemini.rs#L1222-L1237
+resource: src/llm/provider/gemini.rs#L1214-L1229
 tags:
 - test
 visibility: private

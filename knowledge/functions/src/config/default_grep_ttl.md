@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_grep_ttl
-resource: src/config/mod.rs#L673-L675
+resource: src/config/mod.rs#L677-L679
 visibility: private
 generated:
   by: okf-rs/0.8.0

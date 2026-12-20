@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_keep_alive
-resource: src/llm/provider/ollama.rs#L254-L260
+resource: src/llm/provider/ollama.rs#L265-L271
 generated:
   by: okf-rs/0.8.0
 relationships:

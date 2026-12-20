@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_parse_gemini_sse_thinking_part
-resource: src/llm/provider/gemini.rs#L1327-L1337
+resource: src/llm/provider/gemini.rs#L1319-L1329
 tags:
 - test
 visibility: private

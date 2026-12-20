@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_from_qwen_response_openai_parser_still_detects_fallback_json
-resource: src/llm/provider/qwen.rs#L2784-L2819
+resource: src/llm/provider/qwen.rs#L2797-L2832
 tags:
 - test
 visibility: private

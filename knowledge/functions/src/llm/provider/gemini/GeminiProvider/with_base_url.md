@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_base_url
-resource: src/llm/provider/gemini.rs#L66-L70
+resource: src/llm/provider/gemini.rs#L67-L71
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_native_qwen_result_format
-resource: src/llm/provider/qwen.rs#L2615-L2623
+resource: src/llm/provider/qwen.rs#L2628-L2636
 tags:
 - test
 visibility: private

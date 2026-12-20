@@ -1,15 +1,11 @@
 ---
 type: Rust Function
 title: render_thinking_block
-resource: src/tui/render.rs#L389-L425
+resource: src/tui/render.rs#L401-L437
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
-  calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/src/tui/render/render_message_lines
     resolved_by: tree-sitter
@@ -19,10 +15,6 @@ relationships:
 # Signature
 
 `fn render_thinking_block(msg: &super::app::DisplayMessage) -> Vec<Line<'static>>`
-
-# Calls
-
-- [push](../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 
 # Called by
 

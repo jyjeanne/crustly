@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: header_shows_ollama_provider_badge_and_tokens_per_second
-resource: src/tui/render.rs#L3255-L3289
+resource: src/tui/render.rs#L3287-L3321
 tags:
 - test
 visibility: private

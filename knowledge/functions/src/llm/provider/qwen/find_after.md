@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: find_after
-resource: src/llm/provider/qwen.rs#L105-L107
+resource: src/llm/provider/qwen.rs#L107-L109
 visibility: private
 generated:
   by: okf-rs/0.8.0

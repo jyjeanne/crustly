@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: parse
-resource: src/db/models.rs#L136-L151
+resource: src/db/models.rs#L140-L155
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -90,6 +90,9 @@ relationships:
   - target: functions/src/logging/debug_filter_is_scoped_to_crustly
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/strata_agentic_test/ac08_model_quality_report
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -126,3 +129,4 @@ relationships:
 - [init_debug_logging](../../../../../functions/src/logging/init_debug_logging.md)
 - [init_minimal_logging](../../../../../functions/src/logging/init_minimal_logging.md)
 - [debug_filter_is_scoped_to_crustly](../../../../../functions/src/logging/debug_filter_is_scoped_to_crustly.md)
+- [ac08_model_quality_report](../../../../../functions/tests/strata_agentic_test/ac08_model_quality_report.md)

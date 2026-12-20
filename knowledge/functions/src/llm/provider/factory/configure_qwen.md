@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: configure_qwen
-resource: src/llm/provider/factory.rs#L459-L508
+resource: src/llm/provider/factory.rs#L494-L543
 visibility: private
 generated:
   by: okf-rs/0.8.0

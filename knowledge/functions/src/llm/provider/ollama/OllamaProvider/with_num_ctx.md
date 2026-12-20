@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_num_ctx
-resource: src/llm/provider/ollama.rs#L263-L266
+resource: src/llm/provider/ollama.rs#L274-L277
 generated:
   by: okf-rs/0.8.0
 relationships:

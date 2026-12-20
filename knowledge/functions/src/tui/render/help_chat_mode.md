@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: help_chat_mode
-resource: src/tui/render.rs#L1189-L1265
+resource: src/tui/render.rs#L1201-L1277
 visibility: private
 generated:
   by: okf-rs/0.8.0

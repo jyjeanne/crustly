@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: token_count
-resource: src/llm/agent/context.rs#L232-L248
+resource: src/llm/agent/context.rs#L237-L253
 generated:
   by: okf-rs/0.8.0
 relationships:

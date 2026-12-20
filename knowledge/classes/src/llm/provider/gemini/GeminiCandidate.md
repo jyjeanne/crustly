@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: GeminiCandidate
-resource: src/llm/provider/gemini.rs#L866-L871
+resource: src/llm/provider/gemini.rs#L858-L863
 visibility: private
 generated:
   by: okf-rs/0.8.0

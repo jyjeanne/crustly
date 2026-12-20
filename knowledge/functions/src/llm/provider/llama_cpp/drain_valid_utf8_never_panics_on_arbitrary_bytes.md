@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: drain_valid_utf8_never_panics_on_arbitrary_bytes
-resource: src/llm/provider/llama_cpp.rs#L1693-L1700
+resource: src/llm/provider/llama_cpp.rs#L1699-L1706
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: message
-resource: src/db/repository/message.rs#L1-L310
+resource: src/db/repository/message.rs#L1-L311
 generated:
   by: okf-rs/0.8.0
 relationships:

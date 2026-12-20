@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: hardware_fit_label
-resource: src/cli/mod.rs#L583-L591
+resource: src/cli/mod.rs#L647-L655
 visibility: private
 generated:
   by: okf-rs/0.8.0

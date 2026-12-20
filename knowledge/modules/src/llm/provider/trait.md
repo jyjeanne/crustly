@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: trait
-resource: src/llm/provider/trait.rs#L1-L142
+resource: src/llm/provider/trait.rs#L1-L149
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -36,6 +36,7 @@ relationships:
 - [supports_streaming](../../../../functions/src/llm/provider/trait/Provider/supports_streaming.md)
 - [supports_tools](../../../../functions/src/llm/provider/trait/Provider/supports_tools.md)
 - [supports_vision](../../../../functions/src/llm/provider/trait/Provider/supports_vision.md)
+- [is_local](../../../../functions/src/llm/provider/trait/Provider/is_local.md)
 - [validate_model](../../../../functions/src/llm/provider/trait/Provider/validate_model.md)
 - [ProviderCapabilities](../../../../classes/src/llm/provider/trait/ProviderCapabilities.md)
 - [for_provider](../../../../functions/src/llm/provider/trait/ProviderCapabilities/for_provider.md)

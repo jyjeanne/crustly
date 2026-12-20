@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_inline_data
-resource: src/llm/provider/gemini.rs#L772-L778
+resource: src/llm/provider/gemini.rs#L764-L770
 visibility: private
 generated:
   by: okf-rs/0.8.0

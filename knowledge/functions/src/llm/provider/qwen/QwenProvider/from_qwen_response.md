@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: from_qwen_response
-resource: src/llm/provider/qwen.rs#L988-L1226
+resource: src/llm/provider/qwen.rs#L989-L1227
 visibility: private
 generated:
   by: okf-rs/0.8.0

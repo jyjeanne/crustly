@@ -1,7 +1,7 @@
 ---
 type: Rust Enum
 title: LlamaCppCommands
-resource: src/cli/mod.rs#L426-L477
+resource: src/cli/mod.rs#L490-L541
 generated:
   by: okf-rs/0.8.0
 ---

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_approval_request
-resource: src/tui/render.rs#L4055-L4070
+resource: src/tui/render.rs#L4141-L4156
 tags:
 - test
 visibility: private

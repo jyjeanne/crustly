@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: calculate_cost
-resource: src/llm/provider/ollama.rs#L674-L677
+resource: src/llm/provider/ollama.rs#L694-L697
 visibility: private
 generated:
   by: okf-rs/0.8.0

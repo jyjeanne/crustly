@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: clear_input
-resource: src/tui/app.rs#L565-L567
+resource: src/tui/app.rs#L574-L576
 visibility: private
 generated:
   by: okf-rs/0.8.0

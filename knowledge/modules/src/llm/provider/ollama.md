@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: ollama
-resource: src/llm/provider/ollama.rs#L1-L1967
+resource: src/llm/provider/ollama.rs#L1-L2031
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -65,6 +65,7 @@ relationships:
 - [supports_tools](../../../../functions/src/llm/provider/ollama/OllamaProvider/provider/supports_tools.md)
 - [supports_vision](../../../../functions/src/llm/provider/ollama/OllamaProvider/provider/supports_vision.md)
 - [name](../../../../functions/src/llm/provider/ollama/OllamaProvider/provider/name.md)
+- [is_local](../../../../functions/src/llm/provider/ollama/OllamaProvider/provider/is_local.md)
 - [default_model](../../../../functions/src/llm/provider/ollama/OllamaProvider/provider/default_model.md)
 - [supported_models](../../../../functions/src/llm/provider/ollama/OllamaProvider/provider/supported_models.md)
 - [validate_model](../../../../functions/src/llm/provider/ollama/OllamaProvider/provider/validate_model.md)
@@ -136,6 +137,7 @@ relationships:
 - [json_after_text_is_streamed_as_text_and_never_run](../../../../functions/src/llm/provider/ollama/json_after_text_is_streamed_as_text_and_never_run.md)
 - [a_code_block_after_text_streams_immediately](../../../../functions/src/llm/provider/ollama/a_code_block_after_text_streams_immediately.md)
 - [a_reply_cut_off_before_the_done_chunk_is_an_error](../../../../functions/src/llm/provider/ollama/a_reply_cut_off_before_the_done_chunk_is_an_error.md)
+- [ollama_stream_error_is_reported](../../../../functions/src/llm/provider/ollama/ollama_stream_error_is_reported.md)
 
 # Imports
 

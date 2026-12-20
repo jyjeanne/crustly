@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_client
-resource: src/llm/provider/anthropic.rs#L48-L50
+resource: src/llm/provider/anthropic.rs#L49-L51
 generated:
   by: okf-rs/0.8.0
 ---

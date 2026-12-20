@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: load_sessions
-resource: src/tui/app.rs#L2326-L2339
+resource: src/tui/app.rs#L2336-L2349
 visibility: private
 generated:
   by: okf-rs/0.8.0

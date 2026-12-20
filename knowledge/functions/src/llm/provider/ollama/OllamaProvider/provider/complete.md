@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: complete
-resource: src/llm/provider/ollama.rs#L519-L547
+resource: src/llm/provider/ollama.rs#L535-L563
 visibility: private
 generated:
   by: okf-rs/0.8.0

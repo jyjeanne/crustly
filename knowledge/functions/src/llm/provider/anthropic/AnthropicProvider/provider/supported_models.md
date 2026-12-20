@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supported_models
-resource: src/llm/provider/anthropic.rs#L309-L316
+resource: src/llm/provider/anthropic.rs#L312-L319
 visibility: private
 generated:
   by: okf-rs/0.8.0

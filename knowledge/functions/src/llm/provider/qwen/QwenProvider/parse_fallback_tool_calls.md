@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: parse_fallback_tool_calls
-resource: src/llm/provider/qwen.rs#L439-L478
+resource: src/llm/provider/qwen.rs#L440-L479
 visibility: private
 generated:
   by: okf-rs/0.8.0

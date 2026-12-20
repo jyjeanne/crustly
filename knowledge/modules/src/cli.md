@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: cli
-resource: src/cli/mod.rs#L1-L4097
+resource: src/cli/mod.rs#L1-L4370
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -19,6 +19,12 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: external/crate-llm-provider-llama-cpp-models-checksum-mismatch-error-prefix-disk-space-error-prefix-download-failed-error-prefix-download-start-error-prefix
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/crate-llm-provider-openai-compatible-as-oc
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/crate-llm-provider-runtime-metrics
     resolved_by: tree-sitter
     confidence: exact
   - target: external/crate-config-config
@@ -69,6 +75,9 @@ relationships:
   - target: external/crate-config-secrets-secretstring
     resolved_by: tree-sitter
     confidence: exact
+  - target: external/crate-config-credentials-self-keyspec
+    resolved_by: tree-sitter
+    confidence: exact
   - target: external/crate-llm-provider-ollama-models
     resolved_by: tree-sitter
     confidence: exact
@@ -102,6 +111,12 @@ relationships:
   - target: external/crate-llm-provider-llama-cpp-models-localggufmodel
     resolved_by: tree-sitter
     confidence: exact
+  - target: external/crate-config-credentials-tests-fakelookup
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/crate-llm-provider-openaiprovider
+    resolved_by: tree-sitter
+    confidence: exact
   - target: external/crate-memory-model-memory-memorycategory-memoryscope-memorysource-memorystatus
     resolved_by: tree-sitter
     confidence: exact
@@ -117,11 +132,13 @@ relationships:
 # Contains
 
 - [configure_agent](../../functions/src/cli/configure_agent.md)
+- [local_fallback_warning](../../functions/src/cli/local_fallback_warning.md)
 - [memory_store](../../functions/src/cli/memory_store.md)
 - [build_memory_store](../../functions/src/cli/build_memory_store.md)
 - [configure_agent_loop](../../functions/src/cli/configure_agent_loop.md)
 - [Cli](../../classes/src/cli/Cli.md)
 - [Commands](../../classes/src/cli/Commands.md)
+- [OpenAICompatibleCommands](../../classes/src/cli/OpenAICompatibleCommands.md)
 - [OllamaCommands](../../classes/src/cli/OllamaCommands.md)
 - [LlamaCppCommands](../../classes/src/cli/LlamaCppCommands.md)
 - [LlamaCppModelJson](../../classes/src/cli/LlamaCppModelJson.md)
@@ -135,6 +152,8 @@ relationships:
 - [KeyringCommands](../../classes/src/cli/KeyringCommands.md)
 - [OutputFormat](../../classes/src/cli/OutputFormat.md)
 - [run](../../functions/src/cli/run.md)
+- [cmd_openai_compatible](../../functions/src/cli/cmd_openai_compatible.md)
+- [pick_instance](../../functions/src/cli/pick_instance.md)
 - [load_config](../../functions/src/cli/load_config.md)
 - [cmd_init](../../functions/src/cli/cmd_init.md)
 - [cmd_config](../../functions/src/cli/cmd_config.md)
@@ -155,6 +174,7 @@ relationships:
 - [describe_context_usage](../../functions/src/cli/describe_context_usage.md)
 - [cmd_run](../../functions/src/cli/cmd_run.md)
 - [cmd_keyring](../../functions/src/cli/cmd_keyring.md)
+- [keyring_report](../../functions/src/cli/keyring_report.md)
 - [ollama_host](../../functions/src/cli/ollama_host.md)
 - [cmd_ollama](../../functions/src/cli/cmd_ollama.md)
 - [cmd_ollama](../../functions/src/cli/cmd_ollama-2.md)
@@ -197,6 +217,8 @@ relationships:
 - [build_tool_registry_registers_every_built_in_tool](../../functions/src/cli/build_tool_registry_registers_every_built_in_tool.md)
 - [connect_configured_mcp_servers_returns_empty_status_with_no_servers](../../functions/src/cli/connect_configured_mcp_servers_returns_empty_status_with_no_servers.md)
 - [connect_configured_mcp_servers_records_failure_for_unreachable_server](../../functions/src/cli/connect_configured_mcp_servers_records_failure_for_unreachable_server.md)
+- [keyring_list_never_prints_a_key](../../functions/src/cli/keyring_list_never_prints_a_key.md)
+- [a_cloud_fallback_of_a_local_provider_is_announced](../../functions/src/cli/a_cloud_fallback_of_a_local_provider_is_announced.md)
 - [scope_flags_accept_three_values_and_refuse_others](../../functions/src/cli/scope_flags_accept_three_values_and_refuse_others.md)
 - [display_path_drops_the_windows_verbatim_prefix](../../functions/src/cli/display_path_drops_the_windows_verbatim_prefix.md)
 - [memory_lines_show_a_short_id_scope_category_and_text](../../functions/src/cli/memory_lines_show_a_short_id_scope_category_and_text.md)
@@ -213,6 +235,8 @@ relationships:
     CHECKSUM_MISMATCH_ERROR_PREFIX, DISK_SPACE_ERROR_PREFIX, DOWNLOAD_FAILED_ERROR_PREFIX,
     DOWNLOAD_START_ERROR_PREFIX,
 }`
+- `crate::llm::provider::openai_compatible as oc`
+- `crate::llm::provider::runtime_metrics`
 - `crate::config::Config`
 - `crate::memory::model::{MemoryScope, MemorySource, MemoryStatus}`
 - `crate::memory::model::MemoryScope`
@@ -243,6 +267,7 @@ relationships:
         services::{ServiceContext, SessionService},
     }`
 - `crate::config::secrets::SecretString`
+- `crate::config::credentials::{self, KeySpec}`
 - `crate::llm::provider::ollama_models`
 - `std::io::Write as _`
 - `crate::llm::provider::llama_cpp_models`
@@ -254,6 +279,8 @@ relationships:
 - `crate::llm::agent::budget::ContextBudget`
 - `crate::llm::agent::tool_profile::{ToolSelection, CORE_TOOLS}`
 - `crate::llm::provider::llama_cpp_models::LocalGgufModel`
+- `crate::config::credentials::tests::FakeLookup`
+- `crate::llm::provider::OpenAIProvider`
 - `crate::memory::model::{
             Memory, MemoryCategory, MemoryScope, MemorySource, MemoryStatus,
         }`

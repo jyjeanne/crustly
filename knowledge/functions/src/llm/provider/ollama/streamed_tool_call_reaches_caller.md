@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: streamed_tool_call_reaches_caller
-resource: src/llm/provider/ollama.rs#L1397-L1439
+resource: src/llm/provider/ollama.rs#L1426-L1468
 tags:
 - test
 visibility: private

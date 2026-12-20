@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: exposed_tool_names
-resource: src/llm/agent/service.rs#L885-L894
+resource: src/llm/agent/service.rs#L957-L966
 generated:
   by: okf-rs/0.8.0
 relationships:

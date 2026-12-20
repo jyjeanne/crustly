@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: scrolling_up_hides_the_end_and_says_how_to_return
-resource: src/tui/render.rs#L3931-L3948
+resource: src/tui/render.rs#L4017-L4034
 tags:
 - test
 visibility: private

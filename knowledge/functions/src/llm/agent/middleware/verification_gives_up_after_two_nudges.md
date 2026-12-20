@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: verification_gives_up_after_two_nudges
-resource: src/llm/agent/middleware.rs#L722-L734
+resource: src/llm/agent/middleware.rs#L928-L940
 tags:
 - test
 visibility: private

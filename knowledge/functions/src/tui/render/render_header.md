@@ -16,9 +16,6 @@ relationships:
   - target: functions/src/tui/render/tail_chars
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/tui/app/App/context_usage
     resolved_by: tree-sitter
     confidence: exact
@@ -46,7 +43,6 @@ relationships:
 - [total_tokens](../../../../functions/src/tui/app/App/total_tokens.md)
 - [total_cost](../../../../functions/src/tui/app/App/total_cost.md)
 - [tail_chars](../../../../functions/src/tui/render/tail_chars.md)
-- [push](../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [context_usage](../../../../functions/src/tui/app/App/context_usage.md)
 - [context_usage_color](../../../../functions/src/tui/render/context_usage_color.md)
 - [provider_icon](../../../../functions/src/tui/render/provider_icon.md)

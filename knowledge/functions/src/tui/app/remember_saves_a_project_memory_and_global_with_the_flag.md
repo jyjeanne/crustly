@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: remember_saves_a_project_memory_and_global_with_the_flag
-resource: src/tui/app.rs#L6041-L6057
+resource: src/tui/app.rs#L6074-L6090
 tags:
 - test
 visibility: private

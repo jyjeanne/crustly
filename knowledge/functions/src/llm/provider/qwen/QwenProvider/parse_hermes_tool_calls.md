@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: parse_hermes_tool_calls
-resource: src/llm/provider/qwen.rs#L294-L341
+resource: src/llm/provider/qwen.rs#L295-L342
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_message_crud
-resource: src/db/repository/message.rs#L213-L267
+resource: src/db/repository/message.rs#L214-L268
 tags:
 - test
 visibility: private

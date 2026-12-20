@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_exit_code_falls_back_to_one_for_an_unrecognized_error
-resource: src/cli/mod.rs#L3697-L3700
+resource: src/cli/mod.rs#L3914-L3917
 tags:
 - test
 visibility: private

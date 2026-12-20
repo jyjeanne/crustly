@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: anthropic
-resource: src/llm/provider/anthropic.rs#L1-L633
+resource: src/llm/provider/anthropic.rs#L1-L636
 generated:
   by: okf-rs/0.8.0
 relationships:

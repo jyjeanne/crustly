@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/db/models.rs#L265-L275
+resource: src/db/models.rs#L270-L280
 generated:
   by: okf-rs/0.8.0
 relationships:

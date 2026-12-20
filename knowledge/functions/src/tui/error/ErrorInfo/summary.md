@@ -14,8 +14,8 @@ relationships:
     confidence: semantic
   called_by:
   - target: functions/src/tui/error/test_error_info_summary
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
 ---
 
 # Signature

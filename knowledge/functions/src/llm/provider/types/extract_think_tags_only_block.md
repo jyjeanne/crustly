@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: extract_think_tags_only_block
-resource: src/llm/provider/types.rs#L606-L610
+resource: src/llm/provider/types.rs#L663-L667
 tags:
 - test
 visibility: private

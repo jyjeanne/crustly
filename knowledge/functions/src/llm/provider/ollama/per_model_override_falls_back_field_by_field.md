@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: per_model_override_falls_back_field_by_field
-resource: src/llm/provider/ollama.rs#L1019-L1034
+resource: src/llm/provider/ollama.rs#L1041-L1056
 tags:
 - test
 visibility: private

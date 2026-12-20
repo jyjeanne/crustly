@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: calculate_total_tokens
-resource: src/services/message.rs#L200-L204
+resource: src/services/message.rs#L217-L221
 generated:
   by: okf-rs/0.8.0
 relationships:

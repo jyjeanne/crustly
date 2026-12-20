@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: Totals
-resource: src/llm/agent/service/run.rs#L70-L79
+resource: src/llm/agent/service/run.rs#L72-L81
 visibility: private
 generated:
   by: okf-rs/0.8.0

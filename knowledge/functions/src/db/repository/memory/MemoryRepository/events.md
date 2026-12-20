@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: events
-resource: src/db/repository/memory.rs#L549-L566
+resource: src/db/repository/memory.rs#L552-L569
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -9,9 +9,6 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/tools/notebook/minimal_notebook_json
     resolved_by: tree-sitter
     confidence: exact
@@ -32,7 +29,6 @@ relationships:
 
 # Calls
 
-- [write](../../../../../functions/src/memory/project/write.md)
 - [minimal_notebook_json](../../../../../functions/src/llm/tools/notebook/minimal_notebook_json.md)
 - [new](../../../../../functions/src/llm/tools/trait/ToolExecutionContext/new.md)
 - [with_working_directory](../../../../../functions/src/llm/tools/trait/ToolExecutionContext/with_working_directory.md)

@@ -36,6 +36,12 @@ relationships:
   - target: functions/src/llm/agent/service/a_refused_global_save_stores_nothing
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/agent/service/run_interrupted
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/unparseable_tool_arguments_are_refused_not_run
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/tools/registry/test_register_tool
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -78,6 +84,9 @@ relationships:
   - target: functions/tests/integration_test/create_test_agent
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/tests/strata_agentic_test/run_once
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
 ---
 
 # Signature
@@ -96,6 +105,8 @@ relationships:
 - [agent_registry](../../../../../../functions/src/llm/agent/service/agent_registry.md)
 - [a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory](../../../../../../functions/src/llm/agent/service/a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory.md)
 - [a_refused_global_save_stores_nothing](../../../../../../functions/src/llm/agent/service/a_refused_global_save_stores_nothing.md)
+- [run_interrupted](../../../../../../functions/src/llm/agent/service/run_interrupted.md)
+- [unparseable_tool_arguments_are_refused_not_run](../../../../../../functions/src/llm/agent/service/unparseable_tool_arguments_are_refused_not_run.md)
 - [test_register_tool](../../../../../../functions/src/llm/tools/registry/test_register_tool.md)
 - [test_list_tools](../../../../../../functions/src/llm/tools/registry/test_list_tools.md)
 - [test_execute_tool](../../../../../../functions/src/llm/tools/registry/test_execute_tool.md)
@@ -110,3 +121,4 @@ relationships:
 - [is_trusted_evaluates_policy_against_the_canonical_name_not_the_alias](../../../../../../functions/src/llm/tools/registry/is_trusted_evaluates_policy_against_the_canonical_name_not_the_alias.md)
 - [create_error_agent](../../../../../../functions/tests/error_scenarios_test/create_error_agent.md)
 - [create_test_agent](../../../../../../functions/tests/integration_test/create_test_agent.md)
+- [run_once](../../../../../../functions/tests/strata_agentic_test/run_once.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: trim_to_fit
-resource: src/llm/agent/context.rs#L216-L225
+resource: src/llm/agent/context.rs#L221-L230
 generated:
   by: okf-rs/0.8.0
 relationships:

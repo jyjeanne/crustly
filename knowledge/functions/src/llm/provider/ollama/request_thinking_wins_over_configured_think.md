@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: request_thinking_wins_over_configured_think
-resource: src/llm/provider/ollama.rs#L1635-L1640
+resource: src/llm/provider/ollama.rs#L1664-L1669
 tags:
 - test
 visibility: private

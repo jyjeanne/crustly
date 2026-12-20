@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: delete_by_session
-resource: src/db/repository/message.rs#L193-L202
+resource: src/db/repository/message.rs#L194-L203
 generated:
   by: okf-rs/0.8.0
 relationships:

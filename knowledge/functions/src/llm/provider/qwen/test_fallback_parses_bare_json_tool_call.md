@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_fallback_parses_bare_json_tool_call
-resource: src/llm/provider/qwen.rs#L2644-L2656
+resource: src/llm/provider/qwen.rs#L2657-L2669
 tags:
 - test
 visibility: private

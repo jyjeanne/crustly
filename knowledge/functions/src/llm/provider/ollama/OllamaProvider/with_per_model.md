@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_per_model
-resource: src/llm/provider/ollama.rs#L193-L199
+resource: src/llm/provider/ollama.rs#L204-L210
 generated:
   by: okf-rs/0.8.0
 relationships:

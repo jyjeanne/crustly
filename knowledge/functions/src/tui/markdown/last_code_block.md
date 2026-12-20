@@ -5,6 +5,10 @@ resource: src/tui/markdown.rs#L238-L262
 generated:
   by: okf-rs/0.8.0
 relationships:
+  calls:
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/tui/app/App/copy_last_response_to_clipboard
     resolved_by: tree-sitter
@@ -23,6 +27,10 @@ relationships:
 # Signature
 
 `pub fn last_code_block(markdown: &str) -> Option<String>`
+
+# Calls
+
+- [take](../../../../functions/src/llm/agent/service/PartialReply/take.md)
 
 # Called by
 

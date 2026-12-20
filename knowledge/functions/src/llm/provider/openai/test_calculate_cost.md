@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_calculate_cost
-resource: src/llm/provider/openai.rs#L1406-L1412
+resource: src/llm/provider/openai.rs#L1998-L2004
 tags:
 - test
 visibility: private

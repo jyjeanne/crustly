@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_parse_gemini_sse_function_call
-resource: src/llm/provider/gemini.rs#L1340-L1359
+resource: src/llm/provider/gemini.rs#L1332-L1351
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_custom_default_model
-resource: src/llm/provider/gemini.rs#L909-L913
+resource: src/llm/provider/gemini.rs#L901-L905
 tags:
 - test
 visibility: private

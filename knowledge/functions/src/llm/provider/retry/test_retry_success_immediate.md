@@ -12,6 +12,9 @@ relationships:
   - target: functions/src/llm/provider/retry/retry_with_backoff
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -21,3 +24,4 @@ relationships:
 # Calls
 
 - [retry_with_backoff](../../../../../functions/src/llm/provider/retry/retry_with_backoff.md)
+- [is_ok](../../../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)

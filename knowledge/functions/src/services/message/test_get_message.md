@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_get_message
-resource: src/services/message.rs#L296-L311
+resource: src/services/message.rs#L313-L328
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_sampling_defaults_qwen25_coder_local
-resource: src/llm/provider/qwen.rs#L2418-L2426
+resource: src/llm/provider/qwen.rs#L2431-L2439
 tags:
 - test
 visibility: private

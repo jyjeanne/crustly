@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supports_streaming
-resource: src/llm/provider/gemini.rs#L649-L651
+resource: src/llm/provider/gemini.rs#L641-L643
 visibility: private
 generated:
   by: okf-rs/0.8.0

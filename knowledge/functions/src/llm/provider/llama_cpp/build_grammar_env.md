@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: build_grammar_env
-resource: src/llm/provider/llama_cpp.rs#L1233-L1246
+resource: src/llm/provider/llama_cpp.rs#L1235-L1248
 visibility: private
 generated:
   by: okf-rs/0.8.0

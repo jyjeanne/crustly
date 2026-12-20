@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: RunState
-resource: src/llm/agent/middleware.rs#L61-L73
+resource: src/llm/agent/middleware.rs#L61-L76
 generated:
   by: okf-rs/0.8.0
 ---

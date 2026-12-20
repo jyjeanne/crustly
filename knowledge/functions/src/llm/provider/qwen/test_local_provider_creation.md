@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_local_provider_creation
-resource: src/llm/provider/qwen.rs#L2126-L2130
+resource: src/llm/provider/qwen.rs#L2139-L2143
 tags:
 - test
 visibility: private

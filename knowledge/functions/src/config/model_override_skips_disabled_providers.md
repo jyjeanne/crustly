@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_override_skips_disabled_providers
-resource: src/config/mod.rs#L1855-L1880
+resource: src/config/mod.rs#L2108-L2135
 tags:
 - test
 visibility: private

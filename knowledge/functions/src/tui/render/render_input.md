@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_input
-resource: src/tui/render.rs#L721-L764
+resource: src/tui/render.rs#L733-L776
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/llm/agent/service.rs#L565-L597
+resource: src/llm/agent/service.rs#L631-L664
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -85,6 +85,12 @@ relationships:
   - target: functions/src/llm/agent/service/verification_sends_the_model_back_to_check_its_edit
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/agent/service/a_claimed_edit_that_was_not_made_is_sent_back
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/a_request_that_cannot_edit_is_not_held_back
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/agent/service/verification_is_off_unless_enabled
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -136,6 +142,21 @@ relationships:
   - target: functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/agent/service/prefix_plain_turns_only_extend_the_prompt
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/prefix_tool_rounds_extend_but_are_replayed_as_a_summary
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/prefix_the_recall_block_is_not_replayed
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/prefix_a_new_progress_log_changes_the_system_prompt
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/prefix_the_final_answer_after_the_round_limit_drops_the_tools
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/agent/service/without_memory_the_user_turn_is_unchanged
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -143,6 +164,15 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/llm/agent/service/a_refused_global_save_stores_nothing
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/run_interrupted
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/run_cancelled
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/unparseable_tool_arguments_are_refused_not_run
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/llm/agent/service/subagents/ChildTemplate/build
@@ -170,6 +200,9 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/tests/integration_test/test_end_to_end_system_prompt
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/tests/strata_agentic_test/run_once
     resolved_by: tree-sitter-receiver
     confidence: semantic
 ---
@@ -209,6 +242,8 @@ relationships:
 - [a_cancelled_request_stops_with_cancelled](../../../../../../functions/src/llm/agent/service/a_cancelled_request_stops_with_cancelled.md)
 - [cancelling_during_an_approval_prompt_ends_the_request](../../../../../../functions/src/llm/agent/service/cancelling_during_an_approval_prompt_ends_the_request.md)
 - [verification_sends_the_model_back_to_check_its_edit](../../../../../../functions/src/llm/agent/service/verification_sends_the_model_back_to_check_its_edit.md)
+- [a_claimed_edit_that_was_not_made_is_sent_back](../../../../../../functions/src/llm/agent/service/a_claimed_edit_that_was_not_made_is_sent_back.md)
+- [a_request_that_cannot_edit_is_not_held_back](../../../../../../functions/src/llm/agent/service/a_request_that_cannot_edit_is_not_held_back.md)
 - [verification_is_off_unless_enabled](../../../../../../functions/src/llm/agent/service/verification_is_off_unless_enabled.md)
 - [tool_work_is_remembered_across_requests](../../../../../../functions/src/llm/agent/service/tool_work_is_remembered_across_requests.md)
 - [project_notes_are_added_to_the_system_prompt_when_enabled](../../../../../../functions/src/llm/agent/service/project_notes_are_added_to_the_system_prompt_when_enabled.md)
@@ -226,9 +261,17 @@ relationships:
 - [errors_that_a_retry_cannot_fix_do_not_fall_back](../../../../../../functions/src/llm/agent/service/errors_that_a_retry_cannot_fix_do_not_fall_back.md)
 - [the_router_picks_the_model_for_the_request](../../../../../../functions/src/llm/agent/service/the_router_picks_the_model_for_the_request.md)
 - [recall_block_reaches_the_model_but_not_the_database](../../../../../../functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database.md)
+- [prefix_plain_turns_only_extend_the_prompt](../../../../../../functions/src/llm/agent/service/prefix_plain_turns_only_extend_the_prompt.md)
+- [prefix_tool_rounds_extend_but_are_replayed_as_a_summary](../../../../../../functions/src/llm/agent/service/prefix_tool_rounds_extend_but_are_replayed_as_a_summary.md)
+- [prefix_the_recall_block_is_not_replayed](../../../../../../functions/src/llm/agent/service/prefix_the_recall_block_is_not_replayed.md)
+- [prefix_a_new_progress_log_changes_the_system_prompt](../../../../../../functions/src/llm/agent/service/prefix_a_new_progress_log_changes_the_system_prompt.md)
+- [prefix_the_final_answer_after_the_round_limit_drops_the_tools](../../../../../../functions/src/llm/agent/service/prefix_the_final_answer_after_the_round_limit_drops_the_tools.md)
 - [without_memory_the_user_turn_is_unchanged](../../../../../../functions/src/llm/agent/service/without_memory_the_user_turn_is_unchanged.md)
 - [a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory](../../../../../../functions/src/llm/agent/service/a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory.md)
 - [a_refused_global_save_stores_nothing](../../../../../../functions/src/llm/agent/service/a_refused_global_save_stores_nothing.md)
+- [run_interrupted](../../../../../../functions/src/llm/agent/service/run_interrupted.md)
+- [run_cancelled](../../../../../../functions/src/llm/agent/service/run_cancelled.md)
+- [unparseable_tool_arguments_are_refused_not_run](../../../../../../functions/src/llm/agent/service/unparseable_tool_arguments_are_refused_not_run.md)
 - [build](../../../../../../functions/src/llm/agent/service/subagents/ChildTemplate/build.md)
 - [test_app](../../../../../../functions/src/tui/app/test_app.md)
 - [app_with_extraction](../../../../../../functions/src/tui/app/app_with_extraction.md)
@@ -238,3 +281,4 @@ relationships:
 - [test_error_empty_message](../../../../../../functions/tests/error_scenarios_test/test_error_empty_message.md)
 - [create_test_agent](../../../../../../functions/tests/integration_test/create_test_agent.md)
 - [test_end_to_end_system_prompt](../../../../../../functions/tests/integration_test/test_end_to_end_system_prompt.md)
+- [run_once](../../../../../../functions/tests/strata_agentic_test/run_once.md)
