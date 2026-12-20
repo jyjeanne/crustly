@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: requires_approval
-resource: src/llm/tools/ls.rs#L103-L105
+resource: src/llm/tools/ls.rs#L119-L121
 visibility: private
 generated:
   by: okf-rs/0.8.0

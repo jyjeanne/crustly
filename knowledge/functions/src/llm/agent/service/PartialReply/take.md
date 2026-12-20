@@ -93,6 +93,9 @@ relationships:
   - target: functions/src/llm/tools/grep/GrepTool/search_file
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/tools/ls/LsTool/list_directory
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/tools/registry/preview_input
     resolved_by: tree-sitter
     confidence: exact
@@ -205,6 +208,7 @@ relationships:
 - [strip_html_tags](../../../../../../functions/src/llm/tools/doc_parser/DocParserTool/strip_html_tags.md)
 - [refusal](../../../../../../functions/src/llm/tools/edit/RepeatedNeighbour/refusal.md)
 - [search_file](../../../../../../functions/src/llm/tools/grep/GrepTool/search_file.md)
+- [list_directory](../../../../../../functions/src/llm/tools/ls/LsTool/list_directory.md)
 - [preview_input](../../../../../../functions/src/llm/tools/registry/preview_input.md)
 - [execute](../../../../../../functions/src/llm/tools/registry/ToolRegistry/execute.md)
 - [connect](../../../../../../functions/src/mcp/client/MCPClient/connect.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: max_depth_is_followed_and_capped
-resource: src/llm/tools/ls.rs#L345-L366
+resource: src/llm/tools/ls.rs#L378-L399
 tags:
 - test
 visibility: private
