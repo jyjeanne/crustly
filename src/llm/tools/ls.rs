@@ -10,6 +10,13 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use tokio::fs;
 
+/// Levels below `path` a recursive listing descends by default.
+const DEFAULT_MAX_DEPTH: usize = 3;
+/// Most levels a recursive listing may descend, whatever `max_depth` asks.
+/// Without a limit, `recursive` on a project with `node_modules` or
+/// `target` returns a listing far larger than any context window.
+const MAX_DEPTH_LIMIT: usize = 10;
+
 /// List directory tool
 pub struct LsTool;
 
@@ -30,6 +37,20 @@ struct LsInput {
     /// Recursive listing
     #[serde(default)]
     recursive: bool,
+
+    /// Levels of subdirectories a recursive listing descends (default 3,
+    /// at most 10).
+    #[serde(default)]
+    max_depth: Option<usize>,
+}
+
+impl LsInput {
+    /// The depth limit in effect: 1 lists only `path`'s own entries.
+    fn depth_limit(&self) -> usize {
+        self.max_depth
+            .unwrap_or(DEFAULT_MAX_DEPTH)
+            .clamp(1, MAX_DEPTH_LIMIT)
+    }
 }
 
 #[async_trait]
@@ -64,6 +85,12 @@ impl Tool for LsTool {
                     "type": "boolean",
                     "description": "List subdirectories recursively",
                     "default": false
+                },
+                "max_depth": {
+                    "type": "integer",
+                    "description": "With recursive: levels to descend (default 3, at most 10)",
+                    "minimum": 1,
+                    "maximum": 10
                 }
             }
         })
@@ -125,7 +152,20 @@ impl Tool for LsTool {
         let mut output = String::new();
 
         if input.recursive {
-            Self::list_recursive(&path, &input, &mut output, 0).await?;
+            let mut cut_off = 0;
+            Self::list_recursive(&path, &input, &mut output, 0, &mut cut_off).await?;
+            if cut_off > 0 {
+                let what = if cut_off == 1 {
+                    "1 directory".to_string()
+                } else {
+                    format!("{cut_off} directories")
+                };
+                output.push_str(&format!(
+                    "\n({what} below depth {} not listed; list one of them \
+                     or raise max_depth, at most {MAX_DEPTH_LIMIT})\n",
+                    input.depth_limit()
+                ));
+            }
         } else {
             self.list_directory(&path, &input, &mut output).await?;
         }
@@ -217,6 +257,7 @@ impl LsTool {
         input: &'a LsInput,
         output: &'a mut String,
         depth: usize,
+        cut_off: &'a mut usize,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
         Box::pin(async move {
             let indent = "  ".repeat(depth);
@@ -245,9 +286,14 @@ impl LsTool {
                 let is_dir = metadata.is_dir();
 
                 if is_dir {
+                    if depth + 1 >= input.depth_limit() {
+                        output.push_str(&format!("{}{}/ …\n", indent, file_name));
+                        *cut_off += 1;
+                        continue;
+                    }
                     output.push_str(&format!("{}{}/\n", indent, file_name));
                     let subdir = entry.path();
-                    Self::list_recursive(&subdir, input, output, depth + 1).await?;
+                    Self::list_recursive(&subdir, input, output, depth + 1, cut_off).await?;
                 } else {
                     output.push_str(&format!("{}{}\n", indent, file_name));
                 }
@@ -255,5 +301,75 @@ impl LsTool {
 
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+    use uuid::Uuid;
+
+    /// `levels` nested directories `d1/d2/...`, each holding one file.
+    fn nested(levels: usize) -> TempDir {
+        let dir = TempDir::new().unwrap();
+        let mut path = dir.path().to_path_buf();
+        for level in 1..=levels {
+            path = path.join(format!("d{level}"));
+            std::fs::create_dir(&path).unwrap();
+            std::fs::write(path.join(format!("f{level}.txt")), "x").unwrap();
+        }
+        dir
+    }
+
+    async fn ls(dir: &TempDir, input: Value) -> ToolResult {
+        let context = ToolExecutionContext::new(Uuid::new_v4())
+            .with_working_directory(dir.path().to_path_buf());
+        LsTool.execute(input, &context).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn recursive_listing_stops_at_the_default_depth() {
+        let dir = nested(5);
+        let result = ls(&dir, serde_json::json!({ "recursive": true })).await;
+        assert!(result.success);
+        assert!(result.output.contains("f2.txt"));
+        assert!(result.output.contains("d3/ …"), "{}", result.output);
+        assert!(!result.output.contains("f3.txt"), "{}", result.output);
+        assert!(result
+            .output
+            .contains("1 directory below depth 3 not listed"));
+    }
+
+    #[tokio::test]
+    async fn max_depth_is_followed_and_capped() {
+        let dir = nested(12);
+        let one = ls(
+            &dir,
+            serde_json::json!({ "recursive": true, "max_depth": 1 }),
+        )
+        .await;
+        assert!(one.output.contains("d1/ …"), "{}", one.output);
+        assert!(!one.output.contains("f1.txt"));
+
+        let deep = ls(
+            &dir,
+            serde_json::json!({ "recursive": true, "max_depth": 50 }),
+        )
+        .await;
+        assert!(deep.output.contains("f9.txt"), "{}", deep.output);
+        assert!(
+            !deep.output.contains("f10.txt"),
+            "capped at {MAX_DEPTH_LIMIT}"
+        );
+        assert!(deep.output.contains("d10/ …"));
+    }
+
+    #[tokio::test]
+    async fn a_listing_within_the_limit_has_no_note() {
+        let dir = nested(2);
+        let result = ls(&dir, serde_json::json!({ "recursive": true })).await;
+        assert!(result.output.contains("f2.txt"));
+        assert!(!result.output.contains("not listed"), "{}", result.output);
     }
 }
