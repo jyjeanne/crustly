@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: layers
-resource: src/config/mod.rs#L2127-L2129
+resource: src/config/mod.rs#L2386-L2388
 tags:
 - test
 visibility: private

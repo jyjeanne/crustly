@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: per_model_override_wins_over_provider_default_for_that_model
-resource: src/llm/provider/ollama.rs#L994-L1016
+resource: src/llm/provider/ollama.rs#L1016-L1038
 tags:
 - test
 visibility: private

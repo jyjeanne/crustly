@@ -1,18 +1,18 @@
 ---
 type: Rust Method
 title: with_env
-resource: src/llm/agent/service.rs#L812-L821
+resource: src/llm/agent/service.rs#L879-L888
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
   called_by:
   - target: functions/src/llm/agent/service/AgentService/system_prompt_with_env
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/agent/service/AgentService/system_prompt_for
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
 ---
 
 # Signature

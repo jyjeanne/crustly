@@ -18,6 +18,9 @@ relationships:
   - target: functions/src/cli/llama_cpp_doctor_findings_always_reports_detected_hardware
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/cli/keyring_list_never_prints_a_key
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/cli/llama_cpp_doctor_findings_reports_extra_model_paths_existence
     resolved_by: tree-sitter
     confidence: exact
@@ -33,10 +36,16 @@ relationships:
   - target: functions/src/cli/memory_status_reports_semantic_recall_and_extraction_when_on
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/config/credentials/debug_and_describe_are_redacted
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/config/MemoryConfig/sanitized
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/config/Config/validate
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/config/keys_never_reach_logs_or_provenance
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/config/test_from_layers_reports_the_files_on_an_invalid_value
@@ -46,6 +55,9 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/config/test_system_config_path
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/config/openai_compatible/OpenAICompatibleConfig/validate
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/config/secrets/test_secret_string_debug
@@ -73,6 +85,12 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/agent/middleware/Verification/roundmiddleware/after_tools
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/middleware/EditClaimGuard/roundmiddleware/after_tools
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/middleware/a_claimed_change_with_no_change_is_sent_back_once
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/agent/middleware/limits_finish_with_a_notice_after_the_last_round
@@ -123,10 +141,16 @@ relationships:
   - target: functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/unparseable_tool_arguments_are_refused_not_run
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/agent/service/tool_round/AgentService/execute_tool_round
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/agent/tool_profile/ToolSelection/exposes
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/capability/template_caps_are_detected_and_missing_ones_stay_unknown
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/error/mentions_context_overflow
@@ -180,6 +204,9 @@ relationships:
   - target: functions/src/llm/provider/model_hints/is_vision_model
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/ollama/OllamaProvider/new
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/ollama/map_ollama_error
     resolved_by: tree-sitter
     confidence: exact
@@ -192,7 +219,16 @@ relationships:
   - target: functions/src/llm/provider/ollama/a_reply_cut_off_before_the_done_chunk_is_an_error
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/ollama/ollama_stream_error_is_reported
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai/OpenAIStreamState/on_data
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/openai/test_text_sent_with_tool_results_follows_them
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai_compatible/is_host_check_rejection
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/qwen/QwenProvider/default_sampling
@@ -220,6 +256,15 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/qwen/test_stop_words_defined
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/runtime_metrics/RuntimeMetrics/from_samples
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/runtime_metrics/the_expert_hit_rate_is_never_labelled_a_cache_rate
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/runtime_metrics/missing_metrics_are_unknown_never_zero
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/agent/without_a_launcher_the_tool_says_so
@@ -546,6 +591,36 @@ relationships:
   - target: functions/tests/memory_transfer_test/from_notes_moves_bullets_keeps_rejected_ones_and_backs_up_first
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/openai_compatible_test/ac04_bearer_header_only_with_a_key
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/openai_compatible_test/ac10_ac12_status_mapping_without_retry
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/openai_compatible_test/ac17_connection_diagnostic
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/openai_compatible_test/doctor_output_never_contains_the_key
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/openai_compatible_test/doctor_spares_a_sleeping_server_and_reports_a_fingerprint
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/openai_compatible_test/ut12_json_metrics_are_read_and_missing_ones_stay_unknown
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/openai_compatible_test/ac20_a_metrics_failure_never_reaches_inference
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/openai_compatible_test/ut11_doctor_reports_template_capabilities_with_provenance
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/strata_agentic_test/run_once
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/strata_real_test/rs04_tool_round_trip
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -558,16 +633,20 @@ relationships:
 - [llama_cpp_doctor_findings_reports_a_writable_models_dir_as_ok](../../../../../functions/src/cli/llama_cpp_doctor_findings_reports_a_writable_models_dir_as_ok.md)
 - [llama_cpp_doctor_findings_warns_on_a_missing_models_dir](../../../../../functions/src/cli/llama_cpp_doctor_findings_warns_on_a_missing_models_dir.md)
 - [llama_cpp_doctor_findings_always_reports_detected_hardware](../../../../../functions/src/cli/llama_cpp_doctor_findings_always_reports_detected_hardware.md)
+- [keyring_list_never_prints_a_key](../../../../../functions/src/cli/keyring_list_never_prints_a_key.md)
 - [llama_cpp_doctor_findings_reports_extra_model_paths_existence](../../../../../functions/src/cli/llama_cpp_doctor_findings_reports_extra_model_paths_existence.md)
 - [llama_cpp_doctor_findings_says_nothing_about_ollama_when_not_opted_in](../../../../../functions/src/cli/llama_cpp_doctor_findings_says_nothing_about_ollama_when_not_opted_in.md)
 - [llama_cpp_doctor_findings_reports_build_features](../../../../../functions/src/cli/llama_cpp_doctor_findings_reports_build_features.md)
 - [llama_cpp_doctor_findings_skips_the_best_fit_finding_when_no_models_present](../../../../../functions/src/cli/llama_cpp_doctor_findings_skips_the_best_fit_finding_when_no_models_present.md)
 - [memory_status_reports_semantic_recall_and_extraction_when_on](../../../../../functions/src/cli/memory_status_reports_semantic_recall_and_extraction_when_on.md)
+- [debug_and_describe_are_redacted](../../../../../functions/src/config/credentials/debug_and_describe_are_redacted.md)
 - [sanitized](../../../../../functions/src/config/MemoryConfig/sanitized.md)
 - [validate](../../../../../functions/src/config/Config/validate.md)
+- [keys_never_reach_logs_or_provenance](../../../../../functions/src/config/keys_never_reach_logs_or_provenance.md)
 - [test_from_layers_reports_the_files_on_an_invalid_value](../../../../../functions/src/config/test_from_layers_reports_the_files_on_an_invalid_value.md)
 - [test_from_layers_reports_the_file_with_a_syntax_error](../../../../../functions/src/config/test_from_layers_reports_the_file_with_a_syntax_error.md)
 - [test_system_config_path](../../../../../functions/src/config/test_system_config_path.md)
+- [validate](../../../../../functions/src/config/openai_compatible/OpenAICompatibleConfig/validate.md)
 - [test_secret_string_debug](../../../../../functions/src/config/secrets/test_secret_string_debug.md)
 - [test_secret_string_display](../../../../../functions/src/config/secrets/test_secret_string_display.md)
 - [test_secret_string_serialize](../../../../../functions/src/config/secrets/test_secret_string_serialize.md)
@@ -577,6 +656,8 @@ relationships:
 - [token_count_prose_reasonable](../../../../../functions/src/llm/agent/context/token_count_prose_reasonable.md)
 - [is_file_edit](../../../../../functions/src/llm/agent/middleware/is_file_edit.md)
 - [after_tools](../../../../../functions/src/llm/agent/middleware/Verification/roundmiddleware/after_tools.md)
+- [after_tools](../../../../../functions/src/llm/agent/middleware/EditClaimGuard/roundmiddleware/after_tools.md)
+- [a_claimed_change_with_no_change_is_sent_back_once](../../../../../functions/src/llm/agent/middleware/a_claimed_change_with_no_change_is_sent_back_once.md)
 - [limits_finish_with_a_notice_after_the_last_round](../../../../../functions/src/llm/agent/middleware/limits_finish_with_a_notice_after_the_last_round.md)
 - [verification_nudges_after_an_edit_until_a_check_passes](../../../../../functions/src/llm/agent/middleware/verification_nudges_after_an_edit_until_a_check_passes.md)
 - [the_progress_log_grows_and_drops_its_oldest_entries](../../../../../functions/src/llm/agent/project_memory/the_progress_log_grows_and_drops_its_oldest_entries.md)
@@ -593,8 +674,10 @@ relationships:
 - [sub_agents_without_an_approval_prompt_cannot_run_gated_tools](../../../../../functions/src/llm/agent/service/sub_agents_without_an_approval_prompt_cannot_run_gated_tools.md)
 - [sub_agent_tool_calls_are_approved_through_the_parent_s_prompt](../../../../../functions/src/llm/agent/service/sub_agent_tool_calls_are_approved_through_the_parent_s_prompt.md)
 - [recall_block_reaches_the_model_but_not_the_database](../../../../../functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database.md)
+- [unparseable_tool_arguments_are_refused_not_run](../../../../../functions/src/llm/agent/service/unparseable_tool_arguments_are_refused_not_run.md)
 - [execute_tool_round](../../../../../functions/src/llm/agent/service/tool_round/AgentService/execute_tool_round.md)
 - [exposes](../../../../../functions/src/llm/agent/tool_profile/ToolSelection/exposes.md)
+- [template_caps_are_detected_and_missing_ones_stay_unknown](../../../../../functions/src/llm/provider/capability/template_caps_are_detected_and_missing_ones_stay_unknown.md)
 - [mentions_context_overflow](../../../../../functions/src/llm/provider/error/mentions_context_overflow.md)
 - [configure_qwen](../../../../../functions/src/llm/provider/factory/configure_qwen.md)
 - [named_providers_must_be_known_and_configured](../../../../../functions/src/llm/provider/factory/named_providers_must_be_known_and_configured.md)
@@ -612,11 +695,15 @@ relationships:
 - [download_model_rejects_a_checksum_mismatch_and_cleans_up](../../../../../functions/src/llm/provider/llama_cpp_models/download_model_rejects_a_checksum_mismatch_and_cleans_up.md)
 - [list_all_local_models_merges_two_manifest_tags_sharing_one_blob](../../../../../functions/src/llm/provider/llama_cpp_models/list_all_local_models_merges_two_manifest_tags_sharing_one_blob.md)
 - [is_vision_model](../../../../../functions/src/llm/provider/model_hints/is_vision_model.md)
+- [new](../../../../../functions/src/llm/provider/ollama/OllamaProvider/new.md)
 - [map_ollama_error](../../../../../functions/src/llm/provider/ollama/map_ollama_error.md)
 - [model_not_found_error_is_unwrapped_and_actionable](../../../../../functions/src/llm/provider/ollama/model_not_found_error_is_unwrapped_and_actionable.md)
 - [to_ollama_request_keeps_text_sent_with_tool_results](../../../../../functions/src/llm/provider/ollama/to_ollama_request_keeps_text_sent_with_tool_results.md)
 - [a_reply_cut_off_before_the_done_chunk_is_an_error](../../../../../functions/src/llm/provider/ollama/a_reply_cut_off_before_the_done_chunk_is_an_error.md)
+- [ollama_stream_error_is_reported](../../../../../functions/src/llm/provider/ollama/ollama_stream_error_is_reported.md)
+- [on_data](../../../../../functions/src/llm/provider/openai/OpenAIStreamState/on_data.md)
 - [test_text_sent_with_tool_results_follows_them](../../../../../functions/src/llm/provider/openai/test_text_sent_with_tool_results_follows_them.md)
+- [is_host_check_rejection](../../../../../functions/src/llm/provider/openai_compatible/is_host_check_rejection.md)
 - [default_sampling](../../../../../functions/src/llm/provider/qwen/QwenProvider/default_sampling.md)
 - [test_from_qwen_response_drops_truncated_trailing_hermes_tag_from_display](../../../../../functions/src/llm/provider/qwen/test_from_qwen_response_drops_truncated_trailing_hermes_tag_from_display.md)
 - [test_thinking_extraction](../../../../../functions/src/llm/provider/qwen/test_thinking_extraction.md)
@@ -626,6 +713,9 @@ relationships:
 - [test_fallback_parses_fenced_json_tool_call](../../../../../functions/src/llm/provider/qwen/test_fallback_parses_fenced_json_tool_call.md)
 - [test_fallback_does_not_corrupt_unrelated_fenced_code_block](../../../../../functions/src/llm/provider/qwen/test_fallback_does_not_corrupt_unrelated_fenced_code_block.md)
 - [test_stop_words_defined](../../../../../functions/src/llm/provider/qwen/test_stop_words_defined.md)
+- [from_samples](../../../../../functions/src/llm/provider/runtime_metrics/RuntimeMetrics/from_samples.md)
+- [the_expert_hit_rate_is_never_labelled_a_cache_rate](../../../../../functions/src/llm/provider/runtime_metrics/the_expert_hit_rate_is_never_labelled_a_cache_rate.md)
+- [missing_metrics_are_unknown_never_zero](../../../../../functions/src/llm/provider/runtime_metrics/missing_metrics_are_unknown_never_zero.md)
 - [without_a_launcher_the_tool_says_so](../../../../../functions/src/llm/tools/agent/without_a_launcher_the_tool_says_so.md)
 - [parse_rejects_missing_begin_marker](../../../../../functions/src/llm/tools/apply_patch/parse_rejects_missing_begin_marker.md)
 - [parse_rejects_missing_end_marker](../../../../../functions/src/llm/tools/apply_patch/parse_rejects_missing_end_marker.md)
@@ -734,3 +824,13 @@ relationships:
 - [recent_work_is_added_only_on_the_first_request](../../../../../functions/tests/memory_store_test/recent_work_is_added_only_on_the_first_request.md)
 - [export_then_import_recreates_the_memories_in_a_new_database](../../../../../functions/tests/memory_transfer_test/export_then_import_recreates_the_memories_in_a_new_database.md)
 - [from_notes_moves_bullets_keeps_rejected_ones_and_backs_up_first](../../../../../functions/tests/memory_transfer_test/from_notes_moves_bullets_keeps_rejected_ones_and_backs_up_first.md)
+- [ac04_bearer_header_only_with_a_key](../../../../../functions/tests/openai_compatible_test/ac04_bearer_header_only_with_a_key.md)
+- [ac10_ac12_status_mapping_without_retry](../../../../../functions/tests/openai_compatible_test/ac10_ac12_status_mapping_without_retry.md)
+- [ac17_connection_diagnostic](../../../../../functions/tests/openai_compatible_test/ac17_connection_diagnostic.md)
+- [doctor_output_never_contains_the_key](../../../../../functions/tests/openai_compatible_test/doctor_output_never_contains_the_key.md)
+- [doctor_spares_a_sleeping_server_and_reports_a_fingerprint](../../../../../functions/tests/openai_compatible_test/doctor_spares_a_sleeping_server_and_reports_a_fingerprint.md)
+- [ut12_json_metrics_are_read_and_missing_ones_stay_unknown](../../../../../functions/tests/openai_compatible_test/ut12_json_metrics_are_read_and_missing_ones_stay_unknown.md)
+- [ac20_a_metrics_failure_never_reaches_inference](../../../../../functions/tests/openai_compatible_test/ac20_a_metrics_failure_never_reaches_inference.md)
+- [ut11_doctor_reports_template_capabilities_with_provenance](../../../../../functions/tests/openai_compatible_test/ut11_doctor_reports_template_capabilities_with_provenance.md)
+- [run_once](../../../../../functions/tests/strata_agentic_test/run_once.md)
+- [rs04_tool_round_trip](../../../../../functions/tests/strata_real_test/rs04_tool_round_trip.md)

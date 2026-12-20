@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_db
-resource: src/cli/mod.rs#L1718-L1819
+resource: src/cli/mod.rs#L1902-L2003
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -16,6 +16,9 @@ relationships:
   - target: functions/src/db/Database/pool
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/config/credentials/Captured/std-io-write/flush
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/cli/run
     resolved_by: tree-sitter
@@ -31,6 +34,7 @@ relationships:
 - [connect](../../../functions/src/db/Database/connect.md)
 - [run_migrations](../../../functions/src/db/Database/run_migrations.md)
 - [pool](../../../functions/src/db/Database/pool.md)
+- [flush](../../../functions/src/config/credentials/Captured/std-io-write/flush.md)
 
 # Called by
 

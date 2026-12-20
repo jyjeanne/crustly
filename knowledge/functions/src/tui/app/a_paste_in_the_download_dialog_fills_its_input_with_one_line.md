@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_paste_in_the_download_dialog_fills_its_input_with_one_line
-resource: src/tui/app.rs#L4718-L4737
+resource: src/tui/app.rs#L4751-L4770
 tags:
 - test
 visibility: private

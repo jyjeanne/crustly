@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: projects
-resource: src/db/repository/memory.rs#L569-L587
+resource: src/db/repository/memory.rs#L572-L590
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -19,6 +19,9 @@ relationships:
   - target: functions/src/llm/tools/ssrf_guard/checked_redirect_policy
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/openai/OpenAIProvider/send
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/memory/code_knowledge/CodeKnowledge/status
     resolved_by: tree-sitter
     confidence: exact
@@ -56,6 +59,7 @@ relationships:
 - [error](../../../../../../../functions/src/llm/tools/trait/ToolResult/error.md)
 - [guard](../../../../../../../functions/src/llm/tools/ssrf_guard/guard.md)
 - [checked_redirect_policy](../../../../../../../functions/src/llm/tools/ssrf_guard/checked_redirect_policy.md)
+- [send](../../../../../../../functions/src/llm/provider/openai/OpenAIProvider/send.md)
 - [status](../../../../../../../functions/src/memory/code_knowledge/CodeKnowledge/status.md)
 - [is_success](../../../../../../../functions/src/llm/provider/ollama_models/PullProgress/is_success.md)
 - [contains](../../../../../../../functions/src/memory/vector_index/VectorIndex/contains.md)

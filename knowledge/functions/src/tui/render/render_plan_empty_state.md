@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_plan_empty_state
-resource: src/tui/render.rs#L1618-L1633
+resource: src/tui/render.rs#L1630-L1645
 visibility: private
 generated:
   by: okf-rs/0.8.0

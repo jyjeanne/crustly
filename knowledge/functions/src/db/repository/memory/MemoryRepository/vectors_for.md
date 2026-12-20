@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: vectors_for
-resource: src/db/repository/memory.rs#L789-L823
+resource: src/db/repository/memory.rs#L792-L826
 generated:
   by: okf-rs/0.8.0
 relationships:

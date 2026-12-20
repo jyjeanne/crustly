@@ -10,6 +10,9 @@ relationships:
   - target: functions/src/plan/PlanTask/skip
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/llm/tools/grep/GrepTool/tool/execute
     resolved_by: tree-sitter
@@ -23,6 +26,7 @@ relationships:
 # Calls
 
 - [skip](../../../../../../functions/src/plan/PlanTask/skip.md)
+- [take](../../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 
 # Called by
 

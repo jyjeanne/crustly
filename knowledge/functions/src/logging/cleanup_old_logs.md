@@ -9,6 +9,9 @@ relationships:
   - target: functions/src/memory/code_knowledge/CodeKnowledge/exists
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/cli/cmd_logs
     resolved_by: tree-sitter
@@ -25,6 +28,7 @@ relationships:
 # Calls
 
 - [exists](../../../functions/src/memory/code_knowledge/CodeKnowledge/exists.md)
+- [is_ok](../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)
 
 # Called by
 

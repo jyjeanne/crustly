@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: recovered_tool_call_becomes_a_tool_use_block
-resource: src/llm/provider/ollama.rs#L1246-L1270
+resource: src/llm/provider/ollama.rs#L1270-L1294
 tags:
 - test
 visibility: private

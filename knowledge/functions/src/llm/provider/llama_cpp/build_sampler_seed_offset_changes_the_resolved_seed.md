@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: build_sampler_seed_offset_changes_the_resolved_seed
-resource: src/llm/provider/llama_cpp.rs#L1618-L1628
+resource: src/llm/provider/llama_cpp.rs#L1624-L1634
 tags:
 - test
 visibility: private

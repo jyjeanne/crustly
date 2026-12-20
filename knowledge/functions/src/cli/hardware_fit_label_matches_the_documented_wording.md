@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: hardware_fit_label_matches_the_documented_wording
-resource: src/cli/mod.rs#L3828-L3834
+resource: src/cli/mod.rs#L4045-L4051
 tags:
 - test
 visibility: private

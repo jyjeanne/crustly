@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: parse_keep_alive
-resource: src/llm/provider/ollama.rs#L895-L913
+resource: src/llm/provider/ollama.rs#L915-L933
 visibility: private
 generated:
   by: okf-rs/0.8.0

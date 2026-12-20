@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: resolve_llama_cpp_model_path_treats_bare_names_as_relative_to_models_dir
-resource: src/cli/mod.rs#L3838-L3848
+resource: src/cli/mod.rs#L4055-L4065
 tags:
 - test
 visibility: private

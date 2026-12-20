@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: elapsed_time_reads_naturally
-resource: src/tui/render.rs#L3998-L4002
+resource: src/tui/render.rs#L4084-L4088
 tags:
 - test
 visibility: private

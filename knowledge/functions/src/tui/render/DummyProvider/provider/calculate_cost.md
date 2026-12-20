@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: calculate_cost
-resource: src/tui/render.rs#L3168-L3170
+resource: src/tui/render.rs#L3200-L3202
 tags:
 - test
 visibility: private

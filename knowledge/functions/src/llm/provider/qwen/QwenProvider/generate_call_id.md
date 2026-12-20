@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: generate_call_id
-resource: src/llm/provider/qwen.rs#L232-L237
+resource: src/llm/provider/qwen.rs#L233-L238
 visibility: private
 generated:
   by: okf-rs/0.8.0

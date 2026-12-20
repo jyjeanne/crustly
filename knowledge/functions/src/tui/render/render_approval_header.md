@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_approval_header
-resource: src/tui/render.rs#L1710-L1762
+resource: src/tui/render.rs#L1722-L1774
 visibility: private
 generated:
   by: okf-rs/0.8.0

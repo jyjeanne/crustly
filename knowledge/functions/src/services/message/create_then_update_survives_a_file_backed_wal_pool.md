@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: create_then_update_survives_a_file_backed_wal_pool
-resource: src/services/message.rs#L244-L274
+resource: src/services/message.rs#L261-L291
 tags:
 - test
 visibility: private

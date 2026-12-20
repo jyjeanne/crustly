@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: exec_status
-resource: src/db/models.rs#L186-L188
+resource: src/db/models.rs#L190-L192
 generated:
   by: okf-rs/0.8.0
 relationships:

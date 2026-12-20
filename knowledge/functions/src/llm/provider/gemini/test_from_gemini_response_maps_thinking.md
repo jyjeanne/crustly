@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_from_gemini_response_maps_thinking
-resource: src/llm/provider/gemini.rs#L1071-L1100
+resource: src/llm/provider/gemini.rs#L1063-L1092
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_default_model
-resource: src/llm/provider/ollama.rs#L245-L248
+resource: src/llm/provider/ollama.rs#L256-L259
 generated:
   by: okf-rs/0.8.0
 relationships:

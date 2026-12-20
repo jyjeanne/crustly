@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: disabled_gemini_is_skipped_in_favour_of_the_next_provider
-resource: src/llm/provider/factory.rs#L955-L981
+resource: src/llm/provider/factory.rs#L1115-L1141
 tags:
 - test
 visibility: private

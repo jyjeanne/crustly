@@ -12,9 +12,6 @@ relationships:
   - target: functions/src/tui/highlight/get_theme
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/tui/highlight/syntect_style_to_ratatui
     resolved_by: tree-sitter
     confidence: exact
@@ -50,7 +47,6 @@ relationships:
 
 - [find_syntax](../../../../functions/src/tui/highlight/find_syntax.md)
 - [get_theme](../../../../functions/src/tui/highlight/get_theme.md)
-- [push](../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [syntect_style_to_ratatui](../../../../functions/src/tui/highlight/syntect_style_to_ratatui.md)
 
 # Called by

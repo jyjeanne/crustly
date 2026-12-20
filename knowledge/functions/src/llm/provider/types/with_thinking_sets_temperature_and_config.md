@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: with_thinking_sets_temperature_and_config
-resource: src/llm/provider/types.rs#L513-L519
+resource: src/llm/provider/types.rs#L540-L546
 tags:
 - test
 visibility: private

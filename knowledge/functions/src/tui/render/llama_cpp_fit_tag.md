@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_fit_tag
-resource: src/tui/render.rs#L2585-L2605
+resource: src/tui/render.rs#L2617-L2637
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: stream
-resource: src/llm/provider/factory.rs#L91-L112
+resource: src/llm/provider/factory.rs#L92-L113
 visibility: private
 generated:
   by: okf-rs/0.8.0

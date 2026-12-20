@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: system_prompt_with_env_is_none_when_no_prompt_is_set
-resource: src/llm/agent/service.rs#L2123-L2126
+resource: src/llm/agent/service.rs#L2265-L2268
 tags:
 - test
 visibility: private

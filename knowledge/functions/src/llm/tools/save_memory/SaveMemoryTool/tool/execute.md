@@ -19,9 +19,6 @@ relationships:
   - target: functions/src/llm/tools/save_memory/append_fact
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/tools/trait/ToolResult/success
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -68,7 +65,6 @@ relationships:
 - [error](../../../../../../../functions/src/llm/tools/trait/ToolResult/error.md)
 - [memory_path](../../../../../../../functions/src/llm/tools/save_memory/memory_path.md)
 - [append_fact](../../../../../../../functions/src/llm/tools/save_memory/append_fact.md)
-- [write](../../../../../../../functions/src/memory/project/write.md)
 - [success](../../../../../../../functions/src/llm/tools/trait/ToolResult/success.md)
 - [with_metadata](../../../../../../../functions/src/llm/tools/trait/ToolResult/with_metadata.md)
 

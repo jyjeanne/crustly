@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: token_count_empty_string
-resource: src/llm/agent/context.rs#L381-L383
+resource: src/llm/agent/context.rs#L386-L388
 tags:
 - test
 visibility: private

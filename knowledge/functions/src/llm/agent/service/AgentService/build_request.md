@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: build_request
-resource: src/llm/agent/service.rs#L1080-L1095
+resource: src/llm/agent/service.rs#L1159-L1176
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -22,6 +22,9 @@ relationships:
   - target: functions/src/llm/provider/types/LLMRequest/with_tools
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/prefix/PrefixTracker/observe
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/llm/agent/service/AgentService/prepare_message_context
     resolved_by: tree-sitter
@@ -36,7 +39,7 @@ relationships:
 
 # Signature
 
-`fn build_request( model_name: &str, context: &AgentContext, tools: &RequestTools, max_tokens: u32, ) -> LLMRequest`
+`fn build_request( &self, model_name: &str, context: &AgentContext, tools: &RequestTools, max_tokens: u32, ) -> LLMRequest`
 
 # Calls
 
@@ -45,6 +48,7 @@ relationships:
 - [effective_system_prompt](../../../../../../functions/src/llm/agent/context/AgentContext/effective_system_prompt.md)
 - [with_system](../../../../../../functions/src/llm/provider/types/LLMRequest/with_system.md)
 - [with_tools](../../../../../../functions/src/llm/provider/types/LLMRequest/with_tools.md)
+- [observe](../../../../../../functions/src/llm/agent/prefix/PrefixTracker/observe.md)
 
 # Called by
 

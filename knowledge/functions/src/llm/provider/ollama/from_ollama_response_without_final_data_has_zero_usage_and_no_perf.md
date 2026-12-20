@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: from_ollama_response_without_final_data_has_zero_usage_and_no_perf
-resource: src/llm/provider/ollama.rs#L1327-L1337
+resource: src/llm/provider/ollama.rs#L1352-L1362
 tags:
 - test
 visibility: private

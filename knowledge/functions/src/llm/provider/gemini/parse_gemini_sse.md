@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: parse_gemini_sse
-resource: src/llm/provider/gemini.rs#L418-L544
+resource: src/llm/provider/gemini.rs#L419-L545
 visibility: private
 generated:
   by: okf-rs/0.8.0

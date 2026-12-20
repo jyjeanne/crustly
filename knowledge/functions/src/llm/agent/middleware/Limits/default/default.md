@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default
-resource: src/llm/agent/middleware.rs#L388-L394
+resource: src/llm/agent/middleware.rs#L391-L397
 visibility: private
 generated:
   by: okf-rs/0.8.0

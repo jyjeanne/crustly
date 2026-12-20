@@ -9,9 +9,6 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/agent/project_memory/load_project_notes
     resolved_by: tree-sitter
     confidence: exact
@@ -26,6 +23,5 @@ relationships:
 
 # Calls
 
-- [write](../../../../../functions/src/memory/project/write.md)
 - [load_project_notes](../../../../../functions/src/llm/agent/project_memory/load_project_notes.md)
 - [token_count](../../../../../functions/src/llm/agent/context/token_count.md)

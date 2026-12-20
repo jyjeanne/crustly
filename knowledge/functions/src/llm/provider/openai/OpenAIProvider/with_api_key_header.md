@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_api_key_header
-resource: src/llm/provider/openai.rs#L138-L141
+resource: src/llm/provider/openai.rs#L293-L296
 generated:
   by: okf-rs/0.8.0
 relationships:

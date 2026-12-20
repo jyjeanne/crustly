@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default_model
-resource: src/llm/provider/gemini.rs#L666-L670
+resource: src/llm/provider/gemini.rs#L658-L662
 visibility: private
 generated:
   by: okf-rs/0.8.0

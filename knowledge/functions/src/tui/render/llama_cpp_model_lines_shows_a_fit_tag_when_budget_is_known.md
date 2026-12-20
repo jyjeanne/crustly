@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_model_lines_shows_a_fit_tag_when_budget_is_known
-resource: src/tui/render.rs#L3560-L3568
+resource: src/tui/render.rs#L3592-L3600
 tags:
 - test
 visibility: private

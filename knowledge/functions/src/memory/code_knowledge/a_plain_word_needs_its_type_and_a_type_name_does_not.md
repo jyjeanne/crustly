@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_plain_word_needs_its_type_and_a_type_name_does_not
-resource: src/memory/code_knowledge.rs#L728-L738
+resource: src/memory/code_knowledge.rs#L729-L739
 tags:
 - test
 visibility: private

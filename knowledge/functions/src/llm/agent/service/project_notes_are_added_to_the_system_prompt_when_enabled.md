@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: project_notes_are_added_to_the_system_prompt_when_enabled
-resource: src/llm/agent/service.rs#L3440-L3473
+resource: src/llm/agent/service.rs#L3647-L3680
 tags:
 - test
 visibility: private
@@ -9,9 +9,6 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/agent/service/test_context
     resolved_by: tree-sitter
     confidence: exact
@@ -53,7 +50,6 @@ relationships:
 
 # Calls
 
-- [write](../../../../../functions/src/memory/project/write.md)
 - [test_context](../../../../../functions/src/llm/agent/service/test_context.md)
 - [session_for](../../../../../functions/src/llm/agent/service/session_for.md)
 - [new](../../../../../functions/src/llm/agent/service/ScriptedProvider/new.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_logs
-resource: src/cli/mod.rs#L3111-L3273
+resource: src/cli/mod.rs#L3328-L3490
 visibility: private
 generated:
   by: okf-rs/0.8.0

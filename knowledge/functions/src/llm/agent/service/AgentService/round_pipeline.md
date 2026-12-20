@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: round_pipeline
-resource: src/llm/agent/service.rs#L1025-L1046
+resource: src/llm/agent/service.rs#L1098-L1125
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -22,6 +22,9 @@ relationships:
   - target: functions/src/llm/tools/registry/ToolRegistry/has_tool
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/middleware/EditClaimGuard/new
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/agent/middleware/Verification/detect_command
     resolved_by: tree-sitter
     confidence: exact
@@ -45,6 +48,7 @@ relationships:
 - [new](../../../../../../functions/src/llm/agent/middleware/LoopGuard/new.md)
 - [exposes](../../../../../../functions/src/llm/agent/tool_profile/ToolSelection/exposes.md)
 - [has_tool](../../../../../../functions/src/llm/tools/registry/ToolRegistry/has_tool.md)
+- [new](../../../../../../functions/src/llm/agent/middleware/EditClaimGuard/new.md)
 - [detect_command](../../../../../../functions/src/llm/agent/middleware/Verification/detect_command.md)
 - [new](../../../../../../functions/src/llm/agent/middleware/Verification/new.md)
 

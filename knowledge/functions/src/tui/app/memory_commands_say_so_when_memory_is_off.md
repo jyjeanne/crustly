@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memory_commands_say_so_when_memory_is_off
-resource: src/tui/app.rs#L6111-L6118
+resource: src/tui/app.rs#L6144-L6151
 tags:
 - test
 visibility: private

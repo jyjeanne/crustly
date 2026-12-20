@@ -7,11 +7,11 @@ generated:
 relationships:
   called_by:
   - target: functions/src/llm/agent/service/tool_round/AgentService/execute_tool_round
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/agent/tool_profile/full_exposes_everything
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
 ---
 
 # Signature

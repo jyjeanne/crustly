@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: commands_paths_and_common_words_are_left_out
-resource: src/memory/code_knowledge.rs#L754-L761
+resource: src/memory/code_knowledge.rs#L755-L762
 tags:
 - test
 visibility: private

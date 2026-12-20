@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_sampling_defaults_unrecognized_model_name_is_conservative
-resource: src/llm/provider/qwen.rs#L2870-L2878
+resource: src/llm/provider/qwen.rs#L2883-L2891
 tags:
 - test
 visibility: private

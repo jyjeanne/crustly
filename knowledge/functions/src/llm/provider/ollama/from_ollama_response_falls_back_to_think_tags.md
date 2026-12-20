@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: from_ollama_response_falls_back_to_think_tags
-resource: src/llm/provider/ollama.rs#L1461-L1478
+resource: src/llm/provider/ollama.rs#L1490-L1507
 tags:
 - test
 visibility: private

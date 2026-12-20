@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_parse_gemini_sse_max_tokens
-resource: src/llm/provider/gemini.rs#L1362-L1370
+resource: src/llm/provider/gemini.rs#L1354-L1362
 tags:
 - test
 visibility: private

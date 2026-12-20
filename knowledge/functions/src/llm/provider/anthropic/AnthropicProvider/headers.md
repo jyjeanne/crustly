@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: headers
-resource: src/llm/provider/anthropic.rs#L61-L83
+resource: src/llm/provider/anthropic.rs#L62-L84
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: the_router_picks_the_model_for_the_request
-resource: src/llm/agent/service.rs#L4059-L4104
+resource: src/llm/agent/service.rs#L4266-L4311
 tags:
 - test
 visibility: private

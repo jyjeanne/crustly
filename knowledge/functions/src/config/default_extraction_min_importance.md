@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_extraction_min_importance
-resource: src/config/mod.rs#L308-L310
+resource: src/config/mod.rs#L312-L314
 visibility: private
 generated:
   by: okf-rs/0.8.0

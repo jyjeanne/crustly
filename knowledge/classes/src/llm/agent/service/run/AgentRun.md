@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: AgentRun
-resource: src/llm/agent/service/run.rs#L32-L45
+resource: src/llm/agent/service/run.rs#L32-L47
 generated:
   by: okf-rs/0.8.0
 ---

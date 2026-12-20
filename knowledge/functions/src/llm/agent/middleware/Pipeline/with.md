@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with
-resource: src/llm/agent/middleware.rs#L103-L106
+resource: src/llm/agent/middleware.rs#L106-L109
 generated:
   by: okf-rs/0.8.0
 relationships:

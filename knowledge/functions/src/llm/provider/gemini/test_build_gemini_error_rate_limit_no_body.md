@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_build_gemini_error_rate_limit_no_body
-resource: src/llm/provider/gemini.rs#L1255-L1258
+resource: src/llm/provider/gemini.rs#L1247-L1250
 tags:
 - test
 visibility: private

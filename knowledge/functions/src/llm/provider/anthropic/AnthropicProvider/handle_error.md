@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_error
-resource: src/llm/provider/anthropic.rs#L129-L186
+resource: src/llm/provider/anthropic.rs#L130-L187
 visibility: private
 generated:
   by: okf-rs/0.8.0

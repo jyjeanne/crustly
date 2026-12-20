@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_llama_cpp_models
-resource: src/tui/render.rs#L2762-L2883
+resource: src/tui/render.rs#L2794-L2915
 visibility: private
 generated:
   by: okf-rs/0.8.0

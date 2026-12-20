@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: text_arrives_before_the_response_is_complete
-resource: src/llm/provider/ollama.rs#L1820-L1882
+resource: src/llm/provider/ollama.rs#L1851-L1913
 tags:
 - test
 visibility: private
@@ -27,10 +27,10 @@ relationships:
   - target: functions/src/tui/events/EventHandler/next
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/provider/types/Message/user
+  - target: functions/src/llm/provider/openai/OpenAIProvider/send
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/provider/ollama/stop_reason
+  - target: functions/src/llm/provider/types/Message/user
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -47,5 +47,5 @@ relationships:
 - [new](../../../../../functions/src/llm/provider/types/LLMRequest/new.md)
 - [stream](../../../../../functions/src/llm/provider/ollama/OllamaProvider/provider/stream.md)
 - [next](../../../../../functions/src/tui/events/EventHandler/next.md)
+- [send](../../../../../functions/src/llm/provider/openai/OpenAIProvider/send.md)
 - [user](../../../../../functions/src/llm/provider/types/Message/user.md)
-- [stop_reason](../../../../../functions/src/llm/provider/ollama/stop_reason.md)

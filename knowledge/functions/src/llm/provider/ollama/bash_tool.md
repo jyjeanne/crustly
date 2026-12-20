@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: bash_tool
-resource: src/llm/provider/ollama.rs#L1223-L1233
+resource: src/llm/provider/ollama.rs#L1247-L1257
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: push_fallback_or_text
-resource: src/llm/provider/qwen.rs#L954-L981
+resource: src/llm/provider/qwen.rs#L955-L982
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: try_build_constrained_sampler
-resource: src/llm/provider/llama_cpp.rs#L1324-L1334
+resource: src/llm/provider/llama_cpp.rs#L1326-L1336
 visibility: private
 generated:
   by: okf-rs/0.8.0

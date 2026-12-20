@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: format_param_count
-resource: src/tui/render.rs#L2556-L2566
+resource: src/tui/render.rs#L2588-L2598
 visibility: private
 generated:
   by: okf-rs/0.8.0

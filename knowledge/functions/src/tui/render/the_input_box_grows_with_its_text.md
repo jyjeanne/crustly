@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: the_input_box_grows_with_its_text
-resource: src/tui/render.rs#L3978-L3985
+resource: src/tui/render.rs#L4064-L4071
 tags:
 - test
 visibility: private

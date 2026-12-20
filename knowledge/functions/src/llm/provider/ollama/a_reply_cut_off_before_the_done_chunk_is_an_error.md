@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_reply_cut_off_before_the_done_chunk_is_an_error
-resource: src/llm/provider/ollama.rs#L1930-L1966
+resource: src/llm/provider/ollama.rs#L1961-L1997
 tags:
 - test
 visibility: private
@@ -21,6 +21,9 @@ relationships:
   - target: functions/src/llm/provider/ollama/OllamaProvider/provider/stream
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/provider/openai/OpenAIProvider/send
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/tui/events/EventHandler/next
     resolved_by: tree-sitter
     confidence: exact
@@ -42,6 +45,7 @@ relationships:
 - [new](../../../../../functions/src/llm/provider/ollama/OllamaProvider/new.md)
 - [new](../../../../../functions/src/llm/provider/types/LLMRequest/new.md)
 - [stream](../../../../../functions/src/llm/provider/ollama/OllamaProvider/provider/stream.md)
+- [send](../../../../../functions/src/llm/provider/openai/OpenAIProvider/send.md)
 - [next](../../../../../functions/src/tui/events/EventHandler/next.md)
 - [user](../../../../../functions/src/llm/provider/types/Message/user.md)
 - [contains](../../../../../functions/src/memory/vector_index/VectorIndex/contains.md)

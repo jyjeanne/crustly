@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: AgentProfileConfig
-resource: src/config/mod.rs#L523-L540
+resource: src/config/mod.rs#L527-L544
 generated:
   by: okf-rs/0.8.0
 ---

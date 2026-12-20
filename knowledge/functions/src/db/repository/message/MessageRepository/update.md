@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: update
-resource: src/db/repository/message.rs#L127-L149
+resource: src/db/repository/message.rs#L128-L150
 generated:
   by: okf-rs/0.8.0
 relationships:

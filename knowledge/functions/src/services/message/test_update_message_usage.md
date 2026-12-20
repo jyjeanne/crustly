@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_update_message_usage
-resource: src/services/message.rs#L340-L363
+resource: src/services/message.rs#L357-L380
 tags:
 - test
 visibility: private

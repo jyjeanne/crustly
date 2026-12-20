@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: set_ollama_host
-resource: src/tui/app.rs#L819-L821
+resource: src/tui/app.rs#L828-L830
 generated:
   by: okf-rs/0.8.0
 relationships:

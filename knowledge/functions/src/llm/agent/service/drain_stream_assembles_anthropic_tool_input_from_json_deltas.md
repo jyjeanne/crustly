@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: drain_stream_assembles_anthropic_tool_input_from_json_deltas
-resource: src/llm/agent/service.rs#L2426-L2489
+resource: src/llm/agent/service.rs#L2569-L2632
 tags:
 - test
 visibility: private

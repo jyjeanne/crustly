@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: approval_dialog_area
-resource: src/tui/render.rs#L1687-L1707
+resource: src/tui/render.rs#L1699-L1719
 visibility: private
 generated:
   by: okf-rs/0.8.0

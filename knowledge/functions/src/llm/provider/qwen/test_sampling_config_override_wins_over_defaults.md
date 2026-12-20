@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_sampling_config_override_wins_over_defaults
-resource: src/llm/provider/qwen.rs#L2513-L2525
+resource: src/llm/provider/qwen.rs#L2526-L2538
 tags:
 - test
 visibility: private

@@ -27,6 +27,9 @@ relationships:
   - target: functions/src/llm/agent/service/AgentService/send_message
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -41,3 +44,4 @@ relationships:
 - [new](../../../functions/src/services/session/SessionService/new.md)
 - [create_session](../../../functions/src/services/session/SessionService/create_session.md)
 - [send_message](../../../functions/src/llm/agent/service/AgentService/send_message.md)
+- [is_ok](../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)

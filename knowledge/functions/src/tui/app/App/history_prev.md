@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: history_prev
-resource: src/tui/app.rs#L614-L633
+resource: src/tui/app.rs#L623-L642
 visibility: private
 generated:
   by: okf-rs/0.8.0

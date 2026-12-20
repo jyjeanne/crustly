@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: plural
-resource: src/tui/app.rs#L338-L344
+resource: src/tui/app.rs#L347-L353
 visibility: private
 generated:
   by: okf-rs/0.8.0

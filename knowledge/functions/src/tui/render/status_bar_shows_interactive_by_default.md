@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: status_bar_shows_interactive_by_default
-resource: src/tui/render.rs#L3302-L3308
+resource: src/tui/render.rs#L3334-L3340
 tags:
 - test
 visibility: private

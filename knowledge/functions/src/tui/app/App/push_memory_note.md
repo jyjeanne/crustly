@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: push_memory_note
-resource: src/tui/app.rs#L1687-L1701
+resource: src/tui/app.rs#L1697-L1711
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_from_qwen_response_stray_closing_tag_before_real_call_does_not_loop_forever
-resource: src/llm/provider/qwen.rs#L2282-L2321
+resource: src/llm/provider/qwen.rs#L2295-L2334
 tags:
 - test
 visibility: private

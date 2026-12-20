@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: is_failover_error
-resource: src/llm/provider/factory.rs#L56-L63
+resource: src/llm/provider/factory.rs#L57-L64
 visibility: private
 generated:
   by: okf-rs/0.8.0

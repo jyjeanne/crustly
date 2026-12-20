@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_supported_models_includes_ornith
-resource: src/llm/provider/ollama.rs#L1099-L1103
+resource: src/llm/provider/ollama.rs#L1121-L1125
 tags:
 - test
 visibility: private

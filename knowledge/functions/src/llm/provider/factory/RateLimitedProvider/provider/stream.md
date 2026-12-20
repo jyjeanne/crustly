@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: stream
-resource: src/llm/provider/factory.rs#L595-L597
+resource: src/llm/provider/factory.rs#L755-L757
 tags:
 - test
 visibility: private

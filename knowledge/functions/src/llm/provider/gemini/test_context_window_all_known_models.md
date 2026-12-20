@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_context_window_all_known_models
-resource: src/llm/provider/gemini.rs#L1182-L1200
+resource: src/llm/provider/gemini.rs#L1174-L1192
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: configure_qwen_explicit_tool_parser_overrides_coder_next_auto_selection
-resource: src/llm/provider/factory.rs#L1193-L1214
+resource: src/llm/provider/factory.rs#L1353-L1374
 tags:
 - test
 visibility: private

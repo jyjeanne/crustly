@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_message_new
-resource: src/db/models.rs#L420-L429
+resource: src/db/models.rs#L431-L440
 tags:
 - test
 visibility: private

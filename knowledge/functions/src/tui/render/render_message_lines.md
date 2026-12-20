@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_message_lines
-resource: src/tui/render.rs#L429-L484
+resource: src/tui/render.rs#L441-L496
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -17,9 +17,6 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/tui/render/render_perf_footer
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
     resolved_by: tree-sitter
     confidence: exact
   called_by:
@@ -41,7 +38,6 @@ relationships:
 - [parse_plain_text](../../../../functions/src/tui/markdown/parse_plain_text.md)
 - [parse_markdown](../../../../functions/src/tui/markdown/parse_markdown.md)
 - [render_perf_footer](../../../../functions/src/tui/render/render_perf_footer.md)
-- [push](../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 
 # Called by
 

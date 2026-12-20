@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: gemini_role
-resource: src/llm/provider/gemini.rs#L405-L410
+resource: src/llm/provider/gemini.rs#L406-L411
 visibility: private
 generated:
   by: okf-rs/0.8.0

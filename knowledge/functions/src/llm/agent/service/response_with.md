@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: response_with
-resource: src/llm/agent/service.rs#L1946-L1959
+resource: src/llm/agent/service.rs#L2088-L2101
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_episodic_budget
-resource: src/config/mod.rs#L612-L614
+resource: src/config/mod.rs#L616-L618
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: list_for_project
-resource: src/db/repository/memory.rs#L517-L536
+resource: src/db/repository/memory.rs#L520-L539
 generated:
   by: okf-rs/0.8.0
 relationships:

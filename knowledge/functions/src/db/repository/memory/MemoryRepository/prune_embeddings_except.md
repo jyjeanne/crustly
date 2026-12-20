@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: prune_embeddings_except
-resource: src/db/repository/memory.rs#L841-L849
+resource: src/db/repository/memory.rs#L844-L852
 generated:
   by: okf-rs/0.8.0
 relationships:

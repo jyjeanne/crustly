@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_tool_profile
-resource: src/llm/agent/service.rs#L705-L709
+resource: src/llm/agent/service.rs#L772-L776
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -21,6 +21,9 @@ relationships:
   - target: functions/src/llm/agent/service/subagents/ChildTemplate/build
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/strata_agentic_test/run_once
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -34,3 +37,4 @@ relationships:
 - [auto_profile_sends_every_tool_on_a_large_window](../../../../../../functions/src/llm/agent/service/auto_profile_sends_every_tool_on_a_large_window.md)
 - [the_router_picks_the_model_for_the_request](../../../../../../functions/src/llm/agent/service/the_router_picks_the_model_for_the_request.md)
 - [build](../../../../../../functions/src/llm/agent/service/subagents/ChildTemplate/build.md)
+- [run_once](../../../../../../functions/tests/strata_agentic_test/run_once.md)

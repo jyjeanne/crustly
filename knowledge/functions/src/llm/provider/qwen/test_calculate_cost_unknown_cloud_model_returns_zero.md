@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_calculate_cost_unknown_cloud_model_returns_zero
-resource: src/llm/provider/qwen.rs#L2394-L2397
+resource: src/llm/provider/qwen.rs#L2407-L2410
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: promote
-resource: src/db/repository/memory.rs#L692-L705
+resource: src/db/repository/memory.rs#L695-L708
 generated:
   by: okf-rs/0.8.0
 relationships:

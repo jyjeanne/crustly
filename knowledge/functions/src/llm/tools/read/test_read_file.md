@@ -9,6 +9,9 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
+  - target: functions/src/config/credentials/Captured/std-io-write/flush
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/tools/trait/ToolExecutionContext/new
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -26,6 +29,7 @@ relationships:
 
 # Calls
 
+- [flush](../../../../../functions/src/config/credentials/Captured/std-io-write/flush.md)
 - [new](../../../../../functions/src/llm/tools/trait/ToolExecutionContext/new.md)
 - [with_working_directory](../../../../../functions/src/llm/tools/trait/ToolExecutionContext/with_working_directory.md)
 - [execute](../../../../../functions/src/llm/tools/read/ReadTool/tool/execute.md)

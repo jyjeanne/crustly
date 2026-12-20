@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: streaming_plain_text_roundtrips_without_tool_calls
-resource: src/llm/provider/qwen.rs#L1966-L1988
+resource: src/llm/provider/qwen.rs#L1979-L2001
 tags:
 - test
 visibility: private

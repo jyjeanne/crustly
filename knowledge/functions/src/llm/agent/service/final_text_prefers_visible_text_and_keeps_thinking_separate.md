@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: final_text_prefers_visible_text_and_keeps_thinking_separate
-resource: src/llm/agent/service.rs#L2008-L2024
+resource: src/llm/agent/service.rs#L2150-L2166
 tags:
 - test
 visibility: private

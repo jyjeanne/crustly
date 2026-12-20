@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: plain_textarea
-resource: src/tui/app.rs#L357-L361
+resource: src/tui/app.rs#L366-L370
 visibility: private
 generated:
   by: okf-rs/0.8.0

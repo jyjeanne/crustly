@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_ollama_command_parses
-resource: src/cli/mod.rs#L3492-L3500
+resource: src/cli/mod.rs#L3709-L3717
 tags:
 - test
 visibility: private

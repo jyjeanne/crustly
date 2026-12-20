@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: build_gemini_error
-resource: src/llm/provider/gemini.rs#L361-L403
+resource: src/llm/provider/gemini.rs#L362-L404
 visibility: private
 generated:
   by: okf-rs/0.8.0

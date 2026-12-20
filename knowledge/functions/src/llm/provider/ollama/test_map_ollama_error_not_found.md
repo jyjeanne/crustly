@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_map_ollama_error_not_found
-resource: src/llm/provider/ollama.rs#L1163-L1168
+resource: src/llm/provider/ollama.rs#L1186-L1191
 tags:
 - test
 visibility: private

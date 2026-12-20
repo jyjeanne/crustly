@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: count
-resource: src/config/secrets.rs#L287-L302
+resource: src/config/secrets.rs#L266-L281
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_sampling_explicit_request_top_p_wins
-resource: src/llm/provider/qwen.rs#L2500-L2507
+resource: src/llm/provider/qwen.rs#L2513-L2520
 tags:
 - test
 visibility: private

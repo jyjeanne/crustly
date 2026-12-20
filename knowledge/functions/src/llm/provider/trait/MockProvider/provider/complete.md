@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: complete
-resource: src/llm/provider/trait.rs#L97-L99
+resource: src/llm/provider/trait.rs#L104-L106
 tags:
 - test
 visibility: private

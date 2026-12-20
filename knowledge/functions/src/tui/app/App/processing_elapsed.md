@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: processing_elapsed
-resource: src/tui/app.rs#L749-L753
+resource: src/tui/app.rs#L758-L762
 generated:
   by: okf-rs/0.8.0
 relationships:

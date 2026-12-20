@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: GeminiFunctionCall
-resource: src/llm/provider/gemini.rs#L790-L794
+resource: src/llm/provider/gemini.rs#L782-L786
 visibility: private
 generated:
   by: okf-rs/0.8.0

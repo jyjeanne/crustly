@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: find_after_returns_an_absolute_offset_not_a_relative_one
-resource: src/llm/provider/qwen.rs#L1897-L1902
+resource: src/llm/provider/qwen.rs#L1910-L1915
 tags:
 - test
 visibility: private

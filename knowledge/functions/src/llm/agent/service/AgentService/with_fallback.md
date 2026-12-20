@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_fallback
-resource: src/llm/agent/service.rs#L606-L609
+resource: src/llm/agent/service.rs#L673-L676
 generated:
   by: okf-rs/0.8.0
 relationships:

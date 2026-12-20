@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_from_qwen_response_drops_truncated_trailing_hermes_tag_from_display
-resource: src/llm/provider/qwen.rs#L2217-L2272
+resource: src/llm/provider/qwen.rs#L2230-L2285
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: sub_agent_tool_calls_are_approved_through_the_parent_s_prompt
-resource: src/llm/agent/service.rs#L3692-L3736
+resource: src/llm/agent/service.rs#L3899-L3943
 tags:
 - test
 visibility: private
@@ -39,9 +39,6 @@ relationships:
   - target: functions/src/llm/agent/service/text_reply
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/tool_results
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/agent/service/ScriptedProvider/requests
     resolved_by: tree-sitter
     confidence: exact
@@ -66,6 +63,5 @@ relationships:
 - [send_message_with_tools](../../../../../functions/src/llm/agent/service/AgentService/send_message_with_tools.md)
 - [tool_call](../../../../../functions/src/llm/agent/service/tool_call.md)
 - [text_reply](../../../../../functions/src/llm/agent/service/text_reply.md)
-- [tool_results](../../../../../functions/src/llm/agent/service/tool_results.md)
 - [requests](../../../../../functions/src/llm/agent/service/ScriptedProvider/requests.md)
 - [contains](../../../../../functions/src/memory/vector_index/VectorIndex/contains.md)

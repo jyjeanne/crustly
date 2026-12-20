@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: is_parallelizable
-resource: src/llm/agent/service.rs#L166-L179
+resource: src/llm/agent/service.rs#L167-L180
 generated:
   by: okf-rs/0.8.0
 relationships:

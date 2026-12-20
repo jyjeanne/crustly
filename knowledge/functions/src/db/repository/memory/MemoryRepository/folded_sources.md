@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: folded_sources
-resource: src/db/repository/memory.rs#L416-L428
+resource: src/db/repository/memory.rs#L419-L431
 generated:
   by: okf-rs/0.8.0
 relationships:

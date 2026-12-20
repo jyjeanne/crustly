@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/llm/agent/service.rs#L75-L78
+resource: src/llm/agent/service.rs#L76-L79
 visibility: private
 generated:
   by: okf-rs/0.8.0

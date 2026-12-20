@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: verification_sends_the_model_back_to_check_its_edit
-resource: src/llm/agent/service.rs#L3305-L3341
+resource: src/llm/agent/service.rs#L3448-L3484
 tags:
 - test
 visibility: private
@@ -9,9 +9,6 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/agent/service/test_context
     resolved_by: tree-sitter
     confidence: exact
@@ -42,9 +39,6 @@ relationships:
   - target: functions/src/llm/agent/service/ScriptedProvider/requests
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/last_user_text
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/agent/service/tool_call
     resolved_by: tree-sitter
     confidence: exact
@@ -59,7 +53,6 @@ relationships:
 
 # Calls
 
-- [write](../../../../../functions/src/memory/project/write.md)
 - [test_context](../../../../../functions/src/llm/agent/service/test_context.md)
 - [session_for](../../../../../functions/src/llm/agent/service/session_for.md)
 - [new](../../../../../functions/src/llm/agent/service/ScriptedProvider/new.md)
@@ -70,6 +63,5 @@ relationships:
 - [with_verification](../../../../../functions/src/llm/agent/service/AgentService/with_verification.md)
 - [send_message_with_tools](../../../../../functions/src/llm/agent/service/AgentService/send_message_with_tools.md)
 - [requests](../../../../../functions/src/llm/agent/service/ScriptedProvider/requests.md)
-- [last_user_text](../../../../../functions/src/llm/agent/service/last_user_text.md)
 - [tool_call](../../../../../functions/src/llm/agent/service/tool_call.md)
 - [text_reply](../../../../../functions/src/llm/agent/service/text_reply.md)

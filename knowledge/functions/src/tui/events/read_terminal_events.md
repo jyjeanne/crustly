@@ -7,6 +7,9 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
+  - target: functions/tests/strata_agentic_test/Workspace/read
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/tui/events/is_text_press
     resolved_by: tree-sitter
     confidence: exact
@@ -25,6 +28,7 @@ relationships:
 
 # Calls
 
+- [read](../../../../functions/tests/strata_agentic_test/Workspace/read.md)
 - [is_text_press](../../../../functions/src/tui/events/is_text_press.md)
 - [coalesce_input](../../../../functions/src/tui/events/coalesce_input.md)
 

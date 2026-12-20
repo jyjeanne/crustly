@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ferris_works_while_the_model_thinks
-resource: src/tui/render.rs#L3966-L3975
+resource: src/tui/render.rs#L4052-L4061
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: signature_distinguishes_same_tool_different_args
-resource: src/llm/agent/service.rs#L1857-L1872
+resource: src/llm/agent/service.rs#L1999-L2014
 tags:
 - test
 visibility: private

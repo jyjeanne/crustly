@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_settings
-resource: src/tui/render.rs#L1660-L1682
+resource: src/tui/render.rs#L1672-L1694
 visibility: private
 generated:
   by: okf-rs/0.8.0

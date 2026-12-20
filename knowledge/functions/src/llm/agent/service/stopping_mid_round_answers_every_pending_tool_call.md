@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: stopping_mid_round_answers_every_pending_tool_call
-resource: src/llm/agent/service.rs#L3161-L3202
+resource: src/llm/agent/service.rs#L3304-L3345
 tags:
 - test
 visibility: private
@@ -42,13 +42,7 @@ relationships:
   - target: functions/src/llm/agent/service/ScriptedProvider/requests
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/middleware/call
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/agent/service/text_reply
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/llm/agent/service/last_user_text
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -70,6 +64,4 @@ relationships:
 - [with_auto_approve_tools](../../../../../functions/src/llm/agent/service/AgentService/with_auto_approve_tools.md)
 - [send_message_with_tools](../../../../../functions/src/llm/agent/service/AgentService/send_message_with_tools.md)
 - [requests](../../../../../functions/src/llm/agent/service/ScriptedProvider/requests.md)
-- [call](../../../../../functions/src/llm/agent/middleware/call.md)
 - [text_reply](../../../../../functions/src/llm/agent/service/text_reply.md)
-- [last_user_text](../../../../../functions/src/llm/agent/service/last_user_text.md)

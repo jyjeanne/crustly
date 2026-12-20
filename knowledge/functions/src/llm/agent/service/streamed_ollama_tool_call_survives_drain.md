@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: streamed_ollama_tool_call_survives_drain
-resource: src/llm/agent/service.rs#L2323-L2368
+resource: src/llm/agent/service.rs#L2465-L2510
 tags:
 - test
 visibility: private

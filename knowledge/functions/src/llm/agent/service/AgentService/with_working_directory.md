@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_working_directory
-resource: src/llm/agent/service.rs#L768-L771
+resource: src/llm/agent/service.rs#L835-L838
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -39,10 +39,28 @@ relationships:
   - target: functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/agent/service/prefix_plain_turns_only_extend_the_prompt
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/prefix_tool_rounds_extend_but_are_replayed_as_a_summary
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/prefix_the_recall_block_is_not_replayed
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/prefix_a_new_progress_log_changes_the_system_prompt
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/agent/service/prefix_the_final_answer_after_the_round_limit_drops_the_tools
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/agent/service/without_memory_the_user_turn_is_unchanged
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/llm/agent/service/subagents/ChildTemplate/build
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/tests/strata_agentic_test/run_once
     resolved_by: tree-sitter-receiver
     confidence: semantic
 ---
@@ -64,5 +82,11 @@ relationships:
 - [sub_agents_run_one_at_a_time_by_default](../../../../../../functions/src/llm/agent/service/sub_agents_run_one_at_a_time_by_default.md)
 - [a_running_sub_agent_can_be_cancelled](../../../../../../functions/src/llm/agent/service/a_running_sub_agent_can_be_cancelled.md)
 - [recall_block_reaches_the_model_but_not_the_database](../../../../../../functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database.md)
+- [prefix_plain_turns_only_extend_the_prompt](../../../../../../functions/src/llm/agent/service/prefix_plain_turns_only_extend_the_prompt.md)
+- [prefix_tool_rounds_extend_but_are_replayed_as_a_summary](../../../../../../functions/src/llm/agent/service/prefix_tool_rounds_extend_but_are_replayed_as_a_summary.md)
+- [prefix_the_recall_block_is_not_replayed](../../../../../../functions/src/llm/agent/service/prefix_the_recall_block_is_not_replayed.md)
+- [prefix_a_new_progress_log_changes_the_system_prompt](../../../../../../functions/src/llm/agent/service/prefix_a_new_progress_log_changes_the_system_prompt.md)
+- [prefix_the_final_answer_after_the_round_limit_drops_the_tools](../../../../../../functions/src/llm/agent/service/prefix_the_final_answer_after_the_round_limit_drops_the_tools.md)
 - [without_memory_the_user_turn_is_unchanged](../../../../../../functions/src/llm/agent/service/without_memory_the_user_turn_is_unchanged.md)
 - [build](../../../../../../functions/src/llm/agent/service/subagents/ChildTemplate/build.md)
+- [run_once](../../../../../../functions/tests/strata_agentic_test/run_once.md)

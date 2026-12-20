@@ -10,6 +10,9 @@ relationships:
   - target: functions/src/tui/events/EventHandler/next
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/prefix/PrefixChange/kind
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/plan/PlanTask/skip
     resolved_by: tree-sitter
     confidence: exact
@@ -26,6 +29,7 @@ relationships:
 # Calls
 
 - [next](../../../../../functions/src/tui/events/EventHandler/next.md)
+- [kind](../../../../../functions/src/llm/agent/prefix/PrefixChange/kind.md)
 - [skip](../../../../../functions/src/plan/PlanTask/skip.md)
 
 # Called by

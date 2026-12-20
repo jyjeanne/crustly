@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_sampling_defaults_dashscope_omits_vendor_extensions
-resource: src/llm/provider/qwen.rs#L2487-L2495
+resource: src/llm/provider/qwen.rs#L2500-L2508
 tags:
 - test
 visibility: private

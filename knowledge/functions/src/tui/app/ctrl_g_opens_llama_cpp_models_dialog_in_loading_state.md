@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ctrl_g_opens_llama_cpp_models_dialog_in_loading_state
-resource: src/tui/app.rs#L5337-L5352
+resource: src/tui/app.rs#L5370-L5385
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_new_session_costs_zero_not_minus_zero
-resource: src/tui/render.rs#L4005-L4010
+resource: src/tui/render.rs#L4091-L4096
 tags:
 - test
 visibility: private

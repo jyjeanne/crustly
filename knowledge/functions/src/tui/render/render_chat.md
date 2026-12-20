@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_chat
-resource: src/tui/render.rs#L597-L649
+resource: src/tui/render.rs#L609-L661
 visibility: private
 generated:
   by: okf-rs/0.8.0

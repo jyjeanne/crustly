@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ctrl_o_opens_model_info_panel_and_esc_closes_it
-resource: src/tui/app.rs#L5151-L5162
+resource: src/tui/app.rs#L5184-L5195
 tags:
 - test
 visibility: private
@@ -15,9 +15,6 @@ relationships:
   - target: functions/src/tui/app/key_mod
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/tui/app/key
-    resolved_by: tree-sitter
-    confidence: exact
 ---
 
 # Signature
@@ -28,4 +25,3 @@ relationships:
 
 - [handle_key_event](../../../../functions/src/tui/app/App/handle_key_event.md)
 - [key_mod](../../../../functions/src/tui/app/key_mod.md)
-- [key](../../../../functions/src/tui/app/key.md)

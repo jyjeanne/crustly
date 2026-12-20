@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: paste_text
-resource: src/tui/app.rs#L706-L733
+resource: src/tui/app.rs#L715-L742
 visibility: private
 generated:
   by: okf-rs/0.8.0

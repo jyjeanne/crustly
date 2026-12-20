@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: estimate_message_tokens
-resource: src/llm/agent/context.rs#L166-L193
+resource: src/llm/agent/context.rs#L171-L198
 visibility: private
 generated:
   by: okf-rs/0.8.0

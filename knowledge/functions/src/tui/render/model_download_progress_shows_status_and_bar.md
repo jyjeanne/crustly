@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_download_progress_shows_status_and_bar
-resource: src/tui/render.rs#L3409-L3421
+resource: src/tui/render.rs#L3441-L3453
 tags:
 - test
 visibility: private

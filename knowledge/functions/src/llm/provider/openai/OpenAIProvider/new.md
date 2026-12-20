@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/llm/provider/openai.rs#L70-L86
+resource: src/llm/provider/openai.rs#L100-L119
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -10,6 +10,9 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   called_by:
+  - target: functions/src/cli/a_cloud_fallback_of_a_local_provider_is_announced
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/provider/factory/try_create_openai
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -43,6 +46,9 @@ relationships:
   - target: functions/src/llm/provider/openai/test_calculate_cost_unknown_model_returns_zero
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/provider/openai/a_printed_call_is_recovered_from_a_complete_reply
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
 ---
 
 # Signature
@@ -55,6 +61,7 @@ relationships:
 
 # Called by
 
+- [a_cloud_fallback_of_a_local_provider_is_announced](../../../../../../functions/src/cli/a_cloud_fallback_of_a_local_provider_is_announced.md)
 - [try_create_openai](../../../../../../functions/src/llm/provider/factory/try_create_openai.md)
 - [test_openai_provider_creation](../../../../../../functions/src/llm/provider/openai/test_openai_provider_creation.md)
 - [default_auth_style_still_sends_bearer](../../../../../../functions/src/llm/provider/openai/default_auth_style_still_sends_bearer.md)
@@ -66,3 +73,4 @@ relationships:
 - [test_calculate_cost](../../../../../../functions/src/llm/provider/openai/test_calculate_cost.md)
 - [test_calculate_cost_current_models_are_not_free](../../../../../../functions/src/llm/provider/openai/test_calculate_cost_current_models_are_not_free.md)
 - [test_calculate_cost_unknown_model_returns_zero](../../../../../../functions/src/llm/provider/openai/test_calculate_cost_unknown_model_returns_zero.md)
+- [a_printed_call_is_recovered_from_a_complete_reply](../../../../../../functions/src/llm/provider/openai/a_printed_call_is_recovered_from_a_complete_reply.md)

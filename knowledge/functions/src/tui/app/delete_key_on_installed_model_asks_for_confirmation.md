@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: delete_key_on_installed_model_asks_for_confirmation
-resource: src/tui/app.rs#L4113-L4136
+resource: src/tui/app.rs#L4146-L4169
 tags:
 - test
 visibility: private
@@ -18,9 +18,6 @@ relationships:
   - target: functions/src/tui/app/App/handle_model_download_key
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/tui/app/key
-    resolved_by: tree-sitter
-    confidence: exact
 ---
 
 # Signature
@@ -32,4 +29,3 @@ relationships:
 - [open_model_download](../../../../functions/src/tui/app/App/open_model_download.md)
 - [handle_event](../../../../functions/src/tui/app/App/handle_event.md)
 - [handle_model_download_key](../../../../functions/src/tui/app/App/handle_model_download_key.md)
-- [key](../../../../functions/src/tui/app/key.md)

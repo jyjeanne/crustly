@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: message
-resource: src/services/message.rs#L1-L596
+resource: src/services/message.rs#L1-L614
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -49,6 +49,7 @@ relationships:
 - [list_messages_for_session](../../../functions/src/services/message/MessageService/list_messages_for_session.md)
 - [update_message](../../../functions/src/services/message/MessageService/update_message.md)
 - [update_message_usage](../../../functions/src/services/message/MessageService/update_message_usage.md)
+- [create_incomplete_message](../../../functions/src/services/message/MessageService/create_incomplete_message.md)
 - [update_message_tool_log](../../../functions/src/services/message/MessageService/update_message_tool_log.md)
 - [update_message_metrics](../../../functions/src/services/message/MessageService/update_message_metrics.md)
 - [delete_message](../../../functions/src/services/message/MessageService/delete_message.md)

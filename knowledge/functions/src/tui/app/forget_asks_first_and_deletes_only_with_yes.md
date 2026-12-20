@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: forget_asks_first_and_deletes_only_with_yes
-resource: src/tui/app.rs#L6070-L6093
+resource: src/tui/app.rs#L6103-L6126
 tags:
 - test
 visibility: private

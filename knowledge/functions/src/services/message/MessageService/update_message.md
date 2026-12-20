@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: update_message
-resource: src/services/message.rs#L85-L93
+resource: src/services/message.rs#L86-L94
 generated:
   by: okf-rs/0.8.0
 relationships:

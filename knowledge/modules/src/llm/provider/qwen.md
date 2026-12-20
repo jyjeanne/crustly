@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: qwen
-resource: src/llm/provider/qwen.rs#L1-L2887
+resource: src/llm/provider/qwen.rs#L1-L2900
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -18,9 +18,6 @@ relationships:
   - target: external/async-trait-async-trait
     resolved_by: tree-sitter
     confidence: exact
-  - target: external/futures-stream-streamext
-    resolved_by: tree-sitter
-    confidence: exact
   - target: external/reqwest-client
     resolved_by: tree-sitter
     confidence: exact
@@ -34,6 +31,9 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: external/super
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/futures-stream-streamext
     resolved_by: tree-sitter
     confidence: exact
   - target: external/tokio-io-asyncreadext-asyncwriteext
@@ -89,6 +89,7 @@ relationships:
 - [supports_tools](../../../../functions/src/llm/provider/qwen/QwenProvider/provider/supports_tools.md)
 - [supports_vision](../../../../functions/src/llm/provider/qwen/QwenProvider/provider/supports_vision.md)
 - [name](../../../../functions/src/llm/provider/qwen/QwenProvider/provider/name.md)
+- [is_local](../../../../functions/src/llm/provider/qwen/QwenProvider/provider/is_local.md)
 - [default_model](../../../../functions/src/llm/provider/qwen/QwenProvider/provider/default_model.md)
 - [supported_models](../../../../functions/src/llm/provider/qwen/QwenProvider/provider/supported_models.md)
 - [validate_model](../../../../functions/src/llm/provider/qwen/QwenProvider/provider/validate_model.md)
@@ -111,6 +112,7 @@ relationships:
 - [QwenFunctionCallDelta](../../../../classes/src/llm/provider/qwen/QwenFunctionCallDelta.md)
 - [QwenErrorResponse](../../../../classes/src/llm/provider/qwen/QwenErrorResponse.md)
 - [QwenError](../../../../classes/src/llm/provider/qwen/QwenError.md)
+- [a_local_base_url_is_local](../../../../functions/src/llm/provider/qwen/a_local_base_url_is_local.md)
 - [find_after_ignores_a_match_before_start](../../../../functions/src/llm/provider/qwen/find_after_ignores_a_match_before_start.md)
 - [find_after_returns_none_when_nothing_matches_after_start](../../../../functions/src/llm/provider/qwen/find_after_returns_none_when_nothing_matches_after_start.md)
 - [find_after_returns_an_absolute_offset_not_a_relative_one](../../../../functions/src/llm/provider/qwen/find_after_returns_an_absolute_offset_not_a_relative_one.md)
@@ -171,12 +173,12 @@ relationships:
 - `super::r#trait::{Provider, ProviderStream}`
 - `super::types::*`
 - `async_trait::async_trait`
-- `futures::stream::StreamExt`
 - `reqwest::Client`
 - `serde::{Deserialize, Serialize}`
 - `std::time::Duration`
 - `super::retry::{retry_with_backoff, RetryConfig}`
 - `super::*`
+- `futures::stream::StreamExt`
 - `tokio::io::{AsyncReadExt, AsyncWriteExt}`
 
 # Member of

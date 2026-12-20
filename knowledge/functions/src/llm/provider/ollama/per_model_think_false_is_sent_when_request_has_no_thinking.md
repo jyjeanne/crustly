@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: per_model_think_false_is_sent_when_request_has_no_thinking
-resource: src/llm/provider/ollama.rs#L1611-L1631
+resource: src/llm/provider/ollama.rs#L1640-L1660
 tags:
 - test
 visibility: private

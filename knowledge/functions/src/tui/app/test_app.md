@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_app
-resource: src/tui/app.rs#L3919-L3925
+resource: src/tui/app.rs#L3952-L3958
 tags:
 - test
 visibility: private

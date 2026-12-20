@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_create_provider_with_qwen
-resource: src/llm/provider/factory.rs#L1134-L1159
+resource: src/llm/provider/factory.rs#L1294-L1319
 tags:
 - test
 visibility: private
@@ -10,6 +10,9 @@ generated:
 relationships:
   calls:
   - target: functions/src/llm/provider/factory/create_provider
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -21,3 +24,4 @@ relationships:
 # Calls
 
 - [create_provider](../../../../../functions/src/llm/provider/factory/create_provider.md)
+- [is_ok](../../../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)

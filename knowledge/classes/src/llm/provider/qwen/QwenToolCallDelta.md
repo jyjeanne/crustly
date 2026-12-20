@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: QwenToolCallDelta
-resource: src/llm/provider/qwen.rs#L1846-L1853
+resource: src/llm/provider/qwen.rs#L1847-L1854
 visibility: private
 generated:
   by: okf-rs/0.8.0

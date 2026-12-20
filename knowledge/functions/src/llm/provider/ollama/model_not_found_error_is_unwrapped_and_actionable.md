@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_not_found_error_is_unwrapped_and_actionable
-resource: src/llm/provider/ollama.rs#L1176-L1191
+resource: src/llm/provider/ollama.rs#L1199-L1214
 tags:
 - test
 visibility: private

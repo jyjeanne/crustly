@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_failover_all_fail_returns_last_error
-resource: src/llm/provider/factory.rs#L754-L766
+resource: src/llm/provider/factory.rs#L914-L926
 tags:
 - test
 visibility: private

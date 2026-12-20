@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: timestamp
-resource: src/db/repository/memory.rs#L899-L901
+resource: src/db/repository/memory.rs#L902-L904
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: path_memory_text
-resource: src/llm/agent/service/run.rs#L248-L301
+resource: src/llm/agent/service/run.rs#L262-L315
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: turns_after
-resource: src/db/repository/memory.rs#L201-L224
+resource: src/db/repository/memory.rs#L203-L227
 generated:
   by: okf-rs/0.8.0
 relationships:

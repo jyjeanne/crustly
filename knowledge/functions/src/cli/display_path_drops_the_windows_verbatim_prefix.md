@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: display_path_drops_the_windows_verbatim_prefix
-resource: src/cli/mod.rs#L3928-L3937
+resource: src/cli/mod.rs#L4201-L4210
 tags:
 - test
 visibility: private

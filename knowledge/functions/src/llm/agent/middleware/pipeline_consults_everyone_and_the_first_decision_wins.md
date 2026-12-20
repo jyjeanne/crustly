@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: pipeline_consults_everyone_and_the_first_decision_wins
-resource: src/llm/agent/middleware.rs#L756-L779
+resource: src/llm/agent/middleware.rs#L962-L985
 tags:
 - test
 visibility: private

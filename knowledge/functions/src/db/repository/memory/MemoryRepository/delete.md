@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: delete
-resource: src/db/repository/memory.rs#L710-L723
+resource: src/db/repository/memory.rs#L713-L726
 generated:
   by: okf-rs/0.8.0
 relationships:

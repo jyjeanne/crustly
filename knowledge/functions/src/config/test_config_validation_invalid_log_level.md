@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_config_validation_invalid_log_level
-resource: src/config/mod.rs#L2063-L2067
+resource: src/config/mod.rs#L2322-L2326
 tags:
 - test
 visibility: private
@@ -13,8 +13,8 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/config/Config/validate
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
 ---
 
 # Signature

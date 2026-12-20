@@ -21,6 +21,9 @@ relationships:
   - target: functions/src/llm/agent/service/StrictTool/crate-llm-tools-tool/execute
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/agent/service/CountingTool/crate-llm-tools-tool/execute
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/agent/service/tool_round/AgentService/execute_tool_round
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -127,6 +130,7 @@ relationships:
 - [execute](../../../../../../functions/src/llm/agent/service/BigOutputTool/crate-llm-tools-tool/execute.md)
 - [execute](../../../../../../functions/src/llm/agent/service/WritingTool/crate-llm-tools-tool/execute.md)
 - [execute](../../../../../../functions/src/llm/agent/service/StrictTool/crate-llm-tools-tool/execute.md)
+- [execute](../../../../../../functions/src/llm/agent/service/CountingTool/crate-llm-tools-tool/execute.md)
 - [execute_tool_round](../../../../../../functions/src/llm/agent/service/tool_round/AgentService/execute_tool_round.md)
 - [execute](../../../../../../functions/src/llm/tools/agent/AgentTool/tool/execute.md)
 - [report_result](../../../../../../functions/src/llm/tools/agent/report_result.md)

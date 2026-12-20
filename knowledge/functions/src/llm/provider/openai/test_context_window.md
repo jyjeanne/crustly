@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_context_window
-resource: src/llm/provider/openai.rs#L1295-L1306
+resource: src/llm/provider/openai.rs#L1887-L1898
 tags:
 - test
 visibility: private

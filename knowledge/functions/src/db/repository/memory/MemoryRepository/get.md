@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get
-resource: src/db/repository/memory.rs#L471-L479
+resource: src/db/repository/memory.rs#L474-L482
 generated:
   by: okf-rs/0.8.0
 relationships:

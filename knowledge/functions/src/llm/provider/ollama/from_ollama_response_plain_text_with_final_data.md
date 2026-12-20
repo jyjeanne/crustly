@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: from_ollama_response_plain_text_with_final_data
-resource: src/llm/provider/ollama.rs#L1301-L1324
+resource: src/llm/provider/ollama.rs#L1325-L1349
 tags:
 - test
 visibility: private

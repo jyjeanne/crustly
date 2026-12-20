@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: loop_guard_stops_drift_but_not_silent_plan_building
-resource: src/llm/agent/middleware.rs#L626-L651
+resource: src/llm/agent/middleware.rs#L832-L857
 tags:
 - test
 visibility: private
@@ -12,9 +12,6 @@ relationships:
   - target: functions/src/llm/agent/middleware/LoopGuard/new
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/llm/agent/middleware/call
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/agent/middleware/state
     resolved_by: tree-sitter
     confidence: exact
@@ -27,5 +24,4 @@ relationships:
 # Calls
 
 - [new](../../../../../functions/src/llm/agent/middleware/LoopGuard/new.md)
-- [call](../../../../../functions/src/llm/agent/middleware/call.md)
 - [state](../../../../../functions/src/llm/agent/middleware/state.md)

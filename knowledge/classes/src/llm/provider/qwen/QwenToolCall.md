@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: QwenToolCall
-resource: src/llm/provider/qwen.rs#L1765-L1769
+resource: src/llm/provider/qwen.rs#L1766-L1770
 visibility: private
 generated:
   by: okf-rs/0.8.0

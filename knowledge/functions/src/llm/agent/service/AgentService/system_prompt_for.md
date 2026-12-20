@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: system_prompt_for
-resource: src/llm/agent/service.rs#L793-L810
+resource: src/llm/agent/service.rs#L860-L877
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -11,8 +11,8 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/agent/service/AgentService/with_env
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/agent/project_memory/load_project_notes
     resolved_by: tree-sitter
     confidence: exact

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: approval_callback_sees_the_canonical_tool_name
-resource: src/llm/agent/service.rs#L2768-L2794
+resource: src/llm/agent/service.rs#L2911-L2937
 tags:
 - test
 visibility: private

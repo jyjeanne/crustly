@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_native_qwen_parser_configuration
-resource: src/llm/provider/qwen.rs#L2551-L2555
+resource: src/llm/provider/qwen.rs#L2564-L2568
 tags:
 - test
 visibility: private

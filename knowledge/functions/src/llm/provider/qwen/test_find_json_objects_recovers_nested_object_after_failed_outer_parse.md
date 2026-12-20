@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_find_json_objects_recovers_nested_object_after_failed_outer_parse
-resource: src/llm/provider/qwen.rs#L2725-L2736
+resource: src/llm/provider/qwen.rs#L2738-L2749
 tags:
 - test
 visibility: private

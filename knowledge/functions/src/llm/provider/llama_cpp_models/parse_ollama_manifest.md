@@ -7,6 +7,9 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
+  - target: functions/tests/strata_agentic_test/Workspace/read
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/memory/MemoryStore/find
     resolved_by: tree-sitter
     confidence: exact
@@ -34,6 +37,7 @@ relationships:
 
 # Calls
 
+- [read](../../../../../functions/tests/strata_agentic_test/Workspace/read.md)
 - [find](../../../../../functions/src/memory/MemoryStore/find.md)
 - [all](../../../../../functions/src/memory/MemoryStore/all.md)
 - [read_gguf_metadata](../../../../../functions/src/llm/provider/gguf_metadata/read_gguf_metadata.md)

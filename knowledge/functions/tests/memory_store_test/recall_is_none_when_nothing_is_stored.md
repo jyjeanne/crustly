@@ -12,9 +12,6 @@ relationships:
   - target: functions/src/memory/MemoryStore/recall
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/tests/memory_store_test/request
-    resolved_by: tree-sitter
-    confidence: exact
 ---
 
 # Signature
@@ -24,4 +21,3 @@ relationships:
 # Calls
 
 - [recall](../../../functions/src/memory/MemoryStore/recall.md)
-- [request](../../../functions/tests/memory_store_test/request.md)

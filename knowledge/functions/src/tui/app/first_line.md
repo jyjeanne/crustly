@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: first_line
-resource: src/tui/app.rs#L347-L349
+resource: src/tui/app.rs#L356-L358
 visibility: private
 generated:
   by: okf-rs/0.8.0

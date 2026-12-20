@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: scope_flags_accept_three_values_and_refuse_others
-resource: src/cli/mod.rs#L3920-L3925
+resource: src/cli/mod.rs#L4193-L4198
 tags:
 - test
 visibility: private
@@ -10,6 +10,9 @@ generated:
 relationships:
   calls:
   - target: functions/src/cli/parse_scope
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -21,3 +24,4 @@ relationships:
 # Calls
 
 - [parse_scope](../../../functions/src/cli/parse_scope.md)
+- [is_ok](../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)

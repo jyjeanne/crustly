@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: name
-resource: src/llm/provider/anthropic.rs#L301-L303
+resource: src/llm/provider/anthropic.rs#L304-L306
 visibility: private
 generated:
   by: okf-rs/0.8.0

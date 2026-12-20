@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: to_ollama_format
-resource: src/llm/provider/ollama.rs#L883-L890
+resource: src/llm/provider/ollama.rs#L903-L910
 visibility: private
 generated:
   by: okf-rs/0.8.0

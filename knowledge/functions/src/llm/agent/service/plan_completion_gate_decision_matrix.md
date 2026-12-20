@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: plan_completion_gate_decision_matrix
-resource: src/llm/agent/service.rs#L1879-L1944
+resource: src/llm/agent/service.rs#L2021-L2086
 tags:
 - test
 visibility: private
@@ -10,9 +10,6 @@ generated:
 relationships:
   calls:
   - target: functions/src/llm/agent/service/plan_completion_rejection
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/memory/project/write
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/plan/PlanDocument/new
@@ -33,7 +30,6 @@ relationships:
 # Calls
 
 - [plan_completion_rejection](../../../../../functions/src/llm/agent/service/plan_completion_rejection.md)
-- [write](../../../../../functions/src/memory/project/write.md)
 - [new](../../../../../functions/src/plan/PlanDocument/new.md)
 - [new](../../../../../functions/src/plan/PlanTask/new.md)
 - [contains](../../../../../functions/src/memory/vector_index/VectorIndex/contains.md)

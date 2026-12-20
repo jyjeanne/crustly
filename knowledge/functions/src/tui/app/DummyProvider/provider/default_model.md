@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default_model
-resource: src/tui/app.rs#L3905-L3907
+resource: src/tui/app.rs#L3938-L3940
 tags:
 - test
 visibility: private

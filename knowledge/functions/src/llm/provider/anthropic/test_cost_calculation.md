@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_cost_calculation
-resource: src/llm/provider/anthropic.rs#L527-L537
+resource: src/llm/provider/anthropic.rs#L530-L540
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_shows_streaming_response_and_processing_indicator
-resource: src/tui/render.rs#L3882-L3896
+resource: src/tui/render.rs#L3968-L3982
 tags:
 - test
 visibility: private

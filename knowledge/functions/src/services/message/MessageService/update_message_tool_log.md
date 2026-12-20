@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: update_message_tool_log
-resource: src/services/message.rs#L116-L127
+resource: src/services/message.rs#L133-L144
 generated:
   by: okf-rs/0.8.0
 relationships:

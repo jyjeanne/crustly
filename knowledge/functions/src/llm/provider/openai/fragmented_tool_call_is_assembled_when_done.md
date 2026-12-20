@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: fragmented_tool_call_is_assembled_when_done
-resource: src/llm/provider/openai.rs#L1499-L1549
+resource: src/llm/provider/openai.rs#L2091-L2141
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: help_footer
-resource: src/tui/render.rs#L1357-L1378
+resource: src/tui/render.rs#L1369-L1390
 visibility: private
 generated:
   by: okf-rs/0.8.0

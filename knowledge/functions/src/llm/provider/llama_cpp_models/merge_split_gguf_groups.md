@@ -7,9 +7,6 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/memory/MemoryStore/find
     resolved_by: tree-sitter
     confidence: exact
@@ -31,7 +28,6 @@ relationships:
 
 # Calls
 
-- [push](../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [find](../../../../../functions/src/memory/MemoryStore/find.md)
 
 # Called by

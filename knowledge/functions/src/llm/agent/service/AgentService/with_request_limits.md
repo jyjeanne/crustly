@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_request_limits
-resource: src/llm/agent/service.rs#L624-L632
+resource: src/llm/agent/service.rs#L691-L699
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -6,6 +6,10 @@ visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
+  calls:
+  - target: functions/tests/strata_agentic_test/Workspace/read
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/llm/tools/doc_parser/DocParserTool/tool/execute
     resolved_by: tree-sitter
@@ -15,6 +19,10 @@ relationships:
 # Signature
 
 `async fn parse_pdf( &self, path: &Path, input: &DocParserInput, ) -> Result<(String, ParsedMetadata)>`
+
+# Calls
+
+- [read](../../../../../../functions/tests/strata_agentic_test/Workspace/read.md)
 
 # Called by
 

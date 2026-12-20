@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_models_dialog_shows_prompt_and_local_models
-resource: src/tui/render.rs#L3445-L3468
+resource: src/tui/render.rs#L3477-L3500
 tags:
 - test
 visibility: private

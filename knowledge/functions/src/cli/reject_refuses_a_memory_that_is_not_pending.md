@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: reject_refuses_a_memory_that_is_not_pending
-resource: src/cli/mod.rs#L3967-L4039
+resource: src/cli/mod.rs#L4240-L4312
 tags:
 - test
 visibility: private

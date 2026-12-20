@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: stream
-resource: src/tui/app.rs#L6369-L6371
+resource: src/tui/app.rs#L6402-L6404
 tags:
 - test
 visibility: private

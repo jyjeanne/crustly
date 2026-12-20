@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_context_window_default_and_custom
-resource: src/llm/provider/ollama.rs#L1106-L1112
+resource: src/llm/provider/ollama.rs#L1128-L1134
 tags:
 - test
 visibility: private

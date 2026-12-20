@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: GeminiRequest
-resource: src/llm/provider/gemini.rs#L729-L739
+resource: src/llm/provider/gemini.rs#L721-L731
 visibility: private
 generated:
   by: okf-rs/0.8.0

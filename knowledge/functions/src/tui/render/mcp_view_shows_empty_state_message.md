@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: mcp_view_shows_empty_state_message
-resource: src/tui/render.rs#L3389-L3395
+resource: src/tui/render.rs#L3421-L3427
 tags:
 - test
 visibility: private

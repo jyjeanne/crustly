@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: to_ollama_request_keeps_text_sent_with_tool_results
-resource: src/llm/provider/ollama.rs#L1568-L1592
+resource: src/llm/provider/ollama.rs#L1597-L1621
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: headers
-resource: src/llm/provider/openai.rs#L151-L185
+resource: src/llm/provider/openai.rs#L306-L340
 visibility: private
 generated:
   by: okf-rs/0.8.0

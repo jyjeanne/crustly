@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: merged_system_prompt_system_only_is_unchanged
-resource: src/llm/provider/llama_cpp.rs#L1722-L1727
+resource: src/llm/provider/llama_cpp.rs#L1728-L1733
 tags:
 - test
 visibility: private

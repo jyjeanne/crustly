@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: gpu_backend_compiled_in_is_false_in_this_cpu_only_test_build
-resource: src/llm/provider/llama_cpp.rs#L1631-L1637
+resource: src/llm/provider/llama_cpp.rs#L1637-L1643
 tags:
 - test
 visibility: private

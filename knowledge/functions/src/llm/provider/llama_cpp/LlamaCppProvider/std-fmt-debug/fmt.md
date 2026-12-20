@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: fmt
-resource: src/llm/provider/llama_cpp.rs#L1566-L1572
+resource: src/llm/provider/llama_cpp.rs#L1572-L1578
 visibility: private
 generated:
   by: okf-rs/0.8.0

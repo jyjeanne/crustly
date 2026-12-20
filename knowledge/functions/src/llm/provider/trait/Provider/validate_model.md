@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: validate_model
-resource: src/llm/provider/trait.rs#L56-L58
+resource: src/llm/provider/trait.rs#L63-L65
 visibility: private
 generated:
   by: okf-rs/0.8.0

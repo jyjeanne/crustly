@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: core_profile_fixed_overhead_fits_a_small_window
-resource: src/cli/mod.rs#L3405-L3442
+resource: src/cli/mod.rs#L3622-L3659
 tags:
 - test
 visibility: private

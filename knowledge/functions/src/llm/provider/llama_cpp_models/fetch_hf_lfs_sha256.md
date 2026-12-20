@@ -7,6 +7,9 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
+  - target: functions/tests/openai_compatible_test/Reply/json
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/memory/MemoryStore/find
     resolved_by: tree-sitter
     confidence: exact
@@ -22,6 +25,7 @@ relationships:
 
 # Calls
 
+- [json](../../../../../functions/tests/openai_compatible_test/Reply/json.md)
 - [find](../../../../../functions/src/memory/MemoryStore/find.md)
 
 # Called by

@@ -1,10 +1,14 @@
 ---
 type: Rust Function
 title: tool_call_signature
-resource: src/llm/agent/middleware.rs#L165-L234
+resource: src/llm/agent/middleware.rs#L168-L237
 generated:
   by: okf-rs/0.8.0
 relationships:
+  calls:
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/llm/agent/middleware/LoopGuard/roundmiddleware/on_tool_calls
     resolved_by: tree-sitter
@@ -20,6 +24,10 @@ relationships:
 # Signature
 
 `pub(crate) fn tool_call_signature(name: &str, input: &Value) -> String`
+
+# Calls
+
+- [take](../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 
 # Called by
 

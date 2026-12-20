@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: connect_configured_mcp_servers
-resource: src/cli/mod.rs#L1898-L1950
+resource: src/cli/mod.rs#L2082-L2134
 visibility: private
 generated:
   by: okf-rs/0.8.0

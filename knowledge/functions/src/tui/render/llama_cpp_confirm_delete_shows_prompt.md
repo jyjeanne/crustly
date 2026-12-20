@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_confirm_delete_shows_prompt
-resource: src/tui/render.rs#L3687-L3695
+resource: src/tui/render.rs#L3719-L3727
 tags:
 - test
 visibility: private

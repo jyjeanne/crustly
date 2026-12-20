@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_multiple_hermes_tool_calls
-resource: src/llm/provider/qwen.rs#L2164-L2179
+resource: src/llm/provider/qwen.rs#L2177-L2192
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: paste_with_embedded_newline_produces_multiple_lines
-resource: src/tui/app.rs#L4586-L4595
+resource: src/tui/app.rs#L4619-L4628
 tags:
 - test
 visibility: private

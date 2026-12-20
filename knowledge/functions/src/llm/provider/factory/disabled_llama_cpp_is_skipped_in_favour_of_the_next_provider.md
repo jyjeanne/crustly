@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: disabled_llama_cpp_is_skipped_in_favour_of_the_next_provider
-resource: src/llm/provider/factory.rs#L1054-L1079
+resource: src/llm/provider/factory.rs#L1214-L1239
 tags:
 - test
 visibility: private

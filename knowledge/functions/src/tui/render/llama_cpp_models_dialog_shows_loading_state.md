@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_models_dialog_shows_loading_state
-resource: src/tui/render.rs#L3662-L3669
+resource: src/tui/render.rs#L3694-L3701
 tags:
 - test
 visibility: private

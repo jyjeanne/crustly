@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: middleware
-resource: src/llm/agent/middleware.rs#L1-L780
+resource: src/llm/agent/middleware.rs#L1-L986
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -22,6 +22,12 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: external/std-hash-hash-hasher
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/regex-regex
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/std-sync-oncelock
     resolved_by: tree-sitter
     confidence: exact
   - target: external/super
@@ -71,7 +77,18 @@ relationships:
 - [is_check](../../../../functions/src/llm/agent/middleware/Verification/is_check.md)
 - [after_tools](../../../../functions/src/llm/agent/middleware/Verification/roundmiddleware/after_tools.md)
 - [on_final_answer](../../../../functions/src/llm/agent/middleware/Verification/roundmiddleware/on_final_answer.md)
+- [EditClaimGuard](../../../../classes/src/llm/agent/middleware/EditClaimGuard.md)
+- [new](../../../../functions/src/llm/agent/middleware/EditClaimGuard/new.md)
+- [on_tool_calls](../../../../functions/src/llm/agent/middleware/EditClaimGuard/roundmiddleware/on_tool_calls.md)
+- [after_tools](../../../../functions/src/llm/agent/middleware/EditClaimGuard/roundmiddleware/after_tools.md)
+- [on_final_answer](../../../../functions/src/llm/agent/middleware/EditClaimGuard/roundmiddleware/on_final_answer.md)
+- [claims_a_change](../../../../functions/src/llm/agent/middleware/claims_a_change.md)
 - [state](../../../../functions/src/llm/agent/middleware/state.md)
+- [answer](../../../../functions/src/llm/agent/middleware/answer.md)
+- [a_change_is_claimed_in_the_first_person_or_passively_about_a_file](../../../../functions/src/llm/agent/middleware/a_change_is_claimed_in_the_first_person_or_passively_about_a_file.md)
+- [a_claimed_change_with_no_change_is_sent_back_once](../../../../functions/src/llm/agent/middleware/a_claimed_change_with_no_change_is_sent_back_once.md)
+- [a_claim_after_a_real_change_is_accepted](../../../../functions/src/llm/agent/middleware/a_claim_after_a_real_change_is_accepted.md)
+- [an_answer_that_claims_nothing_is_accepted](../../../../functions/src/llm/agent/middleware/an_answer_that_claims_nothing_is_accepted.md)
 - [call](../../../../functions/src/llm/agent/middleware/call.md)
 - [record](../../../../functions/src/llm/agent/middleware/record.md)
 - [loop_guard_stops_a_repeated_write_on_the_second_call](../../../../functions/src/llm/agent/middleware/loop_guard_stops_a_repeated_write_on_the_second_call.md)
@@ -94,6 +111,8 @@ relationships:
 - `std::time::{Duration, Instant}`
 - `std::collections::hash_map::DefaultHasher`
 - `std::hash::{Hash, Hasher}`
+- `regex::Regex`
+- `std::sync::OnceLock`
 - `super::*`
 - `serde_json::json`
 

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: check_cancelled
-resource: src/llm/agent/service/run.rs#L339-L345
+resource: src/llm/agent/service/run.rs#L353-L359
 visibility: private
 generated:
   by: okf-rs/0.8.0

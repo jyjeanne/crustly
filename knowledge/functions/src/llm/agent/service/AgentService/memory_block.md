@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: memory_block
-resource: src/llm/agent/service.rs#L650-L689
+resource: src/llm/agent/service.rs#L717-L756
 visibility: private
 generated:
   by: okf-rs/0.8.0

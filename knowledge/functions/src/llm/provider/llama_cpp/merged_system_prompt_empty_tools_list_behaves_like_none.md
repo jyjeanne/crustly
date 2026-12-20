@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: merged_system_prompt_empty_tools_list_behaves_like_none
-resource: src/llm/provider/llama_cpp.rs#L1730-L1738
+resource: src/llm/provider/llama_cpp.rs#L1736-L1744
 tags:
 - test
 visibility: private

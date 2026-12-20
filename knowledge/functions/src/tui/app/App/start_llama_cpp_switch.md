@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: start_llama_cpp_switch
-resource: src/tui/app.rs#L3696-L3711
+resource: src/tui/app.rs#L3728-L3743
 visibility: private
 generated:
   by: okf-rs/0.8.0

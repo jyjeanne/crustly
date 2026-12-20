@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: record_event
-resource: src/db/repository/memory.rs#L877-L897
+resource: src/db/repository/memory.rs#L880-L900
 visibility: private
 generated:
   by: okf-rs/0.8.0

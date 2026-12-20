@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/config/secrets.rs#L213-L220
+resource: src/config/secrets.rs#L196-L203
 generated:
   by: okf-rs/0.8.0
 relationships:

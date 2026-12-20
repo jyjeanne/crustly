@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: context_overflow_compacts_and_retries_the_round
-resource: src/llm/agent/service.rs#L2799-L2854
+resource: src/llm/agent/service.rs#L2942-L2997
 tags:
 - test
 visibility: private

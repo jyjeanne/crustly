@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_doctor_findings_always_reports_detected_hardware
-resource: src/cli/mod.rs#L3787-L3808
+resource: src/cli/mod.rs#L4004-L4025
 tags:
 - test
 visibility: private

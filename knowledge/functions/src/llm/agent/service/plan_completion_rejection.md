@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: plan_completion_rejection
-resource: src/llm/agent/service.rs#L96-L163
+resource: src/llm/agent/service.rs#L97-L164
 visibility: private
 generated:
   by: okf-rs/0.8.0

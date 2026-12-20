@@ -12,9 +12,6 @@ relationships:
   - target: functions/src/db/Database/connect_in_memory
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/db/Database/pool
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -30,6 +27,5 @@ relationships:
 # Calls
 
 - [connect_in_memory](../../../functions/src/db/Database/connect_in_memory.md)
-- [write](../../../functions/src/memory/project/write.md)
 - [pool](../../../functions/src/db/Database/pool.md)
 - [run_migrations](../../../functions/src/db/Database/run_migrations.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: record_recall
-resource: src/db/repository/memory.rs#L590-L604
+resource: src/db/repository/memory.rs#L593-L607
 generated:
   by: okf-rs/0.8.0
 relationships:

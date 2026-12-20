@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_provider_validate_model
-resource: src/llm/provider/trait.rs#L127-L132
+resource: src/llm/provider/trait.rs#L134-L139
 tags:
 - test
 visibility: private

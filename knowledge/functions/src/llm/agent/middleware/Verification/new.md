@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/llm/agent/middleware.rs#L481-L488
+resource: src/llm/agent/middleware.rs#L484-L491
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: reinforce
-resource: src/db/repository/memory.rs#L455-L467
+resource: src/db/repository/memory.rs#L458-L470
 generated:
   by: okf-rs/0.8.0
 relationships:

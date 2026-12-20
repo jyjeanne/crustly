@@ -22,6 +22,9 @@ relationships:
   - target: functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/agent/service/prefix_the_recall_block_is_not_replayed
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/agent/service/a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -101,6 +104,7 @@ relationships:
 - [cmd_memory](../../../../functions/src/cli/cmd_memory.md)
 - [reject_refuses_a_memory_that_is_not_pending](../../../../functions/src/cli/reject_refuses_a_memory_that_is_not_pending.md)
 - [recall_block_reaches_the_model_but_not_the_database](../../../../functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database.md)
+- [prefix_the_recall_block_is_not_replayed](../../../../functions/src/llm/agent/service/prefix_the_recall_block_is_not_replayed.md)
 - [a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory](../../../../functions/src/llm/agent/service/a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory.md)
 - [path_notes_cut_by_the_cap_are_sent_in_a_later_step](../../../../functions/src/llm/agent/service/run/path_notes_cut_by_the_cap_are_sent_in_a_later_step.md)
 - [store_with_path_memory](../../../../functions/src/llm/agent/service/run/store_with_path_memory.md)

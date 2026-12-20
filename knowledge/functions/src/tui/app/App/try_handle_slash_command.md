@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: try_handle_slash_command
-resource: src/tui/app.rs#L2089-L2159
+resource: src/tui/app.rs#L2099-L2169
 visibility: private
 generated:
   by: okf-rs/0.8.0

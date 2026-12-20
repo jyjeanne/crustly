@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: stale_session_response_complete_is_dropped_after_switching_sessions
-resource: src/tui/app.rs#L5773-L5816
+resource: src/tui/app.rs#L5806-L5849
 tags:
 - test
 visibility: private

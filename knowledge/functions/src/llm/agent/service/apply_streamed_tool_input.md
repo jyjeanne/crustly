@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: apply_streamed_tool_input
-resource: src/llm/agent/service.rs#L384-L409
+resource: src/llm/agent/service.rs#L388-L415
 visibility: private
 generated:
   by: okf-rs/0.8.0

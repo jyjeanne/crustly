@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: drain_valid_utf8
-resource: src/llm/provider/llama_cpp.rs#L1113-L1127
+resource: src/llm/provider/llama_cpp.rs#L1115-L1129
 visibility: private
 generated:
   by: okf-rs/0.8.0

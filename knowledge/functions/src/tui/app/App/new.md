@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/tui/app.rs#L405-L500
+resource: src/tui/app.rs#L414-L509
 generated:
   by: okf-rs/0.8.0
 relationships:

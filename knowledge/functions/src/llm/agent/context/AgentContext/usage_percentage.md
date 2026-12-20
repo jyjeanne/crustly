@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: usage_percentage
-resource: src/llm/agent/context.rs#L201-L203
+resource: src/llm/agent/context.rs#L206-L208
 generated:
   by: okf-rs/0.8.0
 relationships:

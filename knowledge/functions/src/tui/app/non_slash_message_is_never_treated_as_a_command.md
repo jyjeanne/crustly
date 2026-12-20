@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: non_slash_message_is_never_treated_as_a_command
-resource: src/tui/app.rs#L5025-L5032
+resource: src/tui/app.rs#L5058-L5065
 tags:
 - test
 visibility: private

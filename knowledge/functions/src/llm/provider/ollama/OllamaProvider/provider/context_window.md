@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: context_window
-resource: src/llm/provider/ollama.rs#L656-L672
+resource: src/llm/provider/ollama.rs#L676-L692
 visibility: private
 generated:
   by: okf-rs/0.8.0

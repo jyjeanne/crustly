@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: fenced_call_in_prose_becomes_a_tool_use_block
-resource: src/llm/provider/ollama.rs#L1276-L1298
+resource: src/llm/provider/ollama.rs#L1300-L1322
 tags:
 - test
 visibility: private

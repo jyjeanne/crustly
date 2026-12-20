@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default_model
-resource: src/llm/provider/factory.rs#L118-L120
+resource: src/llm/provider/factory.rs#L123-L125
 visibility: private
 generated:
   by: okf-rs/0.8.0

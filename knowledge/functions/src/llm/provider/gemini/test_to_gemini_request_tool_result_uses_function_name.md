@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_to_gemini_request_tool_result_uses_function_name
-resource: src/llm/provider/gemini.rs#L977-L1006
+resource: src/llm/provider/gemini.rs#L969-L998
 tags:
 - test
 visibility: private

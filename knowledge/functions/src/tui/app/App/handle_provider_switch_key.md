@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_provider_switch_key
-resource: src/tui/app.rs#L3513-L3548
+resource: src/tui/app.rs#L3545-L3580
 visibility: private
 generated:
   by: okf-rs/0.8.0

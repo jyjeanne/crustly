@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: limits_finish_with_a_notice_after_the_last_round
-resource: src/llm/agent/middleware.rs#L654-L667
+resource: src/llm/agent/middleware.rs#L860-L873
 tags:
 - test
 visibility: private

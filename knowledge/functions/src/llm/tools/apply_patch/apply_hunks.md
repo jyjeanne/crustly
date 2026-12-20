@@ -10,9 +10,6 @@ relationships:
   - target: functions/src/llm/tools/apply_patch/find_subsequence
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   called_by:
   - target: functions/src/llm/tools/apply_patch/ApplyPatchTool/tool/execute
     resolved_by: tree-sitter
@@ -35,7 +32,6 @@ relationships:
 # Calls
 
 - [find_subsequence](../../../../../functions/src/llm/tools/apply_patch/find_subsequence.md)
-- [push](../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 
 # Called by
 

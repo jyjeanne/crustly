@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_event
-resource: src/tui/app.rs#L1001-L1386
+resource: src/tui/app.rs#L1010-L1396
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -33,6 +33,9 @@ relationships:
   - target: functions/src/tui/app/App/show_error
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/tui/app/App/show_stored_incomplete_reply
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/tui/app/App/switch_mode
     resolved_by: tree-sitter
     confidence: exact
@@ -48,6 +51,9 @@ relationships:
   - target: functions/src/tui/events/ToolApprovalRequest/is_timed_out
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/openai/OpenAIProvider/send
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/tui/app/App/event_sender
     resolved_by: tree-sitter
     confidence: exact
@@ -58,6 +64,9 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/skill/SkillSource/display
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/PartialReply/take
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/agent/service/AgentService/set_provider
@@ -171,15 +180,18 @@ relationships:
 - [announce_memory_saves](../../../../../functions/src/tui/app/App/announce_memory_saves.md)
 - [fail_current_plan_task](../../../../../functions/src/tui/app/App/fail_current_plan_task.md)
 - [show_error](../../../../../functions/src/tui/app/App/show_error.md)
+- [show_stored_incomplete_reply](../../../../../functions/src/tui/app/App/show_stored_incomplete_reply.md)
 - [switch_mode](../../../../../functions/src/tui/app/App/switch_mode.md)
 - [load_session](../../../../../functions/src/tui/app/App/load_session.md)
 - [create_new_session](../../../../../functions/src/tui/app/App/create_new_session.md)
 - [notice](../../../../../functions/src/tui/app/App/notice.md)
 - [is_timed_out](../../../../../functions/src/tui/events/ToolApprovalRequest/is_timed_out.md)
+- [send](../../../../../functions/src/llm/provider/openai/OpenAIProvider/send.md)
 - [event_sender](../../../../../functions/src/tui/app/App/event_sender.md)
 - [handle_approval_requested](../../../../../functions/src/tui/app/App/handle_approval_requested.md)
 - [refresh_model_download_suggestions](../../../../../functions/src/tui/app/App/refresh_model_download_suggestions.md)
 - [display](../../../../../functions/src/llm/tools/skill/SkillSource/display.md)
+- [take](../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 - [set_provider](../../../../../functions/src/llm/agent/service/AgentService/set_provider.md)
 - [refresh_context_usage](../../../../../functions/src/tui/app/App/refresh_context_usage.md)
 - [update_session](../../../../../functions/src/services/session/SessionService/update_session.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: tool_instructions_block
-resource: src/llm/provider/llama_cpp.rs#L1391-L1406
+resource: src/llm/provider/llama_cpp.rs#L1393-L1408
 visibility: private
 generated:
   by: okf-rs/0.8.0

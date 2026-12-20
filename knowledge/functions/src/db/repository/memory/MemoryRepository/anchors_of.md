@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: anchors_of
-resource: src/db/repository/memory.rs#L336-L351
+resource: src/db/repository/memory.rs#L339-L354
 generated:
   by: okf-rs/0.8.0
 relationships:

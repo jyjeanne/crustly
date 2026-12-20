@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: send_message_with_tools_and_mode_streaming
-resource: src/llm/agent/service.rs#L1296-L1314
+resource: src/llm/agent/service.rs#L1383-L1401
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -13,7 +13,16 @@ relationships:
   - target: functions/src/llm/agent/service/a_cancelled_request_stops_with_cancelled
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/run_interrupted
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/run_cancelled
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/tui/app/App/send_message
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/strata_agentic_test/run_once
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -29,4 +38,7 @@ relationships:
 # Called by
 
 - [a_cancelled_request_stops_with_cancelled](../../../../../../functions/src/llm/agent/service/a_cancelled_request_stops_with_cancelled.md)
+- [run_interrupted](../../../../../../functions/src/llm/agent/service/run_interrupted.md)
+- [run_cancelled](../../../../../../functions/src/llm/agent/service/run_cancelled.md)
 - [send_message](../../../../../../functions/src/tui/app/App/send_message.md)
+- [run_once](../../../../../../functions/tests/strata_agentic_test/run_once.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: expand_span_over_adjacent_fences
-resource: src/llm/provider/qwen.rs#L412-L425
+resource: src/llm/provider/qwen.rs#L413-L426
 visibility: private
 generated:
   by: okf-rs/0.8.0

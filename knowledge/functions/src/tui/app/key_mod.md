@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: key_mod
-resource: src/tui/app.rs#L4374-L4376
+resource: src/tui/app.rs#L4407-L4409
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_thinking_extraction
-resource: src/llm/provider/qwen.rs#L2324-L2338
+resource: src/llm/provider/qwen.rs#L2337-L2351
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: help_scrolls_within_its_height
-resource: src/tui/app.rs#L4791-L4808
+resource: src/tui/app.rs#L4824-L4841
 tags:
 - test
 visibility: private
@@ -10,9 +10,6 @@ generated:
 relationships:
   calls:
   - target: functions/src/tui/app/App/handle_event
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/tui/app/key
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -24,4 +21,3 @@ relationships:
 # Calls
 
 - [handle_event](../../../../functions/src/tui/app/App/handle_event.md)
-- [key](../../../../functions/src/tui/app/key.md)

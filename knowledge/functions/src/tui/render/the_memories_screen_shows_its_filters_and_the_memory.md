@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: the_memories_screen_shows_its_filters_and_the_memory
-resource: src/tui/render.rs#L4107-L4134
+resource: src/tui/render.rs#L4193-L4220
 tags:
 - test
 visibility: private

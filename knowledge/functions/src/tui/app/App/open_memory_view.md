@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: open_memory_view
-resource: src/tui/app.rs#L1857-L1861
+resource: src/tui/app.rs#L1867-L1871
 generated:
   by: okf-rs/0.8.0
 relationships:

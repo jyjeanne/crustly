@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: texts
-resource: src/llm/provider/ollama.rs#L1699-L1710
+resource: src/llm/provider/ollama.rs#L1729-L1740
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: mcp_view_shows_connection_error
-resource: src/tui/render.rs#L3371-L3386
+resource: src/tui/render.rs#L3403-L3418
 tags:
 - test
 visibility: private

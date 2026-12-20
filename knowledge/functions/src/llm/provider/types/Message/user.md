@@ -30,6 +30,9 @@ relationships:
   - target: functions/src/llm/agent/context/test_trim_to_fit
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/prefix/request
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/agent/service/user_turn
     resolved_by: tree-sitter
     confidence: exact
@@ -81,6 +84,9 @@ relationships:
   - target: functions/src/llm/provider/ollama/a_reply_cut_off_before_the_done_chunk_is_an_error
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/ollama/ollama_stream_error_is_reported
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/openai/test_llm_request_new_fields
     resolved_by: tree-sitter
     confidence: exact
@@ -129,6 +135,21 @@ relationships:
   - target: functions/src/memory/extraction/MemoryStore/extract
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/openai_compatible_test/request
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/strata_real_test/Strata/request
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/strata_real_test/rs04_tool_round_trip
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/strata_real_test/rs09_first_token_latency
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/strata_real_test/rs14_host_check_and_overflow_bodies
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -145,6 +166,7 @@ relationships:
 - [test_would_exceed_limit](../../../../../../functions/src/llm/agent/context/test_would_exceed_limit.md)
 - [test_usage_percentage](../../../../../../functions/src/llm/agent/context/test_usage_percentage.md)
 - [test_trim_to_fit](../../../../../../functions/src/llm/agent/context/test_trim_to_fit.md)
+- [request](../../../../../../functions/src/llm/agent/prefix/request.md)
 - [user_turn](../../../../../../functions/src/llm/agent/service/user_turn.md)
 - [make_room_elides_old_tool_output_when_the_budget_is_tight](../../../../../../functions/src/llm/agent/service/make_room_elides_old_tool_output_when_the_budget_is_tight.md)
 - [streamed_ollama_tool_call_survives_drain](../../../../../../functions/src/llm/agent/service/streamed_ollama_tool_call_survives_drain.md)
@@ -162,6 +184,7 @@ relationships:
 - [invalid_think_value_is_ignored](../../../../../../functions/src/llm/provider/ollama/invalid_think_value_is_ignored.md)
 - [text_arrives_before_the_response_is_complete](../../../../../../functions/src/llm/provider/ollama/text_arrives_before_the_response_is_complete.md)
 - [a_reply_cut_off_before_the_done_chunk_is_an_error](../../../../../../functions/src/llm/provider/ollama/a_reply_cut_off_before_the_done_chunk_is_an_error.md)
+- [ollama_stream_error_is_reported](../../../../../../functions/src/llm/provider/ollama/ollama_stream_error_is_reported.md)
 - [test_llm_request_new_fields](../../../../../../functions/src/llm/provider/openai/test_llm_request_new_fields.md)
 - [test_new_fields_forwarded_to_openai_request](../../../../../../functions/src/llm/provider/openai/test_new_fields_forwarded_to_openai_request.md)
 - [text_arrives_before_the_response_is_complete](../../../../../../functions/src/llm/provider/openai/text_arrives_before_the_response_is_complete.md)
@@ -178,3 +201,8 @@ relationships:
 - [test_llm_request_builder](../../../../../../functions/src/llm/provider/types/test_llm_request_builder.md)
 - [lesson_from_episodes](../../../../../../functions/src/memory/consolidate/MemoryStore/lesson_from_episodes.md)
 - [extract](../../../../../../functions/src/memory/extraction/MemoryStore/extract.md)
+- [request](../../../../../../functions/tests/openai_compatible_test/request.md)
+- [request](../../../../../../functions/tests/strata_real_test/Strata/request.md)
+- [rs04_tool_round_trip](../../../../../../functions/tests/strata_real_test/rs04_tool_round_trip.md)
+- [rs09_first_token_latency](../../../../../../functions/tests/strata_real_test/rs09_first_token_latency.md)
+- [rs14_host_check_and_overflow_bodies](../../../../../../functions/tests/strata_real_test/rs14_host_check_and_overflow_bodies.md)

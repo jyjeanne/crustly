@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: GeminiTool
-resource: src/llm/provider/gemini.rs#L804-L806
+resource: src/llm/provider/gemini.rs#L796-L798
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: mcp_view_shows_connected_server_with_tool_count
-resource: src/tui/render.rs#L3354-L3368
+resource: src/tui/render.rs#L3386-L3400
 tags:
 - test
 visibility: private

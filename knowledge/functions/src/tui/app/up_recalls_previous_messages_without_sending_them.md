@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: up_recalls_previous_messages_without_sending_them
-resource: src/tui/app.rs#L4239-L4267
+resource: src/tui/app.rs#L4272-L4300
 tags:
 - test
 visibility: private
@@ -18,9 +18,6 @@ relationships:
   - target: functions/src/tui/app/App/handle_chat_key
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/tui/app/key
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/tui/app/App/input_text
     resolved_by: tree-sitter
     confidence: exact
@@ -35,5 +32,4 @@ relationships:
 - [push_input_history](../../../../functions/src/tui/app/App/push_input_history.md)
 - [set_input_text](../../../../functions/src/tui/app/App/set_input_text.md)
 - [handle_chat_key](../../../../functions/src/tui/app/App/handle_chat_key.md)
-- [key](../../../../functions/src/tui/app/key.md)
 - [input_text](../../../../functions/src/tui/app/App/input_text.md)

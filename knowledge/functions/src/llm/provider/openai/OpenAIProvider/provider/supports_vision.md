@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supports_vision
-resource: src/llm/provider/openai.rs#L691-L696
+resource: src/llm/provider/openai.rs#L1039-L1044
 visibility: private
 generated:
   by: okf-rs/0.8.0

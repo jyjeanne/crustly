@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_download_progress_shows_status_and_bar
-resource: src/tui/render.rs#L3672-L3684
+resource: src/tui/render.rs#L3704-L3716
 tags:
 - test
 visibility: private

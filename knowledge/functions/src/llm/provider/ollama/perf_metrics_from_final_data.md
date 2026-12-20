@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: perf_metrics_from_final_data
-resource: src/llm/provider/ollama.rs#L917-L926
+resource: src/llm/provider/ollama.rs#L937-L948
 visibility: private
 generated:
   by: okf-rs/0.8.0

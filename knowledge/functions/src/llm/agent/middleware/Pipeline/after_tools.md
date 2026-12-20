@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: after_tools
-resource: src/llm/agent/middleware.rs#L130-L134
+resource: src/llm/agent/middleware.rs#L133-L137
 generated:
   by: okf-rs/0.8.0
 relationships:

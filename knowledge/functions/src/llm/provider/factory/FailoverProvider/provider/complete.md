@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: complete
-resource: src/llm/provider/factory.rs#L68-L89
+resource: src/llm/provider/factory.rs#L69-L90
 visibility: private
 generated:
   by: okf-rs/0.8.0

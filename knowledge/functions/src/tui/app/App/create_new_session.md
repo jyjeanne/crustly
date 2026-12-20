@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: create_new_session
-resource: src/tui/app.rs#L2263-L2290
+resource: src/tui/app.rs#L2273-L2300
 visibility: private
 generated:
   by: okf-rs/0.8.0

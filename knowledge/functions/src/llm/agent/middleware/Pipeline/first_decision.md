@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: first_decision
-resource: src/llm/agent/middleware.rs#L108-L120
+resource: src/llm/agent/middleware.rs#L111-L123
 visibility: private
 generated:
   by: okf-rs/0.8.0

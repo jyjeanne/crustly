@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_model_lines_prefers_display_name_over_the_raw_filename
-resource: src/tui/render.rs#L3499-L3507
+resource: src/tui/render.rs#L3531-L3539
 tags:
 - test
 visibility: private

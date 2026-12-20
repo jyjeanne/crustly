@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_session_archived
-resource: src/db/models.rs#L443-L450
+resource: src/db/models.rs#L454-L461
 tags:
 - test
 visibility: private

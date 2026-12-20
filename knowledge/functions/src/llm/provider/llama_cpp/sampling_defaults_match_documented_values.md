@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: sampling_defaults_match_documented_values
-resource: src/llm/provider/llama_cpp.rs#L1604-L1610
+resource: src/llm/provider/llama_cpp.rs#L1610-L1616
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: signature_uses_path_key_so_different_edits_do_not_collide
-resource: src/llm/agent/service.rs#L1833-L1844
+resource: src/llm/agent/service.rs#L1975-L1986
 tags:
 - test
 visibility: private

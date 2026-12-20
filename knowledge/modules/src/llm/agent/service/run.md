@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: run
-resource: src/llm/agent/service/run.rs#L1-L746
+resource: src/llm/agent/service/run.rs#L1-L791
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -71,6 +71,7 @@ relationships:
 - [compact_deeper](../../../../../functions/src/llm/agent/service/run/AgentRun/compact_deeper.md)
 - [fall_back](../../../../../functions/src/llm/agent/service/run/AgentRun/fall_back.md)
 - [finish](../../../../../functions/src/llm/agent/service/run/AgentRun/finish.md)
+- [history_content](../../../../../functions/src/llm/agent/service/run/history_content.md)
 - [log_blocks](../../../../../functions/src/llm/agent/service/run/log_blocks.md)
 - [path_notes_cut_by_the_cap_are_sent_in_a_later_step](../../../../../functions/src/llm/agent/service/run/path_notes_cut_by_the_cap_are_sent_in_a_later_step.md)
 - [store_with_path_memory](../../../../../functions/src/llm/agent/service/run/store_with_path_memory.md)

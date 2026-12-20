@@ -1,13 +1,13 @@
 ---
 type: Rust Function
 title: render_perf_footer
-resource: src/tui/render.rs#L353-L386
+resource: src/tui/render.rs#L353-L398
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
+  - target: functions/src/llm/provider/types/PerfMetrics/prompt_tokens_per_second
     resolved_by: tree-sitter
     confidence: exact
   called_by:
@@ -22,7 +22,7 @@ relationships:
 
 # Calls
 
-- [push](../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
+- [prompt_tokens_per_second](../../../../functions/src/llm/provider/types/PerfMetrics/prompt_tokens_per_second.md)
 
 # Called by
 

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: generate_url
-resource: src/llm/provider/gemini.rs#L101-L103
+resource: src/llm/provider/gemini.rs#L102-L104
 visibility: private
 generated:
   by: okf-rs/0.8.0

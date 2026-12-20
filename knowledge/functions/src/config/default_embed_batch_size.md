@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_embed_batch_size
-resource: src/config/mod.rs#L251-L253
+resource: src/config/mod.rs#L255-L257
 visibility: private
 generated:
   by: okf-rs/0.8.0

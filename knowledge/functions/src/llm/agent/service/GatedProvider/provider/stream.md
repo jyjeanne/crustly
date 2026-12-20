@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: stream
-resource: src/llm/agent/service.rs#L3815-L3820
+resource: src/llm/agent/service.rs#L4022-L4027
 tags:
 - test
 visibility: private

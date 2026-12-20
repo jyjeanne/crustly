@@ -1,7 +1,7 @@
 ---
 type: Rust Trait
 title: RoundMiddleware
-resource: src/llm/agent/middleware.rs#L76-L90
+resource: src/llm/agent/middleware.rs#L79-L93
 generated:
   by: okf-rs/0.8.0
 ---

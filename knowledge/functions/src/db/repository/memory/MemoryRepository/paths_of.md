@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: paths_of
-resource: src/db/repository/memory.rs#L381-L387
+resource: src/db/repository/memory.rs#L384-L390
 generated:
   by: okf-rs/0.8.0
 relationships:

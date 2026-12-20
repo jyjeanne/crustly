@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: list_all
-resource: src/db/repository/memory.rs#L539-L546
+resource: src/db/repository/memory.rs#L542-L549
 generated:
   by: okf-rs/0.8.0
 relationships:

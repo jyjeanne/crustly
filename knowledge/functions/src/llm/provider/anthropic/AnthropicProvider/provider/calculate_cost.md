@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: calculate_cost
-resource: src/llm/provider/anthropic.rs#L333-L372
+resource: src/llm/provider/anthropic.rs#L336-L375
 visibility: private
 generated:
   by: okf-rs/0.8.0

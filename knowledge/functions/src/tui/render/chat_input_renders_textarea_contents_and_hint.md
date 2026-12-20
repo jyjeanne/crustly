@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_input_renders_textarea_contents_and_hint
-resource: src/tui/render.rs#L3708-L3716
+resource: src/tui/render.rs#L3740-L3748
 tags:
 - test
 visibility: private

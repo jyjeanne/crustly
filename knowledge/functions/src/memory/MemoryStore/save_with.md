@@ -31,6 +31,9 @@ relationships:
   - target: functions/src/memory/extraction/MemoryStore/approve
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/db/repository/memory/MemoryRepository/get
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -84,6 +87,7 @@ relationships:
 - [reinforce](../../../../functions/src/db/repository/memory/MemoryRepository/reinforce.md)
 - [touch](../../../../functions/src/db/repository/memory/MemoryRepository/touch.md)
 - [approve](../../../../functions/src/memory/extraction/MemoryStore/approve.md)
+- [is_ok](../../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)
 - [get](../../../../functions/src/db/repository/memory/MemoryRepository/get.md)
 - [supersede](../../../../functions/src/db/repository/memory/MemoryRepository/supersede.md)
 - [changed](../../../../functions/src/memory/MemoryStore/changed.md)

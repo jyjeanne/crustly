@@ -1,5 +1,6 @@
 # Interfaces
 
+- [KeyLookup](../interfaces/src/config/credentials/KeyLookup.md) — Rust Trait
 - [PoolExt](../interfaces/src/db/PoolExt.md) — Rust Trait
 - [Repository](../interfaces/src/db/repository/Repository.md) — Rust Trait
 - [RoundMiddleware](../interfaces/src/llm/agent/middleware/RoundMiddleware.md) — Rust Trait

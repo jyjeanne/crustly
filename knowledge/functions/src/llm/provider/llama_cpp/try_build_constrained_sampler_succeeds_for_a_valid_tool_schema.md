@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: try_build_constrained_sampler_succeeds_for_a_valid_tool_schema
-resource: src/llm/provider/llama_cpp.rs#L1790-L1808
+resource: src/llm/provider/llama_cpp.rs#L1796-L1814
 tags:
 - test
 visibility: private

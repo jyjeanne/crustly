@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_cancelled_request_stops_with_cancelled
-resource: src/llm/agent/service.rs#L3236-L3258
+resource: src/llm/agent/service.rs#L3379-L3401
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: open_model_download_switches_mode_and_seeds_suggestions
-resource: src/tui/app.rs#L3932-L3942
+resource: src/tui/app.rs#L3965-L3975
 tags:
 - test
 visibility: private

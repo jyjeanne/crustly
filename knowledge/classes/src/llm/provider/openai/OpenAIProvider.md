@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: OpenAIProvider
-resource: src/llm/provider/openai.rs#L60-L66
+resource: src/llm/provider/openai.rs#L86-L96
 generated:
   by: okf-rs/0.8.0
 ---

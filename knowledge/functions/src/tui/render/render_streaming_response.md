@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_streaming_response
-resource: src/tui/render.rs#L487-L503
+resource: src/tui/render.rs#L499-L515
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -9,6 +9,8 @@
 - [cli](../modules/src/cli.md) — Rust Module
 - [config](../modules/src/config.md) — Rust Module
 - [crabrace](../modules/src/config/crabrace.md) — Rust Module
+- [credentials](../modules/src/config/credentials.md) — Rust Module
+- [openai_compatible](../modules/src/config/openai_compatible.md) — Rust Module
 - [secrets](../modules/src/config/secrets.md) — Rust Module
 - [update](../modules/src/config/update.md) — Rust Module
 - [db](../modules/src/db.md) — Rust Module
@@ -30,6 +32,7 @@
 - [context](../modules/src/llm/agent/context.md) — Rust Module
 - [error](../modules/src/llm/agent/error.md) — Rust Module
 - [middleware](../modules/src/llm/agent/middleware.md) — Rust Module
+- [prefix](../modules/src/llm/agent/prefix.md) — Rust Module
 - [profiles](../modules/src/llm/agent/profiles.md) — Rust Module
 - [project_memory](../modules/src/llm/agent/project_memory.md) — Rust Module
 - [service](../modules/src/llm/agent/service.md) — Rust Module
@@ -42,6 +45,8 @@
 - [provider](../modules/src/llm/provider.md) — Rust Module
 - [anthropic](../modules/src/llm/provider/anthropic.md) — Rust Module
 - [azure](../modules/src/llm/provider/azure.md) — Rust Module
+- [capability](../modules/src/llm/provider/capability.md) — Rust Module
+- [deadline](../modules/src/llm/provider/deadline.md) — Rust Module
 - [error](../modules/src/llm/provider/error.md) — Rust Module
 - [factory](../modules/src/llm/provider/factory.md) — Rust Module
 - [gemini](../modules/src/llm/provider/gemini.md) — Rust Module
@@ -54,10 +59,13 @@
 - [ollama](../modules/src/llm/provider/ollama.md) — Rust Module
 - [ollama_models](../modules/src/llm/provider/ollama_models.md) — Rust Module
 - [openai](../modules/src/llm/provider/openai.md) — Rust Module
+- [openai_compatible](../modules/src/llm/provider/openai_compatible.md) — Rust Module
 - [prompt_cache](../modules/src/llm/provider/prompt_cache.md) — Rust Module
 - [qwen](../modules/src/llm/provider/qwen.md) — Rust Module
 - [retry](../modules/src/llm/provider/retry.md) — Rust Module
 - [router](../modules/src/llm/provider/router.md) — Rust Module
+- [runtime_metrics](../modules/src/llm/provider/runtime_metrics.md) — Rust Module
+- [sse](../modules/src/llm/provider/sse.md) — Rust Module
 - [test_support](../modules/src/llm/provider/test_support.md) — Rust Module
 - [tool_call_recovery](../modules/src/llm/provider/tool_call_recovery.md) — Rust Module
 - [trait](../modules/src/llm/provider/trait.md) — Rust Module
@@ -172,7 +180,10 @@
 - [memory_transfer_test](../modules/tests/memory_transfer_test.md) — Rust Module
 - [memory_vectors_test](../modules/tests/memory_vectors_test.md) — Rust Module
 - [model_routing_test](../modules/tests/model_routing_test.md) — Rust Module
+- [openai_compatible_test](../modules/tests/openai_compatible_test.md) — Rust Module
 - [plan_autorun_test](../modules/tests/plan_autorun_test.md) — Rust Module
 - [plan_crash_recovery_test](../modules/tests/plan_crash_recovery_test.md) — Rust Module
 - [plan_mode_integration_test](../modules/tests/plan_mode_integration_test.md) — Rust Module
+- [strata_agentic_test](../modules/tests/strata_agentic_test.md) — Rust Module
+- [strata_real_test](../modules/tests/strata_real_test.md) — Rust Module
 - [streaming_test](../modules/tests/streaming_test.md) — Rust Module

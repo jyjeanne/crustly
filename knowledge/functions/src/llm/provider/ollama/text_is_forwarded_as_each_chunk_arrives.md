@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: text_is_forwarded_as_each_chunk_arrives
-resource: src/llm/provider/ollama.rs#L1731-L1744
+resource: src/llm/provider/ollama.rs#L1761-L1774
 tags:
 - test
 visibility: private
@@ -13,8 +13,8 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/llm/provider/ollama/OllamaStreamState/on_chunk
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/provider/ollama/chunk
     resolved_by: tree-sitter
     confidence: exact

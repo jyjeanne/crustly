@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: with_api_key_header_sends_api_key_not_bearer
-resource: src/llm/provider/openai.rs#L1253-L1270
+resource: src/llm/provider/openai.rs#L1845-L1862
 tags:
 - test
 visibility: private

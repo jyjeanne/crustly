@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: sanitized
-resource: src/config/mod.rs#L335-L438
+resource: src/config/mod.rs#L339-L442
 generated:
   by: okf-rs/0.8.0
 relationships:

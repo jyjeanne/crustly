@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: build_client
-resource: src/llm/provider/qwen.rs#L213-L221
+resource: src/llm/provider/qwen.rs#L215-L222
 visibility: private
 generated:
   by: okf-rs/0.8.0

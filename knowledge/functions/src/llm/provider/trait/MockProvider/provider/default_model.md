@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default_model
-resource: src/llm/provider/trait.rs#L109-L111
+resource: src/llm/provider/trait.rs#L116-L118
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: set_provider
-resource: src/llm/agent/service.rs#L835-L842
+resource: src/llm/agent/service.rs#L902-L909
 generated:
   by: okf-rs/0.8.0
 relationships:

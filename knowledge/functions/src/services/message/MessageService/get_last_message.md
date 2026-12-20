@@ -1,12 +1,15 @@
 ---
 type: Rust Method
 title: get_last_message
-resource: src/services/message.rs#L188-L191
+resource: src/services/message.rs#L205-L208
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
   - target: functions/src/services/message/MessageService/list_messages_for_session
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/openai_compatible_test/Server/last
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -18,3 +21,4 @@ relationships:
 # Calls
 
 - [list_messages_for_session](../../../../../functions/src/services/message/MessageService/list_messages_for_session.md)
+- [last](../../../../../functions/tests/openai_compatible_test/Server/last.md)

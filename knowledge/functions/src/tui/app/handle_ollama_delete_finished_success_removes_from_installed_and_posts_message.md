@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: handle_ollama_delete_finished_success_removes_from_installed_and_posts_message
-resource: src/tui/app.rs#L4189-L4211
+resource: src/tui/app.rs#L4222-L4244
 tags:
 - test
 visibility: private

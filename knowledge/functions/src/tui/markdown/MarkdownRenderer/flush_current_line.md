@@ -6,6 +6,10 @@ visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
+  calls:
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/tui/markdown/MarkdownRenderer/start_code_block
     resolved_by: tree-sitter
@@ -33,6 +37,10 @@ relationships:
 # Signature
 
 `fn flush_current_line(&mut self)`
+
+# Calls
+
+- [take](../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 
 # Called by
 

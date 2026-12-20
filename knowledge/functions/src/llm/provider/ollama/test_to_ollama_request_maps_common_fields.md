@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_to_ollama_request_maps_common_fields
-resource: src/llm/provider/ollama.rs#L1194-L1210
+resource: src/llm/provider/ollama.rs#L1217-L1233
 tags:
 - test
 visibility: private

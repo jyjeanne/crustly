@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: execute
-resource: src/llm/agent/service.rs#L3499-L3512
+resource: src/llm/agent/service.rs#L3706-L3719
 tags:
 - test
 visibility: private

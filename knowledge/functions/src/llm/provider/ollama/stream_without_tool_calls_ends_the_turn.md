@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: stream_without_tool_calls_ends_the_turn
-resource: src/llm/provider/ollama.rs#L1387-L1389
+resource: src/llm/provider/ollama.rs#L1416-L1418
 tags:
 - test
 visibility: private

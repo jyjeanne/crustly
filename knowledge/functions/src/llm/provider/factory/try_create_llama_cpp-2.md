@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: try_create_llama_cpp
-resource: src/llm/provider/factory.rs#L411-L419
+resource: src/llm/provider/factory.rs#L446-L454
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_delete_finished_removes_model_from_list
-resource: src/tui/app.rs#L5554-L5584
+resource: src/tui/app.rs#L5587-L5617
 tags:
 - test
 visibility: private

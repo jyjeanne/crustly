@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: delete
-resource: src/db/repository/message.rs#L152-L161
+resource: src/db/repository/message.rs#L153-L162
 generated:
   by: okf-rs/0.8.0
 relationships:

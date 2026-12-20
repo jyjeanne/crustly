@@ -6,6 +6,10 @@ visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
+  calls:
+  - target: functions/src/llm/agent/prefix/PrefixChange/kind
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/db/Database/run_migrations
     resolved_by: tree-sitter
@@ -24,6 +28,10 @@ relationships:
 # Signature
 
 `async fn acquire(store_path: &Path) -> Result<Self>`
+
+# Calls
+
+- [kind](../../../../../../functions/src/llm/agent/prefix/PrefixChange/kind.md)
 
 # Called by
 

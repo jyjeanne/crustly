@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: start_llama_cpp_download
-resource: src/tui/app.rs#L3659-L3673
+resource: src/tui/app.rs#L3691-L3705
 visibility: private
 generated:
   by: okf-rs/0.8.0

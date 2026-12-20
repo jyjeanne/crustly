@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: empty_stream_still_starts_and_stops_the_message
-resource: src/llm/provider/openai.rs#L1564-L1570
+resource: src/llm/provider/openai.rs#L2156-L2162
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_hermes_json_missing_required_fields_is_skipped
-resource: src/llm/provider/qwen.rs#L2199-L2208
+resource: src/llm/provider/qwen.rs#L2212-L2221
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: total
-resource: src/llm/provider/types.rs#L366-L368
+resource: src/llm/provider/types.rs#L393-L395
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: calculate_cost
-resource: src/llm/provider/gemini.rs#L704-L721
+resource: src/llm/provider/gemini.rs#L696-L713
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: merged_system_prompt_combines_system_and_tools_with_system_first
-resource: src/llm/provider/llama_cpp.rs#L1749-L1758
+resource: src/llm/provider/llama_cpp.rs#L1755-L1764
 tags:
 - test
 visibility: private

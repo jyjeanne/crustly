@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: collect_tool_calls
-resource: src/llm/provider/ollama.rs#L685-L690
+resource: src/llm/provider/ollama.rs#L705-L710
 visibility: private
 generated:
   by: okf-rs/0.8.0

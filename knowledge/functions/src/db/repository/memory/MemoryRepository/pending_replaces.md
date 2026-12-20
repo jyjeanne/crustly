@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: pending_replaces
-resource: src/db/repository/memory.rs#L254-L261
+resource: src/db/repository/memory.rs#L257-L264
 generated:
   by: okf-rs/0.8.0
 relationships:

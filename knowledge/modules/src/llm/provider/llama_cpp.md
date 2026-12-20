@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: llama_cpp
-resource: src/llm/provider/llama_cpp.rs#L1-L1857
+resource: src/llm/provider/llama_cpp.rs#L1-L1863
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -105,6 +105,7 @@ relationships:
 - [supports_tools](../../../../functions/src/llm/provider/llama_cpp/LlamaCppProvider/provider/supports_tools.md)
 - [supports_vision](../../../../functions/src/llm/provider/llama_cpp/LlamaCppProvider/provider/supports_vision.md)
 - [name](../../../../functions/src/llm/provider/llama_cpp/LlamaCppProvider/provider/name.md)
+- [is_local](../../../../functions/src/llm/provider/llama_cpp/LlamaCppProvider/provider/is_local.md)
 - [default_model](../../../../functions/src/llm/provider/llama_cpp/LlamaCppProvider/provider/default_model.md)
 - [supported_models](../../../../functions/src/llm/provider/llama_cpp/LlamaCppProvider/provider/supported_models.md)
 - [validate_model](../../../../functions/src/llm/provider/llama_cpp/LlamaCppProvider/provider/validate_model.md)

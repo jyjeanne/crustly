@@ -13,8 +13,8 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/tui/error/ErrorInfo/summary
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
 ---
 
 # Signature

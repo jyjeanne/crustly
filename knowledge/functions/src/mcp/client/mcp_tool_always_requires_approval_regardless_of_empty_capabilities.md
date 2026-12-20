@@ -9,6 +9,9 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/mcp/client/McpTool/new
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -23,5 +26,6 @@ relationships:
 
 # Calls
 
+- [take](../../../../functions/src/llm/agent/service/PartialReply/take.md)
 - [new](../../../../functions/src/mcp/client/McpTool/new.md)
 - [capabilities](../../../../functions/src/mcp/client/McpTool/tool/capabilities.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_role_mapping
-resource: src/llm/provider/gemini.rs#L950-L954
+resource: src/llm/provider/gemini.rs#L942-L946
 tags:
 - test
 visibility: private

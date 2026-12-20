@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_thinking_budget
-resource: src/llm/provider/qwen.rs#L208-L211
+resource: src/llm/provider/qwen.rs#L210-L213
 generated:
   by: okf-rs/0.8.0
 relationships:

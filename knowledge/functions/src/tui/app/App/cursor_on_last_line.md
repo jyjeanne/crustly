@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: cursor_on_last_line
-resource: src/tui/app.rs#L598-L600
+resource: src/tui/app.rs#L607-L609
 visibility: private
 generated:
   by: okf-rs/0.8.0

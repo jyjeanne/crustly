@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: configure_qwen_keeps_hermes_default_for_other_models
-resource: src/llm/provider/factory.rs#L1219-L1240
+resource: src/llm/provider/factory.rs#L1379-L1400
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: app_with_extraction
-resource: src/tui/app.rs#L6391-L6424
+resource: src/tui/app.rs#L6424-L6457
 tags:
 - test
 visibility: private

@@ -1,11 +1,23 @@
 ---
 type: Rust Function
 title: create_provider
-resource: src/llm/provider/factory.rs#L161-L194
+resource: src/llm/provider/factory.rs#L166-L216
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
+  - target: functions/src/llm/provider/factory/create_named_provider
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/tui/error/ErrorInfo/with_context
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/memory/MemoryStore/find
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/factory/create_openai_compatible
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/factory/try_create_qwen
     resolved_by: tree-sitter
     confidence: exact
@@ -76,6 +88,12 @@ relationships:
   - target: functions/src/llm/provider/factory/test_create_provider_no_credentials
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/openai_compatible_test/ac01_legacy_v1_base_url_reaches_chat_completions_with_its_key
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/openai_compatible_test/ac03_instance_does_not_displace_cloud_openai
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -84,6 +102,10 @@ relationships:
 
 # Calls
 
+- [create_named_provider](../../../../../functions/src/llm/provider/factory/create_named_provider.md)
+- [with_context](../../../../../functions/src/tui/error/ErrorInfo/with_context.md)
+- [find](../../../../../functions/src/memory/MemoryStore/find.md)
+- [create_openai_compatible](../../../../../functions/src/llm/provider/factory/create_openai_compatible.md)
 - [try_create_qwen](../../../../../functions/src/llm/provider/factory/try_create_qwen.md)
 - [try_create_openai](../../../../../functions/src/llm/provider/factory/try_create_openai.md)
 - [try_create_gemini](../../../../../functions/src/llm/provider/factory/try_create_gemini.md)
@@ -110,3 +132,5 @@ relationships:
 - [disabled_anthropic_fallback_fails_with_a_clear_message](../../../../../functions/src/llm/provider/factory/disabled_anthropic_fallback_fails_with_a_clear_message.md)
 - [test_create_provider_with_qwen](../../../../../functions/src/llm/provider/factory/test_create_provider_with_qwen.md)
 - [test_create_provider_no_credentials](../../../../../functions/src/llm/provider/factory/test_create_provider_no_credentials.md)
+- [ac01_legacy_v1_base_url_reaches_chat_completions_with_its_key](../../../../../functions/tests/openai_compatible_test/ac01_legacy_v1_base_url_reaches_chat_completions_with_its_key.md)
+- [ac03_instance_does_not_displace_cloud_openai](../../../../../functions/tests/openai_compatible_test/ac03_instance_does_not_displace_cloud_openai.md)

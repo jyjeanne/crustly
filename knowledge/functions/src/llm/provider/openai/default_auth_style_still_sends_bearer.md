@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_auth_style_still_sends_bearer
-resource: src/llm/provider/openai.rs#L1274-L1284
+resource: src/llm/provider/openai.rs#L1866-L1876
 tags:
 - test
 visibility: private

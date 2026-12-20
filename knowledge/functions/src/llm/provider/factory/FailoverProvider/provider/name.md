@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: name
-resource: src/llm/provider/factory.rs#L114-L116
+resource: src/llm/provider/factory.rs#L115-L117
 visibility: private
 generated:
   by: okf-rs/0.8.0

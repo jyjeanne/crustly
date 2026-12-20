@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_info_panel_shows_last_response_perf_metrics
-resource: src/tui/render.rs#L3731-L3766
+resource: src/tui/render.rs#L3763-L3799
 tags:
 - test
 visibility: private

@@ -25,9 +25,6 @@ relationships:
   - target: functions/src/llm/tools/trait/ToolResult/success
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/tools/task/TaskStore/with_lock
     resolved_by: tree-sitter
     confidence: exact
@@ -51,7 +48,6 @@ relationships:
 - [parse_status](../../../../../../../functions/src/llm/tools/task/parse_status.md)
 - [parse_priority](../../../../../../../functions/src/llm/tools/task/parse_priority.md)
 - [success](../../../../../../../functions/src/llm/tools/trait/ToolResult/success.md)
-- [push](../../../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [with_lock](../../../../../../../functions/src/llm/tools/task/TaskStore/with_lock.md)
 - [contains](../../../../../../../functions/src/memory/vector_index/VectorIndex/contains.md)
 - [retain](../../../../../../../functions/src/tui/render/MessageLineCache/retain.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_hermes_malformed_json_is_skipped_without_panicking
-resource: src/llm/provider/qwen.rs#L2184-L2194
+resource: src/llm/provider/qwen.rs#L2197-L2207
 tags:
 - test
 visibility: private

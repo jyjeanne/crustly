@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: an_overflow_falls_back_only_when_allowed
-resource: src/llm/agent/service.rs#L3975-L4003
+resource: src/llm/agent/service.rs#L4182-L4210
 tags:
 - test
 visibility: private

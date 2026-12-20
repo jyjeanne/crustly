@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: overrides_for_returns_provider_defaults_when_no_per_model_map
-resource: src/llm/provider/ollama.rs#L1037-L1048
+resource: src/llm/provider/ollama.rs#L1059-L1070
 tags:
 - test
 visibility: private

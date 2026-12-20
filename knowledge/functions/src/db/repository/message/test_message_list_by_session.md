@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_message_list_by_session
-resource: src/db/repository/message.rs#L270-L309
+resource: src/db/repository/message.rs#L271-L310
 tags:
 - test
 visibility: private

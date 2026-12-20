@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: wait_for_status
-resource: src/llm/agent/service.rs#L3838-L3851
+resource: src/llm/agent/service.rs#L4045-L4058
 tags:
 - test
 visibility: private

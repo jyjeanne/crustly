@@ -10,6 +10,9 @@ relationships:
   - target: functions/src/tui/events/EventHandler/next
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/llm/agent/project_memory/summarize_tool_calls
     resolved_by: tree-sitter
@@ -23,6 +26,7 @@ relationships:
 # Calls
 
 - [next](../../../../../functions/src/tui/events/EventHandler/next.md)
+- [take](../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 
 # Called by
 

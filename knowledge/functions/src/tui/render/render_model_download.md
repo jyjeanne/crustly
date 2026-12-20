@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_model_download
-resource: src/tui/render.rs#L2301-L2423
+resource: src/tui/render.rs#L2333-L2455
 visibility: private
 generated:
   by: okf-rs/0.8.0

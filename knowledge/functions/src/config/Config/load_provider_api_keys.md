@@ -1,12 +1,15 @@
 ---
 type: Rust Method
 title: load_provider_api_keys
-resource: src/config/mod.rs#L1582-L1724
+resource: src/config/mod.rs#L1729-L1813
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
+  - target: functions/src/config/Config/resolve_provider_api_keys
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/db/models/PlanTaskStatus/parse
     resolved_by: tree-sitter
     confidence: exact
@@ -22,6 +25,7 @@ relationships:
 
 # Calls
 
+- [resolve_provider_api_keys](../../../../functions/src/config/Config/resolve_provider_api_keys.md)
 - [parse](../../../../functions/src/db/models/PlanTaskStatus/parse.md)
 
 # Called by

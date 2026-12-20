@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: extract_think_tags_unclosed
-resource: src/llm/provider/types.rs#L599-L603
+resource: src/llm/provider/types.rs#L656-L660
 tags:
 - test
 visibility: private

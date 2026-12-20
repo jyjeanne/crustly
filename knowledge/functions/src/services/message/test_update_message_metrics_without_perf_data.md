@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_update_message_metrics_without_perf_data
-resource: src/services/message.rs#L402-L424
+resource: src/services/message.rs#L420-L442
 tags:
 - test
 visibility: private

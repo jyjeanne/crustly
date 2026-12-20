@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: context_window
-resource: src/llm/provider/gemini.rs#L689-L702
+resource: src/llm/provider/gemini.rs#L681-L694
 visibility: private
 generated:
   by: okf-rs/0.8.0

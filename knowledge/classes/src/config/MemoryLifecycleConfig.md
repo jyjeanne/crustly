@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: MemoryLifecycleConfig
-resource: src/config/mod.rs#L2410-L2414
+resource: src/config/mod.rs#L2669-L2673
 generated:
   by: okf-rs/0.8.0
 ---

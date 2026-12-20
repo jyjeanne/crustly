@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: clipboard
-resource: src/tui/app.rs#L696-L701
+resource: src/tui/app.rs#L705-L710
 visibility: private
 generated:
   by: okf-rs/0.8.0

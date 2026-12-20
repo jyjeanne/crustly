@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_build_gemini_error_api_error_with_body
-resource: src/llm/provider/gemini.rs#L1261-L1281
+resource: src/llm/provider/gemini.rs#L1253-L1273
 tags:
 - test
 visibility: private

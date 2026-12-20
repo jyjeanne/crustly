@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: altgr_at_sign_is_typed_not_treated_as_the_file_picker_shortcut
-resource: src/tui/app.rs#L4530-L4543
+resource: src/tui/app.rs#L4563-L4576
 tags:
 - test
 visibility: private

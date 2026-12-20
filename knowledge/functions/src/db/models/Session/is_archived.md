@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: is_archived
-resource: src/db/models.rs#L239-L241
+resource: src/db/models.rs#L243-L245
 generated:
   by: okf-rs/0.8.0
 relationships:

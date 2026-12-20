@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_error_retryable
-resource: src/llm/provider/error.rs#L162-L182
+resource: src/llm/provider/error.rs#L245-L265
 tags:
 - test
 visibility: private

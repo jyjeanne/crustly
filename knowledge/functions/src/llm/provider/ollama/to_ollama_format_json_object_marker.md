@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: to_ollama_format_json_object_marker
-resource: src/llm/provider/ollama.rs#L1512-L1515
+resource: src/llm/provider/ollama.rs#L1541-L1544
 tags:
 - test
 visibility: private

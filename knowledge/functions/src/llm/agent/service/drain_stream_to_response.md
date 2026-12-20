@@ -1,12 +1,18 @@
 ---
 type: Rust Function
 title: drain_stream_to_response
-resource: src/llm/agent/service.rs#L417-L543
+resource: src/llm/agent/service.rs#L474-L609
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
+  - target: functions/src/llm/agent/service/interrupted
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/agent/service/apply_streamed_tool_input
     resolved_by: tree-sitter
     confidence: exact
@@ -33,10 +39,12 @@ relationships:
 
 # Signature
 
-`async fn drain_stream_to_response( stream: ProviderStream, chunk_tx: Option<&mpsc::UnboundedSender<String>>, model_name: &str, ) -> crate::llm::provider::Result<LLMResponse>`
+`async fn drain_stream_to_response( stream: ProviderStream, chunk_tx: Option<&mpsc::UnboundedSender<String>>, model_name: &str, partial: Option<&PartialReply>, ) -> crate::llm::provider::Result<LLMResponse>`
 
 # Calls
 
+- [interrupted](../../../../../functions/src/llm/agent/service/interrupted.md)
+- [take](../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 - [apply_streamed_tool_input](../../../../../functions/src/llm/agent/service/apply_streamed_tool_input.md)
 - [route_text_delta](../../../../../functions/src/llm/agent/service/route_text_delta.md)
 - [extract_think_tags](../../../../../functions/src/llm/provider/types/extract_think_tags.md)

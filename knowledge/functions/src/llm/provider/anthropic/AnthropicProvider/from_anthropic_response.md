@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: from_anthropic_response
-resource: src/llm/provider/anthropic.rs#L102-L126
+resource: src/llm/provider/anthropic.rs#L103-L127
 visibility: private
 generated:
   by: okf-rs/0.8.0

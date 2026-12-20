@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: skills_view_shows_name_and_description
-resource: src/tui/render.rs#L3330-L3342
+resource: src/tui/render.rs#L3362-L3374
 tags:
 - test
 visibility: private

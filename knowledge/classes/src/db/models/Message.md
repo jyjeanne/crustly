@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: Message
-resource: src/db/models.rs#L28-L45
+resource: src/db/models.rs#L28-L49
 generated:
   by: okf-rs/0.8.0
 ---

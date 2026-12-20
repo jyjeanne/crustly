@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: start_model_delete
-resource: src/tui/app.rs#L3390-L3401
+resource: src/tui/app.rs#L3422-L3433
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -7,9 +7,6 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/provider/llama_cpp_models/mmproj_core_name
     resolved_by: tree-sitter
     confidence: exact
@@ -25,7 +22,6 @@ relationships:
 
 # Calls
 
-- [push](../../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [mmproj_core_name](../../../../../functions/src/llm/provider/llama_cpp_models/mmproj_core_name.md)
 
 # Called by

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: backticked_snake_and_camel_names_are_found
-resource: src/memory/code_knowledge.rs#L701-L712
+resource: src/memory/code_knowledge.rs#L702-L713
 tags:
 - test
 visibility: private

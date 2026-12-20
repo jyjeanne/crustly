@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_model_header_summary_for_path_degrades_cleanly_on_a_missing_file
-resource: src/tui/app.rs#L3872-L3882
+resource: src/tui/app.rs#L3905-L3915
 tags:
 - test
 visibility: private

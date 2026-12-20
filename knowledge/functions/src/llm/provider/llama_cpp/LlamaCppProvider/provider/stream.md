@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: stream
-resource: src/llm/provider/llama_cpp.rs#L1498-L1512
+resource: src/llm/provider/llama_cpp.rs#L1500-L1514
 visibility: private
 generated:
   by: okf-rs/0.8.0

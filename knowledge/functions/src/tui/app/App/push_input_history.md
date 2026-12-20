@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: push_input_history
-resource: src/tui/app.rs#L581-L588
+resource: src/tui/app.rs#L590-L597
 visibility: private
 generated:
   by: okf-rs/0.8.0

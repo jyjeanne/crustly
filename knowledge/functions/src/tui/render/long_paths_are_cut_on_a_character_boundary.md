@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: long_paths_are_cut_on_a_character_boundary
-resource: src/tui/render.rs#L3988-L3995
+resource: src/tui/render.rs#L4074-L4081
 tags:
 - test
 visibility: private

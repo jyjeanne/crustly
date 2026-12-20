@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: TokenUsage
-resource: src/llm/provider/types.rs#L357-L362
+resource: src/llm/provider/types.rs#L384-L389
 generated:
   by: okf-rs/0.8.0
 ---

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: cursor_on_first_line
-resource: src/tui/app.rs#L594-L596
+resource: src/tui/app.rs#L603-L605
 visibility: private
 generated:
   by: okf-rs/0.8.0

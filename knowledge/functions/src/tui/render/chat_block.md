@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_block
-resource: src/tui/render.rs#L556-L571
+resource: src/tui/render.rs#L568-L583
 visibility: private
 generated:
   by: okf-rs/0.8.0

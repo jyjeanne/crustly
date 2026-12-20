@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: remember_command
-resource: src/tui/app.rs#L1704-L1759
+resource: src/tui/app.rs#L1714-L1769
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: help_plan_mode
-resource: src/tui/render.rs#L1283-L1303
+resource: src/tui/render.rs#L1295-L1315
 visibility: private
 generated:
   by: okf-rs/0.8.0

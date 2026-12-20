@@ -8,8 +8,8 @@ generated:
 relationships:
   calls:
   - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/agent/service/tool_round/refused
     resolved_by: tree-sitter
     confidence: exact

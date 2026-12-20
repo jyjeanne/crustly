@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: from_ollama_response_uses_explicit_thinking_field
-resource: src/llm/provider/ollama.rs#L1442-L1458
+resource: src/llm/provider/ollama.rs#L1471-L1487
 tags:
 - test
 visibility: private

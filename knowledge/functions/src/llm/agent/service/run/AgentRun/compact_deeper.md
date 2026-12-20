@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: compact_deeper
-resource: src/llm/agent/service/run.rs#L435-L452
+resource: src/llm/agent/service/run.rs#L455-L472
 visibility: private
 generated:
   by: okf-rs/0.8.0

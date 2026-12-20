@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: types
-resource: src/llm/provider/types.rs#L1-L611
+resource: src/llm/provider/types.rs#L1-L668
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -51,6 +51,8 @@ relationships:
 - [LLMResponse](../../../../classes/src/llm/provider/types/LLMResponse.md)
 - [PerfMetrics](../../../../classes/src/llm/provider/types/PerfMetrics.md)
 - [tokens_per_second](../../../../functions/src/llm/provider/types/PerfMetrics/tokens_per_second.md)
+- [prompt_tokens_per_second](../../../../functions/src/llm/provider/types/PerfMetrics/prompt_tokens_per_second.md)
+- [time_to_first_token_ms](../../../../functions/src/llm/provider/types/PerfMetrics/time_to_first_token_ms.md)
 - [StopReason](../../../../classes/src/llm/provider/types/StopReason.md)
 - [TokenUsage](../../../../classes/src/llm/provider/types/TokenUsage.md)
 - [total](../../../../functions/src/llm/provider/types/TokenUsage/total.md)
@@ -67,6 +69,8 @@ relationships:
 - [with_thinking_zero_budget_is_noop](../../../../functions/src/llm/provider/types/with_thinking_zero_budget_is_noop.md)
 - [cache_metrics_hit_rate](../../../../functions/src/llm/provider/types/cache_metrics_hit_rate.md)
 - [perf_metrics_tokens_per_second](../../../../functions/src/llm/provider/types/perf_metrics_tokens_per_second.md)
+- [prefill_speed_needs_a_count_and_a_duration](../../../../functions/src/llm/provider/types/prefill_speed_needs_a_count_and_a_duration.md)
+- [perf_metrics_stored_before_the_prompt_count_still_load](../../../../functions/src/llm/provider/types/perf_metrics_stored_before_the_prompt_count_still_load.md)
 - [perf_metrics_tokens_per_second_missing_duration](../../../../functions/src/llm/provider/types/perf_metrics_tokens_per_second_missing_duration.md)
 - [perf_metrics_tokens_per_second_zero_duration](../../../../functions/src/llm/provider/types/perf_metrics_tokens_per_second_zero_duration.md)
 - [extract_think_tags_single_block](../../../../functions/src/llm/provider/types/extract_think_tags_single_block.md)

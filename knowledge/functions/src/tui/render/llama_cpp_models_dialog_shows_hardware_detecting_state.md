@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_models_dialog_shows_hardware_detecting_state
-resource: src/tui/render.rs#L3624-L3631
+resource: src/tui/render.rs#L3656-L3663
 tags:
 - test
 visibility: private

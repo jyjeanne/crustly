@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_gemini_provider_creation
-resource: src/llm/provider/gemini.rs#L901-L906
+resource: src/llm/provider/gemini.rs#L893-L898
 tags:
 - test
 visibility: private

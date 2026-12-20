@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: to_ollama_request_maps_thinking_and_response_format
-resource: src/llm/provider/ollama.rs#L1595-L1604
+resource: src/llm/provider/ollama.rs#L1624-L1633
 tags:
 - test
 visibility: private

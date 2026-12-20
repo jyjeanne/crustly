@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_memory
-resource: src/cli/mod.rs#L1204-L1715
+resource: src/cli/mod.rs#L1388-L1899
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -92,9 +92,6 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/memory/transfer/export
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/memory/project/write
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/memory/transfer/backup_stamp
@@ -189,7 +186,6 @@ relationships:
 - [confirm](../../../functions/src/cli/confirm.md)
 - [forget](../../../functions/src/memory/MemoryStore/forget.md)
 - [export](../../../functions/src/memory/transfer/export.md)
-- [write](../../../functions/src/memory/project/write.md)
 - [backup_stamp](../../../functions/src/memory/transfer/backup_stamp.md)
 - [import_from_notes](../../../functions/src/memory/transfer/import_from_notes.md)
 - [import](../../../functions/src/memory/transfer/import.md)

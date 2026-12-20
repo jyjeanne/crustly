@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: configure_agent
-resource: src/cli/mod.rs#L159-L195
+resource: src/cli/mod.rs#L159-L199
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -37,6 +37,12 @@ relationships:
   - target: functions/src/tui/error/ErrorInfo/with_context
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/cli/local_fallback_warning
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/AgentService/provider
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/agent/service/AgentService/with_fallback
     resolved_by: tree-sitter
     confidence: exact
@@ -65,6 +71,8 @@ relationships:
 - [model](../../../functions/src/tui/llama_cpp_download/model.md)
 - [create_named_provider](../../../functions/src/llm/provider/factory/create_named_provider.md)
 - [with_context](../../../functions/src/tui/error/ErrorInfo/with_context.md)
+- [local_fallback_warning](../../../functions/src/cli/local_fallback_warning.md)
+- [provider](../../../functions/src/llm/agent/service/AgentService/provider.md)
 - [with_fallback](../../../functions/src/llm/agent/service/AgentService/with_fallback.md)
 
 # Called by

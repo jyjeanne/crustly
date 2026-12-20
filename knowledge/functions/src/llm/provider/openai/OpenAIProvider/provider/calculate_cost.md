@@ -1,11 +1,15 @@
 ---
 type: Rust Method
 title: calculate_cost
-resource: src/llm/provider/openai.rs#L733-L760
+resource: src/llm/provider/openai.rs#L1099-L1130
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
+  calls:
+  - target: functions/src/llm/provider/openai/OpenAIProvider/is_strict
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/llm/provider/openai/test_calculate_cost
     resolved_by: tree-sitter-receiver
@@ -21,6 +25,10 @@ relationships:
 # Signature
 
 `fn calculate_cost(&self, model: &str, input_tokens: u32, output_tokens: u32) -> f64`
+
+# Calls
+
+- [is_strict](../../../../../../../functions/src/llm/provider/openai/OpenAIProvider/is_strict.md)
 
 # Called by
 

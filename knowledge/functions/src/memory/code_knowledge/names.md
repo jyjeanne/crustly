@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: names
-resource: src/memory/code_knowledge.rs#L693-L698
+resource: src/memory/code_knowledge.rs#L694-L699
 tags:
 - test
 visibility: private

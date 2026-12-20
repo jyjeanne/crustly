@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: forget_asks_first_and_deletes_only_on_y
-resource: src/tui/app.rs#L6306-L6332
+resource: src/tui/app.rs#L6339-L6365
 tags:
 - test
 visibility: private
@@ -24,9 +24,6 @@ relationships:
   - target: functions/src/tui/app/App/handle_key_event
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/tui/app/key
-    resolved_by: tree-sitter
-    confidence: exact
 ---
 
 # Signature
@@ -40,4 +37,3 @@ relationships:
 - [find](../../../../functions/src/memory/MemoryStore/find.md)
 - [visible_memories](../../../../functions/src/tui/app/visible_memories.md)
 - [handle_key_event](../../../../functions/src/tui/app/App/handle_key_event.md)
-- [key](../../../../functions/src/tui/app/key.md)

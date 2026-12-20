@@ -1,12 +1,12 @@
 ---
 type: Rust Module
 title: provider
-resource: src/llm/provider/mod.rs#L1-L55
+resource: src/llm/provider/mod.rs#L1-L60
 generated:
   by: okf-rs/0.8.0
 relationships:
   imports:
-  - target: external/pub-use-error-providererror-result
+  - target: external/pub-use-error-errorcategory-providererror-result
     resolved_by: tree-sitter
     confidence: exact
   - target: external/pub-use-r-trait-provider-providercapabilities-providerstream
@@ -50,7 +50,7 @@ relationships:
 
 # Imports
 
-- `pub use error::{ProviderError, Result}`
+- `pub use error::{ErrorCategory, ProviderError, Result}`
 - `pub use r#trait::{Provider, ProviderCapabilities, ProviderStream}`
 - `pub use types::*`
 - `pub use anthropic::AnthropicProvider`

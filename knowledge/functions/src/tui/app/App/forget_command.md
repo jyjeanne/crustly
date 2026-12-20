@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: forget_command
-resource: src/tui/app.rs#L1763-L1807
+resource: src/tui/app.rs#L1773-L1817
 visibility: private
 generated:
   by: okf-rs/0.8.0

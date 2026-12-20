@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_tool_call_index_in_bounds
-resource: src/llm/provider/qwen.rs#L2400-L2405
+resource: src/llm/provider/qwen.rs#L2413-L2418
 tags:
 - test
 visibility: private

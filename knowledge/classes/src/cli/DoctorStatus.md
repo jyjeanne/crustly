@@ -1,7 +1,7 @@
 ---
 type: Rust Enum
 title: DoctorStatus
-resource: src/cli/mod.rs#L2826-L2830
+resource: src/cli/mod.rs#L3043-L3047
 visibility: private
 generated:
   by: okf-rs/0.8.0

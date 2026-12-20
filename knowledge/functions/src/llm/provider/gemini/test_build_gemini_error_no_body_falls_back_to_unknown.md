@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_build_gemini_error_no_body_falls_back_to_unknown
-resource: src/llm/provider/gemini.rs#L1284-L1295
+resource: src/llm/provider/gemini.rs#L1276-L1287
 tags:
 - test
 visibility: private

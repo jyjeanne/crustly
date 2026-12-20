@@ -18,6 +18,15 @@ relationships:
   - target: functions/src/memory/extraction/MemoryStore/extract
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/strata_real_test/Strata/request
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/strata_real_test/rs04_tool_round_trip
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/strata_real_test/rs09_first_token_latency
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -30,3 +39,6 @@ relationships:
 - [test_llm_request_builder](../../../../../../functions/src/llm/provider/types/test_llm_request_builder.md)
 - [lesson_from_episodes](../../../../../../functions/src/memory/consolidate/MemoryStore/lesson_from_episodes.md)
 - [extract](../../../../../../functions/src/memory/extraction/MemoryStore/extract.md)
+- [request](../../../../../../functions/tests/strata_real_test/Strata/request.md)
+- [rs04_tool_round_trip](../../../../../../functions/tests/strata_real_test/rs04_tool_round_trip.md)
+- [rs09_first_token_latency](../../../../../../functions/tests/strata_real_test/rs09_first_token_latency.md)

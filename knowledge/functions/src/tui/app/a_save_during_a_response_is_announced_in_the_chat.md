@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_save_during_a_response_is_announced_in_the_chat
-resource: src/tui/app.rs#L6121-L6151
+resource: src/tui/app.rs#L6154-L6184
 tags:
 - test
 visibility: private

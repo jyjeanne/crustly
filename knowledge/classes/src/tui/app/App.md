@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: App
-resource: src/tui/app.rs#L111-L329
+resource: src/tui/app.rs#L120-L338
 generated:
   by: okf-rs/0.8.0
 ---

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: capabilities_need_json_and_the_file_relation
-resource: src/memory/code_knowledge.rs#L764-L790
+resource: src/memory/code_knowledge.rs#L765-L791
 tags:
 - test
 visibility: private
@@ -10,6 +10,9 @@ generated:
 relationships:
   calls:
   - target: functions/src/memory/code_knowledge/check_capabilities
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -21,3 +24,4 @@ relationships:
 # Calls
 
 - [check_capabilities](../../../../functions/src/memory/code_knowledge/check_capabilities.md)
+- [is_ok](../../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_count_messages_in_session
-resource: src/services/message.rs#L475-L496
+resource: src/services/message.rs#L493-L514
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: perf_metrics_tokens_per_second_zero_duration
-resource: src/llm/provider/types.rs#L566-L572
+resource: src/llm/provider/types.rs#L623-L629
 tags:
 - test
 visibility: private

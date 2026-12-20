@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: complete_response
-resource: src/tui/app.rs#L2531-L2624
+resource: src/tui/app.rs#L2541-L2634
 visibility: private
 generated:
   by: okf-rs/0.8.0

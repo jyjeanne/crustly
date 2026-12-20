@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_to_gemini_request_maps_system_and_tools
-resource: src/llm/provider/gemini.rs#L957-L974
+resource: src/llm/provider/gemini.rs#L949-L966
 tags:
 - test
 visibility: private

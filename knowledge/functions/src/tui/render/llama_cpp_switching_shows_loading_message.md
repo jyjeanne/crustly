@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_switching_shows_loading_message
-resource: src/tui/render.rs#L3698-L3705
+resource: src/tui/render.rs#L3730-L3737
 tags:
 - test
 visibility: private

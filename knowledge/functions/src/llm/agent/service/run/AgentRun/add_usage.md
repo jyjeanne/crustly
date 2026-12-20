@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: add_usage
-resource: src/llm/agent/service/run.rs#L329-L337
+resource: src/llm/agent/service/run.rs#L343-L351
 visibility: private
 generated:
   by: okf-rs/0.8.0

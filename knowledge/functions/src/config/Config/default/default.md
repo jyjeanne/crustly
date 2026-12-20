@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default
-resource: src/config/mod.rs#L1363-L1387
+resource: src/config/mod.rs#L1467-L1491
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -80,6 +80,15 @@ relationships:
   - target: functions/src/config/Config/from_layers
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/config/every_builtin_provider_follows_the_same_precedence
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/config/a_keyring_key_enables_a_provider_without_a_section
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/config/missing_and_blank_keys
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/config/test_default_config
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -148,6 +157,9 @@ relationships:
 - [reject_refuses_a_memory_that_is_not_pending](../../../../../functions/src/cli/reject_refuses_a_memory_that_is_not_pending.md)
 - [memory_status_reports_semantic_recall_and_extraction_when_on](../../../../../functions/src/cli/memory_status_reports_semantic_recall_and_extraction_when_on.md)
 - [from_layers](../../../../../functions/src/config/Config/from_layers.md)
+- [every_builtin_provider_follows_the_same_precedence](../../../../../functions/src/config/every_builtin_provider_follows_the_same_precedence.md)
+- [a_keyring_key_enables_a_provider_without_a_section](../../../../../functions/src/config/a_keyring_key_enables_a_provider_without_a_section.md)
+- [missing_and_blank_keys](../../../../../functions/src/config/missing_and_blank_keys.md)
 - [test_default_config](../../../../../functions/src/config/test_default_config.md)
 - [test_config_validation](../../../../../functions/src/config/test_config_validation.md)
 - [test_config_validation_invalid_log_level](../../../../../functions/src/config/test_config_validation_invalid_log_level.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_update_message_metrics_with_perf_data
-resource: src/services/message.rs#L366-L399
+resource: src/services/message.rs#L383-L417
 tags:
 - test
 visibility: private

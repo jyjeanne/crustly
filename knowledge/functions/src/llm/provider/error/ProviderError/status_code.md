@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: status_code
-resource: src/llm/provider/error.rs#L99-L104
+resource: src/llm/provider/error.rs#L176-L181
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_parse_keep_alive
-resource: src/llm/provider/ollama.rs#L1130-L1141
+resource: src/llm/provider/ollama.rs#L1152-L1163
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_text_sent_with_tool_results_follows_them
-resource: src/llm/provider/qwen.rs#L2431-L2456
+resource: src/llm/provider/qwen.rs#L2444-L2469
 tags:
 - test
 visibility: private

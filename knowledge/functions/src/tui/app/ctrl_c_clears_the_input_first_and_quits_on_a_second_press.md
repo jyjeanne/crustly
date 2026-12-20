@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ctrl_c_clears_the_input_first_and_quits_on_a_second_press
-resource: src/tui/app.rs#L4665-L4681
+resource: src/tui/app.rs#L4698-L4714
 tags:
 - test
 visibility: private

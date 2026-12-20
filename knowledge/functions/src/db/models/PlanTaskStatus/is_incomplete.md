@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: is_incomplete
-resource: src/db/models.rs#L153-L155
+resource: src/db/models.rs#L157-L159
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: new_reports_model_not_found_for_a_missing_path
-resource: src/llm/provider/llama_cpp.rs#L1580-L1588
+resource: src/llm/provider/llama_cpp.rs#L1586-L1594
 tags:
 - test
 visibility: private

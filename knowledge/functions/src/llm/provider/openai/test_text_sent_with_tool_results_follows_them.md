@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_text_sent_with_tool_results_follows_them
-resource: src/llm/provider/openai.rs#L1373-L1403
+resource: src/llm/provider/openai.rs#L1965-L1995
 tags:
 - test
 visibility: private

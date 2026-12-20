@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: drain_valid_utf8_multiple_tokens_reassemble_correctly
-resource: src/llm/provider/llama_cpp.rs#L1672-L1690
+resource: src/llm/provider/llama_cpp.rs#L1678-L1696
 tags:
 - test
 visibility: private

@@ -12,6 +12,9 @@ relationships:
   - target: functions/src/llm/provider/llama_cpp_models/check_disk_space
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -21,3 +24,4 @@ relationships:
 # Calls
 
 - [check_disk_space](../../../../../functions/src/llm/provider/llama_cpp_models/check_disk_space.md)
+- [is_ok](../../../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)

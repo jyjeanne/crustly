@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_supported_models
-resource: src/llm/provider/openai.rs#L1287-L1292
+resource: src/llm/provider/openai.rs#L1879-L1884
 tags:
 - test
 visibility: private

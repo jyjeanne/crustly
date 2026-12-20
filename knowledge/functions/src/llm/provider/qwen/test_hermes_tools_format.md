@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_hermes_tools_format
-resource: src/llm/provider/qwen.rs#L2528-L2548
+resource: src/llm/provider/qwen.rs#L2541-L2561
 tags:
 - test
 visibility: private

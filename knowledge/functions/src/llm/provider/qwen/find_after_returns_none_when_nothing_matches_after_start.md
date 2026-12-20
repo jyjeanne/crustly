@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: find_after_returns_none_when_nothing_matches_after_start
-resource: src/llm/provider/qwen.rs#L1890-L1894
+resource: src/llm/provider/qwen.rs#L1903-L1907
 tags:
 - test
 visibility: private

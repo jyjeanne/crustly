@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_llm_request_new_fields
-resource: src/llm/provider/openai.rs#L1330-L1346
+resource: src/llm/provider/openai.rs#L1922-L1938
 tags:
 - test
 visibility: private

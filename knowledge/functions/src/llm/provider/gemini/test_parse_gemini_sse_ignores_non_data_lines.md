@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_parse_gemini_sse_ignores_non_data_lines
-resource: src/llm/provider/gemini.rs#L1386-L1396
+resource: src/llm/provider/gemini.rs#L1378-L1388
 tags:
 - test
 visibility: private

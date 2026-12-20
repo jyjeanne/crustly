@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_model_header_summary_for_path
-resource: src/tui/app.rs#L379-L394
+resource: src/tui/app.rs#L388-L403
 visibility: private
 generated:
   by: okf-rs/0.8.0

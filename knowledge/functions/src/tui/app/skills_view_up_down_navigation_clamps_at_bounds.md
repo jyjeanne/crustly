@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: skills_view_up_down_navigation_clamps_at_bounds
-resource: src/tui/app.rs#L5053-L5075
+resource: src/tui/app.rs#L5086-L5108
 tags:
 - test
 visibility: private
@@ -10,9 +10,6 @@ generated:
 relationships:
   calls:
   - target: functions/src/tui/app/App/handle_skills_key
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/tui/app/key
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -24,4 +21,3 @@ relationships:
 # Calls
 
 - [handle_skills_key](../../../../functions/src/tui/app/App/handle_skills_key.md)
-- [key](../../../../functions/src/tui/app/key.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: local
-resource: src/llm/provider/qwen.rs#L133-L145
+resource: src/llm/provider/qwen.rs#L135-L147
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -136,6 +136,9 @@ relationships:
   - target: functions/src/llm/provider/qwen/test_sampling_defaults_unrecognized_model_name_is_conservative
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/provider/qwen/a_local_base_url_is_local
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
 ---
 
 # Signature
@@ -190,3 +193,4 @@ relationships:
 - [test_from_qwen_response_openai_parser_still_detects_fallback_json](../../../../../../functions/src/llm/provider/qwen/test_from_qwen_response_openai_parser_still_detects_fallback_json.md)
 - [test_from_qwen_response_detects_bare_json_call_mixed_with_hermes_call](../../../../../../functions/src/llm/provider/qwen/test_from_qwen_response_detects_bare_json_call_mixed_with_hermes_call.md)
 - [test_sampling_defaults_unrecognized_model_name_is_conservative](../../../../../../functions/src/llm/provider/qwen/test_sampling_defaults_unrecognized_model_name_is_conservative.md)
+- [a_local_base_url_is_local](../../../../../../functions/src/llm/provider/qwen/a_local_base_url_is_local.md)

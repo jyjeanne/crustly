@@ -1,18 +1,12 @@
 ---
 type: Rust Function
 title: llama_cpp_doctor_findings
-resource: src/cli/mod.rs#L2857-L3071
+resource: src/cli/mod.rs#L3074-L3288
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/provider/llama_cpp_models/available_space_at
     resolved_by: tree-sitter
     confidence: exact
@@ -76,8 +70,6 @@ relationships:
 
 # Calls
 
-- [push](../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
-- [write](../../../functions/src/memory/project/write.md)
 - [available_space_at](../../../functions/src/llm/provider/llama_cpp_models/available_space_at.md)
 - [llama_cpp_extra_model_paths](../../../functions/src/config/ProviderConfigs/llama_cpp_extra_model_paths.md)
 - [exists](../../../functions/src/memory/code_knowledge/CodeKnowledge/exists.md)

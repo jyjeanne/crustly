@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_doctor_findings_skips_the_best_fit_finding_when_no_models_present
-resource: src/cli/mod.rs#L3812-L3824
+resource: src/cli/mod.rs#L4029-L4041
 tags:
 - test
 visibility: private

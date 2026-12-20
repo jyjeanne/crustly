@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: EpisodeProvider
-resource: src/tui/app.rs#L6349
+resource: src/tui/app.rs#L6382
 visibility: private
 generated:
   by: okf-rs/0.8.0

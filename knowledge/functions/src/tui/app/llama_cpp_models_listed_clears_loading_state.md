@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_models_listed_clears_loading_state
-resource: src/tui/app.rs#L5396-L5438
+resource: src/tui/app.rs#L5429-L5471
 tags:
 - test
 visibility: private

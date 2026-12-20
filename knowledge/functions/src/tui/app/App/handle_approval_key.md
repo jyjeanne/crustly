@@ -1,13 +1,16 @@
 ---
 type: Rust Method
 title: handle_approval_key
-resource: src/tui/app.rs#L3206-L3247
+resource: src/tui/app.rs#L3238-L3279
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
   - target: functions/src/tui/events/is_approve
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai/OpenAIProvider/send
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/tui/app/App/event_sender
@@ -35,6 +38,7 @@ relationships:
 # Calls
 
 - [is_approve](../../../../../functions/src/tui/events/is_approve.md)
+- [send](../../../../../functions/src/llm/provider/openai/OpenAIProvider/send.md)
 - [event_sender](../../../../../functions/src/tui/app/App/event_sender.md)
 - [is_deny](../../../../../functions/src/tui/events/is_deny.md)
 - [is_cancel](../../../../../functions/src/tui/events/is_cancel.md)

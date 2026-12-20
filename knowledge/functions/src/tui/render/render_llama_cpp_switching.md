@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_llama_cpp_switching
-resource: src/tui/render.rs#L3026-L3060
+resource: src/tui/render.rs#L3058-L3092
 visibility: private
 generated:
   by: okf-rs/0.8.0

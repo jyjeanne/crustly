@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_ollama_host
-resource: src/config/mod.rs#L1308-L1310
+resource: src/config/mod.rs#L1412-L1414
 visibility: private
 generated:
   by: okf-rs/0.8.0

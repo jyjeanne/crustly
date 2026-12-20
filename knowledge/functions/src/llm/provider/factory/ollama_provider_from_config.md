@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ollama_provider_from_config
-resource: src/llm/provider/factory.rs#L317-L368
+resource: src/llm/provider/factory.rs#L352-L403
 generated:
   by: okf-rs/0.8.0
 relationships:

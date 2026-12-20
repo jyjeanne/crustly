@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: SubAgentsConfig
-resource: src/config/mod.rs#L494-L505
+resource: src/config/mod.rs#L498-L509
 generated:
   by: okf-rs/0.8.0
 ---

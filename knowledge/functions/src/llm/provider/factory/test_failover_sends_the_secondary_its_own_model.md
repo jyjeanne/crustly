@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_failover_sends_the_secondary_its_own_model
-resource: src/llm/provider/factory.rs#L720-L735
+resource: src/llm/provider/factory.rs#L880-L895
 tags:
 - test
 visibility: private

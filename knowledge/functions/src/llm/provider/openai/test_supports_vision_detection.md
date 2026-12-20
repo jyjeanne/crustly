@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_supports_vision_detection
-resource: src/llm/provider/openai.rs#L1309-L1327
+resource: src/llm/provider/openai.rs#L1901-L1919
 tags:
 - test
 visibility: private

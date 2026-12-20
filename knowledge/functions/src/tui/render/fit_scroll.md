@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: fit_scroll
-resource: src/tui/render.rs#L577-L594
+resource: src/tui/render.rs#L589-L606
 visibility: private
 generated:
   by: okf-rs/0.8.0

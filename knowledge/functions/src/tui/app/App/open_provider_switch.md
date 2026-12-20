@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: open_provider_switch
-resource: src/tui/app.rs#L3497-L3510
+resource: src/tui/app.rs#L3529-L3542
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: models
-resource: src/db/models.rs#L1-L451
+resource: src/db/models.rs#L1-L462
 generated:
   by: okf-rs/0.8.0
 relationships:

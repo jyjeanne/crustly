@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: complete
-resource: src/llm/agent/service.rs#L1778-L1796
+resource: src/llm/agent/service.rs#L1920-L1938
 tags:
 - test
 visibility: private

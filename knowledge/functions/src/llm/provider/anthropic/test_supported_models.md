@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_supported_models
-resource: src/llm/provider/anthropic.rs#L507-L512
+resource: src/llm/provider/anthropic.rs#L510-L515
 tags:
 - test
 visibility: private

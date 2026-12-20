@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: tool_instructions_block_names_every_offered_tool
-resource: src/llm/provider/llama_cpp.rs#L1761-L1777
+resource: src/llm/provider/llama_cpp.rs#L1767-L1783
 tags:
 - test
 visibility: private

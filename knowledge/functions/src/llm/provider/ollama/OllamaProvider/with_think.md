@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_think
-resource: src/llm/provider/ollama.rs#L204-L207
+resource: src/llm/provider/ollama.rs#L215-L218
 generated:
   by: okf-rs/0.8.0
 relationships:

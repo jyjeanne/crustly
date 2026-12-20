@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: text_reply
-resource: src/llm/agent/service.rs#L2571-L2586
+resource: src/llm/agent/service.rs#L2714-L2729
 tags:
 - test
 visibility: private
@@ -57,6 +57,12 @@ relationships:
   - target: functions/src/llm/agent/service/verification_sends_the_model_back_to_check_its_edit
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/a_claimed_edit_that_was_not_made_is_sent_back
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/a_request_that_cannot_edit_is_not_held_back
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/agent/service/verification_is_off_unless_enabled
     resolved_by: tree-sitter
     confidence: exact
@@ -93,6 +99,21 @@ relationships:
   - target: functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/prefix_plain_turns_only_extend_the_prompt
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/prefix_tool_rounds_extend_but_are_replayed_as_a_summary
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/prefix_the_recall_block_is_not_replayed
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/prefix_a_new_progress_log_changes_the_system_prompt
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/prefix_the_final_answer_after_the_round_limit_drops_the_tools
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/agent/service/without_memory_the_user_turn_is_unchanged
     resolved_by: tree-sitter
     confidence: exact
@@ -100,6 +121,9 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/agent/service/a_refused_global_save_stores_nothing
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/unparseable_tool_arguments_are_refused_not_run
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -126,6 +150,8 @@ relationships:
 - [stopping_mid_round_answers_every_pending_tool_call](../../../../../functions/src/llm/agent/service/stopping_mid_round_answers_every_pending_tool_call.md)
 - [a_cancelled_request_stops_with_cancelled](../../../../../functions/src/llm/agent/service/a_cancelled_request_stops_with_cancelled.md)
 - [verification_sends_the_model_back_to_check_its_edit](../../../../../functions/src/llm/agent/service/verification_sends_the_model_back_to_check_its_edit.md)
+- [a_claimed_edit_that_was_not_made_is_sent_back](../../../../../functions/src/llm/agent/service/a_claimed_edit_that_was_not_made_is_sent_back.md)
+- [a_request_that_cannot_edit_is_not_held_back](../../../../../functions/src/llm/agent/service/a_request_that_cannot_edit_is_not_held_back.md)
 - [verification_is_off_unless_enabled](../../../../../functions/src/llm/agent/service/verification_is_off_unless_enabled.md)
 - [tool_work_is_remembered_across_requests](../../../../../functions/src/llm/agent/service/tool_work_is_remembered_across_requests.md)
 - [project_notes_are_added_to_the_system_prompt_when_enabled](../../../../../functions/src/llm/agent/service/project_notes_are_added_to_the_system_prompt_when_enabled.md)
@@ -138,6 +164,12 @@ relationships:
 - [an_overflow_falls_back_only_when_allowed](../../../../../functions/src/llm/agent/service/an_overflow_falls_back_only_when_allowed.md)
 - [an_estimated_overflow_reaches_a_fallback_with_an_unknown_window](../../../../../functions/src/llm/agent/service/an_estimated_overflow_reaches_a_fallback_with_an_unknown_window.md)
 - [recall_block_reaches_the_model_but_not_the_database](../../../../../functions/src/llm/agent/service/recall_block_reaches_the_model_but_not_the_database.md)
+- [prefix_plain_turns_only_extend_the_prompt](../../../../../functions/src/llm/agent/service/prefix_plain_turns_only_extend_the_prompt.md)
+- [prefix_tool_rounds_extend_but_are_replayed_as_a_summary](../../../../../functions/src/llm/agent/service/prefix_tool_rounds_extend_but_are_replayed_as_a_summary.md)
+- [prefix_the_recall_block_is_not_replayed](../../../../../functions/src/llm/agent/service/prefix_the_recall_block_is_not_replayed.md)
+- [prefix_a_new_progress_log_changes_the_system_prompt](../../../../../functions/src/llm/agent/service/prefix_a_new_progress_log_changes_the_system_prompt.md)
+- [prefix_the_final_answer_after_the_round_limit_drops_the_tools](../../../../../functions/src/llm/agent/service/prefix_the_final_answer_after_the_round_limit_drops_the_tools.md)
 - [without_memory_the_user_turn_is_unchanged](../../../../../functions/src/llm/agent/service/without_memory_the_user_turn_is_unchanged.md)
 - [a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory](../../../../../functions/src/llm/agent/service/a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory.md)
 - [a_refused_global_save_stores_nothing](../../../../../functions/src/llm/agent/service/a_refused_global_save_stores_nothing.md)
+- [unparseable_tool_arguments_are_refused_not_run](../../../../../functions/src/llm/agent/service/unparseable_tool_arguments_are_refused_not_run.md)

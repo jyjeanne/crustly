@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_message_perf_footer_reports_cold_and_warm_starts
-resource: src/tui/render.rs#L3850-L3879
+resource: src/tui/render.rs#L3935-L3965
 tags:
 - test
 visibility: private

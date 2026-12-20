@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supports_vision
-resource: src/llm/provider/anthropic.rs#L297-L299
+resource: src/llm/provider/anthropic.rs#L300-L302
 visibility: private
 generated:
   by: okf-rs/0.8.0

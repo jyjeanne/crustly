@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: build_tool_registry_registers_every_built_in_tool
-resource: src/cli/mod.rs#L3851-L3883
+resource: src/cli/mod.rs#L4068-L4100
 tags:
 - test
 visibility: private

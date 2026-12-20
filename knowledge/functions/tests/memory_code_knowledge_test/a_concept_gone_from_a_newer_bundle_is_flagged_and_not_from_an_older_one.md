@@ -12,9 +12,6 @@ relationships:
   - target: functions/tests/memory_code_knowledge_test/Scripted/remove
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/memory/project/write
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/memory/anchors/MemoryStore/drifted
     resolved_by: tree-sitter
     confidence: exact
@@ -36,7 +33,6 @@ relationships:
 # Calls
 
 - [remove](../../../functions/tests/memory_code_knowledge_test/Scripted/remove.md)
-- [write](../../../functions/src/memory/project/write.md)
 - [drifted](../../../functions/src/memory/anchors/MemoryStore/drifted.md)
 - [start_code_knowledge](../../../functions/src/memory/anchors/MemoryStore/start_code_knowledge.md)
 - [anchors](../../../functions/src/memory/anchors/MemoryStore/anchors.md)

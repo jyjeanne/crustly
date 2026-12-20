@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: extract_think_tags_no_tags
-resource: src/llm/provider/types.rs#L592-L596
+resource: src/llm/provider/types.rs#L649-L653
 tags:
 - test
 visibility: private

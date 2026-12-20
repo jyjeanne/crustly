@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_llm_request_builder
-resource: src/llm/provider/types.rs#L489-L501
+resource: src/llm/provider/types.rs#L516-L528
 tags:
 - test
 visibility: private

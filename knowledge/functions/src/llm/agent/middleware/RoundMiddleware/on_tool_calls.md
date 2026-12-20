@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: on_tool_calls
-resource: src/llm/agent/middleware.rs#L81-L83
+resource: src/llm/agent/middleware.rs#L84-L86
 visibility: private
 generated:
   by: okf-rs/0.8.0

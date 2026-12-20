@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: gemini
-resource: src/llm/provider/gemini.rs#L1-L1397
+resource: src/llm/provider/gemini.rs#L1-L1389
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -31,9 +31,6 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: external/super-retry-retry-with-backoff-retryconfig
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: external/futures-streamext-as
     resolved_by: tree-sitter
     confidence: exact
   - target: external/super
@@ -131,7 +128,6 @@ relationships:
 - `std::collections::HashMap`
 - `std::time::Duration`
 - `super::retry::{retry_with_backoff, RetryConfig}`
-- `futures::StreamExt as _`
 - `super::*`
 
 # Member of

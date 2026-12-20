@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: render_status_bar
-resource: src/tui/render.rs#L3063-L3127
+resource: src/tui/render.rs#L3095-L3159
 visibility: private
 generated:
   by: okf-rs/0.8.0

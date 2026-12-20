@@ -24,9 +24,6 @@ relationships:
   - target: functions/src/tui/events/EventHandler/next
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
 ---
 
 # Signature
@@ -40,4 +37,3 @@ relationships:
 - [with_streaming](../../../functions/src/llm/provider/types/LLMRequest/with_streaming.md)
 - [stream](../../../functions/tests/streaming_test/StreamingMockProvider/provider/stream.md)
 - [next](../../../functions/src/tui/events/EventHandler/next.md)
-- [push](../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)

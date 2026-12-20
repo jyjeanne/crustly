@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_fallback_ignores_unrelated_json
-resource: src/llm/provider/qwen.rs#L2711-L2719
+resource: src/llm/provider/qwen.rs#L2724-L2732
 tags:
 - test
 visibility: private

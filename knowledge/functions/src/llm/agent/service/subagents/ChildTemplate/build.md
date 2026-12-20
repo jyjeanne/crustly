@@ -71,7 +71,16 @@ relationships:
   - target: functions/src/llm/provider/openai/OpenAIProvider/with_base_url
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/openai/OpenAIProvider/compatible
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/openai_compatible/diagnose
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/qwen/QwenProvider/build_client
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/runtime_metrics/fetch
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/glob/GlobTool/tool/execute
@@ -96,6 +105,9 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/memory/embed/client
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/tests/strata_real_test/Strata/raw
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -130,7 +142,10 @@ relationships:
 - [new](../../../../../../../functions/src/llm/provider/openai/OpenAIProvider/new.md)
 - [local](../../../../../../../functions/src/llm/provider/openai/OpenAIProvider/local.md)
 - [with_base_url](../../../../../../../functions/src/llm/provider/openai/OpenAIProvider/with_base_url.md)
+- [compatible](../../../../../../../functions/src/llm/provider/openai/OpenAIProvider/compatible.md)
+- [diagnose](../../../../../../../functions/src/llm/provider/openai_compatible/diagnose.md)
 - [build_client](../../../../../../../functions/src/llm/provider/qwen/QwenProvider/build_client.md)
+- [fetch](../../../../../../../functions/src/llm/provider/runtime_metrics/fetch.md)
 - [execute](../../../../../../../functions/src/llm/tools/glob/GlobTool/tool/execute.md)
 - [execute](../../../../../../../functions/src/llm/tools/grep/GrepTool/tool/execute.md)
 - [collect_searchable_files](../../../../../../../functions/src/llm/tools/grep/collect_searchable_files.md)
@@ -139,3 +154,4 @@ relationships:
 - [init_debug_logging](../../../../../../../functions/src/logging/init_debug_logging.md)
 - [debug_log_files_are_findable_by_the_readers](../../../../../../../functions/src/logging/debug_log_files_are_findable_by_the_readers.md)
 - [client](../../../../../../../functions/src/memory/embed/client.md)
+- [raw](../../../../../../../functions/tests/strata_real_test/Strata/raw.md)

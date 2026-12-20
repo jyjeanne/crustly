@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: from_db_messages
-resource: src/llm/agent/context.rs#L119-L152
+resource: src/llm/agent/context.rs#L119-L157
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -19,6 +19,12 @@ relationships:
   - target: functions/src/llm/agent/service/AgentService/prepare_message_context
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/an_interrupted_reply_is_stored_incomplete_and_never_replayed
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/a_cancelled_reply_keeps_its_partial_text_as_incomplete
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -34,3 +40,5 @@ relationships:
 
 - [send_message_with_tools_inner](../../../../../../functions/src/llm/agent/service/AgentService/send_message_with_tools_inner.md)
 - [prepare_message_context](../../../../../../functions/src/llm/agent/service/AgentService/prepare_message_context.md)
+- [an_interrupted_reply_is_stored_incomplete_and_never_replayed](../../../../../../functions/src/llm/agent/service/an_interrupted_reply_is_stored_incomplete_and_never_replayed.md)
+- [a_cancelled_reply_keeps_its_partial_text_as_incomplete](../../../../../../functions/src/llm/agent/service/a_cancelled_reply_keeps_its_partial_text_as_incomplete.md)

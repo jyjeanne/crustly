@@ -73,6 +73,9 @@ relationships:
   - target: functions/src/llm/tools/doc_parser/DocParserTool/tool/execute
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/tools/edit/a_replace_all_that_would_repeat_a_neighbour_is_refused
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/tools/error/validate_path_safety
     resolved_by: tree-sitter
     confidence: exact
@@ -148,6 +151,9 @@ relationships:
   - target: functions/tests/plan_mode_integration_test/test_json_export_import_integration
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/tests/strata_agentic_test/run_once
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -181,6 +187,7 @@ relationships:
 - [execute_applies_multiple_file_ops_in_one_patch](../../../../../functions/src/llm/tools/apply_patch/execute_applies_multiple_file_ops_in_one_patch.md)
 - [execute](../../../../../functions/src/llm/tools/bash/BashTool/tool/execute.md)
 - [execute](../../../../../functions/src/llm/tools/doc_parser/DocParserTool/tool/execute.md)
+- [a_replace_all_that_would_repeat_a_neighbour_is_refused](../../../../../functions/src/llm/tools/edit/a_replace_all_that_would_repeat_a_neighbour_is_refused.md)
 - [validate_path_safety](../../../../../functions/src/llm/tools/error/validate_path_safety.md)
 - [validate_file_path](../../../../../functions/src/llm/tools/error/validate_file_path.md)
 - [validate_directory_path](../../../../../functions/src/llm/tools/error/validate_directory_path.md)
@@ -206,3 +213,4 @@ relationships:
 - [check_and_load_plan](../../../../../functions/src/tui/app/App/check_and_load_plan.md)
 - [real_okf_mcp_answers_in_json](../../../../../functions/tests/memory_code_knowledge_test/real_okf_mcp_answers_in_json.md)
 - [test_json_export_import_integration](../../../../../functions/tests/plan_mode_integration_test/test_json_export_import_integration.md)
+- [run_once](../../../../../functions/tests/strata_agentic_test/run_once.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: build_prompt
-resource: src/llm/provider/llama_cpp.rs#L1426-L1476
+resource: src/llm/provider/llama_cpp.rs#L1428-L1478
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: auto_profile_sends_every_tool_on_a_large_window
-resource: src/llm/agent/service.rs#L2744-L2762
+resource: src/llm/agent/service.rs#L2887-L2905
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: edit
-resource: src/llm/tools/edit.rs#L1-L752
+resource: src/llm/tools/edit.rs#L1-L1045
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -56,6 +56,14 @@ relationships:
 - [requires_approval](../../../../functions/src/llm/tools/edit/EditTool/tool/requires_approval.md)
 - [validate_input](../../../../functions/src/llm/tools/edit/EditTool/tool/validate_input.md)
 - [execute](../../../../functions/src/llm/tools/edit/EditTool/tool/execute.md)
+- [RepeatedNeighbour](../../../../classes/src/llm/tools/edit/RepeatedNeighbour.md)
+- [trimmed](../../../../functions/src/llm/tools/edit/RepeatedNeighbour/trimmed.md)
+- [note](../../../../functions/src/llm/tools/edit/RepeatedNeighbour/note.md)
+- [refusal](../../../../functions/src/llm/tools/edit/RepeatedNeighbour/refusal.md)
+- [repeated_neighbour](../../../../functions/src/llm/tools/edit/repeated_neighbour.md)
+- [a_replacement_that_repeats_the_following_lines_is_caught](../../../../functions/src/llm/tools/edit/a_replacement_that_repeats_the_following_lines_is_caught.md)
+- [a_replacement_that_repeats_the_preceding_lines_is_caught](../../../../functions/src/llm/tools/edit/a_replacement_that_repeats_the_preceding_lines_is_caught.md)
+- [ordinary_replacements_are_left_alone](../../../../functions/src/llm/tools/edit/ordinary_replacements_are_left_alone.md)
 - [context](../../../../functions/src/llm/tools/edit/context.md)
 - [seeded_context](../../../../functions/src/llm/tools/edit/seeded_context.md)
 - [test_replace_with_explicit_operation_still_works](../../../../functions/src/llm/tools/edit/test_replace_with_explicit_operation_still_works.md)
@@ -68,6 +76,8 @@ relationships:
 - [test_validate_input_accepts_file_path_alias](../../../../functions/src/llm/tools/edit/test_validate_input_accepts_file_path_alias.md)
 - [test_edit_rejects_a_file_never_read_this_session](../../../../functions/src/llm/tools/edit/test_edit_rejects_a_file_never_read_this_session.md)
 - [test_edit_rejects_a_file_changed_since_it_was_read](../../../../functions/src/llm/tools/edit/test_edit_rejects_a_file_changed_since_it_was_read.md)
+- [an_edit_that_repeats_a_neighbour_keeps_it_once](../../../../functions/src/llm/tools/edit/an_edit_that_repeats_a_neighbour_keeps_it_once.md)
+- [a_replace_all_that_would_repeat_a_neighbour_is_refused](../../../../functions/src/llm/tools/edit/a_replace_all_that_would_repeat_a_neighbour_is_refused.md)
 - [test_read_file_then_edit_file_succeeds](../../../../functions/src/llm/tools/edit/test_read_file_then_edit_file_succeeds.md)
 - [test_consecutive_edits_do_not_require_a_re_read_between_them](../../../../functions/src/llm/tools/edit/test_consecutive_edits_do_not_require_a_re_read_between_them.md)
 

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: load_memory_history
-resource: src/tui/app.rs#L1895-L1914
+resource: src/tui/app.rs#L1905-L1924
 visibility: private
 generated:
   by: okf-rs/0.8.0

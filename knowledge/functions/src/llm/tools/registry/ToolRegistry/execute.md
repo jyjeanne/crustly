@@ -9,6 +9,9 @@ relationships:
   - target: functions/src/llm/tools/registry/ToolRegistry/canonical_name
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/tools/registry/preview_input
     resolved_by: tree-sitter
     confidence: exact
@@ -46,6 +49,7 @@ relationships:
 # Calls
 
 - [canonical_name](../../../../../../functions/src/llm/tools/registry/ToolRegistry/canonical_name.md)
+- [take](../../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 - [preview_input](../../../../../../functions/src/llm/tools/registry/preview_input.md)
 
 # Called by

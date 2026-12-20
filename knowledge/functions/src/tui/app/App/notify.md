@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: notify
-resource: src/tui/app.rs#L736-L738
+resource: src/tui/app.rs#L745-L747
 visibility: private
 generated:
   by: okf-rs/0.8.0

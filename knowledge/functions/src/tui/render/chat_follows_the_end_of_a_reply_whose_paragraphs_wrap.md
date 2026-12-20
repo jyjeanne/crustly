@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_follows_the_end_of_a_reply_whose_paragraphs_wrap
-resource: src/tui/render.rs#L3915-L3928
+resource: src/tui/render.rs#L4001-L4014
 tags:
 - test
 visibility: private

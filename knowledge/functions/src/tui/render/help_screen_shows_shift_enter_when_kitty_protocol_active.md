@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: help_screen_shows_shift_enter_when_kitty_protocol_active
-resource: src/tui/render.rs#L3791-L3798
+resource: src/tui/render.rs#L3876-L3883
 tags:
 - test
 visibility: private

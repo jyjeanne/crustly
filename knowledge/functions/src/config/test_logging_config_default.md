@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_logging_config_default
-resource: src/config/mod.rs#L2366-L2370
+resource: src/config/mod.rs#L2625-L2629
 tags:
 - test
 visibility: private

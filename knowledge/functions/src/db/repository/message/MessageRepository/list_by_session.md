@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: list_by_session
-resource: src/db/repository/message.rs#L164-L166
+resource: src/db/repository/message.rs#L165-L167
 generated:
   by: okf-rs/0.8.0
 relationships:

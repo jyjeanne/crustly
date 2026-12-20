@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_create_provider_no_credentials
-resource: src/llm/provider/factory.rs#L1243-L1259
+resource: src/llm/provider/factory.rs#L1403-L1419
 tags:
 - test
 visibility: private

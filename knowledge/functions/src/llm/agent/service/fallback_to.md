@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: fallback_to
-resource: src/llm/agent/service.rs#L3923-L3929
+resource: src/llm/agent/service.rs#L4130-L4136
 tags:
 - test
 visibility: private

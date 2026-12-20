@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_system_config_path
-resource: src/config/mod.rs#L2327-L2333
+resource: src/config/mod.rs#L2586-L2592
 tags:
 - test
 visibility: private

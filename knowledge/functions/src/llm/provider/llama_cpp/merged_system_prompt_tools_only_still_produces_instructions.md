@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: merged_system_prompt_tools_only_still_produces_instructions
-resource: src/llm/provider/llama_cpp.rs#L1741-L1746
+resource: src/llm/provider/llama_cpp.rs#L1747-L1752
 tags:
 - test
 visibility: private

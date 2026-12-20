@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: recalled_message_can_be_edited_before_resending
-resource: src/tui/app.rs#L4308-L4318
+resource: src/tui/app.rs#L4341-L4351
 tags:
 - test
 visibility: private
@@ -13,9 +13,6 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/tui/app/App/handle_chat_key
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/tui/app/key
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/tui/app/App/input_text
@@ -31,5 +28,4 @@ relationships:
 
 - [push_input_history](../../../../functions/src/tui/app/App/push_input_history.md)
 - [handle_chat_key](../../../../functions/src/tui/app/App/handle_chat_key.md)
-- [key](../../../../functions/src/tui/app/key.md)
 - [input_text](../../../../functions/src/tui/app/App/input_text.md)

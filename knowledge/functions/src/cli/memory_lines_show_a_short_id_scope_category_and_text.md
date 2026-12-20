@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memory_lines_show_a_short_id_scope_category_and_text
-resource: src/cli/mod.rs#L3940-L3962
+resource: src/cli/mod.rs#L4213-L4235
 tags:
 - test
 visibility: private

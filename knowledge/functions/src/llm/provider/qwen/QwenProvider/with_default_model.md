@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_default_model
-resource: src/llm/provider/qwen.rs#L163-L166
+resource: src/llm/provider/qwen.rs#L165-L168
 generated:
   by: okf-rs/0.8.0
 relationships:

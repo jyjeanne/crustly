@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_config_validation
-resource: src/config/mod.rs#L2032-L2035
+resource: src/config/mod.rs#L2291-L2294
 tags:
 - test
 visibility: private
@@ -13,6 +13,9 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/config/Config/validate
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -25,3 +28,4 @@ relationships:
 
 - [default](../../../functions/src/config/Config/default/default.md)
 - [validate](../../../functions/src/config/Config/validate.md)
+- [is_ok](../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)

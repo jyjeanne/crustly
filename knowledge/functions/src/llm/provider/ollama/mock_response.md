@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: mock_response
-resource: src/llm/provider/ollama.rs#L1212-L1221
+resource: src/llm/provider/ollama.rs#L1235-L1245
 tags:
 - test
 visibility: private

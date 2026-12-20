@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_model_lines_shows_a_detail_line_only_when_selected
-resource: src/tui/render.rs#L3531-L3549
+resource: src/tui/render.rs#L3563-L3581
 tags:
 - test
 visibility: private

@@ -15,6 +15,9 @@ relationships:
   - target: functions/src/memory/code_knowledge/CodeKnowledge/resolve_text
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/memory/code_knowledge/CodeKnowledge/neighbours
     resolved_by: tree-sitter
     confidence: exact
@@ -36,6 +39,7 @@ relationships:
 - [ready_code](../../../../../functions/src/memory/anchors/MemoryStore/ready_code.md)
 - [anchors_for](../../../../../functions/src/db/repository/memory/MemoryRepository/anchors_for.md)
 - [resolve_text](../../../../../functions/src/memory/code_knowledge/CodeKnowledge/resolve_text.md)
+- [take](../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 - [neighbours](../../../../../functions/src/memory/code_knowledge/CodeKnowledge/neighbours.md)
 - [anchored_to](../../../../../functions/src/memory/anchors/MemoryStore/anchored_to.md)
 

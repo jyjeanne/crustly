@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_system_prompt
-resource: src/llm/agent/service.rs#L738-L741
+resource: src/llm/agent/service.rs#L805-L808
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -33,6 +33,9 @@ relationships:
   - target: functions/src/llm/agent/service/the_router_picks_the_model_for_the_request
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/agent/service/prefix_a_new_progress_log_changes_the_system_prompt
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/tests/integration_test/test_end_to_end_system_prompt
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -53,4 +56,5 @@ relationships:
 - [a_sub_agent_s_answer_comes_back_to_the_parent](../../../../../../functions/src/llm/agent/service/a_sub_agent_s_answer_comes_back_to_the_parent.md)
 - [an_estimated_overflow_reaches_a_fallback_with_an_unknown_window](../../../../../../functions/src/llm/agent/service/an_estimated_overflow_reaches_a_fallback_with_an_unknown_window.md)
 - [the_router_picks_the_model_for_the_request](../../../../../../functions/src/llm/agent/service/the_router_picks_the_model_for_the_request.md)
+- [prefix_a_new_progress_log_changes_the_system_prompt](../../../../../../functions/src/llm/agent/service/prefix_a_new_progress_log_changes_the_system_prompt.md)
 - [test_end_to_end_system_prompt](../../../../../../functions/tests/integration_test/test_end_to_end_system_prompt.md)

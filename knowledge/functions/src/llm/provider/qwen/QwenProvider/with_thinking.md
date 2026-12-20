@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_thinking
-resource: src/llm/provider/qwen.rs#L202-L205
+resource: src/llm/provider/qwen.rs#L204-L207
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ok_events
-resource: src/llm/provider/ollama.rs#L701-L703
+resource: src/llm/provider/ollama.rs#L721-L723
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_code_block_after_text_streams_immediately
-resource: src/llm/provider/ollama.rs#L1917-L1925
+resource: src/llm/provider/ollama.rs#L1948-L1956
 tags:
 - test
 visibility: private
@@ -13,8 +13,8 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/llm/provider/ollama/OllamaStreamState/on_chunk
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/provider/ollama/chunk
     resolved_by: tree-sitter
     confidence: exact

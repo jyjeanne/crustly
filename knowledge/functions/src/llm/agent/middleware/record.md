@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: record
-resource: src/llm/agent/middleware.rs#L579-L585
+resource: src/llm/agent/middleware.rs#L785-L791
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: to_gemini_request
-resource: src/llm/provider/gemini.rs#L113-L267
+resource: src/llm/provider/gemini.rs#L114-L268
 visibility: private
 generated:
   by: okf-rs/0.8.0

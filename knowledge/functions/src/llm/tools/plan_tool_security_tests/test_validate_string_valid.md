@@ -12,6 +12,9 @@ relationships:
   - target: functions/src/llm/tools/plan_tool/validate_string
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/openai_compatible/Diagnosis/is_ok
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -21,3 +24,4 @@ relationships:
 # Calls
 
 - [validate_string](../../../../../functions/src/llm/tools/plan_tool/validate_string.md)
+- [is_ok](../../../../../functions/src/llm/provider/openai_compatible/Diagnosis/is_ok.md)

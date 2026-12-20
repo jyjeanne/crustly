@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: to_ollama_request_maps_tool_messages
-resource: src/llm/provider/ollama.rs#L1530-L1563
+resource: src/llm/provider/ollama.rs#L1559-L1592
 tags:
 - test
 visibility: private

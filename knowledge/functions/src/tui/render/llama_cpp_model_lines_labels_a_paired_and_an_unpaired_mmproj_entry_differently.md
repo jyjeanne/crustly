@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_model_lines_labels_a_paired_and_an_unpaired_mmproj_entry_differently
-resource: src/tui/render.rs#L3510-L3528
+resource: src/tui/render.rs#L3542-L3560
 tags:
 - test
 visibility: private

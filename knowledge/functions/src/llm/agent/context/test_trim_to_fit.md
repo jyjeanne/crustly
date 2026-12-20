@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_trim_to_fit
-resource: src/llm/agent/context.rs#L321-L337
+resource: src/llm/agent/context.rs#L326-L342
 tags:
 - test
 visibility: private

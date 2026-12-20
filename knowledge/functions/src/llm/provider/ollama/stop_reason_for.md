@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: stop_reason_for
-resource: src/llm/provider/ollama.rs#L693-L699
+resource: src/llm/provider/ollama.rs#L713-L719
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: check_task_completion
-resource: src/tui/app.rs#L2628-L2670
+resource: src/tui/app.rs#L2638-L2680
 visibility: private
 generated:
   by: okf-rs/0.8.0

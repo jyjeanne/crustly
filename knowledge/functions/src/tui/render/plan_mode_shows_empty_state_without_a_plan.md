@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: plan_mode_shows_empty_state_without_a_plan
-resource: src/tui/render.rs#L4047-L4053
+resource: src/tui/render.rs#L4133-L4139
 tags:
 - test
 visibility: private

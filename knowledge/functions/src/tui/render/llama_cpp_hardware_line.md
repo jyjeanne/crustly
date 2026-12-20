@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_hardware_line
-resource: src/tui/render.rs#L2734-L2757
+resource: src/tui/render.rs#L2766-L2789
 visibility: private
 generated:
   by: okf-rs/0.8.0

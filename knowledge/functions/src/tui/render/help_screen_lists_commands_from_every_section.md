@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: help_screen_lists_commands_from_every_section
-resource: src/tui/render.rs#L3769-L3788
+resource: src/tui/render.rs#L3854-L3873
 tags:
 - test
 visibility: private

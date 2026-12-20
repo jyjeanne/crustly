@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: load_history_entry
-resource: src/tui/app.rs#L604-L608
+resource: src/tui/app.rs#L613-L617
 visibility: private
 generated:
   by: okf-rs/0.8.0

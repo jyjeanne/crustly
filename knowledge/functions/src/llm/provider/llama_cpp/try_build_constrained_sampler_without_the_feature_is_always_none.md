@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: try_build_constrained_sampler_without_the_feature_is_always_none
-resource: src/llm/provider/llama_cpp.rs#L1842-L1856
+resource: src/llm/provider/llama_cpp.rs#L1848-L1862
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: fall_back
-resource: src/llm/agent/service/run.rs#L457-L496
+resource: src/llm/agent/service/run.rs#L477-L521
 visibility: private
 generated:
   by: okf-rs/0.8.0

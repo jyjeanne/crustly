@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: create_test_service
-resource: src/services/message.rs#L219-L231
+resource: src/services/message.rs#L236-L248
 tags:
 - test
 visibility: private

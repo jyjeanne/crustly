@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_embed_min_similarity
-resource: src/config/mod.rs#L254-L256
+resource: src/config/mod.rs#L258-L260
 visibility: private
 generated:
   by: okf-rs/0.8.0

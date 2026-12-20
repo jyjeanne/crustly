@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: app
-resource: src/tui/app.rs#L1-L6462
+resource: src/tui/app.rs#L1-L6495
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -183,6 +183,7 @@ relationships:
 - [execute_plan_tasks](../../../functions/src/tui/app/App/execute_plan_tasks.md)
 - [execute_next_plan_task](../../../functions/src/tui/app/App/execute_next_plan_task.md)
 - [fail_current_plan_task](../../../functions/src/tui/app/App/fail_current_plan_task.md)
+- [show_stored_incomplete_reply](../../../functions/src/tui/app/App/show_stored_incomplete_reply.md)
 - [show_error](../../../functions/src/tui/app/App/show_error.md)
 - [switch_mode](../../../functions/src/tui/app/App/switch_mode.md)
 - [total_tokens](../../../functions/src/tui/app/App/total_tokens.md)

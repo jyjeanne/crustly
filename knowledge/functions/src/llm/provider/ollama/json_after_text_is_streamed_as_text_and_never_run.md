@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: json_after_text_is_streamed_as_text_and_never_run
-resource: src/llm/provider/ollama.rs#L1887-L1912
+resource: src/llm/provider/ollama.rs#L1918-L1943
 tags:
 - test
 visibility: private
@@ -13,8 +13,8 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/llm/provider/ollama/OllamaStreamState/on_chunk
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/provider/ollama/chunk
     resolved_by: tree-sitter
     confidence: exact
@@ -22,9 +22,6 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/llm/provider/ollama/read_file_tool
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/llm/provider/ollama/stop_reason
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -40,4 +37,3 @@ relationships:
 - [chunk](../../../../../functions/src/llm/provider/ollama/chunk.md)
 - [finish](../../../../../functions/src/llm/provider/ollama/OllamaStreamState/finish.md)
 - [read_file_tool](../../../../../functions/src/llm/provider/ollama/read_file_tool.md)
-- [stop_reason](../../../../../functions/src/llm/provider/ollama/stop_reason.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: run
-resource: src/llm/agent/service/run.rs#L82-L243
+resource: src/llm/agent/service/run.rs#L84-L257
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -60,6 +60,9 @@ relationships:
   - target: functions/src/llm/agent/middleware/Pipeline/after_tools
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/agent/service/run/history_content
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/llm/agent/service/AgentService/send_message_with_tools_inner
     resolved_by: tree-sitter-receiver
@@ -90,6 +93,7 @@ relationships:
 - [execute_tool_round](../../../../../../../functions/src/llm/agent/service/tool_round/AgentService/execute_tool_round.md)
 - [path_memory_text](../../../../../../../functions/src/llm/agent/service/run/AgentRun/path_memory_text.md)
 - [after_tools](../../../../../../../functions/src/llm/agent/middleware/Pipeline/after_tools.md)
+- [history_content](../../../../../../../functions/src/llm/agent/service/run/history_content.md)
 
 # Called by
 

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supported_models
-resource: src/tui/app.rs#L3908-L3910
+resource: src/tui/app.rs#L3941-L3943
 tags:
 - test
 visibility: private

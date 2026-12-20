@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: skills_view_shows_empty_state_message
-resource: src/tui/render.rs#L3345-L3351
+resource: src/tui/render.rs#L3377-L3383
 tags:
 - test
 visibility: private

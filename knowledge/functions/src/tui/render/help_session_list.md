@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: help_session_list
-resource: src/tui/render.rs#L1267-L1281
+resource: src/tui/render.rs#L1279-L1293
 visibility: private
 generated:
   by: okf-rs/0.8.0

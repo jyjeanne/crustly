@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ctrl_g_does_not_re_trigger_hardware_detection_on_a_second_open
-resource: src/tui/app.rs#L5355-L5372
+resource: src/tui/app.rs#L5388-L5405
 tags:
 - test
 visibility: private

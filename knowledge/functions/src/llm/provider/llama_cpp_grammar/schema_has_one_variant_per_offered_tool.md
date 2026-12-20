@@ -12,9 +12,6 @@ relationships:
   - target: functions/src/llm/provider/llama_cpp_grammar/tool_call_json_schema
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/provider/llama_cpp_grammar/read_tool
-    resolved_by: tree-sitter
-    confidence: exact
 ---
 
 # Signature
@@ -24,4 +21,3 @@ relationships:
 # Calls
 
 - [tool_call_json_schema](../../../../../functions/src/llm/provider/llama_cpp_grammar/tool_call_json_schema.md)
-- [read_tool](../../../../../functions/src/llm/provider/llama_cpp_grammar/read_tool.md)

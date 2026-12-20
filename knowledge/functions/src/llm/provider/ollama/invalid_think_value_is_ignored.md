@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: invalid_think_value_is_ignored
-resource: src/llm/provider/ollama.rs#L1644-L1648
+resource: src/llm/provider/ollama.rs#L1673-L1677
 tags:
 - test
 visibility: private

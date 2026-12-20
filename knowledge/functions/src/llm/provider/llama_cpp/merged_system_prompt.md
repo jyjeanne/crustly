@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: merged_system_prompt
-resource: src/llm/provider/llama_cpp.rs#L1412-L1420
+resource: src/llm/provider/llama_cpp.rs#L1414-L1422
 visibility: private
 generated:
   by: okf-rs/0.8.0

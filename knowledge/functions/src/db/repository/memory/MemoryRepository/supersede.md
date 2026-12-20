@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supersede
-resource: src/db/repository/memory.rs#L669-L688
+resource: src/db/repository/memory.rs#L672-L691
 generated:
   by: okf-rs/0.8.0
 relationships:

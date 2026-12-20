@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: on_tool_calls
-resource: src/llm/agent/middleware.rs#L126-L128
+resource: src/llm/agent/middleware.rs#L129-L131
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: switch_provider_without_ollama_feature_shows_clear_error
-resource: src/tui/app.rs#L5298-L5312
+resource: src/tui/app.rs#L5331-L5345
 tags:
 - test
 visibility: private

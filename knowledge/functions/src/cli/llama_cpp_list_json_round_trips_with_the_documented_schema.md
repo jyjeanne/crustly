@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_list_json_round_trips_with_the_documented_schema
-resource: src/cli/mod.rs#L3595-L3630
+resource: src/cli/mod.rs#L3812-L3847
 tags:
 - test
 visibility: private

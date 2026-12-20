@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/llm/provider/factory.rs#L36-L39
+resource: src/llm/provider/factory.rs#L37-L40
 generated:
   by: okf-rs/0.8.0
 relationships:

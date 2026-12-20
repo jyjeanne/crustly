@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: from
-resource: src/cli/mod.rs#L526-L566
+resource: src/cli/mod.rs#L590-L630
 visibility: private
 generated:
   by: okf-rs/0.8.0

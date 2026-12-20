@@ -15,9 +15,6 @@ relationships:
   - target: functions/src/llm/provider/llama_cpp_grammar/build_tool_call_sampler
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/provider/llama_cpp_grammar/read_tool
-    resolved_by: tree-sitter
-    confidence: exact
 ---
 
 # Signature
@@ -28,4 +25,3 @@ relationships:
 
 - [build_parser_factory](../../../../../functions/src/llm/provider/llama_cpp_grammar/build_parser_factory.md)
 - [build_tool_call_sampler](../../../../../functions/src/llm/provider/llama_cpp_grammar/build_tool_call_sampler.md)
-- [read_tool](../../../../../functions/src/llm/provider/llama_cpp_grammar/read_tool.md)

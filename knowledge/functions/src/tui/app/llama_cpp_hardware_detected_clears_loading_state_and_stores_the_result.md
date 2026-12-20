@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_hardware_detected_clears_loading_state_and_stores_the_result
-resource: src/tui/app.rs#L5375-L5393
+resource: src/tui/app.rs#L5408-L5426
 tags:
 - test
 visibility: private

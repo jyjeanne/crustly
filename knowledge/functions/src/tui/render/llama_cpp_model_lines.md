@@ -1,15 +1,12 @@
 ---
 type: Rust Function
 title: llama_cpp_model_lines
-resource: src/tui/render.rs#L2632-L2726
+resource: src/tui/render.rs#L2664-L2758
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
   calls:
-  - target: functions/src/llm/agent/service/tool_round/ToolRound/push
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/tui/render/format_param_count
     resolved_by: tree-sitter
     confidence: exact
@@ -49,7 +46,6 @@ relationships:
 
 # Calls
 
-- [push](../../../../functions/src/llm/agent/service/tool_round/ToolRound/push.md)
 - [format_param_count](../../../../functions/src/tui/render/format_param_count.md)
 
 # Called by

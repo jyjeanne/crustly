@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: send_message_with_tools_inner
-resource: src/llm/agent/service.rs#L1317-L1526
+resource: src/llm/agent/service.rs#L1404-L1628
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -91,6 +91,15 @@ relationships:
   - target: functions/src/llm/agent/service/run/AgentRun/run
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/AgentService/store_partial_text
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/agent/service/AgentService/store_incomplete_reply
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/agent/service/AgentService/final_text_and_thinking
     resolved_by: tree-sitter
     confidence: exact
@@ -164,6 +173,9 @@ relationships:
 - [with_sub_agent_launcher](../../../../../../functions/src/llm/tools/trait/ToolExecutionContext/with_sub_agent_launcher.md)
 - [round_pipeline](../../../../../../functions/src/llm/agent/service/AgentService/round_pipeline.md)
 - [run](../../../../../../functions/src/llm/agent/service/run/AgentRun/run.md)
+- [take](../../../../../../functions/src/llm/agent/service/PartialReply/take.md)
+- [store_partial_text](../../../../../../functions/src/llm/agent/service/AgentService/store_partial_text.md)
+- [store_incomplete_reply](../../../../../../functions/src/llm/agent/service/AgentService/store_incomplete_reply.md)
 - [final_text_and_thinking](../../../../../../functions/src/llm/agent/service/AgentService/final_text_and_thinking.md)
 - [summarize_tool_calls](../../../../../../functions/src/llm/agent/project_memory/summarize_tool_calls.md)
 - [update_message_tool_log](../../../../../../functions/src/services/message/MessageService/update_message_tool_log.md)

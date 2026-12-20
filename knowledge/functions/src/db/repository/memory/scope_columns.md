@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: scope_columns
-resource: src/db/repository/memory.rs#L870-L875
+resource: src/db/repository/memory.rs#L873-L878
 visibility: private
 generated:
   by: okf-rs/0.8.0
