@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_base_url
-resource: src/config/crabrace.rs#L33-L35
+resource: src/config/crabrace.rs#L34-L36
 visibility: private
 generated:
   by: okf-rs/0.8.0

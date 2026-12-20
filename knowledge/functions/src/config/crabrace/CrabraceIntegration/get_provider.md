@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get_provider
-resource: src/config/crabrace.rs#L87-L90
+resource: src/config/crabrace.rs#L88-L91
 generated:
   by: okf-rs/0.8.0
 relationships:

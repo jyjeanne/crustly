@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: config
-resource: src/config/mod.rs#L1-L2674
+resource: src/config/mod.rs#L1-L2672
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -16,9 +16,6 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: external/pub-use-secrets-providersecrets-secretstring
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: external/pub-use-update-providerupdater-updateresult
     resolved_by: tree-sitter
     confidence: exact
   - target: external/anyhow-context-result
@@ -217,7 +214,6 @@ relationships:
 - `pub use credentials::{KeyProvenance, KeySource}`
 - `pub use openai_compatible::{OpenAICompatibleConfig, OpenAICompatibleTimeouts}`
 - `pub use secrets::{ProviderSecrets, SecretString}`
-- `pub use update::{ProviderUpdater, UpdateResult}`
 - `anyhow::{Context, Result}`
 - `serde::{Deserialize, Serialize}`
 - `std::fs`

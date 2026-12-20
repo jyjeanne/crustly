@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_recall_max_tokens
-resource: src/config/mod.rs#L445-L447
+resource: src/config/mod.rs#L443-L445
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: crabrace
-resource: src/config/crabrace.rs#L1-L128
+resource: src/config/crabrace.rs#L1-L129
 generated:
   by: okf-rs/0.8.0
 relationships:

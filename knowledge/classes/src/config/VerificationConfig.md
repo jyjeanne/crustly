@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: VerificationConfig
-resource: src/config/mod.rs#L597-L605
+resource: src/config/mod.rs#L595-L603
 generated:
   by: okf-rs/0.8.0
 ---

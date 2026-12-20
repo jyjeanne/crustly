@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_true
-resource: src/config/mod.rs#L622-L624
+resource: src/config/mod.rs#L620-L622
 visibility: private
 generated:
   by: okf-rs/0.8.0

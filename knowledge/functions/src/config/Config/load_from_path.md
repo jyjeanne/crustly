@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: load_from_path
-resource: src/config/mod.rs#L1556-L1570
+resource: src/config/mod.rs#L1554-L1568
 generated:
   by: okf-rs/0.8.0
 relationships:

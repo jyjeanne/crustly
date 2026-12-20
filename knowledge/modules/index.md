@@ -12,7 +12,6 @@
 - [credentials](../modules/src/config/credentials.md) — Rust Module
 - [openai_compatible](../modules/src/config/openai_compatible.md) — Rust Module
 - [secrets](../modules/src/config/secrets.md) — Rust Module
-- [update](../modules/src/config/update.md) — Rust Module
 - [db](../modules/src/db.md) — Rust Module
 - [models](../modules/src/db/models.md) — Rust Module
 - [repository](../modules/src/db/repository.md) — Rust Module

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: save
-resource: src/config/mod.rs#L1842-L1857
+resource: src/config/mod.rs#L1840-L1855
 generated:
   by: okf-rs/0.8.0
 relationships:

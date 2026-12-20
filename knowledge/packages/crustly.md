@@ -18,7 +18,6 @@ generated:
 - [config](../modules/src/config.md)
 - [openai_compatible](../modules/src/config/openai_compatible.md)
 - [secrets](../modules/src/config/secrets.md)
-- [update](../modules/src/config/update.md)
 - [db](../modules/src/db.md)
 - [models](../modules/src/db/models.md)
 - [compaction](../modules/src/db/repository/compaction.md)

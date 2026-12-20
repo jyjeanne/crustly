@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_web_search_ttl
-resource: src/config/mod.rs#L680-L682
+resource: src/config/mod.rs#L678-L680
 visibility: private
 generated:
   by: okf-rs/0.8.0

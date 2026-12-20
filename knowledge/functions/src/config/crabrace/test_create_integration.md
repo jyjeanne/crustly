@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_create_integration
-resource: src/config/crabrace.rs#L112-L116
+resource: src/config/crabrace.rs#L113-L117
 tags:
 - test
 visibility: private

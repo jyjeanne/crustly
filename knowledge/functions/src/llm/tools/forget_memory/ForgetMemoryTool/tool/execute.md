@@ -14,8 +14,8 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/trait/ToolResult/success
-    resolved_by: tree-sitter-receiver
-    confidence: semantic
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/llm/tools/forget_memory/forgetting_removes_the_memories_and_records_the_actor
     resolved_by: tree-sitter-receiver

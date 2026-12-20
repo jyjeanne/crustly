@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_update_interval
-resource: src/config/crabrace.rs#L41-L43
+resource: src/config/crabrace.rs#L42-L44
 visibility: private
 generated:
   by: okf-rs/0.8.0

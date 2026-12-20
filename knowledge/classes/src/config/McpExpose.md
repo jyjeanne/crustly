@@ -1,7 +1,7 @@
 ---
 type: Rust Enum
 title: McpExpose
-resource: src/config/mod.rs#L643-L652
+resource: src/config/mod.rs#L641-L650
 generated:
   by: okf-rs/0.8.0
 ---

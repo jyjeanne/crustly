@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_embed_query_timeout_ms
-resource: src/config/mod.rs#L252-L254
+resource: src/config/mod.rs#L250-L252
 visibility: private
 generated:
   by: okf-rs/0.8.0

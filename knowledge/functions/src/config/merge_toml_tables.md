@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: merge_toml_tables
-resource: src/config/mod.rs#L1485-L1501
+resource: src/config/mod.rs#L1483-L1499
 visibility: private
 generated:
   by: okf-rs/0.8.0

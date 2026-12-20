@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_enabled
-resource: src/config/mod.rs#L1405-L1407
+resource: src/config/mod.rs#L1403-L1405
 visibility: private
 generated:
   by: okf-rs/0.8.0

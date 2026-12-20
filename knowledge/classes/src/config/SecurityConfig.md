@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: SecurityConfig
-resource: src/config/mod.rs#L57-L67
+resource: src/config/mod.rs#L55-L65
 generated:
   by: okf-rs/0.8.0
 ---

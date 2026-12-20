@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_read_file_ttl
-resource: src/config/mod.rs#L671-L673
+resource: src/config/mod.rs#L669-L671
 visibility: private
 generated:
   by: okf-rs/0.8.0

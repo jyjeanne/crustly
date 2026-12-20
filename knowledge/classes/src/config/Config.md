@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: Config
-resource: src/config/mod.rs#L736-L800
+resource: src/config/mod.rs#L734-L798
 generated:
   by: okf-rs/0.8.0
 ---

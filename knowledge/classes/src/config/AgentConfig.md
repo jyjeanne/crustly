@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: AgentConfig
-resource: src/config/mod.rs#L456-L466
+resource: src/config/mod.rs#L454-L464
 generated:
   by: okf-rs/0.8.0
 ---

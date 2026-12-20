@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: CrabraceConfig
-resource: src/config/crabrace.rs#L10-L27
+resource: src/config/crabrace.rs#L10-L28
 generated:
   by: okf-rs/0.8.0
 ---

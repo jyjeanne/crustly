@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default
-resource: src/config/crabrace.rs#L46-L53
+resource: src/config/crabrace.rs#L47-L54
 visibility: private
 generated:
   by: okf-rs/0.8.0

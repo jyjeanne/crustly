@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: OllamaProviderConfig
-resource: src/config/mod.rs#L1160-L1209
+resource: src/config/mod.rs#L1158-L1207
 generated:
   by: okf-rs/0.8.0
 ---

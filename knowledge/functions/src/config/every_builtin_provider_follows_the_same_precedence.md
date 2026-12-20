@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: every_builtin_provider_follows_the_same_precedence
-resource: src/config/mod.rs#L1891-L1936
+resource: src/config/mod.rs#L1889-L1934
 tags:
 - test
 visibility: private

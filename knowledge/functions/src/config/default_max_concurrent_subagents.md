@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_max_concurrent_subagents
-resource: src/config/mod.rs#L520-L522
+resource: src/config/mod.rs#L518-L520
 visibility: private
 generated:
   by: okf-rs/0.8.0
