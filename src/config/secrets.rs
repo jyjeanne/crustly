@@ -48,21 +48,6 @@ impl SecretString {
         std::env::var(var_name).ok().map(Self::new)
     }
 
-    /// Load a secret from OS keyring
-    ///
-    /// This provides secure persistent storage for API keys using the operating system's
-    /// credential manager (Windows Credential Manager, macOS Keychain, Linux Secret Service).
-    pub fn from_keyring(key_name: &str) -> Result<Self> {
-        let entry = Entry::new(KEYRING_SERVICE, key_name)
-            .with_context(|| format!("Failed to access keyring for {}", key_name))?;
-
-        let password = entry
-            .get_password()
-            .with_context(|| format!("Failed to retrieve secret from keyring: {}", key_name))?;
-
-        Ok(Self::new(password))
-    }
-
     /// Load an optional secret from OS keyring
     pub fn from_keyring_optional(key_name: &str) -> Option<Self> {
         Entry::new(KEYRING_SERVICE, key_name)

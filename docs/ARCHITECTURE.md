@@ -183,8 +183,6 @@ src/
 │   │   ├── registry.rs    # ToolRegistry
 │   │   ├── error.rs       # Tool errors
 │   │   └── [21 tool implementations...]
-│   └── prompt/            # Prompt formatting
-│       └── mod.rs
 │
 ├── logging.rs             # Conditional debug logging
 │

@@ -74,22 +74,6 @@ impl FileService {
             .context("Failed to find file by path")
     }
 
-    /// Update a file
-    pub async fn update_file(&self, file: &File) -> Result<()> {
-        let repo = FileRepository::new(self.context.pool());
-
-        // Update the updated_at timestamp
-        let mut updated_file = file.clone();
-        updated_file.updated_at = Utc::now();
-
-        repo.update(&updated_file)
-            .await
-            .context("Failed to update file")?;
-
-        tracing::debug!("Updated file: {:?}", file.path);
-        Ok(())
-    }
-
     /// Update file content
     pub async fn update_file_content(&self, id: Uuid, content: Option<String>) -> Result<()> {
         let mut file = self.get_file_required(id).await?;

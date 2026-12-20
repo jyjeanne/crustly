@@ -176,10 +176,6 @@ impl MCPClient {
         Ok(result.to_string())
     }
 
-    pub fn is_healthy(&self) -> bool {
-        self.healthy
-    }
-
     pub fn server_name(&self) -> &str {
         &self.server_name
     }

@@ -807,11 +807,6 @@ impl App {
         &self.event_handler
     }
 
-    /// Get mutable event handler
-    pub fn event_handler_mut(&mut self) -> &mut EventHandler {
-        &mut self.event_handler
-    }
-
     /// Get event sender
     pub fn event_sender(&self) -> tokio::sync::mpsc::UnboundedSender<TuiEvent> {
         self.event_handler.sender()

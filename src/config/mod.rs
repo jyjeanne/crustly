@@ -692,18 +692,7 @@ impl Default for ToolCacheConfig {
     }
 }
 
-impl ToolCacheConfig {
-    /// Return the TTL in seconds for a given tool name. `0` means "do not cache".
-    pub fn ttl_secs_for(&self, tool_name: &str) -> u64 {
-        match tool_name {
-            "read_file" => self.read_file_secs,
-            "glob" => self.glob_secs,
-            "grep" => self.grep_secs,
-            "web_search" => self.web_search_secs,
-            _ => 0,
-        }
-    }
-}
+impl ToolCacheConfig {}
 
 /// Which tool schemas are sent to the model (`[tools] profile`).
 ///
