@@ -16,9 +16,6 @@ relationships:
   - target: functions/src/plan/plan_tests/test_progress_percentage
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/services/plan/PlanService/get_statistics
-    resolved_by: tree-sitter
-    confidence: exact
 ---
 
 # Signature
@@ -33,4 +30,3 @@ relationships:
 
 - [execute](../../../../functions/src/llm/tools/plan_tool/PlanTool/tool/execute.md)
 - [test_progress_percentage](../../../../functions/src/plan/plan_tests/test_progress_percentage.md)
-- [get_statistics](../../../../functions/src/services/plan/PlanService/get_statistics.md)

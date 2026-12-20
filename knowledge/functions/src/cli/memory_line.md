@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memory_line
-resource: src/cli/mod.rs#L1329-L1343
+resource: src/cli/mod.rs#L1332-L1346
 visibility: private
 generated:
   by: okf-rs/0.8.0

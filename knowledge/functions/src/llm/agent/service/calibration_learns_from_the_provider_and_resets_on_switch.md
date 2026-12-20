@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: calibration_learns_from_the_provider_and_resets_on_switch
-resource: src/llm/agent/service.rs#L3220-L3242
+resource: src/llm/agent/service.rs#L3184-L3206
 tags:
 - test
 visibility: private

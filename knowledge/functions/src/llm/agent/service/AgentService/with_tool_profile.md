@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_tool_profile
-resource: src/llm/agent/service.rs#L772-L776
+resource: src/llm/agent/service.rs#L767-L771
 generated:
   by: okf-rs/0.8.0
 relationships:

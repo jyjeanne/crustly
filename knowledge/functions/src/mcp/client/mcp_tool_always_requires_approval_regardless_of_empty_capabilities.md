@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: mcp_tool_always_requires_approval_regardless_of_empty_capabilities
-resource: src/mcp/client.rs#L541-L581
+resource: src/mcp/client.rs#L537-L577
 tags:
 - test
 visibility: private

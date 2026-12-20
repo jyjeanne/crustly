@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_service_atomic_json_write
-resource: src/services/plan.rs#L618-L636
+resource: src/services/plan.rs#L392-L410
 tags:
 - test
 visibility: private

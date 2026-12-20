@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: send_message_is_a_no_op_while_a_request_for_the_same_session_is_in_flight
-resource: src/tui/app.rs#L6003-L6021
+resource: src/tui/app.rs#L5998-L6016
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: unarchive
-resource: src/db/repository/session.rs#L189-L201
+resource: src/db/repository/session.rs#L165-L177
 generated:
   by: okf-rs/0.8.0
 relationships:

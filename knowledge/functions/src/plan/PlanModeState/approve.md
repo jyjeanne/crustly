@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: approve
-resource: src/plan/mod.rs#L879-L895
+resource: src/plan/mod.rs#L820-L836
 generated:
   by: okf-rs/0.8.0
 relationships:

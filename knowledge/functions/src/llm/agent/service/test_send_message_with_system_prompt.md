@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_send_message_with_system_prompt
-resource: src/llm/agent/service.rs#L2220-L2232
+resource: src/llm/agent/service.rs#L2184-L2196
 tags:
 - test
 visibility: private

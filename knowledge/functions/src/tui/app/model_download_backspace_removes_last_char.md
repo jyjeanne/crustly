@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_download_backspace_removes_last_char
-resource: src/tui/app.rs#L3997-L4007
+resource: src/tui/app.rs#L3992-L4002
 tags:
 - test
 visibility: private

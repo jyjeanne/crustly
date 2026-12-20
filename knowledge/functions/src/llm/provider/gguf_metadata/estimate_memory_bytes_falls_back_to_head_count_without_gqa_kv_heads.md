@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: estimate_memory_bytes_falls_back_to_head_count_without_gqa_kv_heads
-resource: src/llm/provider/gguf_metadata.rs#L897-L909
+resource: src/llm/provider/gguf_metadata.rs#L939-L951
 tags:
 - test
 visibility: private

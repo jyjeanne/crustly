@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: help_scrolls_within_its_height
-resource: src/tui/app.rs#L4824-L4841
+resource: src/tui/app.rs#L4819-L4836
 tags:
 - test
 visibility: private

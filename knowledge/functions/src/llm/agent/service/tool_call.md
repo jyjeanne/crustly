@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: tool_call
-resource: src/llm/agent/service.rs#L2731-L2748
+resource: src/llm/agent/service.rs#L2695-L2712
 tags:
 - test
 visibility: private

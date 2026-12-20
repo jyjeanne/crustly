@@ -85,9 +85,6 @@ relationships:
   - target: functions/src/plan/PlanDocument/next_executable_task
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/plan/PlanDocument/next_executable_task_mut
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/plan/PlanDocument/dependencies_satisfied
     resolved_by: tree-sitter
     confidence: exact
@@ -146,7 +143,6 @@ relationships:
 - [export](../../../../functions/src/memory/transfer/export.md)
 - [is_complete](../../../../functions/src/plan/PlanDocument/is_complete.md)
 - [next_executable_task](../../../../functions/src/plan/PlanDocument/next_executable_task.md)
-- [next_executable_task_mut](../../../../functions/src/plan/PlanDocument/next_executable_task_mut.md)
 - [dependencies_satisfied](../../../../functions/src/plan/PlanDocument/dependencies_satisfied.md)
 - [input_is_blank](../../../../functions/src/tui/app/App/input_is_blank.md)
 - [model_download_typing_filters_suggestions](../../../../functions/src/tui/app/model_download_typing_filters_suggestions.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_secret_string_creation
-resource: src/config/secrets.rs#L295-L300
+resource: src/config/secrets.rs#L280-L285
 tags:
 - test
 visibility: private

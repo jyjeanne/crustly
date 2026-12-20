@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_llama_cpp_list_and_rm_parse
-resource: src/cli/mod.rs#L3736-L3808
+resource: src/cli/mod.rs#L3739-L3811
 tags:
 - test
 visibility: private

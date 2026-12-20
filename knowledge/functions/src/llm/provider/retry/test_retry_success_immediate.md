@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_retry_success_immediate
-resource: src/llm/provider/retry.rs#L292-L315
+resource: src/llm/provider/retry.rs#L267-L290
 tags:
 - test
 visibility: private

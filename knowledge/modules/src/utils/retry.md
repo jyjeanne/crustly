@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: retry
-resource: src/utils/retry.rs#L1-L424
+resource: src/utils/retry.rs#L1-L402
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -40,9 +40,7 @@ relationships:
 - [RetryConfig](../../../classes/src/utils/retry/RetryConfig.md)
 - [default](../../../functions/src/utils/retry/RetryConfig/default/default.md)
 - [database](../../../functions/src/utils/retry/RetryConfig/database.md)
-- [database_aggressive](../../../functions/src/utils/retry/RetryConfig/database_aggressive.md)
 - [api](../../../functions/src/utils/retry/RetryConfig/api.md)
-- [api_aggressive](../../../functions/src/utils/retry/RetryConfig/api_aggressive.md)
 - [no_retry](../../../functions/src/utils/retry/RetryConfig/no_retry.md)
 - [calculate_delay](../../../functions/src/utils/retry/RetryConfig/calculate_delay.md)
 - [retry](../../../functions/src/utils/retry/retry.md)

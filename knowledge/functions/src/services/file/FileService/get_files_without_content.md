@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get_files_without_content
-resource: src/services/file.rs#L165-L168
+resource: src/services/file.rs#L149-L152
 generated:
   by: okf-rs/0.8.0
 relationships:

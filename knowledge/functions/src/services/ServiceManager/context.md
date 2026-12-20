@@ -150,9 +150,6 @@ relationships:
   - target: functions/src/db/repository/plan/PlanTaskRepository/get_task
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/db/repository/plan/PlanTaskRepository/list_tasks_for_plan
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/db/repository/plan/PlanTaskRepository/get_incomplete_tasks
     resolved_by: tree-sitter
     confidence: exact
@@ -171,19 +168,10 @@ relationships:
   - target: functions/src/db/repository/session/SessionRepository/list
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/db/repository/session/SessionRepository/list_active
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/db/repository/session/SessionRepository/list_archived
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/db/repository/session/SessionRepository/archive
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/db/repository/session/SessionRepository/unarchive
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/db/repository/session/SessionRepository/update_stats
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/db/repository/session/SessionRepository/count
@@ -222,9 +210,6 @@ relationships:
   - target: functions/src/services/file/FileService/find_file_by_path
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/services/file/FileService/update_file
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/services/file/FileService/update_file_content
     resolved_by: tree-sitter
     confidence: exact
@@ -238,9 +223,6 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/services/message/MessageService/get_message
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/services/message/MessageService/update_message
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/services/message/MessageService/update_message_usage
@@ -344,18 +326,14 @@ relationships:
 - [create_task](../../../../functions/src/db/repository/plan/PlanTaskRepository/create_task.md)
 - [update_task_status](../../../../functions/src/db/repository/plan/PlanTaskRepository/update_task_status.md)
 - [get_task](../../../../functions/src/db/repository/plan/PlanTaskRepository/get_task.md)
-- [list_tasks_for_plan](../../../../functions/src/db/repository/plan/PlanTaskRepository/list_tasks_for_plan.md)
 - [get_incomplete_tasks](../../../../functions/src/db/repository/plan/PlanTaskRepository/get_incomplete_tasks.md)
 - [find_by_id](../../../../functions/src/db/repository/session/SessionRepository/find_by_id.md)
 - [create](../../../../functions/src/db/repository/session/SessionRepository/create.md)
 - [update](../../../../functions/src/db/repository/session/SessionRepository/update.md)
 - [delete](../../../../functions/src/db/repository/session/SessionRepository/delete.md)
 - [list](../../../../functions/src/db/repository/session/SessionRepository/list.md)
-- [list_active](../../../../functions/src/db/repository/session/SessionRepository/list_active.md)
-- [list_archived](../../../../functions/src/db/repository/session/SessionRepository/list_archived.md)
 - [archive](../../../../functions/src/db/repository/session/SessionRepository/archive.md)
 - [unarchive](../../../../functions/src/db/repository/session/SessionRepository/unarchive.md)
-- [update_stats](../../../../functions/src/db/repository/session/SessionRepository/update_stats.md)
 - [count](../../../../functions/src/db/repository/session/SessionRepository/count.md)
 - [retry_db_anyhow](../../../../functions/src/db/retry/retry_db_anyhow.md)
 - [try_create_llama_cpp](../../../../functions/src/llm/provider/factory/try_create_llama_cpp.md)
@@ -368,13 +346,11 @@ relationships:
 - [track_file](../../../../functions/src/services/file/FileService/track_file.md)
 - [get_file](../../../../functions/src/services/file/FileService/get_file.md)
 - [find_file_by_path](../../../../functions/src/services/file/FileService/find_file_by_path.md)
-- [update_file](../../../../functions/src/services/file/FileService/update_file.md)
 - [update_file_content](../../../../functions/src/services/file/FileService/update_file_content.md)
 - [delete_file](../../../../functions/src/services/file/FileService/delete_file.md)
 - [delete_files_for_session](../../../../functions/src/services/file/FileService/delete_files_for_session.md)
 - [create_message](../../../../functions/src/services/message/MessageService/create_message.md)
 - [get_message](../../../../functions/src/services/message/MessageService/get_message.md)
-- [update_message](../../../../functions/src/services/message/MessageService/update_message.md)
 - [update_message_usage](../../../../functions/src/services/message/MessageService/update_message_usage.md)
 - [create_incomplete_message](../../../../functions/src/services/message/MessageService/create_incomplete_message.md)
 - [update_message_tool_log](../../../../functions/src/services/message/MessageService/update_message_tool_log.md)

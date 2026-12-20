@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_config_from_toml
-resource: src/config/mod.rs#L2336-L2361
+resource: src/config/mod.rs#L2325-L2350
 tags:
 - test
 visibility: private

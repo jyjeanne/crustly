@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_cli_parse
-resource: src/cli/mod.rs#L3497-L3500
+resource: src/cli/mod.rs#L3500-L3503
 tags:
 - test
 visibility: private

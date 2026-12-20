@@ -1,7 +1,7 @@
 ---
 type: Rust Enum
 title: PauseReason
-resource: src/plan/mod.rs#L811-L816
+resource: src/plan/mod.rs#L752-L757
 generated:
   by: okf-rs/0.8.0
 ---

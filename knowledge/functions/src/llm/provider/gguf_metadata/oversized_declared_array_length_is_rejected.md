@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: oversized_declared_array_length_is_rejected
-resource: src/llm/provider/gguf_metadata.rs#L810-L819
+resource: src/llm/provider/gguf_metadata.rs#L822-L831
 tags:
 - test
 visibility: private

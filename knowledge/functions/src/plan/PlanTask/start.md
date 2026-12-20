@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: start
-resource: src/plan/mod.rs#L589-L591
+resource: src/plan/mod.rs#L555-L557
 generated:
   by: okf-rs/0.8.0
 relationships:

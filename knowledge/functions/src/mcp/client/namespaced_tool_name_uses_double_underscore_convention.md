@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: namespaced_tool_name_uses_double_underscore_convention
-resource: src/mcp/client.rs#L603-L608
+resource: src/mcp/client.rs#L599-L604
 tags:
 - test
 visibility: private

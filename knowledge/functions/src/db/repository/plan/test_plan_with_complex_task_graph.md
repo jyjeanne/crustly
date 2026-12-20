@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_plan_with_complex_task_graph
-resource: src/db/repository/plan.rs#L1207-L1269
+resource: src/db/repository/plan.rs#L1176-L1238
 tags:
 - test
 visibility: private

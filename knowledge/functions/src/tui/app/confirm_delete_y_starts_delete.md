@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: confirm_delete_y_starts_delete
-resource: src/tui/app.rs#L4205-L4219
+resource: src/tui/app.rs#L4200-L4214
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: complete_execution
-resource: src/plan/mod.rs#L616-L635
+resource: src/plan/mod.rs#L582-L601
 generated:
   by: okf-rs/0.8.0
 relationships:

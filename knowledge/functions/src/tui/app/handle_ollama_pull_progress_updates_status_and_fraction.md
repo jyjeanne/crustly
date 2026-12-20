@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: handle_ollama_pull_progress_updates_status_and_fraction
-resource: src/tui/app.rs#L4071-L4088
+resource: src/tui/app.rs#L4066-L4083
 tags:
 - test
 visibility: private

@@ -6,9 +6,6 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   called_by:
-  - target: functions/src/llm/agent/service/AgentService/send_message_streaming
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/agent/service/AgentService/call_provider_streaming
     resolved_by: tree-sitter
     confidence: exact
@@ -53,7 +50,6 @@ relationships:
 
 # Called by
 
-- [send_message_streaming](../../../../../../functions/src/llm/agent/service/AgentService/send_message_streaming.md)
 - [call_provider_streaming](../../../../../../functions/src/llm/agent/service/AgentService/call_provider_streaming.md)
 - [streamed_ollama_tool_call_survives_drain](../../../../../../functions/src/llm/agent/service/streamed_ollama_tool_call_survives_drain.md)
 - [test_llm_request_builder](../../../../../../functions/src/llm/provider/types/test_llm_request_builder.md)

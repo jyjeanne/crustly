@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: llama_cpp_model_details
-resource: src/tui/app.rs#L940-L959
+resource: src/tui/app.rs#L935-L954
 generated:
   by: okf-rs/0.8.0
 relationships:

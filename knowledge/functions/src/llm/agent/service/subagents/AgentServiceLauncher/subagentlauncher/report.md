@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: report
-resource: src/llm/agent/service/subagents.rs#L449-L451
+resource: src/llm/agent/service/subagents.rs#L451-L453
 visibility: private
 generated:
   by: okf-rs/0.8.0

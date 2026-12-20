@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: push_string
-resource: src/llm/provider/gguf_metadata.rs#L538-L541
+resource: src/llm/provider/gguf_metadata.rs#L550-L553
 tags:
 - test
 visibility: private

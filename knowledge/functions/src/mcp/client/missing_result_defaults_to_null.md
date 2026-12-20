@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: missing_result_defaults_to_null
-resource: src/mcp/client.rs#L439-L445
+resource: src/mcp/client.rs#L435-L441
 tags:
 - test
 visibility: private

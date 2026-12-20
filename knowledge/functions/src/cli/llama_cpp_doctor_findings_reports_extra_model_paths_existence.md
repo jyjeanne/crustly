@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_doctor_findings_reports_extra_model_paths_existence
-resource: src/cli/mod.rs#L3953-L3970
+resource: src/cli/mod.rs#L3956-L3973
 tags:
 - test
 visibility: private

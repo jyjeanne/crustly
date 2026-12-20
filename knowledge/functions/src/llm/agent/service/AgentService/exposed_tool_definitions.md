@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: exposed_tool_definitions
-resource: src/llm/agent/service.rs#L942-L948
+resource: src/llm/agent/service.rs#L938-L944
 visibility: private
 generated:
   by: okf-rs/0.8.0

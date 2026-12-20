@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: auto_mode_bypasses_approval
-resource: src/cli/mod.rs#L2338-L2359
+resource: src/cli/mod.rs#L2341-L2362
 visibility: private
 generated:
   by: okf-rs/0.8.0

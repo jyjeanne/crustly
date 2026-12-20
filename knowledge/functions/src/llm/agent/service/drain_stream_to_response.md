@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: drain_stream_to_response
-resource: src/llm/agent/service.rs#L474-L609
+resource: src/llm/agent/service.rs#L470-L605
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ctrl_v_paste_from_clipboard_fails_gracefully_without_panicking
-resource: src/tui/app.rs#L4844-L4864
+resource: src/tui/app.rs#L4839-L4859
 tags:
 - test
 visibility: private

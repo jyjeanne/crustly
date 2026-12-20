@@ -13,9 +13,6 @@ relationships:
   - target: functions/src/config/crabrace/CrabraceIntegration/get_provider
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/config/crabrace/CrabraceIntegration/get_all_model_ids
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/config/update/ProviderUpdater/update
     resolved_by: tree-sitter
     confidence: exact
@@ -32,5 +29,4 @@ relationships:
 # Called by
 
 - [get_provider](../../../../../functions/src/config/crabrace/CrabraceIntegration/get_provider.md)
-- [get_all_model_ids](../../../../../functions/src/config/crabrace/CrabraceIntegration/get_all_model_ids.md)
 - [update](../../../../../functions/src/config/update/ProviderUpdater/update.md)

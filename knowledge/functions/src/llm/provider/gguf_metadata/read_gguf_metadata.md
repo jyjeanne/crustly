@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: read_gguf_metadata
-resource: src/llm/provider/gguf_metadata.rs#L102-L106
+resource: src/llm/provider/gguf_metadata.rs#L106-L110
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -61,6 +61,12 @@ relationships:
   - target: functions/src/llm/provider/gguf_metadata/oversized_declared_array_length_is_rejected
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/gguf_metadata/nested_arrays_up_to_the_depth_cap_are_skipped
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/gguf_metadata/arrays_nested_past_the_depth_cap_are_rejected_without_recursing
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/gguf_metadata/oversized_declared_kv_count_is_rejected_before_reading_any_of_them
     resolved_by: tree-sitter
     confidence: exact
@@ -105,6 +111,8 @@ relationships:
 - [truncation_at_several_points_returns_none_not_a_panic](../../../../../functions/src/llm/provider/gguf_metadata/truncation_at_several_points_returns_none_not_a_panic.md)
 - [oversized_declared_string_length_is_rejected_before_allocating](../../../../../functions/src/llm/provider/gguf_metadata/oversized_declared_string_length_is_rejected_before_allocating.md)
 - [oversized_declared_array_length_is_rejected](../../../../../functions/src/llm/provider/gguf_metadata/oversized_declared_array_length_is_rejected.md)
+- [nested_arrays_up_to_the_depth_cap_are_skipped](../../../../../functions/src/llm/provider/gguf_metadata/nested_arrays_up_to_the_depth_cap_are_skipped.md)
+- [arrays_nested_past_the_depth_cap_are_rejected_without_recursing](../../../../../functions/src/llm/provider/gguf_metadata/arrays_nested_past_the_depth_cap_are_rejected_without_recursing.md)
 - [oversized_declared_kv_count_is_rejected_before_reading_any_of_them](../../../../../functions/src/llm/provider/gguf_metadata/oversized_declared_kv_count_is_rejected_before_reading_any_of_them.md)
 - [nonexistent_file_returns_none](../../../../../functions/src/llm/provider/gguf_metadata/nonexistent_file_returns_none.md)
 - [list_local_models](../../../../../functions/src/llm/provider/llama_cpp_models/list_local_models.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_openai_compatible
-resource: src/cli/mod.rs#L1027-L1122
+resource: src/cli/mod.rs#L1030-L1125
 visibility: private
 generated:
   by: okf-rs/0.8.0

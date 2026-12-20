@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: update_provider_config
-resource: src/config/update.rs#L109-L153
+resource: src/config/update.rs#L108-L152
 visibility: private
 generated:
   by: okf-rs/0.8.0

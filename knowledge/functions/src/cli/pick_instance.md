@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: pick_instance
-resource: src/cli/mod.rs#L1125-L1140
+resource: src/cli/mod.rs#L1128-L1143
 visibility: private
 generated:
   by: okf-rs/0.8.0

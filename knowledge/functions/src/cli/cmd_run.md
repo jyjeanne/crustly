@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_run
-resource: src/cli/mod.rs#L2378-L2541
+resource: src/cli/mod.rs#L2381-L2544
 visibility: private
 generated:
   by: okf-rs/0.8.0

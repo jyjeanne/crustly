@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: setup_test_service
-resource: src/services/plan.rs#L339-L362
+resource: src/services/plan.rs#L113-L136
 tags:
 - test
 visibility: private

@@ -21,9 +21,6 @@ relationships:
   - target: functions/src/services/message/MessageService/list_messages_for_session
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/services/message/MessageService/update_message
-    resolved_by: tree-sitter-receiver
-    confidence: semantic
   - target: functions/src/services/message/MessageService/update_message_usage
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -58,7 +55,6 @@ relationships:
 - [create_message](../../../../../../functions/src/services/message/MessageService/create_message.md)
 - [get_message](../../../../../../functions/src/services/message/MessageService/get_message.md)
 - [list_messages_for_session](../../../../../../functions/src/services/message/MessageService/list_messages_for_session.md)
-- [update_message](../../../../../../functions/src/services/message/MessageService/update_message.md)
 - [update_message_usage](../../../../../../functions/src/services/message/MessageService/update_message_usage.md)
 - [create_incomplete_message](../../../../../../functions/src/services/message/MessageService/create_incomplete_message.md)
 - [update_message_tool_log](../../../../../../functions/src/services/message/MessageService/update_message_tool_log.md)

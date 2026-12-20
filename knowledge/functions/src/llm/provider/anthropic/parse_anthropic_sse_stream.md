@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: parse_anthropic_sse_stream
-resource: src/llm/provider/anthropic.rs#L390-L441
+resource: src/llm/provider/anthropic.rs#L385-L436
 visibility: private
 generated:
   by: okf-rs/0.8.0

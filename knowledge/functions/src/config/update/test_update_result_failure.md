@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_update_result_failure
-resource: src/config/update.rs#L271-L276
+resource: src/config/update.rs#L235-L240
 tags:
 - test
 visibility: private

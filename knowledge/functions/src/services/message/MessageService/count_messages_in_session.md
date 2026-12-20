@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: count_messages_in_session
-resource: src/services/message.rs#L197-L202
+resource: src/services/message.rs#L186-L191
 generated:
   by: okf-rs/0.8.0
 relationships:

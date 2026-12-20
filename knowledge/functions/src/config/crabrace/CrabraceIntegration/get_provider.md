@@ -12,10 +12,6 @@ relationships:
   - target: functions/src/memory/MemoryStore/find
     resolved_by: tree-sitter
     confidence: exact
-  called_by:
-  - target: functions/src/config/crabrace/CrabraceIntegration/is_provider_available
-    resolved_by: tree-sitter
-    confidence: exact
 ---
 
 # Signature
@@ -26,7 +22,3 @@ relationships:
 
 - [fetch_providers](../../../../../functions/src/config/crabrace/CrabraceIntegration/fetch_providers.md)
 - [find](../../../../../functions/src/memory/MemoryStore/find.md)
-
-# Called by
-
-- [is_provider_available](../../../../../functions/src/config/crabrace/CrabraceIntegration/is_provider_available.md)

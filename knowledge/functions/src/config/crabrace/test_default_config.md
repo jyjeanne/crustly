@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_default_config
-resource: src/config/crabrace.rs#L119-L125
+resource: src/config/crabrace.rs#L103-L109
 tags:
 - test
 visibility: private

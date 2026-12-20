@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: switch_provider_to_ollama_model
-resource: src/tui/app.rs#L3592-L3643
+resource: src/tui/app.rs#L3587-L3638
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_memory
-resource: src/cli/mod.rs#L1388-L1899
+resource: src/cli/mod.rs#L1391-L1902
 visibility: private
 generated:
   by: okf-rs/0.8.0

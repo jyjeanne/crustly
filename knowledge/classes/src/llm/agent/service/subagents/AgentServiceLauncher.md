@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: AgentServiceLauncher
-resource: src/llm/agent/service/subagents.rs#L415-L418
+resource: src/llm/agent/service/subagents.rs#L417-L420
 generated:
   by: okf-rs/0.8.0
 ---

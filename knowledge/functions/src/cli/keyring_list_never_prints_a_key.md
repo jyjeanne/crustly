@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: keyring_list_never_prints_a_key
-resource: src/cli/mod.rs#L4136-L4171
+resource: src/cli/mod.rs#L4139-L4174
 tags:
 - test
 visibility: private

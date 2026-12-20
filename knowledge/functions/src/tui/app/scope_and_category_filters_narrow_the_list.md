@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: scope_and_category_filters_narrow_the_list
-resource: src/tui/app.rs#L6275-L6290
+resource: src/tui/app.rs#L6270-L6285
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: ToolCall
-resource: src/plan/mod.rs#L548-L563
+resource: src/plan/mod.rs#L514-L529
 generated:
   by: okf-rs/0.8.0
 ---

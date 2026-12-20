@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: check_and_load_plan
-resource: src/tui/app.rs#L2757-L2907
+resource: src/tui/app.rs#L2752-L2902
 visibility: private
 generated:
   by: okf-rs/0.8.0

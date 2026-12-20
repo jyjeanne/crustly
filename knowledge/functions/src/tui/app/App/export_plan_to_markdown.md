@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: export_plan_to_markdown
-resource: src/tui/app.rs#L2912-L2989
+resource: src/tui/app.rs#L2907-L2984
 visibility: private
 generated:
   by: okf-rs/0.8.0

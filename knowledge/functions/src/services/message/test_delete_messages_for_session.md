@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_delete_messages_for_session
-resource: src/services/message.rs#L464-L490
+resource: src/services/message.rs#L453-L479
 tags:
 - test
 visibility: private

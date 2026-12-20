@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_autoplan
-resource: src/cli/mod.rs#L3302-L3325
+resource: src/cli/mod.rs#L3305-L3328
 visibility: private
 generated:
   by: okf-rs/0.8.0

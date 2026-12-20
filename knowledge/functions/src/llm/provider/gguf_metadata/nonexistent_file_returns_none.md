@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: nonexistent_file_returns_none
-resource: src/llm/provider/gguf_metadata.rs#L834-L837
+resource: src/llm/provider/gguf_metadata.rs#L876-L879
 tags:
 - test
 visibility: private

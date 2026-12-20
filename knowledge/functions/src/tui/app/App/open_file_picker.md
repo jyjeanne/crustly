@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: open_file_picker
-resource: src/tui/app.rs#L3282-L3315
+resource: src/tui/app.rs#L3277-L3310
 visibility: private
 generated:
   by: okf-rs/0.8.0

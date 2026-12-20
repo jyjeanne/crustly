@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: describe_context_usage
-resource: src/cli/mod.rs#L2362-L2375
+resource: src/cli/mod.rs#L2365-L2378
 visibility: private
 generated:
   by: okf-rs/0.8.0

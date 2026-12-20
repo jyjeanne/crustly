@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supports_tools
-resource: src/llm/provider/anthropic.rs#L296-L298
+resource: src/llm/provider/anthropic.rs#L291-L293
 visibility: private
 generated:
   by: okf-rs/0.8.0

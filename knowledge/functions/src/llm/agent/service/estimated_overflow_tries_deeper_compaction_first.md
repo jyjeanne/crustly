@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: estimated_overflow_tries_deeper_compaction_first
-resource: src/llm/agent/service.rs#L3111-L3142
+resource: src/llm/agent/service.rs#L3075-L3106
 tags:
 - test
 visibility: private

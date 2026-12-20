@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: missing_optional_keys_still_parses_successfully
-resource: src/llm/provider/gguf_metadata.rs#L615-L624
+resource: src/llm/provider/gguf_metadata.rs#L627-L636
 tags:
 - test
 visibility: private

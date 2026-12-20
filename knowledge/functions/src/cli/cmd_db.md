@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_db
-resource: src/cli/mod.rs#L1902-L2003
+resource: src/cli/mod.rs#L1905-L2006
 visibility: private
 generated:
   by: okf-rs/0.8.0

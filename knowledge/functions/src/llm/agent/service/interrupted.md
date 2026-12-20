@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: interrupted
-resource: src/llm/agent/service.rs#L422-L438
+resource: src/llm/agent/service.rs#L418-L434
 visibility: private
 generated:
   by: okf-rs/0.8.0

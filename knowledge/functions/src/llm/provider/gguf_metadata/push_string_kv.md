@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: push_string_kv
-resource: src/llm/provider/gguf_metadata.rs#L545-L549
+resource: src/llm/provider/gguf_metadata.rs#L557-L561
 tags:
 - test
 visibility: private

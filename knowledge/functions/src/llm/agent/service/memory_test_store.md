@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memory_test_store
-resource: src/llm/agent/service.rs#L4313-L4318
+resource: src/llm/agent/service.rs#L4277-L4282
 tags:
 - test
 visibility: private

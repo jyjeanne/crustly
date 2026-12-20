@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get_incomplete_tasks
-resource: src/services/plan.rs#L83-L88
+resource: src/services/plan.rs#L38-L43
 generated:
   by: okf-rs/0.8.0
 relationships:

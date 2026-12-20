@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: start_model_pull
-resource: src/tui/app.rs#L3405-L3418
+resource: src/tui/app.rs#L3400-L3413
 visibility: private
 generated:
   by: okf-rs/0.8.0

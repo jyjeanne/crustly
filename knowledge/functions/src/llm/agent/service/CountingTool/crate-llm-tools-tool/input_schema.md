@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: input_schema
-resource: src/llm/agent/service.rs#L4787-L4790
+resource: src/llm/agent/service.rs#L4751-L4754
 tags:
 - test
 visibility: private

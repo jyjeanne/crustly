@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: AnthropicResponse
-resource: src/llm/provider/anthropic.rs#L466-L472
+resource: src/llm/provider/anthropic.rs#L461-L467
 visibility: private
 generated:
   by: okf-rs/0.8.0

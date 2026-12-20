@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get_or_create_file
-resource: src/services/file.rs#L143-L156
+resource: src/services/file.rs#L127-L140
 generated:
   by: okf-rs/0.8.0
 relationships:

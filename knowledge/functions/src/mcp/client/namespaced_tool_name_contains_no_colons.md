@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: namespaced_tool_name_contains_no_colons
-resource: src/mcp/client.rs#L592-L598
+resource: src/mcp/client.rs#L588-L594
 tags:
 - test
 visibility: private

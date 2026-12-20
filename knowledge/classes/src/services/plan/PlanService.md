@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: PlanService
-resource: src/services/plan.rs#L43-L46
+resource: src/services/plan.rs#L14-L17
 generated:
   by: okf-rs/0.8.0
 ---

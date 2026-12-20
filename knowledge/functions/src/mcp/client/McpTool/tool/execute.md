@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: execute
-resource: src/mcp/client.rs#L363-L373
+resource: src/mcp/client.rs#L359-L369
 visibility: private
 generated:
   by: okf-rs/0.8.0

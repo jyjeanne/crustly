@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: search_filters_by_words_in_the_content
-resource: src/tui/app.rs#L6293-L6305
+resource: src/tui/app.rs#L6288-L6300
 tags:
 - test
 visibility: private

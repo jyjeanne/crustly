@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: len
-resource: src/config/secrets.rs#L132-L134
+resource: src/config/secrets.rs#L117-L119
 generated:
   by: okf-rs/0.8.0
 relationships:

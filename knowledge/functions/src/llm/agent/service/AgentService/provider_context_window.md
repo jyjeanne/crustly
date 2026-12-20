@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: provider_context_window
-resource: src/llm/agent/service.rs#L928-L930
+resource: src/llm/agent/service.rs#L924-L926
 generated:
   by: okf-rs/0.8.0
 relationships:

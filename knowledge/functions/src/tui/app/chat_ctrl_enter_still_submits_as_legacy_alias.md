@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_ctrl_enter_still_submits_as_legacy_alias
-resource: src/tui/app.rs#L5246-L5255
+resource: src/tui/app.rs#L5241-L5250
 tags:
 - test
 visibility: private

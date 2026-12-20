@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: block
-resource: src/plan/mod.rs#L692-L694
+resource: src/plan/mod.rs#L633-L635
 generated:
   by: okf-rs/0.8.0
 relationships:

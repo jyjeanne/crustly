@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: handle_ollama_delete_finished_failure_keeps_installed_and_posts_error
-resource: src/tui/app.rs#L4247-L4267
+resource: src/tui/app.rs#L4242-L4262
 tags:
 - test
 visibility: private

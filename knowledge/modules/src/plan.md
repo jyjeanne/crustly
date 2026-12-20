@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: plan
-resource: src/plan/mod.rs#L1-L966
+resource: src/plan/mod.rs#L1-L907
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -41,13 +41,10 @@ relationships:
 - [complete](../../functions/src/plan/PlanDocument/complete.md)
 - [validate_dependencies](../../functions/src/plan/PlanDocument/validate_dependencies.md)
 - [next_executable_task](../../functions/src/plan/PlanDocument/next_executable_task.md)
-- [next_executable_task_mut](../../functions/src/plan/PlanDocument/next_executable_task_mut.md)
 - [get_task_by_order](../../functions/src/plan/PlanDocument/get_task_by_order.md)
 - [get_task_by_order_mut](../../functions/src/plan/PlanDocument/get_task_by_order_mut.md)
 - [dependencies_satisfied](../../functions/src/plan/PlanDocument/dependencies_satisfied.md)
 - [execution_summary](../../functions/src/plan/PlanDocument/execution_summary.md)
-- [ready_tasks](../../functions/src/plan/PlanDocument/ready_tasks.md)
-- [retriable_tasks](../../functions/src/plan/PlanDocument/retriable_tasks.md)
 - [get_validation_warnings](../../functions/src/plan/PlanDocument/get_validation_warnings.md)
 - [ExecutionSummary](../../classes/src/plan/ExecutionSummary.md)
 - [PlanStatus](../../classes/src/plan/PlanStatus.md)
@@ -61,11 +58,9 @@ relationships:
 - [start_execution](../../functions/src/plan/PlanTask/start_execution.md)
 - [record_tool_call](../../functions/src/plan/PlanTask/record_tool_call.md)
 - [complete_execution](../../functions/src/plan/PlanTask/complete_execution.md)
-- [fail_execution](../../functions/src/plan/PlanTask/fail_execution.md)
 - [add_reflection](../../functions/src/plan/PlanTask/add_reflection.md)
 - [add_artifact](../../functions/src/plan/PlanTask/add_artifact.md)
 - [can_retry](../../functions/src/plan/PlanTask/can_retry.md)
-- [last_execution](../../functions/src/plan/PlanTask/last_execution.md)
 - [complete](../../functions/src/plan/PlanTask/complete.md)
 - [fail](../../functions/src/plan/PlanTask/fail.md)
 - [block](../../functions/src/plan/PlanTask/block.md)

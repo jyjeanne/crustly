@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_keyring
-resource: src/cli/mod.rs#L2544-L2612
+resource: src/cli/mod.rs#L2547-L2615
 visibility: private
 generated:
   by: okf-rs/0.8.0

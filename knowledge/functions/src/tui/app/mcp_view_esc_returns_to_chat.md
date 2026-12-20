@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: mcp_view_esc_returns_to_chat
-resource: src/tui/app.rs#L5150-L5157
+resource: src/tui/app.rs#L5145-L5152
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: advance
-resource: src/plan/mod.rs#L898-L934
+resource: src/plan/mod.rs#L839-L875
 generated:
   by: okf-rs/0.8.0
 relationships:

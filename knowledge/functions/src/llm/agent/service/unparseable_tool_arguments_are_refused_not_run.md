@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: unparseable_tool_arguments_are_refused_not_run
-resource: src/llm/agent/service.rs#L5010-L5051
+resource: src/llm/agent/service.rs#L4974-L5015
 tags:
 - test
 visibility: private

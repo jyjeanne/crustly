@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: switch_mode
-resource: src/tui/app.rs#L3205-L3214
+resource: src/tui/app.rs#L3200-L3209
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_cost_calculation_falls_back_to_family_tier_for_unlisted_model_ids
-resource: src/llm/provider/anthropic.rs#L543-L562
+resource: src/llm/provider/anthropic.rs#L538-L557
 tags:
 - test
 visibility: private

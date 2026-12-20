@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: stopping_mid_round_answers_every_pending_tool_call
-resource: src/llm/agent/service.rs#L3304-L3345
+resource: src/llm/agent/service.rs#L3268-L3309
 tags:
 - test
 visibility: private

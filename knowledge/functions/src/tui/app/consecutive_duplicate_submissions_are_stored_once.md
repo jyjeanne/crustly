@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: consecutive_duplicate_submissions_are_stored_once
-resource: src/tui/app.rs#L4389-L4405
+resource: src/tui/app.rs#L4384-L4400
 tags:
 - test
 visibility: private

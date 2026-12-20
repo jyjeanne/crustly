@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: set_ollama_config
-resource: src/tui/app.rs#L897-L899
+resource: src/tui/app.rs#L892-L894
 generated:
   by: okf-rs/0.8.0
 relationships:

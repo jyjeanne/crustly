@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: sse_stream_yields_every_event_in_a_single_chunk
-resource: src/llm/provider/anthropic.rs#L578-L600
+resource: src/llm/provider/anthropic.rs#L573-L595
 tags:
 - test
 visibility: private

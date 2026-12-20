@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: next_event
-resource: src/tui/app.rs#L1000-L1002
+resource: src/tui/app.rs#L995-L997
 generated:
   by: okf-rs/0.8.0
 relationships:

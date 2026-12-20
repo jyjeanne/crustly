@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_verification
-resource: src/llm/agent/service.rs#L703-L707
+resource: src/llm/agent/service.rs#L698-L702
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: plain_at_sign_still_opens_the_file_picker
-resource: src/tui/app.rs#L4580-L4587
+resource: src/tui/app.rs#L4575-L4582
 tags:
 - test
 visibility: private

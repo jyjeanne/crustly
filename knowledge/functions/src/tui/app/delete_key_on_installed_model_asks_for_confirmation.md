@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: delete_key_on_installed_model_asks_for_confirmation
-resource: src/tui/app.rs#L4146-L4169
+resource: src/tui/app.rs#L4141-L4164
 tags:
 - test
 visibility: private

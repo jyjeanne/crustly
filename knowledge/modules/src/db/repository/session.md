@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: session
-resource: src/db/repository/session.rs#L1-L334
+resource: src/db/repository/session.rs#L1-L286
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -43,11 +43,8 @@ relationships:
 - [update](../../../../functions/src/db/repository/session/SessionRepository/update.md)
 - [delete](../../../../functions/src/db/repository/session/SessionRepository/delete.md)
 - [list](../../../../functions/src/db/repository/session/SessionRepository/list.md)
-- [list_active](../../../../functions/src/db/repository/session/SessionRepository/list_active.md)
-- [list_archived](../../../../functions/src/db/repository/session/SessionRepository/list_archived.md)
 - [archive](../../../../functions/src/db/repository/session/SessionRepository/archive.md)
 - [unarchive](../../../../functions/src/db/repository/session/SessionRepository/unarchive.md)
-- [update_stats](../../../../functions/src/db/repository/session/SessionRepository/update_stats.md)
 - [count](../../../../functions/src/db/repository/session/SessionRepository/count.md)
 - [test_session_crud](../../../../functions/src/db/repository/session/test_session_crud.md)
 - [test_session_archive](../../../../functions/src/db/repository/session/test_session_archive.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: set_kitty_keyboard_protocol_active
-resource: src/tui/app.rs#L963-L965
+resource: src/tui/app.rs#L958-L960
 generated:
   by: okf-rs/0.8.0
 relationships:

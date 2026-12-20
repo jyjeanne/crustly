@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: namespaced_tool_name
-resource: src/mcp/client.rs#L308-L310
+resource: src/mcp/client.rs#L304-L306
 generated:
   by: okf-rs/0.8.0
 relationships:

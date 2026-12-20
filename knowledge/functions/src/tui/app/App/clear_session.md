@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: clear_session
-resource: src/tui/app.rs#L2352-L2383
+resource: src/tui/app.rs#L2347-L2378
 visibility: private
 generated:
   by: okf-rs/0.8.0

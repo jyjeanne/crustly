@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: try_next_event
-resource: src/tui/app.rs#L1005-L1007
+resource: src/tui/app.rs#L1000-L1002
 generated:
   by: okf-rs/0.8.0
 relationships:

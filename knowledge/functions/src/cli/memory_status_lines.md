@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memory_status_lines
-resource: src/cli/mod.rs#L1257-L1326
+resource: src/cli/mod.rs#L1260-L1329
 visibility: private
 generated:
   by: okf-rs/0.8.0

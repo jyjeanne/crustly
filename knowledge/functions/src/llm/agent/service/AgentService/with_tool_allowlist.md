@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_tool_allowlist
-resource: src/llm/agent/service.rs#L667-L670
+resource: src/llm/agent/service.rs#L662-L665
 generated:
   by: okf-rs/0.8.0
 relationships:

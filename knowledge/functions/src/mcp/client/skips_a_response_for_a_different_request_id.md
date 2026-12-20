@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: skips_a_response_for_a_different_request_id
-resource: src/mcp/client.rs#L410-L413
+resource: src/mcp/client.rs#L406-L409
 tags:
 - test
 visibility: private

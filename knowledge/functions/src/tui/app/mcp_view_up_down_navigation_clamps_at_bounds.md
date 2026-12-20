@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: mcp_view_up_down_navigation_clamps_at_bounds
-resource: src/tui/app.rs#L5121-L5147
+resource: src/tui/app.rs#L5116-L5142
 tags:
 - test
 visibility: private

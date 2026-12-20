@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: typing_and_submitting_slash_skills_opens_the_dialog_end_to_end
-resource: src/tui/app.rs#L5068-L5083
+resource: src/tui/app.rs#L5063-L5078
 tags:
 - test
 visibility: private

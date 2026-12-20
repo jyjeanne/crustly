@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_find_file_by_path
-resource: src/services/file.rs#L255-L274
+resource: src/services/file.rs#L239-L258
 tags:
 - test
 visibility: private

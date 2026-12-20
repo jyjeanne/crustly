@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: oversized_declared_kv_count_is_rejected_before_reading_any_of_them
-resource: src/llm/provider/gguf_metadata.rs#L822-L831
+resource: src/llm/provider/gguf_metadata.rs#L864-L873
 tags:
 - test
 visibility: private

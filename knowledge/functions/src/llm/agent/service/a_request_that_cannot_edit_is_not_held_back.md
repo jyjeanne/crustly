@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_request_that_cannot_edit_is_not_held_back
-resource: src/llm/agent/service.rs#L3527-L3548
+resource: src/llm/agent/service.rs#L3491-L3512
 tags:
 - test
 visibility: private

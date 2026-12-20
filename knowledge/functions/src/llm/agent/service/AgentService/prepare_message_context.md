@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: prepare_message_context
-resource: src/llm/agent/service.rs#L1692-L1773
+resource: src/llm/agent/service.rs#L1656-L1737
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -62,9 +62,6 @@ relationships:
   - target: functions/src/llm/agent/service/AgentService/send_message
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/agent/service/AgentService/send_message_streaming
-    resolved_by: tree-sitter
-    confidence: exact
 ---
 
 # Signature
@@ -94,4 +91,3 @@ relationships:
 # Called by
 
 - [send_message](../../../../../../functions/src/llm/agent/service/AgentService/send_message.md)
-- [send_message_streaming](../../../../../../functions/src/llm/agent/service/AgentService/send_message_streaming.md)

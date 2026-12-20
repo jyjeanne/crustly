@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: AnthropicError
-resource: src/llm/provider/anthropic.rs#L487-L489
+resource: src/llm/provider/anthropic.rs#L482-L484
 visibility: private
 generated:
   by: okf-rs/0.8.0

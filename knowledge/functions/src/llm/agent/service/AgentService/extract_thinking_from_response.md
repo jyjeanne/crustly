@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: extract_thinking_from_response
-resource: src/llm/agent/service.rs#L1835-L1850
+resource: src/llm/agent/service.rs#L1799-L1814
 visibility: private
 generated:
   by: okf-rs/0.8.0

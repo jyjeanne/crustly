@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_subagents
-resource: src/llm/agent/service.rs#L679-L687
+resource: src/llm/agent/service.rs#L674-L682
 generated:
   by: okf-rs/0.8.0
 relationships:

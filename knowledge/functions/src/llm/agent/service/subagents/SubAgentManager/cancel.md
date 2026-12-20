@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: cancel
-resource: src/llm/agent/service/subagents.rs#L239-L247
+resource: src/llm/agent/service/subagents.rs#L241-L249
 generated:
   by: okf-rs/0.8.0
 relationships:

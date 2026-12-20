@@ -13,13 +13,7 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   called_by:
-  - target: functions/src/services/plan/PlanService/begin_task
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/services/plan/PlanService/complete_task
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/services/plan/PlanService/fail_task
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/tests/plan_crash_recovery_test/task_state_transitions_correct_order
@@ -41,8 +35,6 @@ relationships:
 
 # Called by
 
-- [begin_task](../../../../../../functions/src/services/plan/PlanService/begin_task.md)
 - [complete_task](../../../../../../functions/src/services/plan/PlanService/complete_task.md)
-- [fail_task](../../../../../../functions/src/services/plan/PlanService/fail_task.md)
 - [task_state_transitions_correct_order](../../../../../../functions/tests/plan_crash_recovery_test/task_state_transitions_correct_order.md)
 - [failed_task_stores_error_without_completion_timestamp](../../../../../../functions/tests/plan_crash_recovery_test/failed_task_stores_error_without_completion_timestamp.md)

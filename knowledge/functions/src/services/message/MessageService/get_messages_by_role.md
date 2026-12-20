@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get_messages_by_role
-resource: src/services/message.rs#L211-L214
+resource: src/services/message.rs#L200-L203
 generated:
   by: okf-rs/0.8.0
 relationships:

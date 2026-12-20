@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: serialize
-resource: src/config/secrets.rs#L151-L157
+resource: src/config/secrets.rs#L136-L142
 visibility: private
 generated:
   by: okf-rs/0.8.0

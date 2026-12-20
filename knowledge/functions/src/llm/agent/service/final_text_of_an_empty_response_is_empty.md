@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: final_text_of_an_empty_response_is_empty
-resource: src/llm/agent/service.rs#L2171-L2177
+resource: src/llm/agent/service.rs#L2135-L2141
 tags:
 - test
 visibility: private

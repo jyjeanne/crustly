@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: execution_summary
-resource: src/plan/mod.rs#L309-L337
+resource: src/plan/mod.rs#L290-L318
 generated:
   by: okf-rs/0.8.0
 relationships:

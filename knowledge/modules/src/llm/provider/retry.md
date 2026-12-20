@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: retry
-resource: src/llm/provider/retry.rs#L1-L421
+resource: src/llm/provider/retry.rs#L1-L396
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -48,7 +48,6 @@ relationships:
 - [aggressive](../../../../functions/src/llm/provider/retry/RetryConfig/aggressive.md)
 - [calculate_delay](../../../../functions/src/llm/provider/retry/RetryConfig/calculate_delay.md)
 - [retry_with_backoff](../../../../functions/src/llm/provider/retry/retry_with_backoff.md)
-- [retry_with_rate_limit](../../../../functions/src/llm/provider/retry/retry_with_rate_limit.md)
 - [extract_retry_after](../../../../functions/src/llm/provider/retry/extract_retry_after.md)
 - [parse_retry_seconds](../../../../functions/src/llm/provider/retry/parse_retry_seconds.md)
 - [test_retry_config_defaults](../../../../functions/src/llm/provider/retry/test_retry_config_defaults.md)

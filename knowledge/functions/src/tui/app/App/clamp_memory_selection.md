@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: clamp_memory_selection
-resource: src/tui/app.rs#L1899-L1902
+resource: src/tui/app.rs#L1894-L1897
 visibility: private
 generated:
   by: okf-rs/0.8.0

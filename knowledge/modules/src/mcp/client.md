@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: client
-resource: src/mcp/client.rs#L1-L620
+resource: src/mcp/client.rs#L1-L616
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -56,7 +56,6 @@ relationships:
 - [connect](../../../functions/src/mcp/client/MCPClient/connect.md)
 - [discover_tools](../../../functions/src/mcp/client/MCPClient/discover_tools.md)
 - [call_tool](../../../functions/src/mcp/client/MCPClient/call_tool.md)
-- [is_healthy](../../../functions/src/mcp/client/MCPClient/is_healthy.md)
 - [server_name](../../../functions/src/mcp/client/MCPClient/server_name.md)
 - [send_request](../../../functions/src/mcp/client/MCPClient/send_request.md)
 - [read_response_line](../../../functions/src/mcp/client/MCPClient/read_response_line.md)

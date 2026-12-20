@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: skip
-resource: src/plan/mod.rs#L697-L702
+resource: src/plan/mod.rs#L638-L643
 generated:
   by: okf-rs/0.8.0
 relationships:

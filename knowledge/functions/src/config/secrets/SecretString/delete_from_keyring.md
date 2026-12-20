@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: delete_from_keyring
-resource: src/config/secrets.rs#L92-L102
+resource: src/config/secrets.rs#L77-L87
 generated:
   by: okf-rs/0.8.0
 relationships:

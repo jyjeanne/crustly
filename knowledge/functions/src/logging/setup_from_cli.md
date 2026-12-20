@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: setup_from_cli
-resource: src/logging.rs#L236-L239
+resource: src/logging.rs#L230-L233
 generated:
   by: okf-rs/0.8.0
 relationships:

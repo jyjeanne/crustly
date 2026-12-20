@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_task_dependencies_serialization
-resource: src/db/repository/plan.rs#L1095-L1118
+resource: src/db/repository/plan.rs#L1064-L1087
 tags:
 - test
 visibility: private

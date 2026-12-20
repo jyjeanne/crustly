@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_service_export_import_roundtrip
-resource: src/services/plan.rs#L576-L615
+resource: src/services/plan.rs#L350-L389
 tags:
 - test
 visibility: private

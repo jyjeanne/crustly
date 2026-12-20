@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: debug_filter_is_scoped_to_crustly
-resource: src/logging.rs#L381-L392
+resource: src/logging.rs#L375-L386
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_mcp_exposure
-resource: src/llm/agent/service.rs#L780-L783
+resource: src/llm/agent/service.rs#L782-L785
 generated:
   by: okf-rs/0.8.0
 relationships:

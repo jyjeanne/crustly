@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: plan_task_error_marks_task_failed_and_stops_auto_execution
-resource: src/tui/app.rs#L5757-L5799
+resource: src/tui/app.rs#L5752-L5794
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: find_by_session_id
-resource: src/services/plan.rs#L96-L98
+resource: src/services/plan.rs#L51-L53
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -11,18 +11,6 @@ relationships:
     confidence: semantic
   called_by:
   - target: functions/src/services/plan/PlanService/get_most_recent_plan
-    resolved_by: tree-sitter-receiver
-    confidence: semantic
-  - target: functions/src/services/plan/PlanService/get_plan_history
-    resolved_by: tree-sitter-receiver
-    confidence: semantic
-  - target: functions/src/services/plan/PlanService/get_completed_plans
-    resolved_by: tree-sitter-receiver
-    confidence: semantic
-  - target: functions/src/services/plan/PlanService/get_active_plans
-    resolved_by: tree-sitter-receiver
-    confidence: semantic
-  - target: functions/src/services/plan/PlanService/get_statistics
     resolved_by: tree-sitter-receiver
     confidence: semantic
 ---
@@ -38,7 +26,3 @@ relationships:
 # Called by
 
 - [get_most_recent_plan](../../../../../functions/src/services/plan/PlanService/get_most_recent_plan.md)
-- [get_plan_history](../../../../../functions/src/services/plan/PlanService/get_plan_history.md)
-- [get_completed_plans](../../../../../functions/src/services/plan/PlanService/get_completed_plans.md)
-- [get_active_plans](../../../../../functions/src/services/plan/PlanService/get_active_plans.md)
-- [get_statistics](../../../../../functions/src/services/plan/PlanService/get_statistics.md)

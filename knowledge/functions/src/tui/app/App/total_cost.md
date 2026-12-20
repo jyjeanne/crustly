@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: total_cost
-resource: src/tui/app.rs#L3223-L3228
+resource: src/tui/app.rs#L3218-L3223
 generated:
   by: okf-rs/0.8.0
 relationships:

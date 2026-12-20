@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get_last_message
-resource: src/services/message.rs#L205-L208
+resource: src/services/message.rs#L194-L197
 generated:
   by: okf-rs/0.8.0
 relationships:

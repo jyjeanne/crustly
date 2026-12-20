@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_calculate_delay_capped
-resource: src/utils/retry.rs#L394-L408
+resource: src/utils/retry.rs#L372-L386
 tags:
 - test
 visibility: private

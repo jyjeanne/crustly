@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_service_import_from_json
-resource: src/services/plan.rs#L554-L573
+resource: src/services/plan.rs#L328-L347
 tags:
 - test
 visibility: private

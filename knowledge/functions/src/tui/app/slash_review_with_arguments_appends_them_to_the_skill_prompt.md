@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: slash_review_with_arguments_appends_them_to_the_skill_prompt
-resource: src/tui/app.rs#L4997-L5005
+resource: src/tui/app.rs#L4992-L5000
 tags:
 - test
 visibility: private

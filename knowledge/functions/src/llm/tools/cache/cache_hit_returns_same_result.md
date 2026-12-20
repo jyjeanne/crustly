@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cache_hit_returns_same_result
-resource: src/llm/tools/cache.rs#L142-L151
+resource: src/llm/tools/cache.rs#L178-L187
 tags:
 - test
 visibility: private

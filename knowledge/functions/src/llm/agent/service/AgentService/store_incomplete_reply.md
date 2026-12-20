@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: store_incomplete_reply
-resource: src/llm/agent/service.rs#L1633-L1646
+resource: src/llm/agent/service.rs#L1597-L1610
 visibility: private
 generated:
   by: okf-rs/0.8.0

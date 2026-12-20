@@ -13,9 +13,6 @@ relationships:
   - target: functions/src/db/repository/file/test_file_crud
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/services/file/FileService/update_file
-    resolved_by: tree-sitter-receiver
-    confidence: semantic
   - target: functions/src/services/file/FileService/update_file_content
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -32,5 +29,4 @@ relationships:
 # Called by
 
 - [test_file_crud](../../../../../../functions/src/db/repository/file/test_file_crud.md)
-- [update_file](../../../../../../functions/src/services/file/FileService/update_file.md)
 - [update_file_content](../../../../../../functions/src/services/file/FileService/update_file_content.md)

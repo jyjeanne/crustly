@@ -12,9 +12,6 @@ relationships:
   - target: functions/src/config/secrets/SecretString/from_env
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/config/secrets/SecretString/from_keyring
-    resolved_by: tree-sitter-receiver
-    confidence: semantic
   - target: functions/src/config/secrets/SecretString/deserialize-de/deserialize
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -31,6 +28,5 @@ relationships:
 
 - [into_secret](../../../../../functions/src/config/credentials/ResolvedKey/into_secret.md)
 - [from_env](../../../../../functions/src/config/secrets/SecretString/from_env.md)
-- [from_keyring](../../../../../functions/src/config/secrets/SecretString/from_keyring.md)
 - [deserialize](../../../../../functions/src/config/secrets/SecretString/deserialize-de/deserialize.md)
 - [from](../../../../../functions/src/config/secrets/SecretString/from-string/from.md)

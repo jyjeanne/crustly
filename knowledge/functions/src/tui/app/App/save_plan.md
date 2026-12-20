@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: save_plan
-resource: src/tui/app.rs#L2991-L3028
+resource: src/tui/app.rs#L2986-L3023
 visibility: private
 generated:
   by: okf-rs/0.8.0

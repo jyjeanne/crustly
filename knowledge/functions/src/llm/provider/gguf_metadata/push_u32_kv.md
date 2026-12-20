@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: push_u32_kv
-resource: src/llm/provider/gguf_metadata.rs#L553-L557
+resource: src/llm/provider/gguf_metadata.rs#L565-L569
 tags:
 - test
 visibility: private

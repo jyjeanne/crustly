@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: delete_message
-resource: src/services/message.rs#L177-L183
+resource: src/services/message.rs#L166-L172
 generated:
   by: okf-rs/0.8.0
 relationships:

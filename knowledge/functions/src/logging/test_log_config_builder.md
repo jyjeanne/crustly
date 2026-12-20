@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_log_config_builder
-resource: src/logging.rs#L319-L328
+resource: src/logging.rs#L313-L322
 tags:
 - test
 visibility: private

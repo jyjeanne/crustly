@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/llm/provider/gguf_metadata.rs#L180-L185
+resource: src/llm/provider/gguf_metadata.rs#L184-L189
 visibility: private
 generated:
   by: okf-rs/0.8.0

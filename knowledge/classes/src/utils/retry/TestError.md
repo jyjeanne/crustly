@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: TestError
-resource: src/utils/retry.rs#L235-L238
+resource: src/utils/retry.rs#L213-L216
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: rejects_bad_magic
-resource: src/llm/provider/gguf_metadata.rs#L755-L763
+resource: src/llm/provider/gguf_metadata.rs#L767-L775
 tags:
 - test
 visibility: private

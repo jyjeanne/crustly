@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: prefix_plain_turns_only_extend_the_prompt
-resource: src/llm/agent/service.rs#L4394-L4415
+resource: src/llm/agent/service.rs#L4358-L4379
 tags:
 - test
 visibility: private

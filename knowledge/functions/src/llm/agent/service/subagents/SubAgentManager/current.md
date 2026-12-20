@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: current
-resource: src/llm/agent/service/subagents.rs#L175-L177
+resource: src/llm/agent/service/subagents.rs#L177-L179
 visibility: private
 generated:
   by: okf-rs/0.8.0

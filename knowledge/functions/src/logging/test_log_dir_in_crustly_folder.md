@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_log_dir_in_crustly_folder
-resource: src/logging.rs#L331-L336
+resource: src/logging.rs#L325-L330
 tags:
 - test
 visibility: private

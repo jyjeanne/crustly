@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: archive
-resource: src/db/repository/session.rs#L173-L186
+resource: src/db/repository/session.rs#L149-L162
 generated:
   by: okf-rs/0.8.0
 relationships:

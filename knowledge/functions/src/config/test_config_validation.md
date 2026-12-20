@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_config_validation
-resource: src/config/mod.rs#L2291-L2294
+resource: src/config/mod.rs#L2280-L2283
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: autoplan_prompts_for_the_registered_code_and_shell_tool_names
-resource: src/cli/mod.rs#L3578-L3592
+resource: src/cli/mod.rs#L3581-L3595
 tags:
 - test
 visibility: private

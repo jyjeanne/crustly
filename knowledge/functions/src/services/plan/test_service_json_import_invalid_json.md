@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_service_json_import_invalid_json
-resource: src/services/plan.rs#L649-L657
+resource: src/services/plan.rs#L423-L431
 tags:
 - test
 visibility: private

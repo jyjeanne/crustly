@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: GatedProvider
-resource: src/llm/agent/service.rs#L4009-L4011
+resource: src/llm/agent/service.rs#L3973-L3975
 visibility: private
 generated:
   by: okf-rs/0.8.0

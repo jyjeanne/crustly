@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: retry_with_check
-resource: src/utils/retry.rs#L179-L226
+resource: src/utils/retry.rs#L157-L204
 generated:
   by: okf-rs/0.8.0
 ---

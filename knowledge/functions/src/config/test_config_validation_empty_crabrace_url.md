@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_config_validation_empty_crabrace_url
-resource: src/config/mod.rs#L2329-L2333
+resource: src/config/mod.rs#L2318-L2322
 tags:
 - test
 visibility: private

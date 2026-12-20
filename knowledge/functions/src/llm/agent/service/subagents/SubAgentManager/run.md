@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: run
-resource: src/llm/agent/service/subagents.rs#L180-L189
+resource: src/llm/agent/service/subagents.rs#L182-L191
 generated:
   by: okf-rs/0.8.0
 relationships:

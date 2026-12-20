@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_local_config_path
-resource: src/config/mod.rs#L2595-L2598
+resource: src/config/mod.rs#L2584-L2587
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_tool_definition_keeps_its_input_schema
-resource: src/mcp/client.rs#L383-L394
+resource: src/mcp/client.rs#L379-L390
 tags:
 - test
 visibility: private

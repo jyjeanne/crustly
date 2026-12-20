@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: tool_needs_approval
-resource: src/plan/mod.rs#L864-L874
+resource: src/plan/mod.rs#L805-L815
 generated:
   by: okf-rs/0.8.0
 relationships:

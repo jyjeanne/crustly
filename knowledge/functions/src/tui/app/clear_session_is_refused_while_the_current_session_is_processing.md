@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: clear_session_is_refused_while_the_current_session_is_processing
-resource: src/tui/app.rs#L5896-L5929
+resource: src/tui/app.rs#L5891-L5924
 tags:
 - test
 visibility: private

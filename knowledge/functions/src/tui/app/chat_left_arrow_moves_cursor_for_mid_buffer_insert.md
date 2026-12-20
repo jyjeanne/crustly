@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_left_arrow_moves_cursor_for_mid_buffer_insert
-resource: src/tui/app.rs#L4438-L4450
+resource: src/tui/app.rs#L4433-L4445
 tags:
 - test
 visibility: private

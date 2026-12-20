@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: labelled
-resource: src/llm/agent/service/subagents.rs#L107-L114
+resource: src/llm/agent/service/subagents.rs#L109-L116
 visibility: private
 generated:
   by: okf-rs/0.8.0

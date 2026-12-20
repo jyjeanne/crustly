@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_tool_error_display
-resource: src/llm/tools/error.rs#L190-L196
+resource: src/llm/tools/error.rs#L156-L162
 tags:
 - test
 visibility: private

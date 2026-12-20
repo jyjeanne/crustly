@@ -1,7 +1,7 @@
 ---
 type: Rust Enum
 title: OllamaCommands
-resource: src/cli/mod.rs#L461-L487
+resource: src/cli/mod.rs#L464-L490
 generated:
   by: okf-rs/0.8.0
 ---

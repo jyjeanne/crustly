@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: write_answer
-resource: src/llm/agent/service/subagents.rs#L401-L411
+resource: src/llm/agent/service/subagents.rs#L403-L413
 visibility: private
 generated:
   by: okf-rs/0.8.0

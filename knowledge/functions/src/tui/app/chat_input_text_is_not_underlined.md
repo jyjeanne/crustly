@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_input_text_is_not_underlined
-resource: src/tui/app.rs#L5032-L5055
+resource: src/tui/app.rs#L5027-L5050
 tags:
 - test
 visibility: private

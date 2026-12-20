@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: global_memory_saves_prompt_in_autoplan_but_not_fullauto
-resource: src/cli/mod.rs#L3597-L3616
+resource: src/cli/mod.rs#L3600-L3619
 tags:
 - test
 visibility: private

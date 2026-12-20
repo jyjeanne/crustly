@@ -30,9 +30,6 @@ relationships:
   - target: functions/src/llm/provider/qwen/QwenProvider/provider/stream
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/provider/retry/retry_with_rate_limit
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/provider/retry/test_retry_success_immediate
     resolved_by: tree-sitter
     confidence: exact
@@ -61,7 +58,6 @@ relationships:
 - [stream](../../../../../functions/src/llm/provider/openai/OpenAIProvider/provider/stream.md)
 - [complete](../../../../../functions/src/llm/provider/qwen/QwenProvider/provider/complete.md)
 - [stream](../../../../../functions/src/llm/provider/qwen/QwenProvider/provider/stream.md)
-- [retry_with_rate_limit](../../../../../functions/src/llm/provider/retry/retry_with_rate_limit.md)
 - [test_retry_success_immediate](../../../../../functions/src/llm/provider/retry/test_retry_success_immediate.md)
 - [test_retry_success_after_retries](../../../../../functions/src/llm/provider/retry/test_retry_success_after_retries.md)
 - [test_retry_max_attempts_exceeded](../../../../../functions/src/llm/provider/retry/test_retry_max_attempts_exceeded.md)

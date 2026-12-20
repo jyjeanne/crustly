@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: plan
-resource: src/db/repository/plan.rs#L1-L1317
+resource: src/db/repository/plan.rs#L1-L1286
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -73,7 +73,6 @@ relationships:
 - [create_task](../../../../functions/src/db/repository/plan/PlanTaskRepository/create_task.md)
 - [update_task_status](../../../../functions/src/db/repository/plan/PlanTaskRepository/update_task_status.md)
 - [get_task](../../../../functions/src/db/repository/plan/PlanTaskRepository/get_task.md)
-- [list_tasks_for_plan](../../../../functions/src/db/repository/plan/PlanTaskRepository/list_tasks_for_plan.md)
 - [get_incomplete_tasks](../../../../functions/src/db/repository/plan/PlanTaskRepository/get_incomplete_tasks.md)
 - [row_to_plan_task](../../../../functions/src/db/repository/plan/row_to_plan_task.md)
 - [setup_test_db](../../../../functions/src/db/repository/plan/setup_test_db.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ggml_type_to_string
-resource: src/llm/provider/gguf_metadata.rs#L419-L438
+resource: src/llm/provider/gguf_metadata.rs#L431-L450
 visibility: private
 generated:
   by: okf-rs/0.8.0

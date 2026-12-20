@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: crabrace
-resource: src/config/crabrace.rs#L1-L144
+resource: src/config/crabrace.rs#L1-L128
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -37,8 +37,6 @@ relationships:
 - [fetch_providers](../../../functions/src/config/crabrace/CrabraceIntegration/fetch_providers.md)
 - [health_check](../../../functions/src/config/crabrace/CrabraceIntegration/health_check.md)
 - [get_provider](../../../functions/src/config/crabrace/CrabraceIntegration/get_provider.md)
-- [get_all_model_ids](../../../functions/src/config/crabrace/CrabraceIntegration/get_all_model_ids.md)
-- [is_provider_available](../../../functions/src/config/crabrace/CrabraceIntegration/is_provider_available.md)
 - [config](../../../functions/src/config/crabrace/CrabraceIntegration/config.md)
 - [test_default_config](../../../functions/src/config/crabrace/test_default_config.md)
 - [test_create_integration](../../../functions/src/config/crabrace/test_create_integration.md)

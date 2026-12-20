@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: save_to_keyring
-resource: src/config/secrets.rs#L79-L89
+resource: src/config/secrets.rs#L64-L74
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: fail_current_plan_task
-resource: src/tui/app.rs#L3148-L3170
+resource: src/tui/app.rs#L3143-L3165
 visibility: private
 generated:
   by: okf-rs/0.8.0

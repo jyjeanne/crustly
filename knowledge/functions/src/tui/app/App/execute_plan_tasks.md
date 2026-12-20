@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: execute_plan_tasks
-resource: src/tui/app.rs#L3031-L3034
+resource: src/tui/app.rs#L3026-L3029
 visibility: private
 generated:
   by: okf-rs/0.8.0

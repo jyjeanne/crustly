@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: tool_results
-resource: src/llm/agent/service.rs#L3722-L3732
+resource: src/llm/agent/service.rs#L3686-L3696
 tags:
 - test
 visibility: private

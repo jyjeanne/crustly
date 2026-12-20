@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: tool_names
-resource: src/llm/agent/service.rs#L2815-L2824
+resource: src/llm/agent/service.rs#L2779-L2788
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: service
-resource: src/llm/agent/service.rs#L1-L5052
+resource: src/llm/agent/service.rs#L1-L5016
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -165,10 +165,10 @@ relationships:
 - [with_project_notes](../../../../functions/src/llm/agent/service/AgentService/with_project_notes.md)
 - [with_progress_file](../../../../functions/src/llm/agent/service/AgentService/with_progress_file.md)
 - [with_tool_profile](../../../../functions/src/llm/agent/service/AgentService/with_tool_profile.md)
+- [with_tool_cache_ttl](../../../../functions/src/llm/agent/service/AgentService/with_tool_cache_ttl.md)
 - [with_mcp_exposure](../../../../functions/src/llm/agent/service/AgentService/with_mcp_exposure.md)
 - [with_core_system_prompt](../../../../functions/src/llm/agent/service/AgentService/with_core_system_prompt.md)
 - [with_model_router](../../../../functions/src/llm/agent/service/AgentService/with_model_router.md)
-- [with_pool](../../../../functions/src/llm/agent/service/AgentService/with_pool.md)
 - [with_system_prompt](../../../../functions/src/llm/agent/service/AgentService/with_system_prompt.md)
 - [with_max_tool_iterations](../../../../functions/src/llm/agent/service/AgentService/with_max_tool_iterations.md)
 - [with_tool_registry](../../../../functions/src/llm/agent/service/AgentService/with_tool_registry.md)
@@ -198,7 +198,6 @@ relationships:
 - [build_request](../../../../functions/src/llm/agent/service/AgentService/build_request.md)
 - [prefix_stats](../../../../functions/src/llm/agent/service/AgentService/prefix_stats.md)
 - [send_message](../../../../functions/src/llm/agent/service/AgentService/send_message.md)
-- [send_message_streaming](../../../../functions/src/llm/agent/service/AgentService/send_message_streaming.md)
 - [send_message_with_tools](../../../../functions/src/llm/agent/service/AgentService/send_message_with_tools.md)
 - [send_message_with_tools_and_mode](../../../../functions/src/llm/agent/service/AgentService/send_message_with_tools_and_mode.md)
 - [send_message_with_tools_cancellable](../../../../functions/src/llm/agent/service/AgentService/send_message_with_tools_cancellable.md)

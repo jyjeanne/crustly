@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_skills_key
-resource: src/tui/app.rs#L1682-L1694
+resource: src/tui/app.rs#L1677-L1689
 visibility: private
 generated:
   by: okf-rs/0.8.0

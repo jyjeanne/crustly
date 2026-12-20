@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: skills_view_esc_returns_to_chat
-resource: src/tui/app.rs#L5111-L5118
+resource: src/tui/app.rs#L5106-L5113
 tags:
 - test
 visibility: private

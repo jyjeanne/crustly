@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_console_output
-resource: src/logging.rs#L74-L77
+resource: src/logging.rs#L68-L71
 generated:
   by: okf-rs/0.8.0
 relationships:

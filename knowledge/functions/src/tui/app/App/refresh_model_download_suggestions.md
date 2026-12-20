@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: refresh_model_download_suggestions
-resource: src/tui/app.rs#L3395-L3401
+resource: src/tui/app.rs#L3390-L3396
 visibility: private
 generated:
   by: okf-rs/0.8.0

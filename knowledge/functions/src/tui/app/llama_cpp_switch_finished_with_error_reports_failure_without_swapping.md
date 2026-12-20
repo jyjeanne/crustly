@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_switch_finished_with_error_reports_failure_without_swapping
-resource: src/tui/app.rs#L5651-L5670
+resource: src/tui/app.rs#L5646-L5665
 tags:
 - test
 visibility: private

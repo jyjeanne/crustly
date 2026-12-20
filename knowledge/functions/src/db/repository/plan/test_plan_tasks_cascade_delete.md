@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_plan_tasks_cascade_delete
-resource: src/db/repository/plan.rs#L957-L985
+resource: src/db/repository/plan.rs#L926-L954
 tags:
 - test
 visibility: private

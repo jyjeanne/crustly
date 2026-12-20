@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: parse
-resource: src/config/mod.rs#L1884-L1886
+resource: src/config/mod.rs#L1873-L1875
 tags:
 - test
 visibility: private

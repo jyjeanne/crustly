@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/mcp/client.rs#L313-L319
+resource: src/mcp/client.rs#L309-L315
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -10,8 +10,8 @@ generated:
 relationships:
   calls:
   - target: functions/src/llm/provider/ollama/ModelOverrides/from_config
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/provider/ollama/OllamaProvider/default_local
     resolved_by: tree-sitter
     confidence: exact

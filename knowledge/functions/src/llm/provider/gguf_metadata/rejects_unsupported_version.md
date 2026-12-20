@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: rejects_unsupported_version
-resource: src/llm/provider/gguf_metadata.rs#L766-L774
+resource: src/llm/provider/gguf_metadata.rs#L778-L786
 tags:
 - test
 visibility: private

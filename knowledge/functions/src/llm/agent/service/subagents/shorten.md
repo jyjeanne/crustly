@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: shorten
-resource: src/llm/agent/service/subagents.rs#L364-L370
+resource: src/llm/agent/service/subagents.rs#L366-L372
 visibility: private
 generated:
   by: okf-rs/0.8.0

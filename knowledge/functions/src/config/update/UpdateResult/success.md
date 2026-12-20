@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: success
-resource: src/config/update.rs#L204-L210
+resource: src/config/update.rs#L168-L174
 generated:
   by: okf-rs/0.8.0
 relationships:

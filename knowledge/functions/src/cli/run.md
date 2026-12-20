@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: run
-resource: src/cli/mod.rs#L939-L1024
+resource: src/cli/mod.rs#L942-L1027
 generated:
   by: okf-rs/0.8.0
 relationships:

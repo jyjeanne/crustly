@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_core_system_prompt
-resource: src/llm/agent/service.rs#L787-L790
+resource: src/llm/agent/service.rs#L789-L792
 generated:
   by: okf-rs/0.8.0
 relationships:

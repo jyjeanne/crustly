@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: fmt
-resource: src/llm/agent/service/subagents.rs#L427-L431
+resource: src/llm/agent/service/subagents.rs#L429-L433
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_get_files_with_content
-resource: src/services/file.rs#L423-L454
+resource: src/services/file.rs#L407-L438
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ctrl_w_opens_provider_switch_dialog_in_loading_state
-resource: src/tui/app.rs#L5258-L5269
+resource: src/tui/app.rs#L5253-L5264
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: show_stored_incomplete_reply
-resource: src/tui/app.rs#L3176-L3193
+resource: src/tui/app.rs#L3171-L3188
 visibility: private
 generated:
   by: okf-rs/0.8.0

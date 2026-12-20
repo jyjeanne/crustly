@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: up_recalls_previous_messages_without_sending_them
-resource: src/tui/app.rs#L4272-L4300
+resource: src/tui/app.rs#L4267-L4295
 tags:
 - test
 visibility: private

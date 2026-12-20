@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: sub_agent_tool_calls_are_approved_through_the_parent_s_prompt
-resource: src/llm/agent/service.rs#L3899-L3943
+resource: src/llm/agent/service.rs#L3863-L3907
 tags:
 - test
 visibility: private

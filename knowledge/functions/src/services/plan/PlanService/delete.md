@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: delete
-resource: src/services/plan.rs#L118-L120
+resource: src/services/plan.rs#L73-L75
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: project_notes_are_added_to_the_system_prompt_when_enabled
-resource: src/llm/agent/service.rs#L3647-L3680
+resource: src/llm/agent/service.rs#L3611-L3644
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: complexity_stars
-resource: src/plan/mod.rs#L705-L709
+resource: src/plan/mod.rs#L646-L650
 generated:
   by: okf-rs/0.8.0
 relationships:

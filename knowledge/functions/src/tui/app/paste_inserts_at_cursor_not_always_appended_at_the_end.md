@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: paste_inserts_at_cursor_not_always_appended_at_the_end
-resource: src/tui/app.rs#L4603-L4616
+resource: src/tui/app.rs#L4598-L4611
 tags:
 - test
 visibility: private

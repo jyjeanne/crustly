@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: text_reply
-resource: src/llm/agent/service.rs#L2714-L2729
+resource: src/llm/agent/service.rs#L2678-L2693
 tags:
 - test
 visibility: private

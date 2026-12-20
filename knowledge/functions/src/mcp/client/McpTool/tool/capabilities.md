@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: capabilities
-resource: src/mcp/client.rs#L339-L341
+resource: src/mcp/client.rs#L335-L337
 visibility: private
 generated:
   by: okf-rs/0.8.0

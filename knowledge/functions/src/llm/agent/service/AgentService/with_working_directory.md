@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_working_directory
-resource: src/llm/agent/service.rs#L835-L838
+resource: src/llm/agent/service.rs#L831-L834
 generated:
   by: okf-rs/0.8.0
 relationships:

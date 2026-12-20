@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_plan_find_by_id
-resource: src/db/repository/plan.rs#L822-L844
+resource: src/db/repository/plan.rs#L791-L813
 tags:
 - test
 visibility: private

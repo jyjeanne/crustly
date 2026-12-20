@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: BoundedReader
-resource: src/llm/provider/gguf_metadata.rs#L174-L177
+resource: src/llm/provider/gguf_metadata.rs#L178-L181
 visibility: private
 generated:
   by: okf-rs/0.8.0

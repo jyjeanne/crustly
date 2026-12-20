@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_doctor_findings_says_nothing_about_ollama_when_not_opted_in
-resource: src/cli/mod.rs#L3974-L3986
+resource: src/cli/mod.rs#L3977-L3989
 tags:
 - test
 visibility: private

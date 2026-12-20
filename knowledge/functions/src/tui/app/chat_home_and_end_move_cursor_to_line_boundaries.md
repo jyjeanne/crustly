@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_home_and_end_move_cursor_to_line_boundaries
-resource: src/tui/app.rs#L4469-L4481
+resource: src/tui/app.rs#L4464-L4476
 tags:
 - test
 visibility: private

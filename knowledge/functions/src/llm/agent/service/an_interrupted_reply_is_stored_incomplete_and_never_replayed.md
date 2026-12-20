@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: an_interrupted_reply_is_stored_incomplete_and_never_replayed
-resource: src/llm/agent/service.rs#L4855-L4881
+resource: src/llm/agent/service.rs#L4819-L4845
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: find_by_id
-resource: src/services/plan.rs#L91-L93
+resource: src/services/plan.rs#L46-L48
 generated:
   by: okf-rs/0.8.0
 relationships:

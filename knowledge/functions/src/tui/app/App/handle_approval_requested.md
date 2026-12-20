@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_approval_requested
-resource: src/tui/app.rs#L3231-L3235
+resource: src/tui/app.rs#L3226-L3230
 visibility: private
 generated:
   by: okf-rs/0.8.0

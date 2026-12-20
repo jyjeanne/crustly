@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: ToolsConfig
-resource: src/config/mod.rs#L728-L736
+resource: src/config/mod.rs#L717-L725
 generated:
   by: okf-rs/0.8.0
 ---

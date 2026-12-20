@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cancelling_during_an_approval_prompt_ends_the_request
-resource: src/llm/agent/service.rs#L3406-L3443
+resource: src/llm/agent/service.rs#L3370-L3407
 tags:
 - test
 visibility: private

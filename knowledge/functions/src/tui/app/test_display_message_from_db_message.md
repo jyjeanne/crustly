@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_display_message_from_db_message
-resource: src/tui/app.rs#L3843-L3862
+resource: src/tui/app.rs#L3838-L3857
 tags:
 - test
 visibility: private

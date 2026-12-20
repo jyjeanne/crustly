@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: memory_command
-resource: src/tui/app.rs#L1820-L1864
+resource: src/tui/app.rs#L1815-L1859
 visibility: private
 generated:
   by: okf-rs/0.8.0

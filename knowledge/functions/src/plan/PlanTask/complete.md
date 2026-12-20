@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: complete
-resource: src/plan/mod.rs#L679-L683
+resource: src/plan/mod.rs#L620-L624
 generated:
   by: okf-rs/0.8.0
 relationships:

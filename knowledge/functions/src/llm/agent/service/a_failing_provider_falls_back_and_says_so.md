@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_failing_provider_falls_back_and_says_so
-resource: src/llm/agent/service.rs#L4141-L4176
+resource: src/llm/agent/service.rs#L4105-L4140
 tags:
 - test
 visibility: private

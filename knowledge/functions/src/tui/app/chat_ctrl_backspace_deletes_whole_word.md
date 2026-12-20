@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_ctrl_backspace_deletes_whole_word
-resource: src/tui/app.rs#L4500-L4510
+resource: src/tui/app.rs#L4495-L4505
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_model_header_summary_for_path_reads_a_real_header_once
-resource: src/tui/app.rs#L3866-L3901
+resource: src/tui/app.rs#L3861-L3896
 tags:
 - test
 visibility: private

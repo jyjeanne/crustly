@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: prefix_stats
-resource: src/llm/agent/service.rs#L1180-L1182
+resource: src/llm/agent/service.rs#L1175-L1177
 generated:
   by: okf-rs/0.8.0
 relationships:

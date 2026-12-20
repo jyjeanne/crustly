@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: provider_model
-resource: src/llm/agent/service.rs#L922-L924
+resource: src/llm/agent/service.rs#L918-L920
 generated:
   by: okf-rs/0.8.0
 relationships:

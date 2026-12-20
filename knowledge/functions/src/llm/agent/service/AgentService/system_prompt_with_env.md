@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: system_prompt_with_env
-resource: src/llm/agent/service.rs#L852-L854
+resource: src/llm/agent/service.rs#L848-L850
 visibility: private
 generated:
   by: okf-rs/0.8.0

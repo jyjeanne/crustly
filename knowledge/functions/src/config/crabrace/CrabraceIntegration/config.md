@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: config
-resource: src/config/crabrace.rs#L109-L111
+resource: src/config/crabrace.rs#L93-L95
 generated:
   by: okf-rs/0.8.0
 ---

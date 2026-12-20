@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: prefix_the_recall_block_is_not_replayed
-resource: src/llm/agent/service.rs#L4456-L4498
+resource: src/llm/agent/service.rs#L4420-L4462
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: key
-resource: src/tui/app.rs#L3960-L3962
+resource: src/tui/app.rs#L3955-L3957
 tags:
 - test
 visibility: private

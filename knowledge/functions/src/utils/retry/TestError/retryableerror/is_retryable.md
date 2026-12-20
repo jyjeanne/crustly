@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: is_retryable
-resource: src/utils/retry.rs#L247-L249
+resource: src/utils/retry.rs#L225-L227
 tags:
 - test
 visibility: private

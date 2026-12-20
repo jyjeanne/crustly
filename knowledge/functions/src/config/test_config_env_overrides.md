@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_config_env_overrides
-resource: src/config/mod.rs#L2484-L2504
+resource: src/config/mod.rs#L2473-L2493
 tags:
 - test
 visibility: private

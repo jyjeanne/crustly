@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: recalled_message_can_be_edited_before_resending
-resource: src/tui/app.rs#L4341-L4351
+resource: src/tui/app.rs#L4336-L4346
 tags:
 - test
 visibility: private

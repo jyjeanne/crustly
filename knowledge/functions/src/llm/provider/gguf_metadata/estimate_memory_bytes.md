@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: estimate_memory_bytes
-resource: src/llm/provider/gguf_metadata.rs#L495-L531
+resource: src/llm/provider/gguf_metadata.rs#L507-L543
 generated:
   by: okf-rs/0.8.0
 relationships:

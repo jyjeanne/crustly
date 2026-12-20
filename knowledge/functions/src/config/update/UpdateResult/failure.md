@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: failure
-resource: src/config/update.rs#L213-L219
+resource: src/config/update.rs#L177-L183
 generated:
   by: okf-rs/0.8.0
 relationships:

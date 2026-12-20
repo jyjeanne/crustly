@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_approval_key
-resource: src/tui/app.rs#L3238-L3279
+resource: src/tui/app.rs#L3233-L3274
 visibility: private
 generated:
   by: okf-rs/0.8.0

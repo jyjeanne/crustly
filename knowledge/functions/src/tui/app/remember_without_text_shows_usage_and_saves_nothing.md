@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: remember_without_text_shows_usage_and_saves_nothing
-resource: src/tui/app.rs#L6093-L6100
+resource: src/tui/app.rs#L6088-L6095
 tags:
 - test
 visibility: private

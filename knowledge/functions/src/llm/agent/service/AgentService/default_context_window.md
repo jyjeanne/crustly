@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default_context_window
-resource: src/llm/agent/service.rs#L950-L953
+resource: src/llm/agent/service.rs#L946-L949
 visibility: private
 generated:
   by: okf-rs/0.8.0

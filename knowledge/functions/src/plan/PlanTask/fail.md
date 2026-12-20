@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: fail
-resource: src/plan/mod.rs#L686-L689
+resource: src/plan/mod.rs#L627-L630
 generated:
   by: okf-rs/0.8.0
 relationships:

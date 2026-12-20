@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: parse
-resource: src/llm/provider/gguf_metadata.rs#L269-L377
+resource: src/llm/provider/gguf_metadata.rs#L281-L389
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -184,9 +184,6 @@ relationships:
   - target: functions/src/plan/PlanDocument/next_executable_task
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/plan/PlanDocument/next_executable_task_mut
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/plan/PlanDocument/get_task_by_order
     resolved_by: tree-sitter
     confidence: exact
@@ -305,7 +302,6 @@ relationships:
 - [get_task](../../../../functions/src/plan/PlanDocument/get_task.md)
 - [get_task_mut](../../../../functions/src/plan/PlanDocument/get_task_mut.md)
 - [next_executable_task](../../../../functions/src/plan/PlanDocument/next_executable_task.md)
-- [next_executable_task_mut](../../../../functions/src/plan/PlanDocument/next_executable_task_mut.md)
 - [get_task_by_order](../../../../functions/src/plan/PlanDocument/get_task_by_order.md)
 - [get_task_by_order_mut](../../../../functions/src/plan/PlanDocument/get_task_by_order_mut.md)
 - [last_assistant_message](../../../../functions/src/tui/app/App/last_assistant_message.md)

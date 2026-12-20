@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: update
-resource: src/services/plan.rs#L113-L115
+resource: src/services/plan.rs#L68-L70
 generated:
   by: okf-rs/0.8.0
 relationships:

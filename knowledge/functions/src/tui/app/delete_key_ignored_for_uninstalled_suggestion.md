@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: delete_key_ignored_for_uninstalled_suggestion
-resource: src/tui/app.rs#L4132-L4143
+resource: src/tui/app.rs#L4127-L4138
 tags:
 - test
 visibility: private

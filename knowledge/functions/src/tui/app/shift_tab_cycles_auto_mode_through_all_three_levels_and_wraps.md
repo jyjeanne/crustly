@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: shift_tab_cycles_auto_mode_through_all_three_levels_and_wraps
-resource: src/tui/app.rs#L4873-L4885
+resource: src/tui/app.rs#L4868-L4880
 tags:
 - test
 visibility: private

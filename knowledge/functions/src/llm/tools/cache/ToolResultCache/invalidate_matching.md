@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: invalidate_matching
-resource: src/llm/tools/cache.rs#L132-L134
+resource: src/llm/tools/cache.rs#L143-L145
 generated:
   by: okf-rs/0.8.0
 relationships:

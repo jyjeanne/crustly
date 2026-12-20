@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: page_up_stops_at_the_top_of_the_transcript
-resource: src/tui/app.rs#L4809-L4821
+resource: src/tui/app.rs#L4804-L4816
 tags:
 - test
 visibility: private

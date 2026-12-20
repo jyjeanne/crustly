@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: retry
-resource: src/utils/retry.rs#L120-L174
+resource: src/utils/retry.rs#L98-L152
 generated:
   by: okf-rs/0.8.0
 relationships:

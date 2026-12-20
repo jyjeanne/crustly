@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_cloud_fallback_of_a_local_provider_is_announced
-resource: src/cli/mod.rs#L4174-L4185
+resource: src/cli/mod.rs#L4177-L4188
 tags:
 - test
 visibility: private

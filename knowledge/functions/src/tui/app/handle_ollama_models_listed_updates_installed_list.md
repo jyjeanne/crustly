@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: handle_ollama_models_listed_updates_installed_list
-resource: src/tui/app.rs#L4056-L4068
+resource: src/tui/app.rs#L4051-L4063
 tags:
 - test
 visibility: private

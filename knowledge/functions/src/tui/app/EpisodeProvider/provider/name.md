@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: name
-resource: src/tui/app.rs#L6405-L6407
+resource: src/tui/app.rs#L6400-L6402
 tags:
 - test
 visibility: private

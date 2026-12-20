@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_ollama_provider_config_default
-resource: src/config/mod.rs#L2576-L2583
+resource: src/config/mod.rs#L2565-L2572
 tags:
 - test
 visibility: private

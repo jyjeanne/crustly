@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_plan_key
-resource: src/tui/app.rs#L2172-L2270
+resource: src/tui/app.rs#L2167-L2265
 visibility: private
 generated:
   by: okf-rs/0.8.0

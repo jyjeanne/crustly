@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_backspace_deletes_at_cursor_not_always_the_last_char
-resource: src/tui/app.rs#L4453-L4466
+resource: src/tui/app.rs#L4448-L4461
 tags:
 - test
 visibility: private

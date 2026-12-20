@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: invalidate_matching_drops_selected_tools_and_keeps_others
-resource: src/llm/tools/cache.rs#L175-L189
+resource: src/llm/tools/cache.rs#L211-L225
 tags:
 - test
 visibility: private

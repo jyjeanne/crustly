@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: write_report
-resource: src/llm/agent/service/subagents.rs#L378-L398
+resource: src/llm/agent/service/subagents.rs#L380-L400
 visibility: private
 generated:
   by: okf-rs/0.8.0

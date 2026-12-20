@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ollama_host
-resource: src/cli/mod.rs#L2677-L2684
+resource: src/cli/mod.rs#L2680-L2687
 visibility: private
 generated:
   by: okf-rs/0.8.0

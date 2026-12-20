@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: deserialize
-resource: src/config/secrets.rs#L162-L168
+resource: src/config/secrets.rs#L147-L153
 visibility: private
 generated:
   by: okf-rs/0.8.0

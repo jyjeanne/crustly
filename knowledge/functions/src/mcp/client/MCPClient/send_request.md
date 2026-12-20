@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: send_request
-resource: src/mcp/client.rs#L189-L252
+resource: src/mcp/client.rs#L185-L248
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: altgr_backslash_reaches_the_input
-resource: src/tui/app.rs#L4539-L4558
+resource: src/tui/app.rs#L4534-L4553
 tags:
 - test
 visibility: private

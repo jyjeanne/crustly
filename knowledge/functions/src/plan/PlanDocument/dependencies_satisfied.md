@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: dependencies_satisfied
-resource: src/plan/mod.rs#L300-L306
+resource: src/plan/mod.rs#L281-L287
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -14,9 +14,6 @@ relationships:
     confidence: semantic
   called_by:
   - target: functions/src/llm/tools/plan_tool/PlanTool/tool/execute
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/plan/PlanDocument/ready_tasks
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -33,4 +30,3 @@ relationships:
 # Called by
 
 - [execute](../../../../functions/src/llm/tools/plan_tool/PlanTool/tool/execute.md)
-- [ready_tasks](../../../../functions/src/plan/PlanDocument/ready_tasks.md)

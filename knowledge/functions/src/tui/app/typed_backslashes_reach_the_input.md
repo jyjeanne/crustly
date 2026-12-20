@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: typed_backslashes_reach_the_input
-resource: src/tui/app.rs#L4590-L4600
+resource: src/tui/app.rs#L4585-L4595
 tags:
 - test
 visibility: private

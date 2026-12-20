@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_shift_enter_inserts_newline_instead_of_submitting
-resource: src/tui/app.rs#L4412-L4424
+resource: src/tui/app.rs#L4407-L4419
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: from
-resource: src/config/secrets.rs#L178-L180
+resource: src/config/secrets.rs#L163-L165
 visibility: private
 generated:
   by: okf-rs/0.8.0

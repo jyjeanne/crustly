@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: AgentService
-resource: src/llm/agent/service.rs#L204-L311
+resource: src/llm/agent/service.rs#L204-L307
 generated:
   by: okf-rs/0.8.0
 ---

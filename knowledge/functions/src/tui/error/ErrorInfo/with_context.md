@@ -30,9 +30,6 @@ relationships:
   - target: functions/src/config/secrets/SecretString/from_env
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/config/secrets/SecretString/from_keyring
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/config/secrets/SecretString/save_to_keyring
     resolved_by: tree-sitter
     confidence: exact
@@ -94,7 +91,6 @@ relationships:
 - [from_layers](../../../../../functions/src/config/Config/from_layers.md)
 - [save](../../../../../functions/src/config/Config/save.md)
 - [from_env](../../../../../functions/src/config/secrets/SecretString/from_env.md)
-- [from_keyring](../../../../../functions/src/config/secrets/SecretString/from_keyring.md)
 - [save_to_keyring](../../../../../functions/src/config/secrets/SecretString/save_to_keyring.md)
 - [delete_from_keyring](../../../../../functions/src/config/secrets/SecretString/delete_from_keyring.md)
 - [connect](../../../../../functions/src/db/Database/connect.md)

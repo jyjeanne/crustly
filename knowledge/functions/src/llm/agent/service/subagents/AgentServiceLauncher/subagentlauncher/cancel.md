@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: cancel
-resource: src/llm/agent/service/subagents.rs#L453-L455
+resource: src/llm/agent/service/subagents.rs#L455-L457
 visibility: private
 generated:
   by: okf-rs/0.8.0

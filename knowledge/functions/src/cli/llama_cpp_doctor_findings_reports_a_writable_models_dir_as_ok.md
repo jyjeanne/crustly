@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_doctor_findings_reports_a_writable_models_dir_as_ok
-resource: src/cli/mod.rs#L3921-L3934
+resource: src/cli/mod.rs#L3924-L3937
 tags:
 - test
 visibility: private

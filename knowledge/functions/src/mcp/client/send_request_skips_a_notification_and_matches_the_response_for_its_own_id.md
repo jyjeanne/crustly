@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: send_request_skips_a_notification_and_matches_the_response_for_its_own_id
-resource: src/mcp/client.rs#L455-L494
+resource: src/mcp/client.rs#L451-L490
 tags:
 - test
 visibility: private

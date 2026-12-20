@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: oversized_declared_string_length_is_rejected_before_allocating
-resource: src/llm/provider/gguf_metadata.rs#L795-L807
+resource: src/llm/provider/gguf_metadata.rs#L807-L819
 tags:
 - test
 visibility: private

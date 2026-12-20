@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: send_message_with_tools
-resource: src/llm/agent/service.rs#L1307-L1315
+resource: src/llm/agent/service.rs#L1270-L1278
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -27,9 +27,6 @@ relationships:
   - target: functions/src/services/file/FileService/find_file_by_path
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/services/file/FileService/update_file
-    resolved_by: tree-sitter-receiver
-    confidence: semantic
   - target: functions/src/services/file/FileService/update_file_content
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -49,9 +46,6 @@ relationships:
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/services/message/MessageService/list_messages_for_session
-    resolved_by: tree-sitter-receiver
-    confidence: semantic
-  - target: functions/src/services/message/MessageService/update_message
     resolved_by: tree-sitter-receiver
     confidence: semantic
   - target: functions/src/services/message/MessageService/update_message_usage
@@ -132,7 +126,6 @@ relationships:
 - [get_file](../../../../functions/src/services/file/FileService/get_file.md)
 - [list_files_for_session](../../../../functions/src/services/file/FileService/list_files_for_session.md)
 - [find_file_by_path](../../../../functions/src/services/file/FileService/find_file_by_path.md)
-- [update_file](../../../../functions/src/services/file/FileService/update_file.md)
 - [update_file_content](../../../../functions/src/services/file/FileService/update_file_content.md)
 - [delete_file](../../../../functions/src/services/file/FileService/delete_file.md)
 - [delete_files_for_session](../../../../functions/src/services/file/FileService/delete_files_for_session.md)
@@ -140,7 +133,6 @@ relationships:
 - [create_message](../../../../functions/src/services/message/MessageService/create_message.md)
 - [get_message](../../../../functions/src/services/message/MessageService/get_message.md)
 - [list_messages_for_session](../../../../functions/src/services/message/MessageService/list_messages_for_session.md)
-- [update_message](../../../../functions/src/services/message/MessageService/update_message.md)
 - [update_message_usage](../../../../functions/src/services/message/MessageService/update_message_usage.md)
 - [create_incomplete_message](../../../../functions/src/services/message/MessageService/create_incomplete_message.md)
 - [update_message_tool_log](../../../../functions/src/services/message/MessageService/update_message_tool_log.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: init_minimal_logging
-resource: src/logging.rs#L206-L233
+resource: src/logging.rs#L200-L227
 visibility: private
 generated:
   by: okf-rs/0.8.0

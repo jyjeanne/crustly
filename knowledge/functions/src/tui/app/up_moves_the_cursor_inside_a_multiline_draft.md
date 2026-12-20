@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: up_moves_the_cursor_inside_a_multiline_draft
-resource: src/tui/app.rs#L4356-L4373
+resource: src/tui/app.rs#L4351-L4368
 tags:
 - test
 visibility: private

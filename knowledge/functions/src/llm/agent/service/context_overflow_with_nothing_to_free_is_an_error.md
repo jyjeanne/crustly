@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: context_overflow_with_nothing_to_free_is_an_error
-resource: src/llm/agent/service.rs#L3002-L3022
+resource: src/llm/agent/service.rs#L2966-L2986
 tags:
 - test
 visibility: private

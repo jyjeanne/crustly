@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_llama_cpp_command_parses
-resource: src/cli/mod.rs#L3720-L3733
+resource: src/cli/mod.rs#L3723-L3736
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: build_request
-resource: src/llm/agent/service.rs#L1159-L1176
+resource: src/llm/agent/service.rs#L1154-L1171
 visibility: private
 generated:
   by: okf-rs/0.8.0

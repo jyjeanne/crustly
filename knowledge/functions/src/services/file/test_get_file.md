@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_get_file
-resource: src/services/file.rs#L213-L228
+resource: src/services/file.rs#L197-L212
 tags:
 - test
 visibility: private

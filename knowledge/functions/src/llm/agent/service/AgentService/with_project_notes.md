@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_project_notes
-resource: src/llm/agent/service.rs#L759-L762
+resource: src/llm/agent/service.rs#L754-L757
 generated:
   by: okf-rs/0.8.0
 relationships:

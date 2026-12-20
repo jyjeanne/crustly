@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_task_status_conversion
-resource: src/db/repository/plan.rs#L1061-L1092
+resource: src/db/repository/plan.rs#L1030-L1061
 tags:
 - test
 visibility: private

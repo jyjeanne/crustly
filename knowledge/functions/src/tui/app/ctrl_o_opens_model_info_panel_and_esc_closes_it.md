@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ctrl_o_opens_model_info_panel_and_esc_closes_it
-resource: src/tui/app.rs#L5184-L5195
+resource: src/tui/app.rs#L5179-L5190
 tags:
 - test
 visibility: private

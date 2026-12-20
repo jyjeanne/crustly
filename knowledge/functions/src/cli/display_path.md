@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: display_path
-resource: src/cli/mod.rs#L1246-L1251
+resource: src/cli/mod.rs#L1249-L1254
 visibility: private
 generated:
   by: okf-rs/0.8.0

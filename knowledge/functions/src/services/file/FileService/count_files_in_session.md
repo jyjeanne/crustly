@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: count_files_in_session
-resource: src/services/file.rs#L129-L134
+resource: src/services/file.rs#L113-L118
 generated:
   by: okf-rs/0.8.0
 relationships:

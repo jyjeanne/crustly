@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_parse_retry_seconds
-resource: src/llm/provider/retry.rs#L415-L420
+resource: src/llm/provider/retry.rs#L390-L395
 tags:
 - test
 visibility: private

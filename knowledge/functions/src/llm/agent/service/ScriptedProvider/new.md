@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/llm/agent/service.rs#L2648-L2656
+resource: src/llm/agent/service.rs#L2612-L2620
 tags:
 - test
 visibility: private

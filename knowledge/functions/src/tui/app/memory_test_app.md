@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memory_test_app
-resource: src/tui/app.rs#L6050-L6064
+resource: src/tui/app.rs#L6045-L6059
 tags:
 - test
 visibility: private

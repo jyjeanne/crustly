@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_llama_cpp_n_ctx
-resource: src/config/mod.rs#L1391-L1393
+resource: src/config/mod.rs#L1380-L1382
 visibility: private
 generated:
   by: okf-rs/0.8.0

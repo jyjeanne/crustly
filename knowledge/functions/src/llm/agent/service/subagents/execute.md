@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: execute
-resource: src/llm/agent/service/subagents.rs#L272-L361
+resource: src/llm/agent/service/subagents.rs#L274-L363
 visibility: private
 generated:
   by: okf-rs/0.8.0

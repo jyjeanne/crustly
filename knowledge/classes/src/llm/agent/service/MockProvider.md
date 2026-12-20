@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: MockProvider
-resource: src/llm/agent/service.rs#L1916
+resource: src/llm/agent/service.rs#L1880
 visibility: private
 generated:
   by: okf-rs/0.8.0

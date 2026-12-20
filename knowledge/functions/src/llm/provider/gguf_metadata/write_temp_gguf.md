@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: write_temp_gguf
-resource: src/llm/provider/gguf_metadata.rs#L585-L590
+resource: src/llm/provider/gguf_metadata.rs#L597-L602
 tags:
 - test
 visibility: private
@@ -57,6 +57,12 @@ relationships:
   - target: functions/src/llm/provider/gguf_metadata/oversized_declared_array_length_is_rejected
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/gguf_metadata/nested_arrays_up_to_the_depth_cap_are_skipped
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/provider/gguf_metadata/arrays_nested_past_the_depth_cap_are_rejected_without_recursing
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/provider/gguf_metadata/oversized_declared_kv_count_is_rejected_before_reading_any_of_them
     resolved_by: tree-sitter
     confidence: exact
@@ -84,4 +90,6 @@ relationships:
 - [truncation_at_several_points_returns_none_not_a_panic](../../../../../functions/src/llm/provider/gguf_metadata/truncation_at_several_points_returns_none_not_a_panic.md)
 - [oversized_declared_string_length_is_rejected_before_allocating](../../../../../functions/src/llm/provider/gguf_metadata/oversized_declared_string_length_is_rejected_before_allocating.md)
 - [oversized_declared_array_length_is_rejected](../../../../../functions/src/llm/provider/gguf_metadata/oversized_declared_array_length_is_rejected.md)
+- [nested_arrays_up_to_the_depth_cap_are_skipped](../../../../../functions/src/llm/provider/gguf_metadata/nested_arrays_up_to_the_depth_cap_are_skipped.md)
+- [arrays_nested_past_the_depth_cap_are_rejected_without_recursing](../../../../../functions/src/llm/provider/gguf_metadata/arrays_nested_past_the_depth_cap_are_rejected_without_recursing.md)
 - [oversized_declared_kv_count_is_rejected_before_reading_any_of_them](../../../../../functions/src/llm/provider/gguf_metadata/oversized_declared_kv_count_is_rejected_before_reading_any_of_them.md)
