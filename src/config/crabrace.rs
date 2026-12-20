@@ -1,19 +1,19 @@
-// Crabrace client integration for Crustly
-// Replaces the planned Catwalk integration with Crabrace
+//! The `[crabrace]` config section.
+//!
+//! Crustly has no Crabrace client: the section is still read so existing
+//! configs load, and none of its settings has an effect.
 
-use anyhow::{Context, Result};
-use crabrace::{CrabraceClient, Provider};
 use serde::{Deserialize, Serialize};
 
-/// Configuration for Crabrace provider registry client
+/// The `[crabrace]` section, kept for config compatibility.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrabraceConfig {
-    /// Enable Crabrace integration for automatic provider discovery
+    /// Accepted so existing configs load; has no effect.
     #[serde(default = "default_enabled")]
     pub enabled: bool,
 
-    /// Base URL of the Crabrace server
-    /// Default: http://localhost:8080
+    /// Accepted so existing configs load; has no effect beyond the check
+    /// that it is not empty while `enabled` is set.
     #[serde(default = "default_base_url")]
     pub base_url: String,
 
@@ -54,48 +54,6 @@ impl Default for CrabraceConfig {
     }
 }
 
-/// Crabrace client wrapper for Crustly
-pub struct CrabraceIntegration {
-    client: CrabraceClient,
-    config: CrabraceConfig,
-}
-
-impl CrabraceIntegration {
-    /// Create a new Crabrace integration instance
-    pub fn new(config: CrabraceConfig) -> Result<Self> {
-        let client = CrabraceClient::new(&config.base_url);
-
-        Ok(Self { client, config })
-    }
-
-    /// Fetch all providers from Crabrace registry
-    pub async fn fetch_providers(&self) -> Result<Vec<Provider>> {
-        self.client
-            .get_providers()
-            .await
-            .context("Failed to fetch providers from Crabrace")
-    }
-
-    /// Check if Crabrace server is healthy
-    pub async fn health_check(&self) -> Result<bool> {
-        self.client
-            .health_check()
-            .await
-            .context("Failed to check Crabrace health")
-    }
-
-    /// Get provider by ID
-    pub async fn get_provider(&self, provider_id: &str) -> Result<Option<Provider>> {
-        let providers = self.fetch_providers().await?;
-        Ok(providers.into_iter().find(|p| p.id == provider_id))
-    }
-
-    /// Get the configuration
-    pub fn config(&self) -> &CrabraceConfig {
-        &self.config
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,23 +65,5 @@ mod tests {
         assert_eq!(config.base_url, "http://localhost:8080");
         assert!(config.auto_update);
         assert_eq!(config.update_interval_seconds, 3600);
-    }
-
-    #[test]
-    fn test_create_integration() {
-        let config = CrabraceConfig::default();
-        let integration = CrabraceIntegration::new(config);
-        assert!(integration.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_health_check() {
-        // This test requires a running Crabrace server
-        let config = CrabraceConfig::default();
-        let integration = CrabraceIntegration::new(config).unwrap();
-
-        // Note: This will fail if server is not running
-        // In production, handle this gracefully
-        let _ = integration.health_check().await;
     }
 }

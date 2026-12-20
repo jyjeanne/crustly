@@ -1201,7 +1201,6 @@ Integration Layer (LLM, LSP, MCP)
 - **SQLx** - Database access
 - **Clap** - CLI parsing
 - **Tower-LSP** - LSP client
-- **Crabrace** - Provider registry
 
 ---
 
@@ -1213,7 +1212,6 @@ crustly/
 │   ├── cli/           # Command-line interface
 │   ├── app/           # Application lifecycle
 │   ├── config/        # Configuration management
-│   │   └── crabrace.rs # Crabrace integration ✅
 │   ├── db/            # Database layer (SQLx)
 │   ├── services/      # Business logic
 │   ├── llm/           # LLM integration
@@ -1298,7 +1296,7 @@ milestones), see **[ROADMAP.md](ROADMAP.md)**.
 - **[Testing Summary](docs/development/TESTING_SUMMARY.md)** - Test coverage and infrastructure
 - **[Technical Specification](docs/CRUSTLY_SPECIFICATION_FINAL.md)** - Complete spec (v3.0)
 - **[Implementation Summary](docs/IMPLEMENTATION_SUMMARY.md)** - Development roadmap
-- **[Crabrace Integration](docs/guides/CRABRACE_INTEGRATION.md)** - Provider registry guide
+- **[Crabrace](docs/guides/CRABRACE_INTEGRATION.md)** - Why the `[crabrace]` config section has no effect
 - **[Build Notes](docs/guides/BUILD_NOTES.md)** - Build instructions & known issues
 - **[Specification Review](docs/SPECIFICATION_REVIEW.md)** - Feature analysis
 
