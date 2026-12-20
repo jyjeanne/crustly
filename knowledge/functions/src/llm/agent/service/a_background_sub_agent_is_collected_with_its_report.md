@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_background_sub_agent_is_collected_with_its_report
-resource: src/llm/agent/service.rs#L3960-L3986
+resource: src/llm/agent/service.rs#L3924-L3950
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: config
-resource: src/config/mod.rs#L1-L2685
+resource: src/config/mod.rs#L1-L2674
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -117,7 +117,6 @@ relationships:
 - [default_grep_ttl](../../functions/src/config/default_grep_ttl.md)
 - [default_web_search_ttl](../../functions/src/config/default_web_search_ttl.md)
 - [default](../../functions/src/config/ToolCacheConfig/default/default.md)
-- [ttl_secs_for](../../functions/src/config/ToolCacheConfig/ttl_secs_for.md)
 - [ToolProfile](../../classes/src/config/ToolProfile.md)
 - [ToolsConfig](../../classes/src/config/ToolsConfig.md)
 - [McpConfig](../../classes/src/config/McpConfig.md)

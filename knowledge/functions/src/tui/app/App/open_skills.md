@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: open_skills
-resource: src/tui/app.rs#L1675-L1679
+resource: src/tui/app.rs#L1670-L1674
 visibility: private
 generated:
   by: okf-rs/0.8.0

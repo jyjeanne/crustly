@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: round_pipeline
-resource: src/llm/agent/service.rs#L1098-L1125
+resource: src/llm/agent/service.rs#L1093-L1120
 visibility: private
 generated:
   by: okf-rs/0.8.0

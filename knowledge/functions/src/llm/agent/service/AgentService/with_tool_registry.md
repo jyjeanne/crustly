@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_tool_registry
-resource: src/llm/agent/service.rs#L817-L820
+resource: src/llm/agent/service.rs#L813-L816
 generated:
   by: okf-rs/0.8.0
 relationships:

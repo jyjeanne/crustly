@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: is_file_tracked
-resource: src/services/file.rs#L137-L140
+resource: src/services/file.rs#L121-L124
 generated:
   by: okf-rs/0.8.0
 relationships:

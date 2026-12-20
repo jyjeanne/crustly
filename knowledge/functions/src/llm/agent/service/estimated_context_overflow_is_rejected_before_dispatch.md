@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: estimated_context_overflow_is_rejected_before_dispatch
-resource: src/llm/agent/service.rs#L3027-L3046
+resource: src/llm/agent/service.rs#L2991-L3010
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: make_room
-resource: src/llm/agent/service.rs#L1028-L1092
+resource: src/llm/agent/service.rs#L1024-L1087
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: prefix_the_final_answer_after_the_round_limit_drops_the_tools
-resource: src/llm/agent/service.rs#L4540-L4569
+resource: src/llm/agent/service.rs#L4504-L4533
 tags:
 - test
 visibility: private

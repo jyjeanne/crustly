@@ -1,7 +1,7 @@
 ---
 type: Rust Enum
 title: KeyringCommands
-resource: src/cli/mod.rs#L908-L929
+resource: src/cli/mod.rs#L911-L932
 generated:
   by: okf-rs/0.8.0
 ---

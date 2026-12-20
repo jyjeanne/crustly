@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_service_create_and_find
-resource: src/services/plan.rs#L399-L415
+resource: src/services/plan.rs#L173-L189
 tags:
 - test
 visibility: private

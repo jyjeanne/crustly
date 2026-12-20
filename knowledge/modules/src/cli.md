@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: cli
-resource: src/cli/mod.rs#L1-L4370
+resource: src/cli/mod.rs#L1-L4373
 generated:
   by: okf-rs/0.8.0
 relationships:

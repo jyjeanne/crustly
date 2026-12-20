@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_exit_code
-resource: src/cli/mod.rs#L710-L732
+resource: src/cli/mod.rs#L713-L735
 visibility: private
 generated:
   by: okf-rs/0.8.0

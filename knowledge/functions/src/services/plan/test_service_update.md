@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_service_update
-resource: src/services/plan.rs#L418-L438
+resource: src/services/plan.rs#L192-L212
 tags:
 - test
 visibility: private

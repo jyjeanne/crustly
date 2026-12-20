@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: run
-resource: src/llm/agent/service/subagents.rs#L436-L438
+resource: src/llm/agent/service/subagents.rs#L438-L440
 visibility: private
 generated:
   by: okf-rs/0.8.0

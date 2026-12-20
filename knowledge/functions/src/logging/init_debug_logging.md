@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: init_debug_logging
-resource: src/logging.rs#L128-L203
+resource: src/logging.rs#L122-L197
 visibility: private
 generated:
   by: okf-rs/0.8.0

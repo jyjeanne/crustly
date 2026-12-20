@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_count_files_in_session
-resource: src/services/file.rs#L347-L368
+resource: src/services/file.rs#L331-L352
 tags:
 - test
 visibility: private

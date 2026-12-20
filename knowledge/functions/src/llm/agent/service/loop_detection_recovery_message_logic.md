@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: loop_detection_recovery_message_logic
-resource: src/llm/agent/service.rs#L2446-L2453
+resource: src/llm/agent/service.rs#L2410-L2417
 tags:
 - test
 visibility: private

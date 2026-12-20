@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: truncation_at_several_points_returns_none_not_a_panic
-resource: src/llm/provider/gguf_metadata.rs#L777-L792
+resource: src/llm/provider/gguf_metadata.rs#L789-L804
 tags:
 - test
 visibility: private

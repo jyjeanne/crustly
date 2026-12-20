@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: handle_ollama_pull_finished_success_posts_chat_message
-resource: src/tui/app.rs#L4091-L4109
+resource: src/tui/app.rs#L4086-L4104
 tags:
 - test
 visibility: private

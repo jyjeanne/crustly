@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_approval_callback
-resource: src/llm/agent/service.rs#L829-L832
+resource: src/llm/agent/service.rs#L825-L828
 generated:
   by: okf-rs/0.8.0
 relationships:

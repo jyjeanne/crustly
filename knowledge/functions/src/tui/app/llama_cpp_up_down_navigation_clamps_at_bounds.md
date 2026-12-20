@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_up_down_navigation_clamps_at_bounds
-resource: src/tui/app.rs#L5474-L5523
+resource: src/tui/app.rs#L5469-L5518
 tags:
 - test
 visibility: private

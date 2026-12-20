@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_retry_non_retryable_error
-resource: src/llm/provider/retry.rs#L373-L395
+resource: src/llm/provider/retry.rs#L348-L370
 tags:
 - test
 visibility: private

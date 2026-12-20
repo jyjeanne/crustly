@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_should_update_when_disabled
-resource: src/config/update.rs#L228-L242
+resource: src/config/update.rs#L192-L206
 tags:
 - test
 visibility: private

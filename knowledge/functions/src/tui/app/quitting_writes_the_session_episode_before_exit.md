@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: quitting_writes_the_session_episode_before_exit
-resource: src/tui/app.rs#L6474-L6480
+resource: src/tui/app.rs#L6469-L6475
 tags:
 - test
 visibility: private

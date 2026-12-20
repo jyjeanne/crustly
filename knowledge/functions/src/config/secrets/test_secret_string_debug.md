@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_secret_string_debug
-resource: src/config/secrets.rs#L303-L308
+resource: src/config/secrets.rs#L288-L293
 tags:
 - test
 visibility: private

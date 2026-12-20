@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: agent_registry
-resource: src/llm/agent/service.rs#L3780-L3790
+resource: src/llm/agent/service.rs#L3744-L3754
 tags:
 - test
 visibility: private

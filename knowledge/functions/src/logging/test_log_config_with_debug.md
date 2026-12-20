@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_log_config_with_debug
-resource: src/logging.rs#L312-L316
+resource: src/logging.rs#L306-L310
 tags:
 - test
 visibility: private

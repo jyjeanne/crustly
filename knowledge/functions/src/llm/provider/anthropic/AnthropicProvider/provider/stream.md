@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: stream
-resource: src/llm/provider/anthropic.rs#L250-L290
+resource: src/llm/provider/anthropic.rs#L245-L285
 visibility: private
 generated:
   by: okf-rs/0.8.0

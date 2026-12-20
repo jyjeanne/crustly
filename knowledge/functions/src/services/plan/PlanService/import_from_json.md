@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: import_from_json
-resource: src/services/plan.rs#L141-L145
+resource: src/services/plan.rs#L96-L100
 generated:
   by: okf-rs/0.8.0
 relationships:

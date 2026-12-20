@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: neither_clip_key_present_leaves_both_projector_flags_false
-resource: src/llm/provider/gguf_metadata.rs#L659-L665
+resource: src/llm/provider/gguf_metadata.rs#L671-L677
 tags:
 - test
 visibility: private

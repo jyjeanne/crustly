@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_system_prompt
-resource: src/llm/agent/service.rs#L805-L808
+resource: src/llm/agent/service.rs#L801-L804
 generated:
   by: okf-rs/0.8.0
 relationships:

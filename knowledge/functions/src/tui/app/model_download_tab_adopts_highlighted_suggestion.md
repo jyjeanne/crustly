@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_download_tab_adopts_highlighted_suggestion
-resource: src/tui/app.rs#L4010-L4020
+resource: src/tui/app.rs#L4005-L4015
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: registry_of
-resource: src/llm/agent/service.rs#L2790-L2799
+resource: src/llm/agent/service.rs#L2754-L2763
 tags:
 - test
 visibility: private

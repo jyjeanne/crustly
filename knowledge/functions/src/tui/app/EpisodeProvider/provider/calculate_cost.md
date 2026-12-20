@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: calculate_cost
-resource: src/tui/app.rs#L6417-L6419
+resource: src/tui/app.rs#L6412-L6414
 tags:
 - test
 visibility: private

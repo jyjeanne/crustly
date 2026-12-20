@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_cost_calculation_unknown_model_family_returns_zero
-resource: src/llm/provider/anthropic.rs#L565-L571
+resource: src/llm/provider/anthropic.rs#L560-L566
 tags:
 - test
 visibility: private

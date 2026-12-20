@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_switch_is_a_noop_while_a_delete_is_already_running
-resource: src/tui/app.rs#L5676-L5702
+resource: src/tui/app.rs#L5671-L5697
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: list
-resource: src/llm/agent/service/subagents.rs#L250-L256
+resource: src/llm/agent/service/subagents.rs#L252-L258
 generated:
   by: okf-rs/0.8.0
 relationships:

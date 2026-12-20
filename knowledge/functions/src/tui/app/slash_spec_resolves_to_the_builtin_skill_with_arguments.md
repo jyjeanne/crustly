@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: slash_spec_resolves_to_the_builtin_skill_with_arguments
-resource: src/tui/app.rs#L5010-L5025
+resource: src/tui/app.rs#L5005-L5020
 tags:
 - test
 visibility: private

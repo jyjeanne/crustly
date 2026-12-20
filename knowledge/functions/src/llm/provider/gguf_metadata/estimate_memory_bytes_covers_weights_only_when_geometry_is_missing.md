@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: estimate_memory_bytes_covers_weights_only_when_geometry_is_missing
-resource: src/llm/provider/gguf_metadata.rs#L855-L865
+resource: src/llm/provider/gguf_metadata.rs#L897-L907
 tags:
 - test
 visibility: private

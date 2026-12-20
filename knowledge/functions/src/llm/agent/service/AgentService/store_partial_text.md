@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: store_partial_text
-resource: src/llm/agent/service.rs#L1650-L1667
+resource: src/llm/agent/service.rs#L1614-L1631
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: sub_agents_run_one_at_a_time_by_default
-resource: src/llm/agent/service.rs#L4063-L4100
+resource: src/llm/agent/service.rs#L4027-L4064
 tags:
 - test
 visibility: private

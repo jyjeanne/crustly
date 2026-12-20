@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_plan_with_no_tasks
-resource: src/db/repository/plan.rs#L1142-L1165
+resource: src/db/repository/plan.rs#L1111-L1134
 tags:
 - test
 visibility: private

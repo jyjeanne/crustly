@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_keyring_key_enables_a_provider_without_a_section
-resource: src/config/mod.rs#L1952-L1964
+resource: src/config/mod.rs#L1941-L1953
 tags:
 - test
 visibility: private

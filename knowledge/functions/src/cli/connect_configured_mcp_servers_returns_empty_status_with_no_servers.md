@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: connect_configured_mcp_servers_returns_empty_status_with_no_servers
-resource: src/cli/mod.rs#L4103-L4110
+resource: src/cli/mod.rs#L4106-L4113
 tags:
 - test
 visibility: private

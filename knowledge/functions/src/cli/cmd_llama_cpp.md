@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_llama_cpp
-resource: src/cli/mod.rs#L2802-L3034
+resource: src/cli/mod.rs#L2805-L3037
 visibility: private
 generated:
   by: okf-rs/0.8.0

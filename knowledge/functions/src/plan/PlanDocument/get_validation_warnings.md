@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get_validation_warnings
-resource: src/plan/mod.rs#L355-L412
+resource: src/plan/mod.rs#L321-L378
 generated:
   by: okf-rs/0.8.0
 relationships:

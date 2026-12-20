@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: call_provider_streaming
-resource: src/llm/agent/service.rs#L1673-L1686
+resource: src/llm/agent/service.rs#L1637-L1650
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: run_interrupted
-resource: src/llm/agent/service.rs#L4807-L4849
+resource: src/llm/agent/service.rs#L4771-L4813
 tags:
 - test
 visibility: private

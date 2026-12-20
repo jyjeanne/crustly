@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_cancelled_reply_keeps_its_partial_text_as_incomplete
-resource: src/llm/agent/service.rs#L4987-L4996
+resource: src/llm/agent/service.rs#L4951-L4960
 tags:
 - test
 visibility: private

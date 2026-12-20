@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: okf_tools_exposed
-resource: src/cli/mod.rs#L2074-L2080
+resource: src/cli/mod.rs#L2077-L2083
 visibility: private
 generated:
   by: okf-rs/0.8.0

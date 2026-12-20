@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: record_tool_call
-resource: src/plan/mod.rs#L609-L613
+resource: src/plan/mod.rs#L575-L579
 generated:
   by: okf-rs/0.8.0
 relationships:

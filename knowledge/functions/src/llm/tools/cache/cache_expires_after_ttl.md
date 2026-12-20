@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cache_expires_after_ttl
-resource: src/llm/tools/cache.rs#L154-L164
+resource: src/llm/tools/cache.rs#L190-L200
 tags:
 - test
 visibility: private

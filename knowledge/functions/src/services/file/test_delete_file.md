@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_delete_file
-resource: src/services/file.rs#L299-L315
+resource: src/services/file.rs#L283-L299
 tags:
 - test
 visibility: private

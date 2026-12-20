@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: set_auto_mode_state
-resource: src/tui/app.rs#L971-L973
+resource: src/tui/app.rs#L966-L968
 generated:
   by: okf-rs/0.8.0
 relationships:

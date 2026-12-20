@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_max_tool_iterations
-resource: src/llm/agent/service.rs#L811-L814
+resource: src/llm/agent/service.rs#L807-L810
 generated:
   by: okf-rs/0.8.0
 relationships:

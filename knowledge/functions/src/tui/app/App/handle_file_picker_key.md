@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_file_picker_key
-resource: src/tui/app.rs#L3318-L3369
+resource: src/tui/app.rs#L3313-L3364
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: handle_ollama_pull_finished_failure_posts_error_message
-resource: src/tui/app.rs#L4112-L4127
+resource: src/tui/app.rs#L4107-L4122
 tags:
 - test
 visibility: private

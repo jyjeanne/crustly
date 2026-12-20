@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: override_builtin_default_model
-resource: src/config/mod.rs#L973-L1005
+resource: src/config/mod.rs#L962-L994
 visibility: private
 generated:
   by: okf-rs/0.8.0

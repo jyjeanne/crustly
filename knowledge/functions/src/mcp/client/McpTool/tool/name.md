@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: name
-resource: src/mcp/client.rs#L324-L326
+resource: src/mcp/client.rs#L320-L322
 visibility: private
 generated:
   by: okf-rs/0.8.0

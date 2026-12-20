@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_multiple_sessions_multiple_plans
-resource: src/db/repository/plan.rs#L1272-L1316
+resource: src/db/repository/plan.rs#L1241-L1285
 tags:
 - test
 visibility: private

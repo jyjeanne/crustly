@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: provider_switch_esc_returns_to_chat
-resource: src/tui/app.rs#L5317-L5327
+resource: src/tui/app.rs#L5312-L5322
 tags:
 - test
 visibility: private

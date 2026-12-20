@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: LlamaCppListJson
-resource: src/cli/mod.rs#L635-L638
+resource: src/cli/mod.rs#L638-L641
 visibility: private
 generated:
   by: okf-rs/0.8.0

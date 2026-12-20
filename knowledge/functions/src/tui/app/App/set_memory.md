@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: set_memory
-resource: src/tui/app.rs#L833-L835
+resource: src/tui/app.rs#L828-L830
 generated:
   by: okf-rs/0.8.0
 relationships:

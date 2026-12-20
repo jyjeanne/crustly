@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_successful_operation_no_retry
-resource: src/utils/retry.rs#L253-L257
+resource: src/utils/retry.rs#L231-L235
 tags:
 - test
 visibility: private

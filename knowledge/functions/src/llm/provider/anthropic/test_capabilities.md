@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_capabilities
-resource: src/llm/provider/anthropic.rs#L630-L635
+resource: src/llm/provider/anthropic.rs#L625-L630
 tags:
 - test
 visibility: private

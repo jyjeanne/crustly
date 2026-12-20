@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_is_file_tracked
-resource: src/services/file.rs#L371-L395
+resource: src/services/file.rs#L355-L379
 tags:
 - test
 visibility: private

@@ -25,8 +25,8 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/provider/ollama/ModelOverrides/from_config
-    resolved_by: tree-sitter
-    confidence: exact
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/provider/ollama/OllamaProvider/with_per_model
     resolved_by: tree-sitter
     confidence: exact

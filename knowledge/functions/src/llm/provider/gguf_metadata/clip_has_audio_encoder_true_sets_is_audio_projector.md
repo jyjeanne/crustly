@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: clip_has_audio_encoder_true_sets_is_audio_projector
-resource: src/llm/provider/gguf_metadata.rs#L648-L656
+resource: src/llm/provider/gguf_metadata.rs#L660-L668
 tags:
 - test
 visibility: private

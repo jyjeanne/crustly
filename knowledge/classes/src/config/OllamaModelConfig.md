@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: OllamaModelConfig
-resource: src/config/mod.rs#L1225-L1259
+resource: src/config/mod.rs#L1214-L1248
 generated:
   by: okf-rs/0.8.0
 ---

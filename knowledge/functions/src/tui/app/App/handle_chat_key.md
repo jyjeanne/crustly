@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_chat_key
-resource: src/tui/app.rs#L1523-L1648
+resource: src/tui/app.rs#L1518-L1643
 visibility: private
 generated:
   by: okf-rs/0.8.0

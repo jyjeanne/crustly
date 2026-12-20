@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: sync_processing_state_for_current_session
-resource: src/tui/app.rs#L2521-L2527
+resource: src/tui/app.rs#L2516-L2522
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_doctor_findings
-resource: src/cli/mod.rs#L3074-L3288
+resource: src/cli/mod.rs#L3077-L3291
 visibility: private
 generated:
   by: okf-rs/0.8.0

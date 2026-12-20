@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_plan_update
-resource: src/db/repository/plan.rs#L876-L926
+resource: src/db/repository/plan.rs#L845-L895
 tags:
 - test
 visibility: private

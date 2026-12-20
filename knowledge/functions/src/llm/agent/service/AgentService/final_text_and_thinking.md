@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: final_text_and_thinking
-resource: src/llm/agent/service.rs#L1813-L1832
+resource: src/llm/agent/service.rs#L1777-L1796
 visibility: private
 generated:
   by: okf-rs/0.8.0

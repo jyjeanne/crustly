@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: an_unknown_profile_fails_with_the_available_ones
-resource: src/llm/agent/service.rs#L3989-L4006
+resource: src/llm/agent/service.rs#L3953-L3970
 tags:
 - test
 visibility: private

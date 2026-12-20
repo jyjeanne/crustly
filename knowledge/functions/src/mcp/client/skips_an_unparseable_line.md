@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: skips_an_unparseable_line
-resource: src/mcp/client.rs#L422-L427
+resource: src/mcp/client.rs#L418-L423
 tags:
 - test
 visibility: private

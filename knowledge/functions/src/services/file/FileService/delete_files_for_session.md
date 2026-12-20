@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: delete_files_for_session
-resource: src/services/file.rs#L118-L126
+resource: src/services/file.rs#L102-L110
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_service_find_by_session_id
-resource: src/services/plan.rs#L459-L482
+resource: src/services/plan.rs#L233-L256
 tags:
 - test
 visibility: private

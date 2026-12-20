@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: auto_mode_bypasses_approval_fullauto_bypasses_everything
-resource: src/cli/mod.rs#L3685-L3706
+resource: src/cli/mod.rs#L3688-L3709
 tags:
 - test
 visibility: private

@@ -19,9 +19,6 @@ relationships:
   - target: functions/src/llm/tools/error/validate_file_path
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/llm/tools/error/validate_directory_path
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/llm/tools/write/WriteTool/tool/execute
     resolved_by: tree-sitter
     confidence: exact
@@ -40,5 +37,4 @@ relationships:
 
 - [execute](../../../../../functions/src/llm/tools/apply_patch/ApplyPatchTool/tool/execute.md)
 - [validate_file_path](../../../../../functions/src/llm/tools/error/validate_file_path.md)
-- [validate_directory_path](../../../../../functions/src/llm/tools/error/validate_directory_path.md)
 - [execute](../../../../../functions/src/llm/tools/write/WriteTool/tool/execute.md)

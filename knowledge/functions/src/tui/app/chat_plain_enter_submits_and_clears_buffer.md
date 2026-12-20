@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_plain_enter_submits_and_clears_buffer
-resource: src/tui/app.rs#L5160-L5171
+resource: src/tui/app.rs#L5155-L5166
 tags:
 - test
 visibility: private

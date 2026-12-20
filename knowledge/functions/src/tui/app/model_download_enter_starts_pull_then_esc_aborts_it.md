@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_download_enter_starts_pull_then_esc_aborts_it
-resource: src/tui/app.rs#L4036-L4053
+resource: src/tui/app.rs#L4031-L4048
 tags:
 - test
 visibility: private

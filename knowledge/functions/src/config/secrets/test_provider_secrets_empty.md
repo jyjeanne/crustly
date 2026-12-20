@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_provider_secrets_empty
-resource: src/config/secrets.rs#L319-L323
+resource: src/config/secrets.rs#L304-L308
 tags:
 - test
 visibility: private

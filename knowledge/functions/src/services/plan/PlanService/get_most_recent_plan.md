@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get_most_recent_plan
-resource: src/services/plan.rs#L101-L105
+resource: src/services/plan.rs#L56-L60
 generated:
   by: okf-rs/0.8.0
 relationships:

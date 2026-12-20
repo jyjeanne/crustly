@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: clear_session_proceeds_when_only_another_session_is_processing
-resource: src/tui/app.rs#L5934-L5967
+resource: src/tui/app.rs#L5929-L5962
 tags:
 - test
 visibility: private

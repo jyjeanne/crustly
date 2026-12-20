@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_memory_key
-resource: src/tui/app.rs#L1927-L2038
+resource: src/tui/app.rs#L1922-L2033
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_auto_approve_tools
-resource: src/llm/agent/service.rs#L823-L826
+resource: src/llm/agent/service.rs#L819-L822
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_ollama_host_defaults_when_unconfigured
-resource: src/cli/mod.rs#L3503-L3506
+resource: src/cli/mod.rs#L3506-L3509
 tags:
 - test
 visibility: private

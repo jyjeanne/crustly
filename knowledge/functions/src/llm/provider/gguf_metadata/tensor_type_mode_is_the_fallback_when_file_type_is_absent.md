@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: tensor_type_mode_is_the_fallback_when_file_type_is_absent
-resource: src/llm/provider/gguf_metadata.rs#L678-L694
+resource: src/llm/provider/gguf_metadata.rs#L690-L706
 tags:
 - test
 visibility: private

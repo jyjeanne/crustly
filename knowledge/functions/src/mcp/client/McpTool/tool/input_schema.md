@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: input_schema
-resource: src/mcp/client.rs#L332-L337
+resource: src/mcp/client.rs#L328-L333
 visibility: private
 generated:
   by: okf-rs/0.8.0

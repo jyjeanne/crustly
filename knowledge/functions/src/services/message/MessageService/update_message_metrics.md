@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: update_message_metrics
-resource: src/services/message.rs#L150-L174
+resource: src/services/message.rs#L139-L163
 generated:
   by: okf-rs/0.8.0
 relationships:

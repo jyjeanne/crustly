@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: session_for
-resource: src/llm/agent/service.rs#L2801-L2807
+resource: src/llm/agent/service.rs#L2765-L2771
 tags:
 - test
 visibility: private

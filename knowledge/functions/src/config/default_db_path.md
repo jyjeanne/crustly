@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_db_path
-resource: src/config/mod.rs#L1435-L1440
+resource: src/config/mod.rs#L1424-L1429
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_plain_enter_on_empty_buffer_does_nothing
-resource: src/tui/app.rs#L5174-L5181
+resource: src/tui/app.rs#L5169-L5176
 tags:
 - test
 visibility: private

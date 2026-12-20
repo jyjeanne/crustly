@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: from_env
-resource: src/config/secrets.rs#L206-L213
+resource: src/config/secrets.rs#L191-L198
 generated:
   by: okf-rs/0.8.0
 relationships:

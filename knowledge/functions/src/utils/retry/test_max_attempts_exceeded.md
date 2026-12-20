@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_max_attempts_exceeded
-resource: src/utils/retry.rs#L321-L350
+resource: src/utils/retry.rs#L299-L328
 tags:
 - test
 visibility: private

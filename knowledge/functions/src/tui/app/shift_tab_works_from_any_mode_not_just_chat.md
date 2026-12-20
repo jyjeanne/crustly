@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: shift_tab_works_from_any_mode_not_just_chat
-resource: src/tui/app.rs#L4888-L4897
+resource: src/tui/app.rs#L4883-L4892
 tags:
 - test
 visibility: private

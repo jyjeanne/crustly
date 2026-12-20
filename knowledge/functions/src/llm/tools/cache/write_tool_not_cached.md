@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: write_tool_not_cached
-resource: src/llm/tools/cache.rs#L167-L172
+resource: src/llm/tools/cache.rs#L203-L208
 tags:
 - test
 visibility: private

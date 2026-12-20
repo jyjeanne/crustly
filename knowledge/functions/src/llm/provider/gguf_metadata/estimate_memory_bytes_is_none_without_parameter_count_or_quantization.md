@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: estimate_memory_bytes_is_none_without_parameter_count_or_quantization
-resource: src/llm/provider/gguf_metadata.rs#L840-L852
+resource: src/llm/provider/gguf_metadata.rs#L882-L894
 tags:
 - test
 visibility: private

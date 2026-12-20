@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_log_prefix
-resource: src/logging.rs#L80-L83
+resource: src/logging.rs#L74-L77
 generated:
   by: okf-rs/0.8.0
 relationships:

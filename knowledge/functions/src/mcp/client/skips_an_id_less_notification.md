@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: skips_an_id_less_notification
-resource: src/mcp/client.rs#L416-L419
+resource: src/mcp/client.rs#L412-L415
 tags:
 - test
 visibility: private

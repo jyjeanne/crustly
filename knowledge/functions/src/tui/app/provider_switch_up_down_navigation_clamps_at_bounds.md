@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: provider_switch_up_down_navigation_clamps_at_bounds
-resource: src/tui/app.rs#L5289-L5314
+resource: src/tui/app.rs#L5284-L5309
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: approve_makes_a_pending_memory_active
-resource: src/tui/app.rs#L6308-L6320
+resource: src/tui/app.rs#L6303-L6315
 tags:
 - test
 visibility: private

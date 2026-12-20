@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: parameter_count_sums_across_tensor_dimensions
-resource: src/llm/provider/gguf_metadata.rs#L723-L731
+resource: src/llm/provider/gguf_metadata.rs#L735-L743
 tags:
 - test
 visibility: private

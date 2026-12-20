@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_model_router
-resource: src/llm/agent/service.rs#L793-L796
+resource: src/llm/agent/service.rs#L795-L798
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -10,6 +10,12 @@ relationships:
   - target: functions/src/llm/agent/service/AgentService/new
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/tools/cache/ToolTtlConfig/from_config
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
+  - target: functions/src/llm/tools/cache/ttl_config_follows_the_tool_cache_section
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/tools/cache/cache_hit_returns_same_result
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -34,6 +40,8 @@ relationships:
 # Called by
 
 - [new](../../../../../../../functions/src/llm/agent/service/AgentService/new.md)
+- [from_config](../../../../../../../functions/src/llm/tools/cache/ToolTtlConfig/from_config.md)
+- [ttl_config_follows_the_tool_cache_section](../../../../../../../functions/src/llm/tools/cache/ttl_config_follows_the_tool_cache_section.md)
 - [cache_hit_returns_same_result](../../../../../../../functions/src/llm/tools/cache/cache_hit_returns_same_result.md)
 - [cache_expires_after_ttl](../../../../../../../functions/src/llm/tools/cache/cache_expires_after_ttl.md)
 - [write_tool_not_cached](../../../../../../../functions/src/llm/tools/cache/write_tool_not_cached.md)

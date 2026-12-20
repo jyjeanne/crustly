@@ -1,7 +1,7 @@
 ---
 type: Rust Enum
 title: OpenAICompatibleCommands
-resource: src/cli/mod.rs#L427-L458
+resource: src/cli/mod.rs#L430-L461
 generated:
   by: okf-rs/0.8.0
 ---

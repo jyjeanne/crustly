@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_service_export_to_json
-resource: src/services/plan.rs#L530-L551
+resource: src/services/plan.rs#L304-L325
 tags:
 - test
 visibility: private

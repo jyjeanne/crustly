@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: send_message
-resource: src/tui/app.rs#L2386-L2486
+resource: src/tui/app.rs#L2381-L2481
 visibility: private
 generated:
   by: okf-rs/0.8.0

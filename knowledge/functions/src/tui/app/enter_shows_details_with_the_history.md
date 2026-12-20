@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: enter_shows_details_with_the_history
-resource: src/tui/app.rs#L6368-L6379
+resource: src/tui/app.rs#L6363-L6374
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: from_keyring_optional
-resource: src/config/secrets.rs#L67-L72
+resource: src/config/secrets.rs#L52-L57
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: requires_approval
-resource: src/mcp/client.rs#L359-L361
+resource: src/mcp/client.rs#L355-L357
 visibility: private
 generated:
   by: okf-rs/0.8.0

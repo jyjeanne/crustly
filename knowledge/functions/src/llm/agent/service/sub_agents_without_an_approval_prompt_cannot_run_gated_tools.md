@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: sub_agents_without_an_approval_prompt_cannot_run_gated_tools
-resource: src/llm/agent/service.rs#L3858-L3894
+resource: src/llm/agent/service.rs#L3822-L3858
 tags:
 - test
 visibility: private

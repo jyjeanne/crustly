@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: create_test_plan
-resource: src/services/plan.rs#L365-L396
+resource: src/services/plan.rs#L139-L170
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: update
-resource: src/config/update.rs#L1-L277
+resource: src/config/update.rs#L1-L241
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -13,9 +13,6 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: external/std-time-duration-systemtime
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: external/tokio-time
     resolved_by: tree-sitter
     confidence: exact
   - target: external/tracing-debug-info-warn
@@ -46,8 +43,6 @@ relationships:
 - [should_update](../../../functions/src/config/update/ProviderUpdater/should_update.md)
 - [update](../../../functions/src/config/update/ProviderUpdater/update.md)
 - [update_provider_config](../../../functions/src/config/update/ProviderUpdater/update_provider_config.md)
-- [start_auto_update_loop](../../../functions/src/config/update/ProviderUpdater/start_auto_update_loop.md)
-- [update_once](../../../functions/src/config/update/ProviderUpdater/update_once.md)
 - [UpdateResult](../../../classes/src/config/update/UpdateResult.md)
 - [success](../../../functions/src/config/update/UpdateResult/success.md)
 - [failure](../../../functions/src/config/update/UpdateResult/failure.md)
@@ -61,7 +56,6 @@ relationships:
 - `anyhow::{Context, Result}`
 - `crabrace::Provider`
 - `std::time::{Duration, SystemTime}`
-- `tokio::time`
 - `tracing::{debug, info, warn}`
 - `super::crabrace::CrabraceIntegration`
 - `super::{Config, ProviderConfig}`

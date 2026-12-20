@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: last_note
-resource: src/tui/app.rs#L6066-L6071
+resource: src/tui/app.rs#L6061-L6066
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: system_config_path
-resource: src/config/mod.rs#L1584-L1586
+resource: src/config/mod.rs#L1573-L1575
 visibility: private
 generated:
   by: okf-rs/0.8.0

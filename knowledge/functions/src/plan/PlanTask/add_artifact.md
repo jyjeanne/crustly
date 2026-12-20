@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: add_artifact
-resource: src/plan/mod.rs#L663-L665
+resource: src/plan/mod.rs#L609-L611
 generated:
   by: okf-rs/0.8.0
 relationships:

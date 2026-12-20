@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_refused_global_save_stores_nothing
-resource: src/llm/agent/service.rs#L4670-L4705
+resource: src/llm/agent/service.rs#L4634-L4669
 tags:
 - test
 visibility: private

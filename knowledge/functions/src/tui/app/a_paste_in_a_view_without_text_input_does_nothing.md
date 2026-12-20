@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_paste_in_a_view_without_text_input_does_nothing
-resource: src/tui/app.rs#L4798-L4806
+resource: src/tui/app.rs#L4793-L4801
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: log_progress
-resource: src/llm/agent/service.rs#L1130-L1156
+resource: src/llm/agent/service.rs#L1125-L1151
 visibility: private
 generated:
   by: okf-rs/0.8.0

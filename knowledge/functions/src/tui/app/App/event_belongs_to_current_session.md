@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: event_belongs_to_current_session
-resource: src/tui/app.rs#L2496-L2500
+resource: src/tui/app.rs#L2491-L2495
 visibility: private
 generated:
   by: okf-rs/0.8.0

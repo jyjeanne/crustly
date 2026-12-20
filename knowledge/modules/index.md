@@ -41,7 +41,6 @@
 - [tool_round](../modules/src/llm/agent/service/tool_round.md) — Rust Module
 - [tool_profile](../modules/src/llm/agent/tool_profile.md) — Rust Module
 - [pdf_context](../modules/src/llm/pdf_context.md) — Rust Module
-- [prompt](../modules/src/llm/prompt.md) — Rust Module
 - [provider](../modules/src/llm/provider.md) — Rust Module
 - [anthropic](../modules/src/llm/provider/anthropic.md) — Rust Module
 - [azure](../modules/src/llm/provider/azure.md) — Rust Module
@@ -108,7 +107,6 @@
 - [write](../modules/src/llm/tools/write.md) — Rust Module
 - [logging](../modules/src/logging.md) — Rust Module
 - [lsp](../modules/src/lsp.md) — Rust Module
-- [macros](../modules/src/macros.md) — Rust Module
 - [mcp](../modules/src/mcp.md) — Rust Module
 - [client](../modules/src/mcp/client.md) — Rust Module
 - [transport](../modules/src/mcp/transport.md) — Rust Module
@@ -140,8 +138,6 @@
 - [tui](../modules/src/tui.md) — Rust Module
 - [app](../modules/src/tui/app.md) — Rust Module
 - [components](../modules/src/tui/components.md) — Rust Module
-- [chat](../modules/src/tui/components/chat.md) — Rust Module
-- [dialogs](../modules/src/tui/components/dialogs.md) — Rust Module
 - [ferris](../modules/src/tui/components/ferris.md) — Rust Module
 - [logo](../modules/src/tui/components/logo.md) — Rust Module
 - [error](../modules/src/tui/error.md) — Rust Module

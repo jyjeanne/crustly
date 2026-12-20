@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: namespaced_tool_name_matches_provider_function_name_pattern
-resource: src/mcp/client.rs#L611-L619
+resource: src/mcp/client.rs#L607-L615
 tags:
 - test
 visibility: private

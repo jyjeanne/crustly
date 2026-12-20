@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: reload_memory_rows
-resource: src/tui/app.rs#L1874-L1897
+resource: src/tui/app.rs#L1869-L1892
 visibility: private
 generated:
   by: okf-rs/0.8.0

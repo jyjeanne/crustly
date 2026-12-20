@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: register
-resource: src/llm/agent/service/subagents.rs#L145-L167
+resource: src/llm/agent/service/subagents.rs#L147-L169
 visibility: private
 generated:
   by: okf-rs/0.8.0

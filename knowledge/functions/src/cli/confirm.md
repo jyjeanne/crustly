@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: confirm
-resource: src/cli/mod.rs#L1378-L1385
+resource: src/cli/mod.rs#L1381-L1388
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_llama_cpp_models_key
-resource: src/tui/app.rs#L3746-L3835
+resource: src/tui/app.rs#L3741-L3830
 visibility: private
 generated:
   by: okf-rs/0.8.0

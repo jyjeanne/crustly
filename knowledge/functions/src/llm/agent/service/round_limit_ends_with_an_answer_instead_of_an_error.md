@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: round_limit_ends_with_an_answer_instead_of_an_error
-resource: src/llm/agent/service.rs#L3265-L3299
+resource: src/llm/agent/service.rs#L3229-L3263
 tags:
 - test
 visibility: private

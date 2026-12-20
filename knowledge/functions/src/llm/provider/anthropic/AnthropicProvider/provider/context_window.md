@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: context_window
-resource: src/llm/provider/anthropic.rs#L321-L334
+resource: src/llm/provider/anthropic.rs#L316-L329
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_override_respects_provider_precedence
-resource: src/config/mod.rs#L2055-L2082
+resource: src/config/mod.rs#L2044-L2071
 tags:
 - test
 visibility: private

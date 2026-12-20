@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: llama_cpp_ollama_models_dir
-resource: src/config/mod.rs#L1039-L1054
+resource: src/config/mod.rs#L1028-L1043
 generated:
   by: okf-rs/0.8.0
 relationships:

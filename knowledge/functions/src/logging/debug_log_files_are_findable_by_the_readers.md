@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: debug_log_files_are_findable_by_the_readers
-resource: src/logging.rs#L346-L376
+resource: src/logging.rs#L340-L370
 tags:
 - test
 visibility: private

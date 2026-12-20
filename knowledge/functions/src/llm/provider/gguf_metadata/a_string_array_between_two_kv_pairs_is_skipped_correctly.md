@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_string_array_between_two_kv_pairs_is_skipped_correctly
-resource: src/llm/provider/gguf_metadata.rs#L734-L752
+resource: src/llm/provider/gguf_metadata.rs#L746-L764
 tags:
 - test
 visibility: private

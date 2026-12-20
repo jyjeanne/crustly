@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: prefix_a_new_progress_log_changes_the_system_prompt
-resource: src/llm/agent/service.rs#L4501-L4537
+resource: src/llm/agent/service.rs#L4465-L4501
 tags:
 - test
 visibility: private

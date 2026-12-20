@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_plan_delete
-resource: src/db/repository/plan.rs#L929-L954
+resource: src/db/repository/plan.rs#L898-L923
 tags:
 - test
 visibility: private

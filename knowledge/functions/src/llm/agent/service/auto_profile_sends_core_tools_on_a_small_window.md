@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: auto_profile_sends_core_tools_on_a_small_window
-resource: src/llm/agent/service.rs#L2830-L2884
+resource: src/llm/agent/service.rs#L2794-L2848
 tags:
 - test
 visibility: private

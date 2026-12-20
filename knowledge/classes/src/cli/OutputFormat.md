@@ -1,7 +1,7 @@
 ---
 type: Rust Enum
 title: OutputFormat
-resource: src/cli/mod.rs#L932-L936
+resource: src/cli/mod.rs#L935-L939
 generated:
   by: okf-rs/0.8.0
 ---

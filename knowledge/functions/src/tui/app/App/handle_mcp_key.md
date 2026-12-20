@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_mcp_key
-resource: src/tui/app.rs#L2080-L2092
+resource: src/tui/app.rs#L2075-L2087
 visibility: private
 generated:
   by: okf-rs/0.8.0

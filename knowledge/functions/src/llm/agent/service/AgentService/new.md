@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/llm/agent/service.rs#L631-L664
+resource: src/llm/agent/service.rs#L627-L659
 generated:
   by: okf-rs/0.8.0
 relationships:

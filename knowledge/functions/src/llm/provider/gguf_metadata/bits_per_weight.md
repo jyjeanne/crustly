@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: bits_per_weight
-resource: src/llm/provider/gguf_metadata.rs#L462-L488
+resource: src/llm/provider/gguf_metadata.rs#L474-L500
 visibility: private
 generated:
   by: okf-rs/0.8.0

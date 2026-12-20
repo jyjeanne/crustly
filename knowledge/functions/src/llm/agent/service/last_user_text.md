@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: last_user_text
-resource: src/llm/agent/service.rs#L3246-L3259
+resource: src/llm/agent/service.rs#L3210-L3223
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: supported_models
-resource: src/llm/agent/service.rs#L4934-L4936
+resource: src/llm/agent/service.rs#L4898-L4900
 tags:
 - test
 visibility: private

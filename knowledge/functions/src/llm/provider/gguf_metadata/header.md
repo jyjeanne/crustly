@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: header
-resource: src/llm/provider/gguf_metadata.rs#L576-L583
+resource: src/llm/provider/gguf_metadata.rs#L588-L595
 tags:
 - test
 visibility: private
@@ -51,6 +51,9 @@ relationships:
   - target: functions/src/llm/provider/gguf_metadata/oversized_declared_array_length_is_rejected
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/provider/gguf_metadata/nested_array_kv
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -73,3 +76,4 @@ relationships:
 - [truncation_at_several_points_returns_none_not_a_panic](../../../../../functions/src/llm/provider/gguf_metadata/truncation_at_several_points_returns_none_not_a_panic.md)
 - [oversized_declared_string_length_is_rejected_before_allocating](../../../../../functions/src/llm/provider/gguf_metadata/oversized_declared_string_length_is_rejected_before_allocating.md)
 - [oversized_declared_array_length_is_rejected](../../../../../functions/src/llm/provider/gguf_metadata/oversized_declared_array_length_is_rejected.md)
+- [nested_array_kv](../../../../../functions/src/llm/provider/gguf_metadata/nested_array_kv.md)

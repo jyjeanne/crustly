@@ -13,9 +13,6 @@ relationships:
   - target: functions/src/db/repository/message/test_message_crud
     resolved_by: tree-sitter-receiver
     confidence: semantic
-  - target: functions/src/services/message/MessageService/update_message
-    resolved_by: tree-sitter-receiver
-    confidence: semantic
   - target: functions/src/services/message/MessageService/update_message_usage
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -38,7 +35,6 @@ relationships:
 # Called by
 
 - [test_message_crud](../../../../../../functions/src/db/repository/message/test_message_crud.md)
-- [update_message](../../../../../../functions/src/services/message/MessageService/update_message.md)
 - [update_message_usage](../../../../../../functions/src/services/message/MessageService/update_message_usage.md)
 - [update_message_tool_log](../../../../../../functions/src/services/message/MessageService/update_message_tool_log.md)
 - [update_message_metrics](../../../../../../functions/src/services/message/MessageService/update_message_metrics.md)

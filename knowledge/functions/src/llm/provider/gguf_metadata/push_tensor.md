@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: push_tensor
-resource: src/llm/provider/gguf_metadata.rs#L566-L574
+resource: src/llm/provider/gguf_metadata.rs#L578-L586
 tags:
 - test
 visibility: private

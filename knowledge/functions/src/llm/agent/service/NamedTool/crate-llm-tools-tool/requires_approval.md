@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: requires_approval
-resource: src/llm/agent/service.rs#L2774-L2776
+resource: src/llm/agent/service.rs#L2738-L2740
 tags:
 - test
 visibility: private

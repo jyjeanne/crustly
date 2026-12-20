@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: file
-resource: src/services/file.rs#L1-L455
+resource: src/services/file.rs#L1-L439
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -48,7 +48,6 @@ relationships:
 - [get_file_required](../../../functions/src/services/file/FileService/get_file_required.md)
 - [list_files_for_session](../../../functions/src/services/file/FileService/list_files_for_session.md)
 - [find_file_by_path](../../../functions/src/services/file/FileService/find_file_by_path.md)
-- [update_file](../../../functions/src/services/file/FileService/update_file.md)
 - [update_file_content](../../../functions/src/services/file/FileService/update_file_content.md)
 - [delete_file](../../../functions/src/services/file/FileService/delete_file.md)
 - [delete_files_for_session](../../../functions/src/services/file/FileService/delete_files_for_session.md)

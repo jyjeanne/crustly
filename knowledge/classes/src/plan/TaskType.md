@@ -1,7 +1,7 @@
 ---
 type: Rust Enum
 title: TaskType
-resource: src/plan/mod.rs#L714-L735
+resource: src/plan/mod.rs#L655-L676
 generated:
   by: okf-rs/0.8.0
 ---

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ctrl_y_copies_last_code_block_when_present
-resource: src/tui/app.rs#L4655-L4695
+resource: src/tui/app.rs#L4650-L4690
 tags:
 - test
 visibility: private

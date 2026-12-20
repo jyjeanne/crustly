@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_delete_files_for_session
-resource: src/services/file.rs#L318-L344
+resource: src/services/file.rs#L302-L328
 tags:
 - test
 visibility: private

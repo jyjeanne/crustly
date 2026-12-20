@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: zero_ttl_insert_is_noop
-resource: src/llm/tools/cache.rs#L192-L197
+resource: src/llm/tools/cache.rs#L228-L233
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: open_mcp
-resource: src/tui/app.rs#L2074-L2077
+resource: src/tui/app.rs#L2069-L2072
 visibility: private
 generated:
   by: okf-rs/0.8.0

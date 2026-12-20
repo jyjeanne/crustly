@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memories_opens_the_screen_with_pending_memories_first
-resource: src/tui/app.rs#L6262-L6272
+resource: src/tui/app.rs#L6257-L6267
 tags:
 - test
 visibility: private

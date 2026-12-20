@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: switching_back_to_a_session_with_a_still_in_flight_request_restores_processing_state
-resource: src/tui/app.rs#L5973-L5995
+resource: src/tui/app.rs#L5968-L5990
 tags:
 - test
 visibility: private

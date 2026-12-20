@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: description
-resource: src/llm/agent/service.rs#L4784-L4786
+resource: src/llm/agent/service.rs#L4748-L4750
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: skills_view_up_down_navigation_clamps_at_bounds
-resource: src/tui/app.rs#L5086-L5108
+resource: src/tui/app.rs#L5081-L5103
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: slash_review_resolves_to_the_builtin_skill
-resource: src/tui/app.rs#L4975-L4992
+resource: src/tui/app.rs#L4970-L4987
 tags:
 - test
 visibility: private

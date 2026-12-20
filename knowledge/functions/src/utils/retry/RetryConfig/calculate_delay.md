@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: calculate_delay
-resource: src/utils/retry.rs#L95-L110
+resource: src/utils/retry.rs#L73-L88
 generated:
   by: okf-rs/0.8.0
 ---

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: announce_memory_saves
-resource: src/tui/app.rs#L883-L892
+resource: src/tui/app.rs#L878-L887
 visibility: private
 generated:
   by: okf-rs/0.8.0

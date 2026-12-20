@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memory_lists_the_project_and_global_memories
-resource: src/tui/app.rs#L6129-L6141
+resource: src/tui/app.rs#L6124-L6136
 tags:
 - test
 visibility: private

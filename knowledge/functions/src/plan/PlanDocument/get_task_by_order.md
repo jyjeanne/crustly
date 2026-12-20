@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get_task_by_order
-resource: src/plan/mod.rs#L289-L291
+resource: src/plan/mod.rs#L270-L272
 generated:
   by: okf-rs/0.8.0
 relationships:

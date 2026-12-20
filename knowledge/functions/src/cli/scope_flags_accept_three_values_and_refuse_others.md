@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: scope_flags_accept_three_values_and_refuse_others
-resource: src/cli/mod.rs#L4193-L4198
+resource: src/cli/mod.rs#L4196-L4201
 tags:
 - test
 visibility: private

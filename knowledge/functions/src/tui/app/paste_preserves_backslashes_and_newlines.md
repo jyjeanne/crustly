@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: paste_preserves_backslashes_and_newlines
-resource: src/tui/app.rs#L4516-L4530
+resource: src/tui/app.rs#L4511-L4525
 tags:
 - test
 visibility: private

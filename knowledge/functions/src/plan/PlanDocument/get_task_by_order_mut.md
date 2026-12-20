@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get_task_by_order_mut
-resource: src/plan/mod.rs#L294-L297
+resource: src/plan/mod.rs#L275-L278
 generated:
   by: okf-rs/0.8.0
 relationships:

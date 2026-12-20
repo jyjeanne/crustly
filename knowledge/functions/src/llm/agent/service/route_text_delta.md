@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: route_text_delta
-resource: src/llm/agent/service.rs#L333-L378
+resource: src/llm/agent/service.rs#L329-L374
 visibility: private
 generated:
   by: okf-rs/0.8.0

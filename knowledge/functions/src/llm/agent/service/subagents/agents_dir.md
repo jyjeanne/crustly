@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: agents_dir
-resource: src/llm/agent/service/subagents.rs#L372-L374
+resource: src/llm/agent/service/subagents.rs#L374-L376
 visibility: private
 generated:
   by: okf-rs/0.8.0

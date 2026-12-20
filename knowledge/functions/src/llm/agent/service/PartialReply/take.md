@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: take
-resource: src/llm/agent/service.rs#L460-L465
+resource: src/llm/agent/service.rs#L456-L461
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: empty
-resource: src/logging.rs#L101-L103
+resource: src/logging.rs#L95-L97
 visibility: private
 generated:
   by: okf-rs/0.8.0

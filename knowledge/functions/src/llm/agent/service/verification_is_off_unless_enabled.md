@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: verification_is_off_unless_enabled
-resource: src/llm/agent/service.rs#L3552-L3574
+resource: src/llm/agent/service.rs#L3516-L3538
 tags:
 - test
 visibility: private

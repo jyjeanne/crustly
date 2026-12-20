@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_key_event
-resource: src/tui/app.rs#L1399-L1520
+resource: src/tui/app.rs#L1394-L1515
 visibility: private
 generated:
   by: okf-rs/0.8.0

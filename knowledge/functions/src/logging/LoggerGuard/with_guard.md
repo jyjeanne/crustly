@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_guard
-resource: src/logging.rs#L94-L98
+resource: src/logging.rs#L88-L92
 visibility: private
 generated:
   by: okf-rs/0.8.0

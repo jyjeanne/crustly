@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: verification_sends_the_model_back_to_check_its_edit
-resource: src/llm/agent/service.rs#L3448-L3484
+resource: src/llm/agent/service.rs#L3412-L3448
 tags:
 - test
 visibility: private

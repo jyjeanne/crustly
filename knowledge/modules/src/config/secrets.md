@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: secrets
-resource: src/config/secrets.rs#L1-L372
+resource: src/config/secrets.rs#L1-L357
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -40,7 +40,6 @@ relationships:
 - [from_str](../../../functions/src/config/secrets/SecretString/from_str.md)
 - [from_env](../../../functions/src/config/secrets/SecretString/from_env.md)
 - [from_env_optional](../../../functions/src/config/secrets/SecretString/from_env_optional.md)
-- [from_keyring](../../../functions/src/config/secrets/SecretString/from_keyring.md)
 - [from_keyring_optional](../../../functions/src/config/secrets/SecretString/from_keyring_optional.md)
 - [save_to_keyring](../../../functions/src/config/secrets/SecretString/save_to_keyring.md)
 - [delete_from_keyring](../../../functions/src/config/secrets/SecretString/delete_from_keyring.md)

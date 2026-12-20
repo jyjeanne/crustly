@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_get_messages_by_role
-resource: src/services/message.rs#L539-L574
+resource: src/services/message.rs#L528-L563
 tags:
 - test
 visibility: private

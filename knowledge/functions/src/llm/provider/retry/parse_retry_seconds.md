@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: parse_retry_seconds
-resource: src/llm/provider/retry.rs#L219-L244
+resource: src/llm/provider/retry.rs#L194-L219
 visibility: private
 generated:
   by: okf-rs/0.8.0

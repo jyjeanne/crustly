@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_calculate_delay
-resource: src/llm/provider/retry.rs#L265-L289
+resource: src/llm/provider/retry.rs#L240-L264
 tags:
 - test
 visibility: private

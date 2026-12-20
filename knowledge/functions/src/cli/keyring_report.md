@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: keyring_report
-resource: src/cli/mod.rs#L2617-L2672
+resource: src/cli/mod.rs#L2620-L2675
 visibility: private
 generated:
   by: okf-rs/0.8.0

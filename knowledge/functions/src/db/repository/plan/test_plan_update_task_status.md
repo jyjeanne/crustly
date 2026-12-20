@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_plan_update_task_status
-resource: src/db/repository/plan.rs#L1168-L1204
+resource: src/db/repository/plan.rs#L1137-L1173
 tags:
 - test
 visibility: private

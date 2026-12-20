@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: end_session_in_background
-resource: src/tui/app.rs#L839-L848
+resource: src/tui/app.rs#L834-L843
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_session_crud
-resource: src/db/repository/session.rs#L250-L299
+resource: src/db/repository/session.rs#L202-L251
 tags:
 - test
 visibility: private

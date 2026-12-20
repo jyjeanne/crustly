@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: complete
-resource: src/llm/provider/anthropic.rs#L192-L248
+resource: src/llm/provider/anthropic.rs#L187-L243
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: parses_architecture_name_context_length_and_chat_template
-resource: src/llm/provider/gguf_metadata.rs#L593-L612
+resource: src/llm/provider/gguf_metadata.rs#L605-L624
 tags:
 - test
 visibility: private

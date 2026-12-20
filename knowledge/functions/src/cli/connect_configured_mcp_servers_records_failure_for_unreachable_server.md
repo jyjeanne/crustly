@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: connect_configured_mcp_servers_records_failure_for_unreachable_server
-resource: src/cli/mod.rs#L4113-L4129
+resource: src/cli/mod.rs#L4116-L4132
 tags:
 - test
 visibility: private

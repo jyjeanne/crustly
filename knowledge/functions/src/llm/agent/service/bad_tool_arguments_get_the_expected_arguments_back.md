@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: bad_tool_arguments_get_the_expected_arguments_back
-resource: src/llm/agent/service.rs#L3737-L3775
+resource: src/llm/agent/service.rs#L3701-L3739
 tags:
 - test
 visibility: private

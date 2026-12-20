@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: logging
-resource: src/logging.rs#L1-L393
+resource: src/logging.rs#L1-L387
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -36,7 +36,6 @@ relationships:
 - [default](../../functions/src/logging/LogConfig/default/default.md)
 - [new](../../functions/src/logging/LogConfig/new.md)
 - [with_debug_mode](../../functions/src/logging/LogConfig/with_debug_mode.md)
-- [with_log_dir](../../functions/src/logging/LogConfig/with_log_dir.md)
 - [with_log_level](../../functions/src/logging/LogConfig/with_log_level.md)
 - [with_console_output](../../functions/src/logging/LogConfig/with_console_output.md)
 - [with_log_prefix](../../functions/src/logging/LogConfig/with_log_prefix.md)

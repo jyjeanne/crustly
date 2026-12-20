@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: fmt
-resource: src/plan/mod.rs#L450-L460
+resource: src/plan/mod.rs#L416-L426
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_provider_secrets_with_keys
-resource: src/config/secrets.rs#L326-L335
+resource: src/config/secrets.rs#L311-L320
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: expose_secret
-resource: src/config/secrets.rs#L122-L124
+resource: src/config/secrets.rs#L107-L109
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: send_request_errors_when_the_server_process_is_gone
-resource: src/mcp/client.rs#L500-L526
+resource: src/mcp/client.rs#L496-L522
 tags:
 - test
 visibility: private

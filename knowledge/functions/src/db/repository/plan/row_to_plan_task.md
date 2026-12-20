@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: row_to_plan_task
-resource: src/db/repository/plan.rs#L654-L708
+resource: src/db/repository/plan.rs#L623-L677
 visibility: private
 generated:
   by: okf-rs/0.8.0

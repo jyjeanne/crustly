@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_switch_finished_swaps_provider_in_place
-resource: src/tui/app.rs#L5627-L5648
+resource: src/tui/app.rs#L5622-L5643
 tags:
 - test
 visibility: private

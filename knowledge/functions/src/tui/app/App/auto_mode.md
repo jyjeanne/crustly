@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: auto_mode
-resource: src/tui/app.rs#L976-L981
+resource: src/tui/app.rs#L971-L976
 generated:
   by: okf-rs/0.8.0
 relationships:

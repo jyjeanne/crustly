@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: run_cancelled
-resource: src/llm/agent/service.rs#L4947-L4982
+resource: src/llm/agent/service.rs#L4911-L4946
 tags:
 - test
 visibility: private

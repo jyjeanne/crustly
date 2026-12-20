@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_list_files_for_session
-resource: src/services/file.rs#L231-L252
+resource: src/services/file.rs#L215-L236
 tags:
 - test
 visibility: private

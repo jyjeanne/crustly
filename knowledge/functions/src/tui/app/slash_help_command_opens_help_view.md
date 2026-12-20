@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: slash_help_command_opens_help_view
-resource: src/tui/app.rs#L4946-L4953
+resource: src/tui/app.rs#L4941-L4948
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_no_retry_config
-resource: src/utils/retry.rs#L353-L375
+resource: src/utils/retry.rs#L331-L353
 tags:
 - test
 visibility: private

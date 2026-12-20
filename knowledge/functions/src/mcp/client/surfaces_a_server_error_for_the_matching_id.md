@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: surfaces_a_server_error_for_the_matching_id
-resource: src/mcp/client.rs#L430-L436
+resource: src/mcp/client.rs#L426-L432
 tags:
 - test
 visibility: private

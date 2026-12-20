@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_event
-resource: src/tui/app.rs#L1010-L1396
+resource: src/tui/app.rs#L1005-L1391
 generated:
   by: okf-rs/0.8.0
 relationships:

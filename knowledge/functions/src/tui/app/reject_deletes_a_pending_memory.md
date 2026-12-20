@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: reject_deletes_a_pending_memory
-resource: src/tui/app.rs#L6323-L6336
+resource: src/tui/app.rs#L6318-L6331
 tags:
 - test
 visibility: private

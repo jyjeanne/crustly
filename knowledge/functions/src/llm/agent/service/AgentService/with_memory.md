@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_memory
-resource: src/llm/agent/service.rs#L710-L713
+resource: src/llm/agent/service.rs#L705-L708
 generated:
   by: okf-rs/0.8.0
 relationships:

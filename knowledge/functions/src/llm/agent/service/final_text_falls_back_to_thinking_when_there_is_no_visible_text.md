@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: final_text_falls_back_to_thinking_when_there_is_no_visible_text
-resource: src/llm/agent/service.rs#L2115-L2145
+resource: src/llm/agent/service.rs#L2079-L2109
 tags:
 - test
 visibility: private

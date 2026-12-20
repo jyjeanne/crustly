@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cmd_config
-resource: src/cli/mod.rs#L1193-L1243
+resource: src/cli/mod.rs#L1196-L1246
 visibility: private
 generated:
   by: okf-rs/0.8.0

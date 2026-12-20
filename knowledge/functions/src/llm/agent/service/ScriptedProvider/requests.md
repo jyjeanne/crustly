@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: requests
-resource: src/llm/agent/service.rs#L2664-L2666
+resource: src/llm/agent/service.rs#L2628-L2630
 tags:
 - test
 visibility: private

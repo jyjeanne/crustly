@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_service_delete
-resource: src/services/plan.rs#L441-L456
+resource: src/services/plan.rs#L215-L230
 tags:
 - test
 visibility: private

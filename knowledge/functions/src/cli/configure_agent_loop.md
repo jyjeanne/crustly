@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: configure_agent_loop
-resource: src/cli/mod.rs#L269-L304
+resource: src/cli/mod.rs#L269-L307
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -13,6 +13,12 @@ relationships:
   - target: functions/src/llm/agent/service/AgentService/with_tool_profile
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/agent/service/AgentService/with_tool_cache_ttl
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/tools/cache/ToolTtlConfig/from_config
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/agent/service/AgentService/with_mcp_exposure
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -57,6 +63,8 @@ relationships:
 
 - [with_core_system_prompt](../../../functions/src/llm/agent/service/AgentService/with_core_system_prompt.md)
 - [with_tool_profile](../../../functions/src/llm/agent/service/AgentService/with_tool_profile.md)
+- [with_tool_cache_ttl](../../../functions/src/llm/agent/service/AgentService/with_tool_cache_ttl.md)
+- [from_config](../../../functions/src/llm/tools/cache/ToolTtlConfig/from_config.md)
 - [with_mcp_exposure](../../../functions/src/llm/agent/service/AgentService/with_mcp_exposure.md)
 - [okf_tools_exposed](../../../functions/src/cli/okf_tools_exposed.md)
 - [with_max_tool_iterations](../../../functions/src/llm/agent/service/AgentService/with_max_tool_iterations.md)

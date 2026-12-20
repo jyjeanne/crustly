@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_retryable_error_retries
-resource: src/utils/retry.rs#L285-L318
+resource: src/utils/retry.rs#L263-L296
 tags:
 - test
 visibility: private

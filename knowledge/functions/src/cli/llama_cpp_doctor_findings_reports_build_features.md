@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_doctor_findings_reports_build_features
-resource: src/cli/mod.rs#L3990-L4000
+resource: src/cli/mod.rs#L3993-L4003
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: push_string
-resource: src/tui/app.rs#L3871-L3874
+resource: src/tui/app.rs#L3866-L3869
 tags:
 - test
 visibility: private

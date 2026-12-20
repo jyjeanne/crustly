@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: prefix_tool_rounds_extend_but_are_replayed_as_a_summary
-resource: src/llm/agent/service.rs#L4418-L4453
+resource: src/llm/agent/service.rs#L4382-L4417
 tags:
 - test
 visibility: private

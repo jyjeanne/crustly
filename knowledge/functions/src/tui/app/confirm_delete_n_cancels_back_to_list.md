@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: confirm_delete_n_cancels_back_to_list
-resource: src/tui/app.rs#L4172-L4184
+resource: src/tui/app.rs#L4167-L4179
 tags:
 - test
 visibility: private

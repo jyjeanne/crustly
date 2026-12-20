@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_alt_enter_inserts_newline_as_non_kitty_fallback
-resource: src/tui/app.rs#L4427-L4435
+resource: src/tui/app.rs#L4422-L4430
 tags:
 - test
 visibility: private

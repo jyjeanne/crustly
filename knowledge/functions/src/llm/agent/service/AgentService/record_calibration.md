@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: record_calibration
-resource: src/llm/agent/service.rs#L990-L1002
+resource: src/llm/agent/service.rs#L986-L998
 visibility: private
 generated:
   by: okf-rs/0.8.0

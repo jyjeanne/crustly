@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: plan
-resource: src/services/plan.rs#L1-L658
+resource: src/services/plan.rs#L1-L432
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -12,7 +12,7 @@ relationships:
   - target: external/crate-db-repository-planrepository-plantaskrepository
     resolved_by: tree-sitter
     confidence: exact
-  - target: external/crate-plan-plandocument-planstatus-taskstatus
+  - target: external/crate-plan-plandocument
     resolved_by: tree-sitter
     confidence: exact
   - target: external/crate-services-servicecontext
@@ -50,14 +50,9 @@ relationships:
 
 # Contains
 
-- [PlanValidationWarning](../../../classes/src/services/plan/PlanValidationWarning.md)
-- [WarningSeverity](../../../classes/src/services/plan/WarningSeverity.md)
-- [PlanStatistics](../../../classes/src/services/plan/PlanStatistics.md)
 - [PlanService](../../../classes/src/services/plan/PlanService.md)
 - [new](../../../functions/src/services/plan/PlanService/new.md)
-- [begin_task](../../../functions/src/services/plan/PlanService/begin_task.md)
 - [complete_task](../../../functions/src/services/plan/PlanService/complete_task.md)
-- [fail_task](../../../functions/src/services/plan/PlanService/fail_task.md)
 - [get_incomplete_tasks](../../../functions/src/services/plan/PlanService/get_incomplete_tasks.md)
 - [find_by_id](../../../functions/src/services/plan/PlanService/find_by_id.md)
 - [find_by_session_id](../../../functions/src/services/plan/PlanService/find_by_session_id.md)
@@ -67,11 +62,6 @@ relationships:
 - [delete](../../../functions/src/services/plan/PlanService/delete.md)
 - [export_to_json](../../../functions/src/services/plan/PlanService/export_to_json.md)
 - [import_from_json](../../../functions/src/services/plan/PlanService/import_from_json.md)
-- [validate_plan](../../../functions/src/services/plan/PlanService/validate_plan.md)
-- [get_plan_history](../../../functions/src/services/plan/PlanService/get_plan_history.md)
-- [get_completed_plans](../../../functions/src/services/plan/PlanService/get_completed_plans.md)
-- [get_active_plans](../../../functions/src/services/plan/PlanService/get_active_plans.md)
-- [get_statistics](../../../functions/src/services/plan/PlanService/get_statistics.md)
 - [setup_test_service](../../../functions/src/services/plan/setup_test_service.md)
 - [create_test_plan](../../../functions/src/services/plan/create_test_plan.md)
 - [test_service_create_and_find](../../../functions/src/services/plan/test_service_create_and_find.md)
@@ -90,7 +80,7 @@ relationships:
 
 - `crate::db::models::PlanTaskStatus`
 - `crate::db::repository::{PlanRepository, PlanTaskRepository}`
-- `crate::plan::{PlanDocument, PlanStatus, TaskStatus}`
+- `crate::plan::PlanDocument`
 - `crate::services::ServiceContext`
 - `anyhow::Result`
 - `uuid::Uuid`

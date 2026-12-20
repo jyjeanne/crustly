@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: new
-resource: src/plan/mod.rs#L567-L586
+resource: src/plan/mod.rs#L533-L552
 generated:
   by: okf-rs/0.8.0
 relationships:

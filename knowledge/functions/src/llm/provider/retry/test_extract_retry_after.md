@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_extract_retry_after
-resource: src/llm/provider/retry.rs#L398-L412
+resource: src/llm/provider/retry.rs#L373-L387
 tags:
 - test
 visibility: private

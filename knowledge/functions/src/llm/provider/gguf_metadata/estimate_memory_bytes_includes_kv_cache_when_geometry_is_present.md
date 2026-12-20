@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: estimate_memory_bytes_includes_kv_cache_when_geometry_is_present
-resource: src/llm/provider/gguf_metadata.rs#L868-L894
+resource: src/llm/provider/gguf_metadata.rs#L910-L936
 tags:
 - test
 visibility: private

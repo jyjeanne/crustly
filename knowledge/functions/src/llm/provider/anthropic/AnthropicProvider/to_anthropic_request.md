@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: to_anthropic_request
-resource: src/llm/provider/anthropic.rs#L87-L99
+resource: src/llm/provider/anthropic.rs#L82-L94
 visibility: private
 generated:
   by: okf-rs/0.8.0

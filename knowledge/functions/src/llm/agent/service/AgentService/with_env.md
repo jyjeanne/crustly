@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_env
-resource: src/llm/agent/service.rs#L879-L888
+resource: src/llm/agent/service.rs#L875-L884
 visibility: private
 generated:
   by: okf-rs/0.8.0

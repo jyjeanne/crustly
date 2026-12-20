@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_timeout_after_text_is_an_interruption
-resource: src/llm/agent/service.rs#L4886-L4897
+resource: src/llm/agent/service.rs#L4850-L4861
 tags:
 - test
 visibility: private

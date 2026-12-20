@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: capabilities
-resource: src/llm/agent/service.rs#L2770-L2772
+resource: src/llm/agent/service.rs#L2734-L2736
 tags:
 - test
 visibility: private

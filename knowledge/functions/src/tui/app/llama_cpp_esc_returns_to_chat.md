@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_esc_returns_to_chat
-resource: src/tui/app.rs#L5526-L5536
+resource: src/tui/app.rs#L5521-L5531
 tags:
 - test
 visibility: private

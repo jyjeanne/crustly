@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: create_incomplete_message
-resource: src/services/message.rs#L119-L131
+resource: src/services/message.rs#L108-L120
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: finish_memory
-resource: src/tui/app.rs#L854-L880
+resource: src/tui/app.rs#L849-L875
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: export_to_json
-resource: src/services/plan.rs#L124-L137
+resource: src/services/plan.rs#L79-L92
 generated:
   by: okf-rs/0.8.0
 relationships:

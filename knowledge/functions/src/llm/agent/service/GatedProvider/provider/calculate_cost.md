@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: calculate_cost
-resource: src/llm/agent/service.rs#L4040-L4042
+resource: src/llm/agent/service.rs#L4004-L4006
 tags:
 - test
 visibility: private

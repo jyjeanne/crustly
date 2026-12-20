@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_secret_string_serialize
-resource: src/config/secrets.rs#L366-L371
+resource: src/config/secrets.rs#L351-L356
 tags:
 - test
 visibility: private

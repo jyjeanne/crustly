@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_typing_fills_the_download_input
-resource: src/tui/app.rs#L5539-L5552
+resource: src/tui/app.rs#L5534-L5547
 tags:
 - test
 visibility: private

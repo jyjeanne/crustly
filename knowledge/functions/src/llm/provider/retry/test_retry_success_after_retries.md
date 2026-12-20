@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_retry_success_after_retries
-resource: src/llm/provider/retry.rs#L318-L345
+resource: src/llm/provider/retry.rs#L293-L320
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: create
-resource: src/services/plan.rs#L108-L110
+resource: src/services/plan.rs#L63-L65
 generated:
   by: okf-rs/0.8.0
 relationships:

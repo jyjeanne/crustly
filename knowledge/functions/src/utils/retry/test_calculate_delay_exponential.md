@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_calculate_delay_exponential
-resource: src/utils/retry.rs#L378-L391
+resource: src/utils/retry.rs#L356-L369
 tags:
 - test
 visibility: private

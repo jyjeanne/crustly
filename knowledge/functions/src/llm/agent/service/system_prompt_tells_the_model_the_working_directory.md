@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: system_prompt_tells_the_model_the_working_directory
-resource: src/llm/agent/service.rs#L2240-L2260
+resource: src/llm/agent/service.rs#L2204-L2224
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: event_sender
-resource: src/tui/app.rs#L816-L818
+resource: src/tui/app.rs#L811-L813
 generated:
   by: okf-rs/0.8.0
 relationships:

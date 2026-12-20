@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: update
-resource: src/llm/agent/service/subagents.rs#L169-L173
+resource: src/llm/agent/service/subagents.rs#L171-L175
 visibility: private
 generated:
   by: okf-rs/0.8.0

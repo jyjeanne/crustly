@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: cleanup_old_logs
-resource: src/logging.rs#L266-L296
+resource: src/logging.rs#L260-L290
 generated:
   by: okf-rs/0.8.0
 relationships:

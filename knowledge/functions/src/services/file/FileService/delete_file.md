@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: delete_file
-resource: src/services/file.rs#L109-L115
+resource: src/services/file.rs#L93-L99
 generated:
   by: okf-rs/0.8.0
 relationships:

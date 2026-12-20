@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_session_archive
-resource: src/db/repository/session.rs#L302-L333
+resource: src/db/repository/session.rs#L254-L285
 tags:
 - test
 visibility: private

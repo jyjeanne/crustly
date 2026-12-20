@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: clear
-resource: src/llm/agent/service.rs#L454-L458
+resource: src/llm/agent/service.rs#L450-L454
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: api_key
-resource: src/config/mod.rs#L1888-L1898
+resource: src/config/mod.rs#L1877-L1887
 tags:
 - test
 visibility: private

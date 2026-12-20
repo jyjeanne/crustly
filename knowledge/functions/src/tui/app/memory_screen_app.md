@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memory_screen_app
-resource: src/tui/app.rs#L6188-L6259
+resource: src/tui/app.rs#L6183-L6254
 tags:
 - test
 visibility: private

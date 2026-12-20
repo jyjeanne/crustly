@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: project_config_path
-resource: src/config/mod.rs#L1589-L1600
+resource: src/config/mod.rs#L1578-L1589
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: is_high_risk_tool
-resource: src/plan/mod.rs#L943-L948
+resource: src/plan/mod.rs#L884-L889
 generated:
   by: okf-rs/0.8.0
 relationships:

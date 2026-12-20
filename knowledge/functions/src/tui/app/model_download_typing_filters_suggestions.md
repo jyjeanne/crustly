@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_download_typing_filters_suggestions
-resource: src/tui/app.rs#L3978-L3994
+resource: src/tui/app.rs#L3973-L3989
 tags:
 - test
 visibility: private

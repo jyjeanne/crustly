@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_reply_cancelled_before_any_text_stores_nothing
-resource: src/llm/agent/service.rs#L5000-L5005
+resource: src/llm/agent/service.rs#L4964-L4969
 tags:
 - test
 visibility: private

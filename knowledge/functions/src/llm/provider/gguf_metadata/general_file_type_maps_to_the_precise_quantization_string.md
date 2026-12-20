@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: general_file_type_maps_to_the_precise_quantization_string
-resource: src/llm/provider/gguf_metadata.rs#L668-L675
+resource: src/llm/provider/gguf_metadata.rs#L680-L687
 tags:
 - test
 visibility: private

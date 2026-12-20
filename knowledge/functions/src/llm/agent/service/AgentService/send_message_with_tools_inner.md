@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: send_message_with_tools_inner
-resource: src/llm/agent/service.rs#L1404-L1628
+resource: src/llm/agent/service.rs#L1368-L1592
 visibility: private
 generated:
   by: okf-rs/0.8.0

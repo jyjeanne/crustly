@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: setup_test_db
-resource: src/db/repository/plan.rs#L720-L740
+resource: src/db/repository/plan.rs#L689-L709
 tags:
 - test
 visibility: private

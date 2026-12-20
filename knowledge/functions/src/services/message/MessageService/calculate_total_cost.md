@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: calculate_total_cost
-resource: src/services/message.rs#L224-L228
+resource: src/services/message.rs#L213-L217
 generated:
   by: okf-rs/0.8.0
 relationships:

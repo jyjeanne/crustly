@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: clip_has_vision_encoder_true_sets_is_vision_projector
-resource: src/llm/provider/gguf_metadata.rs#L627-L635
+resource: src/llm/provider/gguf_metadata.rs#L639-L647
 tags:
 - test
 visibility: private

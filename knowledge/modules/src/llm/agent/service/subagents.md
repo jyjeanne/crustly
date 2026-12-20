@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: subagents
-resource: src/llm/agent/service/subagents.rs#L1-L464
+resource: src/llm/agent/service/subagents.rs#L1-L466
 generated:
   by: okf-rs/0.8.0
 relationships:

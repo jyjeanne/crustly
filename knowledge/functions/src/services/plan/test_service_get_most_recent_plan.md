@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_service_get_most_recent_plan
-resource: src/services/plan.rs#L485-L527
+resource: src/services/plan.rs#L259-L301
 tags:
 - test
 visibility: private

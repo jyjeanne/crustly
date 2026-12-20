@@ -9,6 +9,9 @@ relationships:
   - target: functions/src/llm/agent/service/tool_round/AgentService/execute_tool_round
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/tools/cache/ttl_config_follows_the_tool_cache_section
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/tools/cache/cache_hit_returns_same_result
     resolved_by: tree-sitter
     confidence: exact
@@ -30,6 +33,7 @@ relationships:
 # Called by
 
 - [execute_tool_round](../../../../../../functions/src/llm/agent/service/tool_round/AgentService/execute_tool_round.md)
+- [ttl_config_follows_the_tool_cache_section](../../../../../../functions/src/llm/tools/cache/ttl_config_follows_the_tool_cache_section.md)
 - [cache_hit_returns_same_result](../../../../../../functions/src/llm/tools/cache/cache_hit_returns_same_result.md)
 - [cache_expires_after_ttl](../../../../../../functions/src/llm/tools/cache/cache_expires_after_ttl.md)
 - [invalidate_matching_drops_selected_tools_and_keeps_others](../../../../../../functions/src/llm/tools/cache/invalidate_matching_drops_selected_tools_and_keeps_others.md)

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: load_config
-resource: src/cli/mod.rs#L1143-L1158
+resource: src/cli/mod.rs#L1146-L1161
 visibility: private
 generated:
   by: okf-rs/0.8.0

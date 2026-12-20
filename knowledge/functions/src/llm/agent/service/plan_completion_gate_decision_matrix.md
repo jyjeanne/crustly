@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: plan_completion_gate_decision_matrix
-resource: src/llm/agent/service.rs#L2021-L2086
+resource: src/llm/agent/service.rs#L1985-L2050
 tags:
 - test
 visibility: private

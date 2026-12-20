@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: starting_a_new_session_ends_the_previous_one
-resource: src/tui/app.rs#L6483-L6494
+resource: src/tui/app.rs#L6478-L6489
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: insert
-resource: src/llm/tools/cache.rs#L100-L111
+resource: src/llm/tools/cache.rs#L117-L128
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Enum
 title: AutoRunMode
-resource: src/plan/mod.rs#L802-L807
+resource: src/plan/mod.rs#L743-L748
 generated:
   by: okf-rs/0.8.0
 ---

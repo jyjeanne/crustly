@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: recall_block_reaches_the_model_but_not_the_database
-resource: src/llm/agent/service.rs#L4321-L4385
+resource: src/llm/agent/service.rs#L4285-L4349
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: anthropic
-resource: src/llm/provider/anthropic.rs#L1-L636
+resource: src/llm/provider/anthropic.rs#L1-L631
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -46,7 +46,6 @@ relationships:
 
 - [AnthropicProvider](../../../../classes/src/llm/provider/anthropic/AnthropicProvider.md)
 - [new](../../../../functions/src/llm/provider/anthropic/AnthropicProvider/new.md)
-- [with_client](../../../../functions/src/llm/provider/anthropic/AnthropicProvider/with_client.md)
 - [headers](../../../../functions/src/llm/provider/anthropic/AnthropicProvider/headers.md)
 - [to_anthropic_request](../../../../functions/src/llm/provider/anthropic/AnthropicProvider/to_anthropic_request.md)
 - [from_anthropic_response](../../../../functions/src/llm/provider/anthropic/AnthropicProvider/from_anthropic_response.md)

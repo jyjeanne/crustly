@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_plan_risks_serialization
-resource: src/db/repository/plan.rs#L1121-L1139
+resource: src/db/repository/plan.rs#L1090-L1108
 tags:
 - test
 visibility: private

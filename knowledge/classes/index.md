@@ -461,9 +461,6 @@
 - [FileService](../classes/src/services/file/FileService.md) — Rust Struct
 - [MessageService](../classes/src/services/message/MessageService.md) — Rust Struct
 - [PlanService](../classes/src/services/plan/PlanService.md) — Rust Struct
-- [PlanStatistics](../classes/src/services/plan/PlanStatistics.md) — Rust Struct
-- [PlanValidationWarning](../classes/src/services/plan/PlanValidationWarning.md) — Rust Struct
-- [WarningSeverity](../classes/src/services/plan/WarningSeverity.md) — Rust Enum
 - [SessionService](../classes/src/services/session/SessionService.md) — Rust Struct
 - [App](../classes/src/tui/app/App.md) — Rust Struct
 - [DisplayMessage](../classes/src/tui/app/DisplayMessage.md) — Rust Struct

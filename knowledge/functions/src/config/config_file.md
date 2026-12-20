@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: config_file
-resource: src/config/mod.rs#L2380-L2384
+resource: src/config/mod.rs#L2369-L2373
 tags:
 - test
 visibility: private

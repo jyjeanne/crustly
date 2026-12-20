@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: get_log_path
-resource: src/logging.rs#L242-L263
+resource: src/logging.rs#L236-L257
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: count
-resource: src/db/repository/session.rs#L228-L241
+resource: src/db/repository/session.rs#L180-L193
 generated:
   by: okf-rs/0.8.0
 relationships:

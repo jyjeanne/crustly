@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_running_sub_agent_can_be_cancelled
-resource: src/llm/agent/service.rs#L4103-L4128
+resource: src/llm/agent/service.rs#L4067-L4092
 tags:
 - test
 visibility: private

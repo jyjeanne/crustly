@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: read_response_line
-resource: src/mcp/client.rs#L256-L283
+resource: src/mcp/client.rs#L252-L279
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: confirm_delete_esc_cancels_back_to_list_without_closing_dialog
-resource: src/tui/app.rs#L4187-L4202
+resource: src/tui/app.rs#L4182-L4197
 tags:
 - test
 visibility: private

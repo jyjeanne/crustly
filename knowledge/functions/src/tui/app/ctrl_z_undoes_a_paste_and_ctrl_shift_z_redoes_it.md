@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ctrl_z_undoes_a_paste_and_ctrl_shift_z_redoes_it
-resource: src/tui/app.rs#L4773-L4795
+resource: src/tui/app.rs#L4768-L4790
 tags:
 - test
 visibility: private

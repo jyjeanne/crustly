@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: tensor_type_mode_breaks_a_tensor_count_tie_deterministically
-resource: src/llm/provider/gguf_metadata.rs#L697-L720
+resource: src/llm/provider/gguf_metadata.rs#L709-L732
 tags:
 - test
 visibility: private

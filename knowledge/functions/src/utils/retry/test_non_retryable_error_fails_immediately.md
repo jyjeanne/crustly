@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_non_retryable_error_fails_immediately
-resource: src/utils/retry.rs#L260-L282
+resource: src/utils/retry.rs#L238-L260
 tags:
 - test
 visibility: private

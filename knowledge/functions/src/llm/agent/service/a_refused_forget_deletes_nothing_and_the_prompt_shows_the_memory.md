@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory
-resource: src/llm/agent/service.rs#L4598-L4666
+resource: src/llm/agent/service.rs#L4562-L4630
 tags:
 - test
 visibility: private

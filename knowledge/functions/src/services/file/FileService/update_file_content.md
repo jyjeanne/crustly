@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: update_file_content
-resource: src/services/file.rs#L94-L106
+resource: src/services/file.rs#L78-L90
 generated:
   by: okf-rs/0.8.0
 relationships:

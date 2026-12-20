@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_update_file_content
-resource: src/services/file.rs#L277-L296
+resource: src/services/file.rs#L261-L280
 tags:
 - test
 visibility: private

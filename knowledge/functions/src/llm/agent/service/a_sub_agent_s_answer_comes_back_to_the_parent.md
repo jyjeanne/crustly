@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_sub_agent_s_answer_comes_back_to_the_parent
-resource: src/llm/agent/service.rs#L3796-L3853
+resource: src/llm/agent/service.rs#L3760-L3817
 tags:
 - test
 visibility: private

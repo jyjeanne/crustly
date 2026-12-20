@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_download_esc_closes_dialog_without_running_pull
-resource: src/tui/app.rs#L4023-L4033
+resource: src/tui/app.rs#L4018-L4028
 tags:
 - test
 visibility: private

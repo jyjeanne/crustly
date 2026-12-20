@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: sse_stream_reassembles_an_event_split_across_chunks
-resource: src/llm/provider/anthropic.rs#L607-L627
+resource: src/llm/provider/anthropic.rs#L602-L622
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: with_progress_file
-resource: src/llm/agent/service.rs#L765-L768
+resource: src/llm/agent/service.rs#L760-L763
 generated:
   by: okf-rs/0.8.0
 relationships:

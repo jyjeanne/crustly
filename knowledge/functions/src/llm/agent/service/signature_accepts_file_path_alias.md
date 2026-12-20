@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: signature_accepts_file_path_alias
-resource: src/llm/agent/service.rs#L1989-L1996
+resource: src/llm/agent/service.rs#L1953-L1960
 tags:
 - test
 visibility: private

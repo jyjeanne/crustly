@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: push_bool_kv
-resource: src/llm/provider/gguf_metadata.rs#L559-L563
+resource: src/llm/provider/gguf_metadata.rs#L571-L575
 tags:
 - test
 visibility: private

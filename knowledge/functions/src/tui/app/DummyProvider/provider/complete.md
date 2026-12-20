@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: complete
-resource: src/tui/app.rs#L3929-L3931
+resource: src/tui/app.rs#L3924-L3926
 tags:
 - test
 visibility: private

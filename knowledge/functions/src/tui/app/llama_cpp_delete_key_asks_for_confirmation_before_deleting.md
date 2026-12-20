@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: llama_cpp_delete_key_asks_for_confirmation_before_deleting
-resource: src/tui/app.rs#L5555-L5584
+resource: src/tui/app.rs#L5550-L5579
 tags:
 - test
 visibility: private

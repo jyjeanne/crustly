@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ctrl_c_quits_only_if_the_second_press_comes_soon
-resource: src/tui/app.rs#L4717-L4730
+resource: src/tui/app.rs#L4712-L4725
 tags:
 - test
 visibility: private

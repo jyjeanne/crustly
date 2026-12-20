@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: fmt
-resource: src/utils/retry.rs#L241-L243
+resource: src/utils/retry.rs#L219-L221
 tags:
 - test
 visibility: private

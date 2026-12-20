@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: setting_auto_mode_state_shares_the_same_cell_as_a_clone
-resource: src/tui/app.rs#L4900-L4915
+resource: src/tui/app.rs#L4895-L4910
 tags:
 - test
 visibility: private

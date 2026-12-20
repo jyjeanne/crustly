@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: start
-resource: src/llm/agent/service/subagents.rs#L192-L211
+resource: src/llm/agent/service/subagents.rs#L194-L213
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: matches_a_response_with_the_expected_id
-resource: src/mcp/client.rs#L401-L407
+resource: src/mcp/client.rs#L397-L403
 tags:
 - test
 visibility: private

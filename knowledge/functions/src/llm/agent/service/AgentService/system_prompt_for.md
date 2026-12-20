@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: system_prompt_for
-resource: src/llm/agent/service.rs#L860-L877
+resource: src/llm/agent/service.rs#L856-L873
 visibility: private
 generated:
   by: okf-rs/0.8.0

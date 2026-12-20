@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: PlanTask
-resource: src/plan/mod.rs#L465-L518
+resource: src/plan/mod.rs#L431-L484
 generated:
   by: okf-rs/0.8.0
 ---

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: load_with_fallback
-resource: src/config/secrets.rs#L107-L115
+resource: src/config/secrets.rs#L92-L100
 generated:
   by: okf-rs/0.8.0
 relationships:

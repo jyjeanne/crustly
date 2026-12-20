@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: list
-resource: src/llm/agent/service/subagents.rs#L457-L459
+resource: src/llm/agent/service/subagents.rs#L459-L461
 visibility: private
 generated:
   by: okf-rs/0.8.0

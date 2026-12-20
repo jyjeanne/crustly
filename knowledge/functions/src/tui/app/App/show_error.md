@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: show_error
-resource: src/tui/app.rs#L3195-L3202
+resource: src/tui/app.rs#L3190-L3197
 visibility: private
 generated:
   by: okf-rs/0.8.0

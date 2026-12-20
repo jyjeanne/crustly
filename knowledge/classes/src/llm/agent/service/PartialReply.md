@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: PartialReply
-resource: src/llm/agent/service.rs#L445
+resource: src/llm/agent/service.rs#L441
 generated:
   by: okf-rs/0.8.0
 ---

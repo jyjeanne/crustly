@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: up_is_plain_cursor_movement_when_there_is_no_history
-resource: src/tui/app.rs#L4377-L4385
+resource: src/tui/app.rs#L4372-L4380
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: measure_budget
-resource: src/llm/agent/service.rs#L1005-L1019
+resource: src/llm/agent/service.rs#L1001-L1015
 visibility: private
 generated:
   by: okf-rs/0.8.0

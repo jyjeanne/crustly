@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: profile_name
-resource: src/llm/agent/service/subagents.rs#L261-L268
+resource: src/llm/agent/service/subagents.rs#L263-L270
 visibility: private
 generated:
   by: okf-rs/0.8.0

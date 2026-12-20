@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: context_window
-resource: src/tui/app.rs#L3944-L3946
+resource: src/tui/app.rs#L3939-L3941
 tags:
 - test
 visibility: private

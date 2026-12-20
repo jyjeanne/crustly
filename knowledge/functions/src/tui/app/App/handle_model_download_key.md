@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: handle_model_download_key
-resource: src/tui/app.rs#L3436-L3524
+resource: src/tui/app.rs#L3431-L3519
 visibility: private
 generated:
   by: okf-rs/0.8.0

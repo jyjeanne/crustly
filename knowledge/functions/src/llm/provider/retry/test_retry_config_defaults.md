@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_retry_config_defaults
-resource: src/llm/provider/retry.rs#L251-L256
+resource: src/llm/provider/retry.rs#L226-L231
 tags:
 - test
 visibility: private

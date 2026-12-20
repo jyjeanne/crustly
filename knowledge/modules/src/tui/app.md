@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: app
-resource: src/tui/app.rs#L1-L6495
+resource: src/tui/app.rs#L1-L6490
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -124,7 +124,6 @@ relationships:
 - [handle_ctrl_c](../../../functions/src/tui/app/App/handle_ctrl_c.md)
 - [initialize](../../../functions/src/tui/app/App/initialize.md)
 - [event_handler](../../../functions/src/tui/app/App/event_handler.md)
-- [event_handler_mut](../../../functions/src/tui/app/App/event_handler_mut.md)
 - [event_sender](../../../functions/src/tui/app/App/event_sender.md)
 - [set_agent_service](../../../functions/src/tui/app/App/set_agent_service.md)
 - [set_ollama_host](../../../functions/src/tui/app/App/set_ollama_host.md)

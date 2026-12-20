@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: tool_selection
-resource: src/llm/agent/service.rs#L933-L939
+resource: src/llm/agent/service.rs#L929-L935
 visibility: private
 generated:
   by: okf-rs/0.8.0

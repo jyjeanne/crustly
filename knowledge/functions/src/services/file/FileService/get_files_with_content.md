@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: get_files_with_content
-resource: src/services/file.rs#L159-L162
+resource: src/services/file.rs#L143-L146
 generated:
   by: okf-rs/0.8.0
 relationships:

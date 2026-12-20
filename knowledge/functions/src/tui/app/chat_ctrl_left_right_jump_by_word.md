@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: chat_ctrl_left_right_jump_by_word
-resource: src/tui/app.rs#L4484-L4497
+resource: src/tui/app.rs#L4479-L4492
 tags:
 - test
 visibility: private
