@@ -10,6 +10,9 @@ relationships:
   - target: functions/src/memory/code_knowledge/CodeKnowledge/status
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/tools/trait/ToolResult/success
+    resolved_by: tree-sitter
+    confidence: exact
 ---
 
 # Signature
@@ -19,3 +22,4 @@ relationships:
 # Calls
 
 - [status](../../../../../functions/src/memory/code_knowledge/CodeKnowledge/status.md)
+- [success](../../../../../functions/src/llm/tools/trait/ToolResult/success.md)

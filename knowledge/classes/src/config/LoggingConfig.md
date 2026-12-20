@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: LoggingConfig
-resource: src/config/mod.rs#L1432-L1440
+resource: src/config/mod.rs#L1430-L1438
 generated:
   by: okf-rs/0.8.0
 ---

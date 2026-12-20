@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: an_mcp_server_can_limit_when_its_tools_are_offered
-resource: src/config/mod.rs#L2288-L2308
+resource: src/config/mod.rs#L2286-L2306
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: max_wall_time
-resource: src/config/mod.rs#L484-L487
+resource: src/config/mod.rs#L482-L485
 generated:
   by: okf-rs/0.8.0
 relationships:

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: health_check
-resource: src/config/crabrace.rs#L79-L84
+resource: src/config/crabrace.rs#L80-L85
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -11,9 +11,6 @@ relationships:
     confidence: exact
   called_by:
   - target: functions/src/config/crabrace/test_health_check
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/config/update/ProviderUpdater/update
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -29,4 +26,3 @@ relationships:
 # Called by
 
 - [test_health_check](../../../../../functions/src/config/crabrace/test_health_check.md)
-- [update](../../../../../functions/src/config/update/ProviderUpdater/update.md)

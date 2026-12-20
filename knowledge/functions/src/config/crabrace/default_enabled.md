@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_enabled
-resource: src/config/crabrace.rs#L29-L31
+resource: src/config/crabrace.rs#L30-L32
 visibility: private
 generated:
   by: okf-rs/0.8.0

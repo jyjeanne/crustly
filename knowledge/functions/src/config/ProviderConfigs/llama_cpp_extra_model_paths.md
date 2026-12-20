@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: llama_cpp_extra_model_paths
-resource: src/config/mod.rs#L1015-L1020
+resource: src/config/mod.rs#L1013-L1018
 generated:
   by: okf-rs/0.8.0
 relationships:

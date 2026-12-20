@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_override_skips_gemini_without_api_key
-resource: src/config/mod.rs#L2171-L2195
+resource: src/config/mod.rs#L2169-L2193
 tags:
 - test
 visibility: private

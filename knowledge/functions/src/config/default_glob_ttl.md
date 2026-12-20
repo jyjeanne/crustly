@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_glob_ttl
-resource: src/config/mod.rs#L674-L676
+resource: src/config/mod.rs#L672-L674
 visibility: private
 generated:
   by: okf-rs/0.8.0

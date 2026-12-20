@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_database_config_default
-resource: src/config/mod.rs#L2608-L2611
+resource: src/config/mod.rs#L2606-L2609
 tags:
 - test
 visibility: private

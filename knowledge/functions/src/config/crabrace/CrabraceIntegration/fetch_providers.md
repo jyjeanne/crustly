@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: fetch_providers
-resource: src/config/crabrace.rs#L71-L76
+resource: src/config/crabrace.rs#L72-L77
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -11,9 +11,6 @@ relationships:
     confidence: exact
   called_by:
   - target: functions/src/config/crabrace/CrabraceIntegration/get_provider
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/config/update/ProviderUpdater/update
     resolved_by: tree-sitter
     confidence: exact
 ---
@@ -29,4 +26,3 @@ relationships:
 # Called by
 
 - [get_provider](../../../../../functions/src/config/crabrace/CrabraceIntegration/get_provider.md)
-- [update](../../../../../functions/src/config/update/ProviderUpdater/update.md)

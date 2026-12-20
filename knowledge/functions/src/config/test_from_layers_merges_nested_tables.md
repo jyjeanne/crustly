@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_from_layers_merges_nested_tables
-resource: src/config/mod.rs#L2405-L2417
+resource: src/config/mod.rs#L2403-L2415
 tags:
 - test
 visibility: private

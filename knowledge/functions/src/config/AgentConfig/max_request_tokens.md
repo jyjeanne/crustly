@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: max_request_tokens
-resource: src/config/mod.rs#L490-L492
+resource: src/config/mod.rs#L488-L490
 generated:
   by: okf-rs/0.8.0
 relationships:

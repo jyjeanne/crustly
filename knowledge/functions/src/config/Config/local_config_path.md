@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: local_config_path
-resource: src/config/mod.rs#L1592-L1594
+resource: src/config/mod.rs#L1590-L1592
 visibility: private
 generated:
   by: okf-rs/0.8.0

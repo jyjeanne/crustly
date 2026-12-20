@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: DebugConfig
-resource: src/config/mod.rs#L804-L812
+resource: src/config/mod.rs#L802-L810
 generated:
   by: okf-rs/0.8.0
 ---

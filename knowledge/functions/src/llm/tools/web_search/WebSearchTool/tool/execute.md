@@ -26,8 +26,8 @@ relationships:
     resolved_by: tree-sitter
     confidence: exact
   - target: functions/src/llm/tools/trait/ToolResult/success
-    resolved_by: tree-sitter-receiver
-    confidence: semantic
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/memory/vector/encode
     resolved_by: tree-sitter
     confidence: exact

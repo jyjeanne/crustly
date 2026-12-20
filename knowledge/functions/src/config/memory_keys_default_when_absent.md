@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: memory_keys_default_when_absent
-resource: src/config/mod.rs#L2621-L2629
+resource: src/config/mod.rs#L2619-L2627
 tags:
 - test
 visibility: private

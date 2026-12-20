@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_extraction_every
-resource: src/config/mod.rs#L306-L308
+resource: src/config/mod.rs#L304-L306
 visibility: private
 generated:
   by: okf-rs/0.8.0

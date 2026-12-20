@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_auto_update
-resource: src/config/crabrace.rs#L37-L39
+resource: src/config/crabrace.rs#L38-L40
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_override_targets_the_selected_provider
-resource: src/config/mod.rs#L2020-L2040
+resource: src/config/mod.rs#L2018-L2038
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default
-resource: src/config/mod.rs#L685-L692
+resource: src/config/mod.rs#L683-L690
 visibility: private
 generated:
   by: okf-rs/0.8.0

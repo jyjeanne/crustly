@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_override_reports_when_no_provider_can_take_it
-resource: src/config/mod.rs#L2076-L2091
+resource: src/config/mod.rs#L2074-L2089
 tags:
 - test
 visibility: private

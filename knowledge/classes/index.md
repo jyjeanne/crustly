@@ -61,8 +61,6 @@
 - [Seconds](../classes/src/config/openai_compatible/Seconds.md) — Rust Enum
 - [ProviderSecrets](../classes/src/config/secrets/ProviderSecrets.md) — Rust Struct
 - [SecretString](../classes/src/config/secrets/SecretString.md) — Rust Struct
-- [ProviderUpdater](../classes/src/config/update/ProviderUpdater.md) — Rust Struct
-- [UpdateResult](../classes/src/config/update/UpdateResult.md) — Rust Struct
 - [Database](../classes/src/db/Database.md) — Rust Struct
 - [Attachment](../classes/src/db/models/Attachment.md) — Rust Struct
 - [CompactionRecord](../classes/src/db/models/CompactionRecord.md) — Rust Struct

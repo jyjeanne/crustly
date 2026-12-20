@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_provider_config_api_keys_from_env
-resource: src/config/mod.rs#L2496-L2524
+resource: src/config/mod.rs#L2494-L2522
 tags:
 - test
 visibility: private

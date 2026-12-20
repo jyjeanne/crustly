@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: resolve_provider_api_keys
-resource: src/config/mod.rs#L1680-L1713
+resource: src/config/mod.rs#L1678-L1711
 generated:
   by: okf-rs/0.8.0
 relationships:

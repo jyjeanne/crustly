@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_log_level
-resource: src/config/mod.rs#L1451-L1453
+resource: src/config/mod.rs#L1449-L1451
 visibility: private
 generated:
   by: okf-rs/0.8.0

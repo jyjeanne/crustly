@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_pinned_min_importance
-resource: src/config/mod.rs#L449-L451
+resource: src/config/mod.rs#L447-L449
 visibility: private
 generated:
   by: okf-rs/0.8.0

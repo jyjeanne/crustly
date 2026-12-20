@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_health_check
-resource: src/config/crabrace.rs#L119-L127
+resource: src/config/crabrace.rs#L120-L128
 tags:
 - test
 visibility: private

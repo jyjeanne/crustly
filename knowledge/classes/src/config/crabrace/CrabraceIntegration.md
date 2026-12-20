@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: CrabraceIntegration
-resource: src/config/crabrace.rs#L57-L60
+resource: src/config/crabrace.rs#L58-L61
 generated:
   by: okf-rs/0.8.0
 ---

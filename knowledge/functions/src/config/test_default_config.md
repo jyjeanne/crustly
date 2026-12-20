@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_default_config
-resource: src/config/mod.rs#L2271-L2277
+resource: src/config/mod.rs#L2269-L2275
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_provider_configs_default
-resource: src/config/mod.rs#L2597-L2605
+resource: src/config/mod.rs#L2595-L2603
 tags:
 - test
 visibility: private
