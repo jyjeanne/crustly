@@ -1,33 +1,33 @@
 # Graph Report - crustly  (2026-12-20)
 
 ## Corpus Check
-- 5156 files · ~1,323,120 words
+- 5142 files · ~1,321,873 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 2, .toml 2, .example 1)
 
 ## Summary
-- 24695 nodes · 46743 edges · 807 communities (611 shown, 196 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 875 edges (avg confidence: 0.75)
+- 24628 nodes · 46681 edges · 821 communities (615 shown, 206 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 859 edges (avg confidence: 0.75)
 - Token cost: 458,485 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `064028d6`
+- Built from commit: `4c67048c`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - FileService
-- SessionRepository
-- LLMResponse
+- sanitized.md
+- fetch.md
 - events.rs
 - openai.rs
 - ollama.rs
 - Provider
 - render.rs
 - AgentContext
-- File
+- repository/compaction.rs
 - app.rs
-- PolicyDecision
+- OllamaStreamState/on_chunk.md
 - repository/plan.rs
 - SecretString
 - prompt_analyzer.rs
@@ -57,7 +57,7 @@
 - StreamingMockProvider
 - AnthropicProvider
 - types.rs
-- ToolExecutionContext
+- Value
 - ToolResult
 - db/mod.rs
 - App
@@ -70,7 +70,7 @@
 - ssrf_guard.rs
 - PlanService
 - Classes
-- WebFetchTool
+- transfer.rs
 - 🚀 **Core Coding Features**
 - JSON-to-Database Plan Storage Migration
 - middleware.md
@@ -79,20 +79,20 @@
 - provider/openai_compatible.md
 - crabrace.rs
 - Database
-- MessageRepository
+- SessionRepository
 - notebook.rs
-- tools/mod.rs
+- ToolError
 - 02-architecture.md
-- http.rs
-- AskUserTool
-- Serialize
+- dashscope_intl.md
+- tools/trait.md
+- ToolCapability
 - Testing Crustly with Ornith-1.0 9B (`ornith:9b`)
 - 09-json-output.md
 - 03-mixture-of-experts.md
 - openai_compatible_test.md
 - qwen.rs
 - strata_agentic_test.md
-- SessionService/create_session.md
+- ServiceManager/context.md
 - Enhanced Tool System
 - memory/embed.md
 - edit.rs
@@ -103,7 +103,7 @@
 - PlanDocument
 - 🦙 Using Crustly with Ollama
 - service.rs
-- take.md
+- json.md
 - memory/model.md
 - send_message_with_tools_inner.md
 - memory/mod.rs
@@ -118,7 +118,7 @@
 - plan_crash_recovery_test.rs
 - AgentService
 - Modules
-- ServiceManager/context.md
+- parse_fallback_tool_calls.md
 - PromptAnalyzer
 - CLI Framework (Clap v4)
 - Changelog
@@ -138,7 +138,7 @@
 - .try_handle_slash_command
 - test_ctrl_keys.sh
 - test_plan_mode.sh
-- Database/connect.md
+- Decision
 - runtime_metrics.md
 - provider/sse.md
 - gemma-4-26b-a4b/README.md
@@ -157,7 +157,7 @@
 - openai_compatible_test.rs
 - Dependencies (by category, from Cargo.toml)
 - middleware.rs
-- SessionService/new.md
+- integration_test.md
 - .stream
 - 20-benchmarks.md
 - CI Workflow
@@ -166,7 +166,7 @@
 - Supported Tasks
 - openai.md
 - powershell.md
-- qwen.md
+- QwenProvider/local.md
 - plan_tests.md
 - 9. Capacités principales
 - Session
@@ -174,14 +174,14 @@
 - skill.md
 - key.md
 - types.md
-- LLMRequest/new.md
+- ollama_provider_from_config.md
 - next.md
 - src/plan.md
 - Database/pool.md
 - plan_tool_security_tests.md
 - switch_mode.md
 - tui/events.md
-- tui/app.md
+- auto_mode.md
 - plan_mode_integration_test.rs
 - error_scenarios_test.md
 - tools/task.md
@@ -201,8 +201,8 @@
 - llama_cpp_download.rs
 - cache.md
 - render/render.md
-- strata_agentic_test.rs
-- instance.md
+- plan_from_db.md
+- glob.rs
 - Architecture Validation
 - apply_patch.md
 - sandbox.md
@@ -265,14 +265,14 @@
 - ls.md
 - forget_memory.md
 - MemoryStore/save.md
-- add_message.md
+- agent/compaction.md
 - analyze-module-coupling.sh
 - check-architecture-drift.sh
 - generate-architecture-docs.sh
 - generate-ctags.sh
 - setup-graphify-hooks.sh
 - validate-architecture.sh
-- web_search.md
+- test_to_ollama_request_maps_common_fields.md
 - Contributing Guidelines
 - AgentService
 - Provider Trait
@@ -397,10 +397,10 @@
 - OS Keyring API Key Storage
 - Phase 4 Tools (Claw Code Parity)
 - /skills and /mcp Discovery Commands
-- AgentRun/run.md
+- secret_scan.rs
 - services/file.md
 - repository/memory.md
-- repository/message.md
+- anchors_are_replaced_listed_and_deleted_with_their_memory.md
 - render_approval.md
 - with
 - search_memory.md
@@ -428,28 +428,28 @@
 - event_sender.md
 - parse_markdown.md
 - arc
-- cmd_logs.md
+- from_qwen_response.md
 - LlamaCppProvider
 - parse_markdown
-- config/update.md
+- parse_hermes_tool_calls.md
 - last_code_block.md
 - pull_model.md
 - id_for_root.md
 - config/openai_compatible.md
-- trim_to_fit.md
-- OpenAIProvider/provider/stream.md
+- configure_qwen.md
+- OpenAIProvider/handle_error.md
 - tui/render.md
 - `llama-cpp-2` Integration Plan
 - Spécification d'évaluation : chargement direct de modèles GGUF via `llama-cpp-2`
 - Stratégie de différenciation : Crustly face à OpenCode
 - ⚙️ Using Crustly with llama.cpp (in-process, no server)
-- crabrace.md
-- apply_env_overrides.md
+- QwenProvider/provider/stream.md
+- exists.md
 - handle_memory_key.md
 - TuiEvent
 - aliases.md
 - OpenAIProvider
-- .handle_key_event
+- identify
 - logo.md
 - parse_plain_text.md
 - render_chat.md
@@ -457,15 +457,15 @@
 - src/app.md
 - parallel_tool_dispatch.md
 - put_embedding.md
-- tool_call_recovery.md
+- list_skills.md
 - recall.rs
 - memory/code_knowledge.md
-- embed.rs
+- semantic.rs
 - pdf_context.rs
 - Crustly Performance Improvement Plan
 - utils/retry.md
 - transfer.md
-- create_openai_compatible.md
+- model_label.md
 - App
 - strata_real_test.rs
 - extract_thinking.md
@@ -474,12 +474,12 @@
 - render_message_lines.md
 - render_model_download.md
 - agent/compaction.rs
-- DatabaseConfig/default/default.md
-- ToolCacheConfig/default/default.md
+- compaction_test.md
+- write.rs
 - llama_cpp_model_lines.md
 - ContentBlock
 - memory/anchors.md
-- repository/session.md
+- GeminiProvider
 - handle_end_tag.md
 - render_plan.md
 - provider/error.md
@@ -493,15 +493,15 @@
 - schema_check.md
 - VectorIndex
 - tools/context.md
-- PlanTool/tool/execute.md
-- ValueType
+- BashCommandAllowlist/permissionpolicy/evaluate.md
+- grep.rs
 - llama_cpp_grammar.md
 - from_layers.md
 - LLMRequest
-- CrabraceConfig/default/default.md
+- crabrace.md
 - save_memory.rs
 - memory/recall.md
-- OpenAIProvider/new.md
+- PathBoundaryRule/permissionpolicy/evaluate.md
 - OllamaProvider
 - test_task_state_transitions.md
 - CodeKnowledge
@@ -512,7 +512,7 @@
 - v0.5.2 — Local-Model Reliability & Per-Model Tuning
 - 🔒 Crustly's Security & Permission Model
 - code_knowledge.rs
-- Deserialize
+- MemoryCommands
 - capability.rs
 - OpenAIStreamState/new.md
 - ROADMAP.md
@@ -528,7 +528,7 @@
 - utils/retry.rs
 - memory_code_knowledge_test.rs
 - Session/new.md
-- memory/consolidate.md
+- similarity.md
 - skip.md
 - find.md
 - ToolResult/success.md
@@ -536,15 +536,15 @@
 - copy_last_response_to_clipboard.md
 - configure_agent.md
 - prompt_analyzer.md
-- pathbuf
+- tui/app/App/new.md
 - truncate_at_char_boundary.md
 - grep.md
 - download_model.md
-- open.md
+- semantic_scores.md
 - read_value.md
 - resolve_provider_api_keys.md
 - secret_scan.md
-- override_default_model.md
+- .new
 - memory_semantic_test.rs
 - prefix.rs
 - take_notices.md
@@ -556,39 +556,39 @@
 - repository/compaction.md
 - is_vision_model.md
 - MCPClient/connect.md
-- fetch_providers.md
-- ProviderUpdater/update.md
+- pending.md
+- check_path.md
 - list_ollama_models.md
-- ssrf_guard.md
+- db_context.md
 - prompt_cache.md
 - memory_review_fixes_test.md
 - FailoverProvider/provider/complete.md
 - .extract_thinking
 - commits_to_an_offered_tool_call.md
-- spawn_start.md
-- health_check.md
+- get_most_recent_plan.md
+- gemini/test_custom_default_model.md
 - OllamaProviderConfig/default/default.md
 - runtime_metrics.rs
 - sse.rs
 - runner.rs
 - forget_memory.rs
 - FailoverProvider
-- from_openai_response.md
-- anchors.rs
+- PathBoundaryRule/check.md
+- arc
 - reject.md
-- finish_checked.md
+- file_only.md
 - LlamaCppProvider/new.md
 - identifiers.md
 - try_create_azure.md
-- ForgetMemoryTool/new.md
+- download_model
 - supported_languages.md
-- agent/prefix.md
+- estimate_tokens.md
 - search_memory.rs
 - consolidate.rs
 - deadline.rs
 - benchmark-vs-opencode.sh
-- init_debug_logging.md
-- parse_xml.md
+- GeminiPart
+- MCPClient
 - gguf_metadata.md
 - Benchmarks
 - try_recall.md
@@ -597,51 +597,51 @@
 - hardware_fit.md
 - v0.5.3 — In-Process llama.cpp, GGUF Management & a Local-Model Harness
 - runner.md
-- try_create_gemini.md
-- QwenProvider/provider/stream.md
+- stream_events_from_buffered_content.md
+- deadline.md
 - resolve_download_source.md
-- bundle_is_older_than_sources.md
+- MemoryStore/set_anchors.md
 - path
 - Crustly Persistent Memory v2: Technical Specification
 - estimate_memory_bytes.md
 - SamplingDefaults/default/default.md
-- LLMRequest/with_thinking.md
-- resolve_api_key.md
+- LLMRequest/new.md
+- extract_retry_after.md
 - token_count.md
-- LocalGgufModel
+- NotebookEditTool/tool/execute.md
 - copilot-instructions.md
 - render_block.md
 - select.md
 - scan.md
 - render_llama_cpp_models.md
-- .default_local
-- observe.md
+- DenyPathPrefixRule/permissionpolicy/evaluate.md
+- agent/prefix.md
 - AnthropicProvider/provider/complete.md
 - drain_valid_utf8.md
 - memory_minor_fixes_test.md
 - memory_repository_test.rs
 - GGUF Model Management Improvement Plan (informed by `llamastash`)
 - Strata Runtime Integration — Technical Specification v1.6
-- agent/compaction.md
+- user.md
 - list_local_models.md
 - HttpTimeouts
-- OpenAIStreamState/on_chunk.md
-- retry_with_backoff.md
+- take.md
+- SaveMemoryTool/tool/execute.md
 - render_processing_indicator.md
 - ferris.rs
 - parse_nvidia_smi_csv.md
 - parse_hf_shorthand.md
 - quantization_hint_from_filename.md
 - services/mod.rs
-- LoggingConfig/default/default.md
+- AgentConfig/default/default.md
 - transcript.md
-- detect.md
+- loser.md
 - memory_store_test.rs
-- CrabraceIntegration/new.md
-- DummyProvider
+- stop_reason_for.md
+- DenyToolRule/new.md
 - resolve_skill_content.md
 - assistant_message.md
-- AppMode
+- TaskTool/tool/execute.md
 - memory_vectors_test.rs
 - .on_chunk
 - memory_recall.md
@@ -649,7 +649,7 @@
 - web_fetch.rs
 - 📈 Status
 - real_okf_mcp_answers_in_json.md
-- App/provider_name.md
+- render_model_info.md
 - llama_cpp_model_lines
 - memory_test.rs
 - Strata and other named OpenAI-compatible endpoints
@@ -657,28 +657,28 @@
 - read_gguf_metadata.md
 - parse_rocm_smi_json.md
 - detect_nvidia.md
-- parse_system_profiler_json.md
+- hardware_detect.md
 - parse_split_gguf_filename.md
 - resolve_skill_path.md
-- ProviderConfigs
+- archive_near_duplicates.md
 - DisplayMessage
-- PowerShellTool
-- .from_ollama_response
+- OpenAICompatibleTimeouts/default/default.md
+- Cap/label.md
 - parse_skill_frontmatter_value.md
-- WebFetchTool/tool/execute.md
-- progress_percentage.md
+- merge.md
+- pair_mmproj_files.md
 - ErrorInfo/error.md
 - 2. Missing information
-- hardware_detect.md
+- map_ollama_error.md
 - test_plan_state_transitions.md
 - clip_has_audio_encoder_true_sets_is_audio_projector.md
-- .execute
-- is_plain_user_message.md
+- with_keep_alive.md
+- top_level_name_key_matches.md
 - parameter_count_sums_across_tensor_dimensions.md
 - HardwareInfo/budget_bytes.md
 - gpu_vendor_from_pci_id.md
 - vram_available_bytes.md
-- from_props.md
+- detect_from_props.md
 - namespaced_tool_name.md
 - SkillTool/tool/execute.md
 - location.md
@@ -694,43 +694,43 @@
 - 24. Implementation tasks
 - with
 - dependencies_satisfied.md
-- memory_line.md
-- Tool
-- run_and_capture_stdout.md
+- store_with_db.md
+- tools/mod.rs
+- with_lock.md
 - parse_size_string.md
-- parse_vulkaninfo_summary.md
+- .dashscope_intl
 - available_space_at.md
-- FixedAnswer
-- model_routing_test.rs
+- summarise_turns.md
+- Deserialize
 - nested_array_kv.md
-- OpenAIProvider/provider/supported_models.md
+- GeminiProvider/provider/context_window.md
 - McpTool/new.md
 - CodeKnowledge/resolve.md
 - Review
 - 11. Security and Privacy
 - release.yml
 - PlanExecMode
-- GpuInfo
-- MemoryCategory/as_str.md
+- qwen/test_custom_default_model.md
+- QwenProvider/provider/supported_models.md
 - test_anthropic_provider_creation.md
-- LogCommands
+- max_output_tokens.md
 - a_string_array_between_two_kv_pairs_is_skipped_correctly.md
 - parses_architecture_name_context_length_and_chat_template.md
-- detect_hardware.md
-- run_with_timeout.md
-- trim_dxgi_description.md
-- build_sampler.md
-- PullProgress/fraction.md
-- GpuVendor
-- .stream
-- DummyProvider
-- try_create_azure.md
+- PlanRepository/update.md
+- is_valid_instance_name.md
+- MemoryStore/recent_work.md
+- merge_summaries.md
+- any_known.md
+- rebind.md
+- Capabilities/summary.md
+- from_props.md
+- append_fact.md
 - ErrorInfo/new.md
 - ErrorInfo/description.md
 - 3. Configuration
 - 6. Streaming Architecture
 - 7. Tool Calling
-- MemoryLifecycleConfig/default/default.md
+- acquire.md
 - PlanRepository/delete.md
 - redact_and_omit.md
 - prompt_cache.rs
@@ -741,32 +741,32 @@
 - 9. Recall
 - build-release
 - include
-- SubAgentsConfig/default/default.md
+- TaskStore/load.md
 - ModelRouter/new.md
-- call_tool.md
-- panic_to_provider_error.md
-- run_and_capture_stdout
-- CrabraceIntegration/new.md
-- test_update_result_success.md
+- .from_gemini_response
+- a_server_without_template_caps_knows_nothing.md
+- gemini_role.md
+- format_hermes_tools.md
+- allow_all_never_confers_trust.md
 - send_request.md
 - extract/check.md
 - summary.md
 - warning.md
-- ModelRecorder/provider/complete.md
+- is_permitted.md
 - 17. Development Lifecycle and Implementation Plan
 - 4. Strata API Integration
 - 11. Embeddings (Phase 2)
 - 13. Lifecycle and path-scoped memories (Phase 4)
 - 18. Testing
 - tool_instructions_block.md
-- complexity_stars.md
+- format_param_count.md
 - anthropic/test_context_window.md
 - anthropic/test_supported_models.md
 - test_task_failure.md
-- advance.md
-- detect_hardware
+- DoctorStatus
+- App
 - should_extract.md
-- plan_mode_shows_empty_state_without_a_plan.md
+- open_skills.md
 - keyword_score.md
 - passes_floor.md
 - recency.md
@@ -774,21 +774,35 @@
 - test_error_info_with_retry.md
 - color.md
 - hints_skip_tools_that_are_not_available.md
-- Captured
+- main.rs
 - 12. Observability
 - 5. Request Construction and Context
 - 8. Error Handling
 - 9. Cancellation and Lifecycle
 - 14. Security and privacy
 - create-release
-- AllowToolRule
-- hardware_fit
+- Verification
+- HardwareFit
 - 2. Baseline: Existing Systems
 - Appendix C — References
 - 10. Model-facing tools
 - 6. Data model
 - publish-crate
 - 15. CLI and TUI
+- default_connect_seconds.md
+- default_headers_seconds.md
+- deserialize_optional_seconds.md
+- validation_rejects_bad_names_and_endpoints.md
+- prune_embeddings_except.md
+- list_skills_deduplicates_same_name_across_roots.md
+- list_skills_discovers_legacy_flat_md_files.md
+- list_skills_discovers_project_local_skills_with_frontmatter.md
+- SkillTool/tool/validate_input.md
+- llama_cpp_download_progress_shows_status_and_bar.md
+- model_download_deleting_shows_status.md
+- fts_hits.md
+- long_term_memory_tables_exist.md
+- base_url_is_accepted_as_an_alias_of_endpoint.md
 - detects_authorization_and_cookie_headers.md
 - only_the_rule_name_is_returned.md
 - crustly
@@ -797,116 +811,112 @@
 1. `Functions` - 2265 edges
 2. `Classes` - 323 edges
 3. `App` - 143 edges
-4. `Modules` - 126 edges
-5. `LLMRequest` - 125 edges
+4. `LLMRequest` - 128 edges
+5. `Modules` - 126 edges
 6. `MemoryStore` - 114 edges
 7. `test_app()` - 104 edges
 8. `ToolExecutionContext` - 96 edges
-9. `AgentService` - 92 edges
-10. `Provider` - 91 edges
+9. `AgentService` - 93 edges
+10. `Provider` - 92 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `pipeline_consults_everyone_and_the_first_decision_wins()` --references--> `Fixed`  [INFERRED]
   src/llm/agent/middleware.rs → CHANGELOG.md
+- `invalid_instance_configuration_is_refused()` --calls--> `create_named_provider()`  [INFERRED]
+  tests/openai_compatible_test.rs → src/llm/provider/factory.rs
 - `identify_gives_the_same_project_for_the_same_directory()` --calls--> `identify()`  [INFERRED]
   tests/memory_acceptance_test.rs → src/memory/project.rs
 - `a_submodule_is_its_own_project_not_its_superprojects()` --calls--> `identify()`  [INFERRED]
   tests/memory_minor_fixes_test.rs → src/memory/project.rs
-- `the_embeddings_settings_build_the_right_provider_or_none()` --calls--> `embedder_from_config()`  [INFERRED]
-  tests/memory_semantic_test.rs → src/memory/mod.rs
-- `run()` --calls--> `token_count()`  [INFERRED]
-  tests/memory_benchmark_test.rs → src/llm/agent/context.rs
+- `removing_a_bullet_keeps_the_crlf_endings_of_the_other_lines()` --calls--> `remove_bullets()`  [INFERRED]
+  tests/memory_minor_fixes_test.rs → src/memory/transfer.rs
 
 ## Import Cycles
 - 1-file cycle: `src/config/mod.rs -> src/config/mod.rs`
 - 2-file cycle: `src/config/crabrace.rs -> src/config/mod.rs -> src/config/crabrace.rs`
 - 2-file cycle: `src/config/mod.rs -> src/config/openai_compatible.rs -> src/config/mod.rs`
 - 2-file cycle: `src/config/mod.rs -> src/config/secrets.rs -> src/config/mod.rs`
-- 2-file cycle: `src/config/mod.rs -> src/config/update.rs -> src/config/mod.rs`
 - 2-file cycle: `src/config/credentials.rs -> src/config/mod.rs -> src/config/credentials.rs`
+- 2-file cycle: `src/tui/app.rs -> src/tui/mod.rs -> src/tui/app.rs`
 - 2-file cycle: `src/memory/mod.rs -> src/memory/model.rs -> src/memory/mod.rs`
 - 2-file cycle: `src/memory/mod.rs -> src/memory/project.rs -> src/memory/mod.rs`
 - 2-file cycle: `src/memory/mod.rs -> src/memory/recall.rs -> src/memory/mod.rs`
 - 2-file cycle: `src/llm/provider/factory.rs -> src/llm/provider/mod.rs -> src/llm/provider/factory.rs`
-- 2-file cycle: `src/db/mod.rs -> src/db/retry.rs -> src/db/mod.rs`
-- 2-file cycle: `src/db/mod.rs -> src/db/models.rs -> src/db/mod.rs`
-- 2-file cycle: `src/llm/tools/file_read_cache.rs -> src/llm/tools/mod.rs -> src/llm/tools/file_read_cache.rs`
-- 2-file cycle: `src/services/message.rs -> src/services/mod.rs -> src/services/message.rs`
-- 2-file cycle: `src/services/mod.rs -> src/services/plan.rs -> src/services/mod.rs`
-- 2-file cycle: `src/services/mod.rs -> src/services/session.rs -> src/services/mod.rs`
-- 2-file cycle: `src/llm/provider/anthropic.rs -> src/llm/provider/mod.rs -> src/llm/provider/anthropic.rs`
-- 2-file cycle: `src/llm/provider/error.rs -> src/llm/provider/mod.rs -> src/llm/provider/error.rs`
 - 2-file cycle: `src/llm/provider/mod.rs -> src/llm/provider/ollama.rs -> src/llm/provider/mod.rs`
 - 2-file cycle: `src/llm/provider/mod.rs -> src/llm/provider/openai.rs -> src/llm/provider/mod.rs`
+- 2-file cycle: `src/llm/provider/mod.rs -> src/llm/provider/qwen.rs -> src/llm/provider/mod.rs`
+- 2-file cycle: `src/llm/provider/mod.rs -> src/llm/provider/types.rs -> src/llm/provider/mod.rs`
+- 2-file cycle: `src/db/mod.rs -> src/db/models.rs -> src/db/mod.rs`
+- 2-file cycle: `src/db/mod.rs -> src/db/retry.rs -> src/db/mod.rs`
+- 2-file cycle: `src/db/repository/file.rs -> src/db/repository/mod.rs -> src/db/repository/file.rs`
+- 2-file cycle: `src/db/repository/message.rs -> src/db/repository/mod.rs -> src/db/repository/message.rs`
+- 2-file cycle: `src/services/file.rs -> src/services/mod.rs -> src/services/file.rs`
+- 2-file cycle: `src/llm/tools/error.rs -> src/llm/tools/mod.rs -> src/llm/tools/error.rs`
 
 ## Hyperedges (group relationships)
 - **Crustly TUI Screenshot Gallery** — docs_screenshots_main_screen_chat_interface, docs_screenshots_deeply_analyse_deep_code_analysis, docs_screenshots_thinking_mode_thinking_indicator, docs_screenshots_help_screnn_help_screen, docs_screenshots_screenshot_2025_11_23_002028_lm_studio_session [INFERRED 0.90]
 
-## Communities (807 total, 196 thin omitted)
+## Communities (821 total, 206 thin omitted)
 
 ### Community 0 - "FileService"
-Cohesion: 0.21
-Nodes (13): create_test_service(), FileService, test_count_files_in_session(), test_delete_file(), test_delete_files_for_session(), test_find_file_by_path(), test_get_file(), test_get_files_with_content() (+5 more)
+Cohesion: 0.13
+Nodes (17): File, FileRepository, test_file_crud(), test_file_list_by_session(), create_test_service(), FileService, test_count_files_in_session(), test_delete_file() (+9 more)
 
-### Community 1 - "SessionRepository"
-Cohesion: 0.32
-Nodes (3): SessionRepository, test_session_archive(), test_session_crud()
+### Community 1 - "sanitized.md"
+Cohesion: 0.03
+Nodes (46): Called by, Signature, Called by, Signature, Called by, Signature, Called by, Signature (+38 more)
 
-### Community 2 - "LLMResponse"
+### Community 2 - "fetch.md"
 Cohesion: 0.05
-Nodes (26): drain_stream_assembles_anthropic_tool_input_from_json_deltas(), drain_stream_to_response(), drain_stream_to_response_carries_perf_metrics_through(), final_text_falls_back_to_thinking_when_there_is_no_visible_text(), final_text_of_an_empty_response_is_empty(), final_text_prefers_visible_text_and_keeps_thinking_separate(), FinalText, interrupted() (+18 more)
+Nodes (29): Called by, Calls, Signature, Called by, Calls, Signature, Calls, Signature (+21 more)
 
 ### Community 3 - "events.rs"
 Cohesion: 0.08
 Nodes (44): a_crlf_pair_is_one_line_break(), a_single_key_stays_a_key(), bracketed_pastes_and_resizes_keep_their_order(), coalesce_input(), flush_run(), is_approve(), is_cancel(), is_clear_session() (+36 more)
 
 ### Community 4 - "openai.rs"
-Cohesion: 0.07
-Nodes (62): a_native_call_is_never_doubled_by_recovery(), a_printed_call_is_recovered_from_a_complete_reply(), a_printed_call_is_recovered_from_the_stream(), a_reply_without_timings_has_no_perf_metrics(), a_streamed_call_without_an_id_is_kept(), DEFAULT_CONNECT_TIMEOUT, DEFAULT_OPENAI_API_URL, DEFAULT_POOL_IDLE_TIMEOUT (+54 more)
+Cohesion: 0.08
+Nodes (56): a_native_call_is_never_doubled_by_recovery(), a_printed_call_is_recovered_from_a_complete_reply(), a_printed_call_is_recovered_from_the_stream(), a_reply_without_timings_has_no_perf_metrics(), a_streamed_call_without_an_id_is_kept(), default_auth_style_still_sends_bearer(), DEFAULT_CONNECT_TIMEOUT, DEFAULT_OPENAI_API_URL (+48 more)
 
 ### Community 5 - "ollama.rs"
-Cohesion: 0.10
-Nodes (17): collect_tool_calls(), DEFAULT_NUM_CTX, DEFAULT_OLLAMA_HOST, map_ollama_error(), model_not_found_error_is_unwrapped_and_actionable(), perf_metrics_from_final_data(), stop_reason_for(), stream_without_tool_calls_ends_the_turn() (+9 more)
+Cohesion: 0.06
+Nodes (43): bash_tool(), collect_tool_calls(), DEFAULT_NUM_CTX, DEFAULT_OLLAMA_HOST, fenced_call_in_prose_becomes_a_tool_use_block(), from_ollama_response_extracts_tool_calls(), from_ollama_response_falls_back_to_think_tags(), from_ollama_response_plain_text_with_final_data() (+35 more)
 
 ### Community 6 - "Provider"
-Cohesion: 0.06
-Nodes (45): QwenProviderConfig, a_cloud_key_is_not_sent_in_clear_text_to_another_machine(), absent_llama_cpp_config_does_not_affect_resolution(), BaseUrlKey, None, Send, Withheld, configure_openai() (+37 more)
+Cohesion: 0.04
+Nodes (61): build_memory_store(), cmd_autoplan(), cmd_chat(), cmd_run(), configure_agent(), configure_agent_loop(), connect_configured_mcp_servers(), describe_context_usage() (+53 more)
 
 ### Community 7 - "render.rs"
-Cohesion: 0.07
-Nodes (54): a_new_session_costs_zero_not_minus_zero(), an_empty_chat_shows_ferris_and_a_welcome(), approval_dialog_details_view_shows_pretty_printed_json(), approval_dialog_shows_tool_name_capabilities_and_summarized_params(), assistant_message(), chat_block(), chat_follows_the_end_of_a_reply_whose_paragraphs_wrap(), chat_input_renders_textarea_contents_and_hint() (+46 more)
+Cohesion: 0.08
+Nodes (52): a_new_session_costs_zero_not_minus_zero(), an_empty_chat_shows_ferris_and_a_welcome(), approval_dialog_details_view_shows_pretty_printed_json(), approval_dialog_shows_tool_name_capabilities_and_summarized_params(), assistant_message(), chat_follows_the_end_of_a_reply_whose_paragraphs_wrap(), chat_input_renders_textarea_contents_and_hint(), chat_message_perf_footer_reports_cold_and_warm_starts() (+44 more)
 
 ### Community 8 - "AgentContext"
 Cohesion: 0.07
 Nodes (39): AgentContext, test_add_message(), test_context_creation(), test_system_prompt(), test_token_estimation(), test_trim_to_fit(), test_usage_percentage(), test_would_exceed_limit() (+31 more)
 
-### Community 9 - "File"
-Cohesion: 0.14
-Nodes (5): SqlitePool, CompactionRecordRepository, FileRepository, test_file_crud(), test_file_list_by_session()
-
 ### Community 10 - "app.rs"
-Cohesion: 0.06
-Nodes (89): a_multi_line_paste_is_inserted_whole_without_sending(), a_paste_in_a_view_without_text_input_does_nothing(), a_paste_in_the_download_dialog_fills_its_input_with_one_line(), altgr_at_sign_is_typed_not_treated_as_the_file_picker_shortcut(), altgr_backslash_reaches_the_input(), auto_mode_defaults_to_interactive(), chat_alt_enter_inserts_newline_as_non_kitty_fallback(), chat_backspace_deletes_at_cursor_not_always_the_last_char() (+81 more)
+Cohesion: 0.07
+Nodes (83): a_multi_line_paste_is_inserted_whole_without_sending(), a_paste_in_a_view_without_text_input_does_nothing(), a_paste_in_the_download_dialog_fills_its_input_with_one_line(), altgr_at_sign_is_typed_not_treated_as_the_file_picker_shortcut(), altgr_backslash_reaches_the_input(), auto_mode_defaults_to_interactive(), chat_alt_enter_inserts_newline_as_non_kitty_fallback(), chat_backspace_deletes_at_cursor_not_always_the_last_char() (+75 more)
 
-### Community 11 - "PolicyDecision"
-Cohesion: 0.19
-Nodes (9): BashCommandAllowlist, find_active_shell_operator(), normalize_path(), PolicyDecision, Allow, Deny, Trusted, resolve_existing_prefix() (+1 more)
+### Community 11 - "OllamaStreamState/on_chunk.md"
+Cohesion: 0.08
+Nodes (26): Calls, Signature, Called by, Signature, Calls, Signature, Called by, Calls (+18 more)
 
 ### Community 12 - "repository/plan.rs"
 Cohesion: 0.13
 Nodes (22): create_test_plan(), PlanRepository, PlanTaskRepository, row_to_plan_task(), setup_test_db(), TaskExecState, TaskExecStateRow, test_multiple_sessions_multiple_plans() (+14 more)
 
 ### Community 13 - "SecretString"
-Cohesion: 0.07
+Cohesion: 0.08
 Nodes (11): KEYRING_SERVICE, ProviderSecrets, SecretString, test_provider_secrets_empty(), test_provider_secrets_with_keys(), test_secret_string_creation(), test_secret_string_debug(), test_secret_string_display() (+3 more)
 
 ### Community 14 - "prompt_analyzer.rs"
-Cohesion: 0.12
-Nodes (19): BASH_KEYWORDS, EDIT_FILE_KEYWORDS, FAST_KEYWORDS, hints_skip_tools_that_are_not_available(), PLAN_KEYWORDS, POWERFUL_KEYWORDS, PromptAnalyzer, READ_FILE_KEYWORDS (+11 more)
+Cohesion: 0.07
+Nodes (34): AppMode, Chat, FilePicker, Help, LlamaCppModelPicker, Mcp, Memory, ModelDownload (+26 more)
 
 ### Community 15 - "Line"
 Cohesion: 0.14
-Nodes (24): ToolApprovalRequest, approval_dialog_area(), feature_row(), fit_scroll(), help_about(), help_chat_mode(), help_features(), help_footer() (+16 more)
+Nodes (23): ToolApprovalRequest, approval_dialog_area(), feature_row(), help_about(), help_chat_mode(), help_features(), help_footer(), help_global_commands() (+15 more)
 
 ### Community 16 - "plan_tool_security_tests.rs"
 Cohesion: 0.05
@@ -918,43 +928,43 @@ Nodes (17): find_syntax(), get_theme(), highlight_code(), is_language_supported(
 
 ### Community 18 - "task.rs"
 Cohesion: 0.07
-Nodes (26): FileLock, get_store_path(), parse_priority(), parse_status(), Task, TaskInput, TaskOperation, ClearCompleted (+18 more)
+Nodes (27): FileLock, get_store_path(), parse_priority(), parse_status(), short_id(), Task, TaskInput, TaskOperation (+19 more)
 
 ### Community 19 - "skill.rs"
 Cohesion: 0.07
 Nodes (39): frontmatter_name_matches(), list_skills(), list_skills_deduplicates_same_name_across_roots(), list_skills_discovers_legacy_flat_md_files(), list_skills_discovers_project_local_skills_with_frontmatter(), list_skills_does_not_panic_on_a_directory_with_no_skills_dir(), list_skills_falls_back_to_directory_name_without_frontmatter_name(), list_skills_includes_builtin_review_skill() (+31 more)
 
 ### Community 20 - "DocParserTool"
-Cohesion: 0.09
-Nodes (23): context_with_file(), DocParserInput, DocParserTool, DocumentMetadata, MAX_FILE_SIZE, ParsedMetadata, test_extract_html_title(), test_extract_metadata_from_core_xml() (+15 more)
+Cohesion: 0.08
+Nodes (24): Captured, context_with_file(), DocParserInput, DocParserTool, DocumentMetadata, MAX_FILE_SIZE, ParsedMetadata, test_extract_html_title() (+16 more)
 
 ### Community 21 - "todo_write.rs"
 Cohesion: 0.07
 Nodes (26): default_priority(), ReadInput, render_todos(), test_render_todos_completed(), test_render_todos_empty(), test_validate_read_action(), test_validate_write_requires_todos(), test_validate_write_with_todos() (+18 more)
 
 ### Community 22 - "powershell.rs"
-Cohesion: 0.13
-Nodes (16): DANGEROUS_PATTERNS, is_read_only_powershell(), PowerShellInput, PS_EXECUTABLE, read_only_allows_get_childitem(), read_only_allows_get_content(), read_only_allows_gt_in_string_argument(), read_only_allows_select_string() (+8 more)
+Cohesion: 0.09
+Nodes (21): DANGEROUS_PATTERNS, execute_allows_read_only_command_in_plan_mode(), execute_blocks_dangerous_command_in_read_only_mode(), is_read_only_powershell(), make_ctx(), PowerShellInput, PowerShellTool, PS_EXECUTABLE (+13 more)
 
 ### Community 23 - "provider/openai_compatible.rs"
 Cohesion: 0.05
-Nodes (76): as_positive_u32(), AuthState, Accepted, Failed, NotConfigured, NotRequired, Unknown, BEARER (+68 more)
+Nodes (78): is_valid_instance_name(), as_positive_u32(), AuthState, Accepted, Failed, NotConfigured, NotRequired, Unknown (+70 more)
 
 ### Community 24 - "ProviderError"
 Cohesion: 0.05
-Nodes (33): ErrorCategory, Authentication, Configuration, Connection, Context, HostNotAllowed, IncompleteResponse, Internal (+25 more)
+Nodes (34): InterruptedProvider, ErrorCategory, Authentication, Configuration, Connection, Context, HostNotAllowed, IncompleteResponse (+26 more)
 
 ### Community 25 - "logging.rs"
-Cohesion: 0.06
+Cohesion: 0.05
 Nodes (34): CrustlyError, Config, Database, Io, PermissionDenied, Provider, ToolExecution, ErrorCode (+26 more)
 
 ### Community 26 - "client.rs"
-Cohesion: 0.08
-Nodes (22): JsonRpcRequest, JsonRpcResponse, match_response_line(), matches_a_response_with_the_expected_id(), mcp_tool_always_requires_approval_regardless_of_empty_capabilities(), MCPClient, McpTool, missing_result_defaults_to_null() (+14 more)
+Cohesion: 0.11
+Nodes (19): JsonRpcRequest, JsonRpcResponse, match_response_line(), matches_a_response_with_the_expected_id(), mcp_tool_always_requires_approval_regardless_of_empty_capabilities(), McpTool, missing_result_defaults_to_null(), namespaced_tool_name() (+11 more)
 
 ### Community 27 - "cli/mod.rs"
-Cohesion: 0.03
-Nodes (90): a_cloud_fallback_of_a_local_provider_is_announced(), auto_mode_bypasses_approval(), auto_mode_bypasses_approval_autoplan_gates_high_risk_tools_only(), auto_mode_bypasses_approval_fullauto_bypasses_everything(), auto_mode_bypasses_approval_interactive_never_bypasses(), autoplan_prompts_for_the_registered_code_and_shell_tool_names(), autoplan_prompts_for_unlisted_tools_with_risky_capabilities(), build_approval_callback() (+82 more)
+Cohesion: 0.04
+Nodes (69): a_cloud_fallback_of_a_local_provider_is_announced(), auto_mode_bypasses_approval(), auto_mode_bypasses_approval_autoplan_gates_high_risk_tools_only(), auto_mode_bypasses_approval_fullauto_bypasses_everything(), auto_mode_bypasses_approval_interactive_never_bypasses(), autoplan_prompts_for_the_registered_code_and_shell_tool_names(), autoplan_prompts_for_unlisted_tools_with_risky_capabilities(), build_approval_callback() (+61 more)
 
 ### Community 28 - "ErrorInfo"
 Cohesion: 0.09
@@ -965,20 +975,20 @@ Cohesion: 0.07
 Nodes (43): ADD_PREFIX, apply_hunks(), apply_hunks_errors_when_context_not_found(), apply_hunks_replaces_matched_context(), apply_hunks_second_hunk_searches_after_first(), ApplyPatchInput, ApplyPatchTool, BEGIN (+35 more)
 
 ### Community 30 - "error_scenarios_test.rs"
-Cohesion: 0.12
-Nodes (14): create_error_agent(), create_test_db(), ErrorMockProvider, ErrorType, test_error_api_error(), test_error_authentication(), test_error_database_concurrent_access(), test_error_empty_message() (+6 more)
+Cohesion: 0.08
+Nodes (22): Signature, Signature, Signature, create_error_agent(), create_test_db(), ErrorMockProvider, ErrorType, ApiError (+14 more)
 
 ### Community 31 - "ollama_models.rs"
 Cohesion: 0.12
-Nodes (18): cmd_ollama(), client_for(), delete_model(), delete_model_succeeds_on_2xx(), generate_embeddings(), generate_embeddings_parses_response(), invalid_host_returns_error(), list_models() (+10 more)
+Nodes (17): cmd_ollama(), client_for(), delete_model(), delete_model_succeeds_on_2xx(), generate_embeddings(), generate_embeddings_parses_response(), invalid_host_returns_error(), list_models() (+9 more)
 
 ### Community 32 - "QwenProvider"
-Cohesion: 0.09
-Nodes (12): QwenProvider, SamplingOverrides, test_calculate_cost_cloud(), test_calculate_cost_local(), test_calculate_cost_unknown_cloud_model_returns_zero(), test_context_window(), test_custom_default_model(), test_qwen_provider_creation() (+4 more)
+Cohesion: 0.11
+Nodes (5): QwenProvider, SamplingOverrides, test_custom_default_model(), test_supported_models(), ThinkingConfig
 
 ### Community 33 - "config/mod.rs"
 Cohesion: 0.03
-Nodes (81): builtin_specs(), a_disabled_section_stays_disabled(), a_keyring_key_enables_a_provider_without_a_section(), AgentConfig, allow_bash_trusts_only_the_listed_read_only_programs(), api_key(), Config, config_file() (+73 more)
+Nodes (86): builtin_specs(), a_disabled_section_stays_disabled(), a_keyring_key_enables_a_provider_without_a_section(), AgentConfig, allow_bash_trusts_only_the_listed_read_only_programs(), api_key(), config_file(), DatabaseConfig (+78 more)
 
 ### Community 34 - "Functions"
 Cohesion: 0.00
@@ -989,47 +999,47 @@ Cohesion: 0.17
 Nodes (12): create_test_agent(), create_test_db(), MockProvider, test_config_loading(), test_database_persistence(), test_end_to_end_cost_tracking(), test_end_to_end_error_handling(), test_end_to_end_multi_turn_conversation() (+4 more)
 
 ### Community 36 - "agent/budget.md"
-Cohesion: 0.02
-Nodes (107): Called by, Calls, Signature, Called by, Calls, Signature, Signature, Calls (+99 more)
+Cohesion: 0.01
+Nodes (146): Signature, Signature, Signature, Signature, Signature, Calls, Signature, Called by (+138 more)
 
 ### Community 37 - "ContextStore"
 Cohesion: 0.11
 Nodes (14): ContextEntry, ContextInput, ContextOperation, AddDecision, AddFact, Clear, Delete, Get (+6 more)
 
 ### Community 38 - "StreamingMockProvider"
-Cohesion: 0.15
-Nodes (11): StreamingMockProvider, test_provider_supports_streaming(), test_streaming_basic(), test_streaming_content_accumulation(), test_streaming_empty_response(), test_streaming_error_handling(), test_streaming_multiple_chunks(), test_streaming_request_builder() (+3 more)
+Cohesion: 0.14
+Nodes (11): Signature, StreamingMockProvider, test_provider_supports_streaming(), test_streaming_basic(), test_streaming_content_accumulation(), test_streaming_empty_response(), test_streaming_error_handling(), test_streaming_multiple_chunks() (+3 more)
 
 ### Community 39 - "AnthropicProvider"
 Cohesion: 0.07
-Nodes (20): ANTHROPIC_API_URL, ANTHROPIC_VERSION, AnthropicError, AnthropicErrorDetail, AnthropicProvider, AnthropicRequest, DEFAULT_CONNECT_TIMEOUT, DEFAULT_POOL_IDLE_TIMEOUT (+12 more)
+Nodes (22): ANTHROPIC_API_URL, ANTHROPIC_VERSION, AnthropicError, AnthropicErrorDetail, AnthropicProvider, AnthropicRequest, AnthropicResponse, AnthropicTokenUsage (+14 more)
 
 ### Community 40 - "types.rs"
 Cohesion: 0.06
-Nodes (27): AnthropicResponse, AnthropicTokenUsage, extract_think_tags(), extract_think_tags_multiple_blocks(), extract_think_tags_no_tags(), extract_think_tags_only_block(), extract_think_tags_single_block(), extract_think_tags_unclosed() (+19 more)
+Nodes (31): extract_think_tags(), extract_think_tags_multiple_blocks(), extract_think_tags_no_tags(), extract_think_tags_only_block(), extract_think_tags_single_block(), extract_think_tags_unclosed(), Message, MessageDelta (+23 more)
 
-### Community 41 - "ToolExecutionContext"
-Cohesion: 0.03
-Nodes (31): BigOutputTool, CountingTool, MockTool, NamedTool, StrictTool, WritingTool, CodeExecInput, CodeExecTool (+23 more)
+### Community 41 - "Value"
+Cohesion: 0.05
+Nodes (6): BigOutputTool, CountingTool, MockTool, NamedTool, StrictTool, WritingTool
 
 ### Community 42 - "ToolResult"
 Cohesion: 0.04
-Nodes (51): AgentProfileConfig, AgentProfile, builtin_profiles(), configuration_overrides_fields_and_adds_profiles(), DEFAULT_PROFILE, names(), resolve_profiles(), the_built_in_profiles_exist_and_explorers_cannot_write() (+43 more)
+Nodes (47): AgentProfileConfig, AgentProfile, builtin_profiles(), configuration_overrides_fields_and_adds_profiles(), DEFAULT_PROFILE, names(), resolve_profiles(), the_built_in_profiles_exist_and_explorers_cannot_write() (+39 more)
 
 ### Community 43 - "db/mod.rs"
-Cohesion: 0.07
-Nodes (23): App, bundled_sqlite_supports_fts5_secure_delete(), deleting_a_session_cascades_to_its_messages(), foreign_keys_are_enforced(), migrating_from_pre_modernization_schema_preserves_existing_messages(), other_line_endings(), reconcile_line_endings(), test_connect_in_memory() (+15 more)
+Cohesion: 0.11
+Nodes (21): bundled_sqlite_supports_fts5_secure_delete(), deleting_a_session_cascades_to_its_messages(), foreign_keys_are_enforced(), migrating_from_pre_modernization_schema_preserves_existing_messages(), other_line_endings(), reconcile_line_endings(), test_connect_in_memory(), tilde_in_the_database_path_is_expanded_to_home() (+13 more)
 
 ### Community 44 - "App"
 Cohesion: 0.04
-Nodes (10): McpServerStatus, App, app_with_extraction(), chat_input_text_is_not_underlined(), episodes(), first_line(), plain_textarea(), plural() (+2 more)
+Nodes (15): McpServerStatus, App, first_line(), mcp_view_esc_returns_to_chat(), mcp_view_up_down_navigation_clamps_at_bounds(), plural(), provider_switch_esc_returns_to_chat(), provider_switch_up_down_navigation_clamps_at_bounds() (+7 more)
 
 ### Community 45 - "register_project.md"
-Cohesion: 0.03
-Nodes (91): Called by, Signature, Called by, Signature, Called by, Signature, Called by, Calls (+83 more)
+Cohesion: 0.02
+Nodes (110): Signature, Signature, Called by, Signature, Called by, Signature, Called by, Signature (+102 more)
 
 ### Community 46 - "ToolResultCache"
-Cohesion: 0.21
+Cohesion: 0.18
 Nodes (10): cache_expires_after_ttl(), cache_hit_returns_same_result(), CacheEntry, CacheKey, invalidate_matching_drops_selected_tools_and_keeps_others(), ToolResultCache, ToolTtlConfig, ttl_config_follows_the_tool_cache_section() (+2 more)
 
 ### Community 47 - "MessageService"
@@ -1037,32 +1047,32 @@ Cohesion: 0.20
 Nodes (15): create_test_service(), create_then_update_survives_a_file_backed_wal_pool(), MessageService, test_calculate_totals(), test_count_messages_in_session(), test_create_message(), test_delete_message(), test_delete_messages_for_session() (+7 more)
 
 ### Community 48 - ".from_qwen_response"
-Cohesion: 0.12
-Nodes (14): test_clean_incomplete_markers(), test_from_qwen_response_detects_bare_json_call_mixed_with_hermes_call(), test_from_qwen_response_drops_truncated_trailing_hermes_tag_from_display(), test_from_qwen_response_openai_parser_still_detects_fallback_json(), test_from_qwen_response_stray_closing_tag_before_real_call_does_not_loop_forever(), test_from_qwen_response_uses_fallback_when_no_hermes_tags(), test_multiple_native_qwen_tool_calls(), test_native_qwen_parser_configuration() (+6 more)
+Cohesion: 0.15
+Nodes (16): test_clean_incomplete_markers(), test_from_qwen_response_detects_bare_json_call_mixed_with_hermes_call(), test_from_qwen_response_drops_truncated_trailing_hermes_tag_from_display(), test_from_qwen_response_openai_parser_still_detects_fallback_json(), test_from_qwen_response_stray_closing_tag_before_real_call_does_not_loop_forever(), test_from_qwen_response_uses_fallback_when_no_hermes_tags(), test_hermes_json_missing_required_fields_is_skipped(), test_hermes_malformed_json_is_skipped_without_panicking() (+8 more)
 
 ### Community 50 - "retry_with_backoff"
 Cohesion: 0.20
 Nodes (13): extract_retry_after(), parse_retry_seconds(), retry_with_backoff(), RetryConfig, test_calculate_delay(), test_extract_retry_after(), test_parse_retry_seconds(), test_retry_config_defaults() (+5 more)
 
 ### Community 51 - "bash.rs"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (22): bash_runs_posix_in_the_requested_working_directory(), BashInput, BashTool, is_read_only_command(), MAX_TIMEOUT_OVERRIDE_MS, read_only_mode_allows_simple_safe_commands(), read_only_mode_rejects_chained_destructive_commands(), read_only_mode_rejects_git_config() (+14 more)
 
 ### Community 52 - "ssrf_guard.rs"
-Cohesion: 0.18
-Nodes (11): allows_public_addresses(), blocks_carrier_grade_nat_range(), blocks_cloud_metadata_link_local(), blocks_ipv4_mapped_blocked_address(), blocks_ipv6_unique_local_and_link_local(), blocks_loopback(), blocks_rfc1918_private_ranges(), is_blocked_ip() (+3 more)
+Cohesion: 0.07
+Nodes (22): execute_denies_cloud_metadata_endpoint(), execute_denies_loopback_address(), HttpClientTool, HttpInput, parse_method(), allows_public_addresses(), blocks_carrier_grade_nat_range(), blocks_cloud_metadata_link_local() (+14 more)
 
 ### Community 53 - "PlanService"
-Cohesion: 0.13
-Nodes (15): PlanDocument, create_test_plan(), PlanService, setup_test_service(), test_service_atomic_json_write(), test_service_create_and_find(), test_service_delete(), test_service_export_import_roundtrip() (+7 more)
+Cohesion: 0.20
+Nodes (14): create_test_plan(), PlanService, setup_test_service(), test_service_atomic_json_write(), test_service_create_and_find(), test_service_delete(), test_service_export_import_roundtrip(), test_service_export_to_json() (+6 more)
 
 ### Community 54 - "Classes"
 Cohesion: 0.01
 Nodes (323): AgentContext, AgentError, AgentInput, AgentManifest, AgentResponse, AgentService, AgentServiceLauncher, AgentStreamResponse (+315 more)
 
-### Community 55 - "WebFetchTool"
-Cohesion: 0.20
-Nodes (3): test_validate_input_accepts_https(), test_validate_input_rejects_non_http(), WebFetchTool
+### Community 55 - "transfer.rs"
+Cohesion: 0.12
+Nodes (32): a_file_without_the_section_is_unchanged(), backup_stamp(), backup_stamps_sort_by_time(), export(), EXPORT_VERSION, ExportedMemory, ExportFile, ExportScope (+24 more)
 
 ### Community 56 - "🚀 **Core Coding Features**"
 Cohesion: 0.08
@@ -1073,56 +1083,56 @@ Cohesion: 0.40
 Nodes (5): SQLx Database Library, JSON-to-Database Plan Storage Migration, PlanService, .crustly_plan.json State File, Plan Mode Sequential Task Execution
 
 ### Community 58 - "middleware.md"
-Cohesion: 0.02
-Nodes (103): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+95 more)
+Cohesion: 0.01
+Nodes (108): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+100 more)
 
 ### Community 59 - "send_message_with_tools_inner.md"
-Cohesion: 0.03
-Nodes (59): Calls, Signature, Called by, Calls, Signature, Signature, Called by, Calls (+51 more)
+Cohesion: 0.04
+Nodes (45): Signature, Called by, Calls, Signature, Called by, Calls, Signature, Called by (+37 more)
 
 ### Community 60 - "memory_semantic_test.md"
 Cohesion: 0.04
-Nodes (56): Called by, Calls, Signature, Called by, Calls, Signature, Calls, Signature (+48 more)
+Nodes (51): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+43 more)
 
 ### Community 61 - "provider/openai_compatible.md"
-Cohesion: 0.02
-Nodes (82): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+74 more)
+Cohesion: 0.01
+Nodes (114): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+106 more)
 
 ### Community 62 - "crabrace.rs"
-Cohesion: 0.12
-Nodes (13): CrabraceConfig, CrabraceIntegration, default_auto_update(), default_base_url(), default_enabled(), default_update_interval(), test_create_integration(), test_default_config() (+5 more)
+Cohesion: 0.22
+Nodes (9): CrabraceConfig, CrabraceIntegration, default_auto_update(), default_base_url(), default_enabled(), default_update_interval(), test_create_integration(), test_default_config() (+1 more)
 
 ### Community 63 - "Database"
-Cohesion: 0.12
-Nodes (22): Signature, Signature, MemoryConfig, Database, open(), a_year_unused_fact_is_listed_for_review_and_never_archived(), an_expired_memory_is_archived_on_apply_and_only_reported_before(), episodes_archived_by_the_same_run_do_not_feed_a_lesson() (+14 more)
+Cohesion: 0.09
+Nodes (33): MemoryConfig, Database, id_for_root(), anchors_are_replaced_listed_and_deleted_with_their_memory(), anchors_of_archived_memories_are_not_listed_for_the_project(), at(), save(), setup() (+25 more)
 
-### Community 64 - "MessageRepository"
-Cohesion: 0.30
-Nodes (3): MessageRepository, test_message_crud(), test_message_list_by_session()
+### Community 64 - "SessionRepository"
+Cohesion: 0.11
+Nodes (8): MessageRepository, test_message_crud(), test_message_list_by_session(), Repository, SessionListOptions, SessionRepository, test_session_archive(), test_session_crud()
 
 ### Community 65 - "notebook.rs"
 Cohesion: 0.12
 Nodes (12): Cell, minimal_notebook_json(), Notebook, NotebookEditTool, NotebookInput, NotebookOperation, AddCell, ClearOutputs (+4 more)
 
-### Community 66 - "tools/mod.rs"
-Cohesion: 0.04
-Nodes (50): Result, test_tool_error_display(), ToolError, ApprovalRequired, Execution, FileNotFound, Internal, InvalidInput (+42 more)
+### Community 66 - "ToolError"
+Cohesion: 0.08
+Nodes (26): Result, test_tool_error_display(), ToolError, ApprovalRequired, Execution, FileNotFound, Internal, InvalidInput (+18 more)
 
 ### Community 67 - "02-architecture.md"
 Cohesion: 0.08
 Nodes (24): 10. Le Router, 11. Experts spécialisés, 12. Paramètres actifs, 13. Impact sur Ollama, 14. KV Cache, 15. Impact du contexte sur la mémoire, 16. Architecture et RTX 3060, 17. Recommandation Crustly (+16 more)
 
-### Community 68 - "http.rs"
-Cohesion: 0.15
-Nodes (5): execute_denies_cloud_metadata_endpoint(), execute_denies_loopback_address(), HttpClientTool, HttpInput, parse_method()
+### Community 68 - "dashscope_intl.md"
+Cohesion: 0.06
+Nodes (23): Calls, Signature, Called by, Calls, Signature, Called by, Signature, Called by (+15 more)
 
-### Community 69 - "AskUserTool"
-Cohesion: 0.19
-Nodes (6): AskUserInput, AskUserTool, test_auto_approve_returns_placeholder(), test_validate_empty_question(), test_validate_valid_question(), test_validate_with_context()
+### Community 69 - "tools/trait.md"
+Cohesion: 0.06
+Nodes (20): Signature, Signature, Signature, Signature, Signature, Signature, Called by, Calls (+12 more)
 
-### Community 70 - "Serialize"
-Cohesion: 0.08
-Nodes (15): all_tiers_resolve_to_non_empty_model(), ModelRouter, ModelTier, Balanced, Fast, Powerful, thinking_budget_by_tier(), token_limits_ordered_correctly() (+7 more)
+### Community 70 - "ToolCapability"
+Cohesion: 0.04
+Nodes (27): AskUserInput, AskUserTool, test_auto_approve_returns_placeholder(), test_validate_empty_question(), test_validate_valid_question(), test_validate_with_context(), CodeExecInput, CodeExecTool (+19 more)
 
 ### Community 71 - "Testing Crustly with Ornith-1.0 9B (`ornith:9b`)"
 Cohesion: 0.09
@@ -1138,23 +1148,23 @@ Nodes (27): 10. MoE et raisonnement, 11. Différence Dense vs MoE, 12. Impact su
 
 ### Community 74 - "openai_compatible_test.md"
 Cohesion: 0.03
-Nodes (78): Signature, Signature, Signature, Signature, Called by, Calls, Signature, Calls (+70 more)
+Nodes (98): Called by, Calls, Signature, Called by, Calls, Signature, Calls, Signature (+90 more)
 
 ### Community 75 - "qwen.rs"
-Cohesion: 0.08
-Nodes (36): DASHSCOPE_CN_URL, DASHSCOPE_INTL_URL, DEFAULT_CONNECT_TIMEOUT, DEFAULT_POOL_IDLE_TIMEOUT, DEFAULT_TIMEOUT, find_after(), find_after_ignores_a_match_before_start(), find_after_returns_an_absolute_offset_not_a_relative_one() (+28 more)
+Cohesion: 0.09
+Nodes (31): DASHSCOPE_CN_URL, DASHSCOPE_INTL_URL, DEFAULT_CONNECT_TIMEOUT, DEFAULT_POOL_IDLE_TIMEOUT, DEFAULT_TIMEOUT, find_after(), find_after_ignores_a_match_before_start(), find_after_returns_an_absolute_offset_not_a_relative_one() (+23 more)
 
 ### Community 76 - "strata_agentic_test.md"
 Cohesion: 0.02
-Nodes (71): Signature, Signature, Signature, Signature, Signature, Signature, Called by, Signature (+63 more)
+Nodes (65): Signature, Signature, Signature, Signature, Signature, Signature, Called by, Signature (+57 more)
 
-### Community 77 - "SessionService/create_session.md"
-Cohesion: 0.03
-Nodes (66): Signature, Called by, Calls, Signature, Called by, Calls, Signature, Called by (+58 more)
+### Community 77 - "ServiceManager/context.md"
+Cohesion: 0.02
+Nodes (123): Signature, Called by, Signature, Called by, Calls, Signature, Called by, Calls (+115 more)
 
 ### Community 79 - "memory/embed.md"
 Cohesion: 0.03
-Nodes (65): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+57 more)
+Nodes (57): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+49 more)
 
 ### Community 80 - "edit.rs"
 Cohesion: 0.08
@@ -1162,7 +1172,7 @@ Nodes (31): a_replace_all_that_would_repeat_a_neighbour_is_refused(), a_replacem
 
 ### Community 81 - "functions/index.md"
 Cohesion: 0.01
-Nodes (166): Functions, Calls, Signature, Called by, Calls, Signature, Called by, Signature (+158 more)
+Nodes (176): Functions, Called by, Calls, Signature, Signature, Calls, Signature, Calls (+168 more)
 
 ### Community 85 - "subagents.md"
 Cohesion: 0.03
@@ -1170,7 +1180,7 @@ Nodes (78): Calls, Signature, Calls, Signature, Called by, Calls, Signature, Cal
 
 ### Community 86 - "PlanDocument"
 Cohesion: 0.03
-Nodes (52): AutoRunMode, AutoPlan, FullAutonomous, ExecutionSummary, InterruptedPlan, PauseReason, LoopDetected, RiskThresholdExceeded (+44 more)
+Nodes (50): AutoRunMode, AutoPlan, FullAutonomous, ExecutionSummary, InterruptedPlan, PauseReason, LoopDetected, RiskThresholdExceeded (+42 more)
 
 ### Community 87 - "🦙 Using Crustly with Ollama"
 Cohesion: 0.11
@@ -1178,27 +1188,27 @@ Nodes (19): "Connection refused" at `localhost:11434`, Increasing context window
 
 ### Community 88 - "service.rs"
 Cohesion: 0.11
-Nodes (74): a_background_sub_agent_is_collected_with_its_report(), a_cancelled_reply_keeps_its_partial_text_as_incomplete(), a_cancelled_request_stops_with_cancelled(), a_claimed_edit_that_was_not_made_is_sent_back(), a_failing_provider_falls_back_and_says_so(), a_nearly_full_window_is_cut_deeper_before_sending(), a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory(), a_refused_global_save_stores_nothing() (+66 more)
+Nodes (75): a_background_sub_agent_is_collected_with_its_report(), a_cancelled_reply_keeps_its_partial_text_as_incomplete(), a_cancelled_request_stops_with_cancelled(), a_claimed_edit_that_was_not_made_is_sent_back(), a_failing_provider_falls_back_and_says_so(), a_nearly_full_window_is_cut_deeper_before_sending(), a_refused_forget_deletes_nothing_and_the_prompt_shows_the_memory(), a_refused_global_save_stores_nothing() (+67 more)
 
-### Community 89 - "take.md"
-Cohesion: 0.03
-Nodes (65): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Signature (+57 more)
+### Community 89 - "json.md"
+Cohesion: 0.04
+Nodes (57): Calls, Signature, Called by, Signature, Calls, Signature, Called by, Signature (+49 more)
 
 ### Community 90 - "memory/model.md"
 Cohesion: 0.03
-Nodes (50): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+42 more)
+Nodes (52): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+44 more)
 
 ### Community 91 - "send_message_with_tools_inner.md"
 Cohesion: 0.03
-Nodes (52): Called by, Calls, Signature, Calls, Signature, Called by, Calls, Signature (+44 more)
+Nodes (47): Called by, Calls, Signature, Calls, Signature, Called by, Calls, Signature (+39 more)
 
 ### Community 92 - "memory/mod.rs"
 Cohesion: 0.03
-Nodes (95): MemoryEmbeddingsConfig, DEFAULT_IMPORTANCE, embedder_from_config(), EmbedderParts, KEYWORD_LIMIT, RECENT_WORK_ENTRIES, RECENT_WORK_MAX_TOKENS, ALL_CATEGORIES (+87 more)
+Nodes (67): MemoryEmbeddingsConfig, EXISTING_SHOWN, ExtractionHandle, MAX_FAILURES, MAX_TURNS_PER_RUN, actor_for(), DEFAULT_IMPORTANCE, embedder_from_config() (+59 more)
 
 ### Community 93 - "gguf_metadata.rs"
-Cohesion: 0.11
-Nodes (47): a_string_array_between_two_kv_pairs_is_skipped_correctly(), arrays_nested_past_the_depth_cap_are_rejected_without_recursing(), bits_per_weight(), clip_has_audio_encoder_true_sets_is_audio_projector(), clip_has_vision_encoder_false_does_not_set_is_vision_projector(), clip_has_vision_encoder_true_sets_is_vision_projector(), estimate_memory_bytes(), estimate_memory_bytes_covers_weights_only_when_geometry_is_missing() (+39 more)
+Cohesion: 0.06
+Nodes (70): a_string_array_between_two_kv_pairs_is_skipped_correctly(), arrays_nested_past_the_depth_cap_are_rejected_without_recursing(), bits_per_weight(), BoundedReader, BoundedReader<R>, clip_has_audio_encoder_true_sets_is_audio_projector(), clip_has_vision_encoder_false_does_not_set_is_vision_projector(), clip_has_vision_encoder_true_sets_is_vision_projector() (+62 more)
 
 ### Community 94 - "Git Commit Summary"
 Cohesion: 0.04
@@ -1218,31 +1228,31 @@ Nodes (5): get_croissant(), get_logo(), get_logo_with_version(), get_small_logo(
 
 ### Community 100 - "factory.md"
 Cohesion: 0.03
-Nodes (36): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+28 more)
+Nodes (38): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+30 more)
 
 ### Community 101 - "plan_crash_recovery_test.rs"
-Cohesion: 0.40
-Nodes (6): crash_recovery_resumes_at_correct_task(), create_plan(), create_session(), failed_task_stores_error_without_completion_timestamp(), minimal_task(), task_state_transitions_correct_order()
+Cohesion: 0.44
+Nodes (8): crash_recovery_resumes_at_correct_task(), create_plan(), create_session(), failed_task_stores_error_without_completion_timestamp(), interrupted_plan_none_when_all_done(), interrupted_plan_resumes_at_lowest_incomplete(), minimal_task(), task_state_transitions_correct_order()
 
 ### Community 102 - "AgentService"
 Cohesion: 0.05
-Nodes (19): McpExpose, Always, FullProfile, Never, ContextUsage, AgentResponse, AgentService, AgentStreamResponse (+11 more)
+Nodes (23): McpExpose, Always, FullProfile, Never, ContextUsage, AgentResponse, AgentService, AgentStreamResponse (+15 more)
 
 ### Community 103 - "Modules"
 Cohesion: 0.02
 Nodes (126): agent, agent, aliases, anthropic, app, app, apply_patch, ask_user (+118 more)
 
-### Community 104 - "ServiceManager/context.md"
-Cohesion: 0.04
-Nodes (51): Signature, Called by, Calls, Signature, Called by, Calls, Signature, Called by (+43 more)
+### Community 104 - "parse_fallback_tool_calls.md"
+Cohesion: 0.07
+Nodes (19): Called by, Signature, Called by, Signature, Called by, Calls, Signature, Calls (+11 more)
 
 ### Community 107 - "Changelog"
 Cohesion: 0.04
 Nodes (46): Also, `apply_patch` Tool, AWS Bedrock Support, Bug Fixes & Dependency Upgrades, Changelog, Claude Code / Qwen Compatibility Layer, Codebase Index, Commands (+38 more)
 
 ### Community 109 - "gemini.rs"
-Cohesion: 0.05
-Nodes (55): build_gemini_error(), DEFAULT_CONNECT_TIMEOUT, DEFAULT_GEMINI_API_URL, DEFAULT_POOL_IDLE_TIMEOUT, DEFAULT_TIMEOUT, gemini_role(), GeminiCandidate, GeminiContent (+47 more)
+Cohesion: 0.15
+Nodes (21): build_gemini_error(), DEFAULT_CONNECT_TIMEOUT, DEFAULT_GEMINI_API_URL, DEFAULT_POOL_IDLE_TIMEOUT, DEFAULT_TIMEOUT, gemini_role(), GeminiError, GeminiErrorResponse (+13 more)
 
 ### Community 112 - "Completed Milestones"
 Cohesion: 0.09
@@ -1261,20 +1271,20 @@ Cohesion: 0.04
 Nodes (40): Signature, Signature, Signature, Knowledge Base, Modules, Contains, Imports, Member of (+32 more)
 
 ### Community 122 - ".try_handle_slash_command"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (13): clear_session_is_refused_while_the_current_session_is_processing(), clear_session_proceeds_when_only_another_session_is_processing(), llama_cpp_model_header_summary_for_path(), llama_cpp_model_header_summary_for_path_degrades_cleanly_on_a_missing_file(), llama_cpp_model_header_summary_for_path_reads_a_real_header_once(), send_message_is_a_no_op_while_a_request_for_the_same_session_is_in_flight(), send_message_still_works_for_a_different_session_than_the_one_processing(), slash_review_resolves_to_the_builtin_skill() (+5 more)
 
-### Community 126 - "Database/connect.md"
-Cohesion: 0.03
-Nodes (47): Signature, Calls, Signature, Called by, Calls, Signature, Called by, Signature (+39 more)
+### Community 126 - "Decision"
+Cohesion: 0.16
+Nodes (13): Fixed, Decision, Continue, Finish, Nudge, EditClaimGuard, finish_at_limit(), Limits (+5 more)
 
 ### Community 128 - "runtime_metrics.md"
 Cohesion: 0.04
-Nodes (46): Signature, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+38 more)
+Nodes (43): Signature, Signature, Called by, Calls, Signature, Calls, Signature, Calls (+35 more)
 
 ### Community 132 - "provider/sse.md"
 Cohesion: 0.04
-Nodes (45): Signature, Signature, Called by, Calls, Signature, Calls, Signature, Calls (+37 more)
+Nodes (48): Signature, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+40 more)
 
 ### Community 136 - "gemma-4-26b-a4b/README.md"
 Cohesion: 0.12
@@ -1289,12 +1299,12 @@ Cohesion: 0.13
 Nodes (14): Configuration 1: LM Studio (Windows), Configuration 2: Ollama (Linux), Configuration 3: Cloud API (Anthropic), Configuration 4: Multiple Providers (Hybrid), Configuration File Locations, Configuration Tips, Creating Your Local Configuration File, Example Configurations for Different Setups (+6 more)
 
 ### Community 139 - ".local"
-Cohesion: 0.15
-Nodes (14): test_hermes_json_missing_required_fields_is_skipped(), test_hermes_malformed_json_is_skipped_without_panicking(), test_hermes_tool_call_parsing(), test_hermes_tools_format(), test_local_provider_creation(), test_multiple_hermes_tool_calls(), test_native_qwen_result_format(), test_native_qwen_tools_format() (+6 more)
+Cohesion: 0.17
+Nodes (7): test_hermes_tools_format(), test_native_qwen_tools_format(), test_sampling_defaults_qwen25_coder_local(), test_sampling_defaults_qwen3_non_thinking(), test_sampling_defaults_unrecognized_model_name_is_conservative(), test_sampling_explicit_request_top_p_wins(), test_text_sent_with_tool_results_follows_them()
 
 ### Community 140 - "gemini.md"
 Cohesion: 0.02
-Nodes (87): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+79 more)
+Nodes (67): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+59 more)
 
 ### Community 141 - "💡 Best Practices for Using Crustly"
 Cohesion: 0.14
@@ -1302,7 +1312,7 @@ Nodes (13): 1. **Codebase Exploration**, 2. **Deep Code Analysis**, 3. **Bug Inv
 
 ### Community 142 - "registry.md"
 Cohesion: 0.02
-Nodes (97): Calls, Signature, Called by, Calls, Signature, Calls, Signature, Calls (+89 more)
+Nodes (110): Signature, Calls, Signature, Called by, Calls, Calls, Signature, Signature (+102 more)
 
 ### Community 143 - "07-thinking-mode.md"
 Cohesion: 0.15
@@ -1318,7 +1328,7 @@ Nodes (15): CLI Commands, Configuration System, Cost & Token Tracking, Currently
 
 ### Community 146 - "services/message.md"
 Cohesion: 0.02
-Nodes (86): Signature, Called by, Calls, Signature, Called by, Signature, Called by, Calls (+78 more)
+Nodes (96): Signature, Called by, Signature, Calls, Signature, Called by, Calls, Signature (+88 more)
 
 ### Community 147 - "ContextBudget"
 Cohesion: 0.08
@@ -1330,23 +1340,23 @@ Nodes (32): 0001. Record architecture decisions, Consequences, Context, Decision
 
 ### Community 149 - "openai_compatible_test.rs"
 Cohesion: 0.13
-Nodes (58): ac01_legacy_v1_base_url_reaches_chat_completions_with_its_key(), ac04_bearer_header_only_with_a_key(), ac05_first_text_arrives_before_completion(), ac05_streaming_reply_is_decoded_incrementally(), ac06_keep_alives_reset_the_idle_timer_and_a_stall_times_out(), ac07_duplicate_ids_and_nameless_calls_are_refused(), ac07_invalid_arguments_stay_invalid_and_missing_ids_are_filled(), ac07_tool_calls_are_assembled_from_fragments() (+50 more)
+Nodes (59): ac01_legacy_v1_base_url_reaches_chat_completions_with_its_key(), ac04_bearer_header_only_with_a_key(), ac05_first_text_arrives_before_completion(), ac05_streaming_reply_is_decoded_incrementally(), ac06_keep_alives_reset_the_idle_timer_and_a_stall_times_out(), ac07_duplicate_ids_and_nameless_calls_are_refused(), ac07_invalid_arguments_stay_invalid_and_missing_ids_are_filled(), ac07_tool_calls_are_assembled_from_fragments() (+51 more)
 
 ### Community 150 - "Dependencies (by category, from Cargo.toml)"
 Cohesion: 0.08
 Nodes (23): Async Runtime, CLI Framework, Concurrent Data Structures, Configuration, Crate, Database, Dependencies (by category, from Cargo.toml), Document Parsing (+15 more)
 
 ### Community 151 - "middleware.rs"
-Cohesion: 0.07
-Nodes (44): Fixed, a_change_is_claimed_in_the_first_person_or_passively_about_a_file(), a_claim_after_a_real_change_is_accepted(), a_claimed_change_with_no_change_is_sent_back_once(), an_answer_that_claims_nothing_is_accepted(), answer(), call(), claims_a_change() (+36 more)
+Cohesion: 0.11
+Nodes (27): a_change_is_claimed_in_the_first_person_or_passively_about_a_file(), a_claim_after_a_real_change_is_accepted(), a_claimed_change_with_no_change_is_sent_back_once(), an_answer_that_claims_nothing_is_accepted(), answer(), call(), claims_a_change(), FILE_EDIT_TOOLS (+19 more)
 
-### Community 152 - "SessionService/new.md"
-Cohesion: 0.02
-Nodes (90): Signature, Called by, Calls, Signature, Called by, Signature, Called by, Calls (+82 more)
+### Community 152 - "integration_test.md"
+Cohesion: 0.05
+Nodes (30): Signature, Called by, Calls, Signature, Calls, Signature, Calls, Signature (+22 more)
 
 ### Community 153 - ".stream"
-Cohesion: 0.31
-Nodes (3): mock_sse_server(), stream_assembles_openai_style_tool_call_across_sse_chunks(), stream_skips_malformed_sse_chunk_and_continues()
+Cohesion: 0.22
+Nodes (9): llm_response_to_stream_events(), mock_sse_server(), stream_assembles_openai_style_tool_call_across_sse_chunks(), stream_events_from_buffered_content(), stream_skips_malformed_sse_chunk_and_continues(), streaming_assembles_hermes_tool_call_from_buffered_text(), streaming_plain_text_roundtrips_without_tool_calls(), test_tool_call_index_in_bounds() (+1 more)
 
 ### Community 154 - "20-benchmarks.md"
 Cohesion: 0.20
@@ -1361,60 +1371,60 @@ Cohesion: 0.33
 Nodes (6): Data, DevOps, Documentation, Infrastructure, Programming, Supported Tasks
 
 ### Community 159 - "openai.md"
-Cohesion: 0.03
-Nodes (35): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+27 more)
+Cohesion: 0.02
+Nodes (97): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+89 more)
 
 ### Community 160 - "powershell.md"
 Cohesion: 0.03
-Nodes (59): Signature, Signature, Calls, Signature, Calls, Signature, Called by, Calls (+51 more)
+Nodes (57): Signature, Signature, Calls, Signature, Calls, Signature, Called by, Calls (+49 more)
 
-### Community 161 - "qwen.md"
-Cohesion: 0.03
-Nodes (66): Called by, Signature, Called by, Signature, Called by, Calls, Signature, Called by (+58 more)
+### Community 161 - "QwenProvider/local.md"
+Cohesion: 0.07
+Nodes (23): Called by, Calls, Signature, Called by, Signature, Calls, Signature, Calls (+15 more)
 
 ### Community 162 - "plan_tests.md"
-Cohesion: 0.04
-Nodes (42): Calls, Signature, Called by, Calls, Signature, Calls, Signature, Calls (+34 more)
+Cohesion: 0.03
+Nodes (53): Calls, Signature, Calls, Signature, Called by, Calls, Signature, Calls (+45 more)
 
 ### Community 163 - "9. Capacités principales"
 Cohesion: 0.40
 Nodes (5): 9. Capacités principales, Compréhension de code, Debugging, Génération, Refactoring
 
 ### Community 164 - "Session"
-Cohesion: 0.12
-Nodes (19): Attachment, CompactionRecord, File, interrupted_plan_from_tasks(), Message, Plan, PlanTask, PlanTaskStatus (+11 more)
+Cohesion: 0.11
+Nodes (18): Attachment, CompactionRecord, interrupted_plan_from_tasks(), Message, Plan, PlanTask, PlanTaskStatus, Done (+10 more)
 
 ### Community 165 - "bash.md"
 Cohesion: 0.03
-Nodes (62): Signature, Signature, Calls, Signature, Called by, Signature, Signature, Called by (+54 more)
+Nodes (67): Signature, Signature, Calls, Signature, Calls, Signature, Called by, Signature (+59 more)
 
 ### Community 166 - "skill.md"
-Cohesion: 0.03
-Nodes (40): Signature, Signature, Signature, Signature, Signature, Called by, Calls, Calls (+32 more)
+Cohesion: 0.06
+Nodes (17): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+9 more)
 
 ### Community 167 - "key.md"
 Cohesion: 0.02
-Nodes (96): Calls, Signature, Calls, Signature, Called by, Signature, Called by, Signature (+88 more)
+Nodes (93): Calls, Signature, Calls, Signature, Called by, Signature, Called by, Signature (+85 more)
 
 ### Community 168 - "types.md"
-Cohesion: 0.02
-Nodes (79): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+71 more)
-
-### Community 169 - "LLMRequest/new.md"
 Cohesion: 0.03
-Nodes (71): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+63 more)
+Nodes (48): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+40 more)
+
+### Community 169 - "ollama_provider_from_config.md"
+Cohesion: 0.06
+Nodes (28): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+20 more)
 
 ### Community 170 - "next.md"
 Cohesion: 0.05
 Nodes (39): Signature, Called by, Signature, Called by, Signature, Signature, Signature, Signature (+31 more)
 
 ### Community 171 - "src/plan.md"
-Cohesion: 0.05
-Nodes (21): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+13 more)
+Cohesion: 0.03
+Nodes (48): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+40 more)
 
 ### Community 172 - "Database/pool.md"
 Cohesion: 0.02
-Nodes (107): Calls, Signature, Calls, Signature, Called by, Calls, Signature, Calls (+99 more)
+Nodes (138): Calls, Signature, Calls, Signature, Called by, Calls, Signature, Calls (+130 more)
 
 ### Community 173 - "plan_tool_security_tests.md"
 Cohesion: 0.04
@@ -1422,59 +1432,59 @@ Nodes (43): Calls, Signature, Calls, Signature, Signature, Signature, Calls, Sig
 
 ### Community 174 - "switch_mode.md"
 Cohesion: 0.03
-Nodes (50): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+42 more)
+Nodes (53): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+45 more)
 
 ### Community 175 - "tui/events.md"
 Cohesion: 0.02
 Nodes (90): Signature, Signature, Signature, Signature, Signature, Called by, Signature, Called by (+82 more)
 
-### Community 176 - "tui/app.md"
-Cohesion: 0.03
-Nodes (42): Signature, Signature, Signature, Signature, Signature, Called by, Signature, Signature (+34 more)
+### Community 176 - "auto_mode.md"
+Cohesion: 0.17
+Nodes (8): Called by, Signature, Calls, Signature, Calls, Signature, Calls, Signature
 
 ### Community 177 - "plan_mode_integration_test.rs"
 Cohesion: 0.36
 Nodes (11): create_multi_task_plan(), setup_test_env(), test_end_to_end_plan_creation_and_retrieval(), test_get_most_recent_plan_integration(), test_json_export_import_integration(), test_multiple_concurrent_plans_for_same_session(), test_multiple_sessions_with_separate_plans(), test_plan_deletion_with_cascade() (+3 more)
 
 ### Community 178 - "error_scenarios_test.md"
-Cohesion: 0.04
-Nodes (37): Signature, Signature, Signature, Called by, Calls, Signature, Called by, Signature (+29 more)
+Cohesion: 0.03
+Nodes (50): Signature, Signature, Signature, Called by, Signature, Called by, Calls, Signature (+42 more)
 
 ### Community 179 - "tools/task.md"
-Cohesion: 0.03
-Nodes (48): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+40 more)
+Cohesion: 0.05
+Nodes (20): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+12 more)
 
 ### Community 180 - "capability.md"
-Cohesion: 0.04
-Nodes (44): Signature, Signature, Signature, Signature, Signature, Calls, Signature, Calls (+36 more)
+Cohesion: 0.12
+Nodes (9): Signature, Signature, Signature, Signature, Signature, Signature, Contains, Imports (+1 more)
 
 ### Community 181 - "client.md"
 Cohesion: 0.05
-Nodes (27): Signature, Signature, Signature, Signature, Signature, Signature, Called by, Signature (+19 more)
+Nodes (29): Signature, Signature, Signature, Signature, Signature, Signature, Called by, Signature (+21 more)
 
 ### Community 182 - "memory_consolidate_test.md"
-Cohesion: 0.03
-Nodes (58): Signature, Signature, Called by, Signature, Called by, Calls, Signature, Called by (+50 more)
+Cohesion: 0.02
+Nodes (87): Signature, Signature, Signature, Called by, Calls, Signature, Called by, Signature (+79 more)
 
 ### Community 183 - "tui/render.md"
 Cohesion: 0.02
-Nodes (57): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+49 more)
+Nodes (55): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+47 more)
 
 ### Community 184 - "edit.md"
 Cohesion: 0.03
-Nodes (62): Signature, Signature, Signature, Signature, Calls, Signature, Calls, Signature (+54 more)
+Nodes (60): Signature, Signature, Signature, Signature, Calls, Signature, Calls, Signature (+52 more)
 
 ### Community 185 - "cli.md"
 Cohesion: 0.02
-Nodes (98): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+90 more)
+Nodes (87): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+79 more)
 
 ### Community 186 - "todo_write.md"
-Cohesion: 0.04
-Nodes (34): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+26 more)
+Cohesion: 0.03
+Nodes (36): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+28 more)
 
 ### Community 187 - "MemoryRepository"
-Cohesion: 0.08
-Nodes (12): InsertMemory, MEMORY_COLUMNS, MemoryRepository, record_event(), row_to_memory(), scope_columns(), timestamp(), describe() (+4 more)
+Cohesion: 0.10
+Nodes (8): InsertMemory, MEMORY_COLUMNS, MemoryRepository, record_event(), row_to_memory(), scope_columns(), timestamp(), ProjectId
 
 ### Community 188 - "tui/error.md"
 Cohesion: 0.17
@@ -1482,39 +1492,39 @@ Nodes (7): Signature, Signature, Signature, Signature, Contains, Imports, Member
 
 ### Community 189 - "models.md"
 Cohesion: 0.04
-Nodes (30): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+22 more)
+Nodes (32): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+24 more)
 
 ### Community 190 - "ollama_models.md"
-Cohesion: 0.06
-Nodes (22): Signature, Signature, Signature, Called by, Signature, Calls, Signature, Signature (+14 more)
+Cohesion: 0.07
+Nodes (19): Signature, Signature, Signature, Signature, Signature, Signature, Calls, Signature (+11 more)
 
 ### Community 191 - "MemoryStore"
-Cohesion: 0.06
-Nodes (32): EXISTING_SHOWN, ExtractionHandle, MAX_FAILURES, MAX_TURNS_PER_RUN, MemoryStore, actor_for(), MemoryStore, RecallRequest (+24 more)
+Cohesion: 0.08
+Nodes (15): MemoryStore, MemoryStore, RecallRequest, ProjectIdentity, drop_near_duplicates(), normalise(), a_preference_survives_a_restart_and_is_recalled_in_another_repository(), a_project_fact_is_never_recalled_in_another_repository() (+7 more)
 
 ### Community 192 - "runner.md"
 Cohesion: 0.08
 Nodes (18): Called by, Calls, Signature, Called by, Signature, Called by, Calls, Signature (+10 more)
 
 ### Community 193 - "llama_cpp_download.rs"
-Cohesion: 0.13
+Cohesion: 0.11
 Nodes (20): LlamaCppProviderConfig, delete_model(), build_llama_cpp_provider(), build_provider_without_feature_reports_a_clear_error(), detect_hardware_summary(), filter_local(), filter_local_empty_query_returns_all(), filter_local_matches_display_name_even_when_filename_does_not() (+12 more)
 
 ### Community 194 - "cache.md"
-Cohesion: 0.05
-Nodes (39): Signature, Signature, Signature, Signature, Calls, Signature, Calls, Signature (+31 more)
+Cohesion: 0.06
+Nodes (38): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Called by (+30 more)
 
 ### Community 195 - "render/render.md"
 Cohesion: 0.06
 Nodes (21): Called by, Signature, Called by, Calls, Called by, Signature, Called by, Signature (+13 more)
 
-### Community 196 - "strata_agentic_test.rs"
-Cohesion: 0.07
-Nodes (27): ToolProfile, Auto, Core, Full, ToolsConfig, a_model_that_tries_to_escape_is_contained(), a_scripted_model_passes_every_scenario(), ac08_model_quality_report() (+19 more)
+### Community 196 - "plan_from_db.md"
+Cohesion: 0.08
+Nodes (19): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+11 more)
 
-### Community 197 - "instance.md"
-Cohesion: 0.05
-Nodes (43): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+35 more)
+### Community 197 - "glob.rs"
+Cohesion: 0.13
+Nodes (10): context(), GlobInput, GlobTool, test_glob_matches_recursive_pattern(), test_glob_no_matches(), test_glob_respects_gitignore(), test_glob_respects_limit(), auto_plan_approval_goes_to_auto_executing() (+2 more)
 
 ### Community 198 - "Architecture Validation"
 Cohesion: 0.33
@@ -1522,11 +1532,11 @@ Nodes (5): Architecture Validation, Cycles (0 found), Import Cycles & Orphan Mod
 
 ### Community 199 - "apply_patch.md"
 Cohesion: 0.02
-Nodes (76): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Called by (+68 more)
+Nodes (64): Signature, Signature, Signature, Signature, Signature, Signature, Called by, Calls (+56 more)
 
 ### Community 200 - "sandbox.md"
-Cohesion: 0.02
-Nodes (96): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+88 more)
+Cohesion: 0.04
+Nodes (27): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+19 more)
 
 ### Community 201 - "NNNN. Short title of the decision"
 Cohesion: 0.40
@@ -1537,28 +1547,28 @@ Cohesion: 0.40
 Nodes (4): Cross-directory module dependencies (rust-analyzer-verified), Directory cohesion (graphify community spread), Layering check against docs/architecture/containers.md, Module Coupling: cargo-modules vs graphify communities
 
 ### Community 203 - "save_memory.md"
-Cohesion: 0.03
-Nodes (59): Signature, Signature, Calls, Signature, Called by, Calls, Signature, Calls (+51 more)
+Cohesion: 0.09
+Nodes (12): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+4 more)
 
 ### Community 204 - "src/config.md"
 Cohesion: 0.01
-Nodes (98): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+90 more)
+Nodes (102): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+94 more)
 
 ### Community 205 - "db/retry.md"
 Cohesion: 0.05
 Nodes (39): Signature, Called by, Signature, Called by, Signature, Called by, Signature, Called by (+31 more)
 
 ### Community 206 - "web_fetch.md"
-Cohesion: 0.05
-Nodes (25): Signature, Signature, Signature, Signature, Signature, Called by, Signature, Calls (+17 more)
+Cohesion: 0.04
+Nodes (34): Signature, Signature, Called by, Signature, Signature, Signature, Signature, Calls (+26 more)
 
 ### Community 207 - "handle_event.md"
-Cohesion: 0.03
-Nodes (47): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Signature (+39 more)
+Cohesion: 0.02
+Nodes (81): Signature, Signature, Signature, Signature, Signature, Calls, Signature, Calls (+73 more)
 
 ### Community 208 - "hardware_detect.rs"
-Cohesion: 0.10
-Nodes (24): detect_apple_display(), detect_hardware_uncached(), detect_nvidia(), detect_windows_dxgi(), nvidia_smi_degrades_to_name_only_when_memory_fields_are_unparseable(), nvidia_smi_empty_output_is_none(), nvidia_smi_line_with_no_usable_fields_is_none(), nvidia_smi_only_reads_the_first_gpu_line() (+16 more)
+Cohesion: 0.06
+Nodes (50): detect_amd_rocm(), detect_apple_display(), detect_hardware(), detect_hardware_is_cached_across_calls(), detect_hardware_uncached(), detect_nvidia(), detect_vulkan_fallback(), detect_windows_dxgi() (+42 more)
 
 ### Community 209 - "azure.md"
 Cohesion: 0.05
@@ -1569,28 +1579,28 @@ Cohesion: 0.06
 Nodes (28): Called by, Calls, Signature, Called by, Calls, Signature, Calls, Signature (+20 more)
 
 ### Community 211 - "create_new_session.md"
-Cohesion: 0.05
-Nodes (31): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+23 more)
+Cohesion: 0.04
+Nodes (38): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+30 more)
 
 ### Community 212 - "ServiceManager/context.md"
-Cohesion: 0.02
-Nodes (71): Signature, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+63 more)
+Cohesion: 0.03
+Nodes (42): Signature, Signature, Called by, Calls, Signature, Called by, Signature, Called by (+34 more)
 
 ### Community 213 - "anthropic.md"
-Cohesion: 0.09
-Nodes (12): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+4 more)
+Cohesion: 0.08
+Nodes (14): Signature, Signature, Signature, Signature, Signature, Signature, Called by, Signature (+6 more)
 
 ### Community 214 - "ollama.md"
-Cohesion: 0.02
-Nodes (86): Calls, Signature, Signature, Called by, Signature, Called by, Signature, Calls (+78 more)
+Cohesion: 0.03
+Nodes (46): Signature, Signature, Signature, Signature, Signature, Called by, Signature, Called by (+38 more)
 
 ### Community 215 - "try_handle_slash_command.md"
-Cohesion: 0.03
-Nodes (46): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Signature (+38 more)
+Cohesion: 0.04
+Nodes (42): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Signature (+34 more)
 
 ### Community 216 - "notebook.md"
-Cohesion: 0.05
-Nodes (27): Signature, Signature, Signature, Signature, Signature, Signature, Called by, Signature (+19 more)
+Cohesion: 0.06
+Nodes (18): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+10 more)
 
 ### Community 217 - "llama_cpp_download.md"
 Cohesion: 0.04
@@ -1601,8 +1611,8 @@ Cohesion: 0.50
 Nodes (3): Architecture Drift Check, Core Components (ARCHITECTURE.md §3) still present in the graph, Top god nodes (GRAPH_REPORT.md) mentioned in ARCHITECTURE.md
 
 ### Community 219 - "plan_mode_integration_test.md"
-Cohesion: 0.07
-Nodes (30): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+22 more)
+Cohesion: 0.06
+Nodes (34): Calls, Signature, Calls, Signature, Called by, Calls, Signature, Called by (+26 more)
 
 ### Community 220 - "provider/trait.md"
 Cohesion: 0.06
@@ -1610,19 +1620,19 @@ Nodes (22): Signature, Signature, Signature, Signature, Signature, Signature, Si
 
 ### Community 221 - "tools/agent.md"
 Cohesion: 0.03
-Nodes (55): Signature, Signature, Signature, Calls, Signature, Called by, Signature, Signature (+47 more)
+Nodes (53): Signature, Signature, Signature, Calls, Signature, Called by, Signature, Signature (+45 more)
 
 ### Community 222 - "classes/index.md"
 Cohesion: 0.02
-Nodes (62): Classes, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+54 more)
+Nodes (67): Classes, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+59 more)
 
 ### Community 223 - "handle_plan_key.md"
-Cohesion: 0.05
-Nodes (32): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+24 more)
+Cohesion: 0.08
+Nodes (20): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+12 more)
 
 ### Community 224 - "strata_real_test.md"
 Cohesion: 0.04
-Nodes (39): Signature, Signature, Called by, Signature, Signature, Signature, Calls, Signature (+31 more)
+Nodes (42): Called by, Signature, Called by, Signature, Calls, Signature, Calls, Signature (+34 more)
 
 ### Community 225 - "highlight.md"
 Cohesion: 0.07
@@ -1633,44 +1643,44 @@ Cohesion: 0.08
 Nodes (47): bash_tool(), build_grammar_env(), build_prompt(), build_sampler(), build_sampler_seed_offset_changes_the_resolved_seed(), decode_one_more(), DEFAULT_MAX_TOKENS, dispatch_job() (+39 more)
 
 ### Community 227 - "router.md"
-Cohesion: 0.08
-Nodes (19): Signature, Signature, Calls, Signature, Signature, Called by, Calls, Signature (+11 more)
+Cohesion: 0.10
+Nodes (15): Signature, Signature, Calls, Signature, Signature, Called by, Calls, Signature (+7 more)
 
 ### Community 228 - "ToolExecutionContext/new.md"
 Cohesion: 0.03
-Nodes (72): Signature, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+64 more)
+Nodes (51): Signature, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+43 more)
 
 ### Community 229 - "pdf_context.md"
-Cohesion: 0.05
-Nodes (35): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+27 more)
+Cohesion: 0.04
+Nodes (44): Signature, Called by, Calls, Signature, Calls, Signature, Calls, Signature (+36 more)
 
 ### Community 230 - "all.md"
-Cohesion: 0.08
-Nodes (17): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Calls (+9 more)
+Cohesion: 0.07
+Nodes (20): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Calls (+12 more)
 
 ### Community 231 - "render_help.md"
 Cohesion: 0.06
 Nodes (29): Called by, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+21 more)
 
 ### Community 232 - "services/plan.md"
-Cohesion: 0.04
-Nodes (42): Signature, Called by, Signature, Called by, Calls, Signature, Called by, Calls (+34 more)
+Cohesion: 0.05
+Nodes (37): Signature, Calls, Signature, Called by, Signature, Calls, Signature, Called by (+29 more)
 
 ### Community 233 - "SessionService"
-Cohesion: 0.18
-Nodes (13): SessionListOptions, create_test_service(), SessionService, test_archive_unarchive_session(), test_count_sessions(), test_create_session(), test_delete_session(), test_get_most_recent_session() (+5 more)
+Cohesion: 0.21
+Nodes (12): create_test_service(), SessionService, test_archive_unarchive_session(), test_count_sessions(), test_create_session(), test_delete_session(), test_get_most_recent_session(), test_get_session() (+4 more)
 
 ### Community 234 - "with_context.md"
-Cohesion: 0.11
-Nodes (14): Calls, Signature, Calls, Signature, Called by, Calls, Calls, Signature (+6 more)
+Cohesion: 0.06
+Nodes (25): Calls, Signature, Calls, Signature, Called by, Signature, Calls, Signature (+17 more)
 
 ### Community 235 - "to_gemini_request.md"
-Cohesion: 0.06
-Nodes (27): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+19 more)
+Cohesion: 0.04
+Nodes (39): Called by, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+31 more)
 
 ### Community 236 - "services.md"
-Cohesion: 0.08
-Nodes (19): Signature, Signature, Called by, Calls, Signature, Called by, Signature, Called by (+11 more)
+Cohesion: 0.05
+Nodes (29): Signature, Signature, Called by, Signature, Called by, Calls, Signature, Called by (+21 more)
 
 ### Community 237 - "ollama_download.md"
 Cohesion: 0.06
@@ -1685,100 +1695,100 @@ Cohesion: 0.17
 Nodes (10): Architecture, Commands, Configuration, Conventions, Database and migrations, Memory, One request, end to end, Other subsystems (+2 more)
 
 ### Community 242 - "credentials.rs"
-Cohesion: 0.09
-Nodes (31): blank_values_fall_through(), builtin_entries_match_keyring_set(), capture_logs(), debug_and_describe_are_redacted(), FakeLookup, key(), KeyLookup, KeyProvenance (+23 more)
+Cohesion: 0.07
+Nodes (38): blank_values_fall_through(), builtin_entries_match_keyring_set(), capture_logs(), debug_and_describe_are_redacted(), FakeLookup, key(), KeyLookup, KeyProvenance (+30 more)
 
 ### Community 243 - "logging.md"
-Cohesion: 0.06
-Nodes (29): Signature, Signature, Called by, Signature, Called by, Calls, Signature, Called by (+21 more)
+Cohesion: 0.05
+Nodes (37): Signature, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+29 more)
 
 ### Community 244 - "semantic.md"
-Cohesion: 0.03
-Nodes (52): Signature, Signature, Signature, Signature, Called by, Calls, Signature, Called by (+44 more)
+Cohesion: 0.06
+Nodes (23): Signature, Signature, Signature, Signature, Called by, Signature, Called by, Calls (+15 more)
 
 ### Community 245 - "render_header.md"
-Cohesion: 0.05
-Nodes (32): Called by, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+24 more)
+Cohesion: 0.09
+Nodes (16): Called by, Signature, Called by, Signature, Called by, Calls, Signature, Calls (+8 more)
 
 ### Community 246 - "file_read_cache.md"
-Cohesion: 0.06
-Nodes (32): Signature, Signature, Signature, Calls, Signature, Calls, Signature, Calls (+24 more)
+Cohesion: 0.05
+Nodes (36): Signature, Signature, Signature, Calls, Signature, Calls, Signature, Calls (+28 more)
 
 ### Community 247 - "glob.md"
 Cohesion: 0.06
 Nodes (22): Signature, Signature, Signature, Signature, Called by, Calls, Signature, Signature (+14 more)
 
 ### Community 248 - "cmd_chat.md"
-Cohesion: 0.04
-Nodes (40): Calls, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+32 more)
+Cohesion: 0.03
+Nodes (53): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+45 more)
 
 ### Community 249 - "http.md"
 Cohesion: 0.07
 Nodes (16): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+8 more)
 
 ### Community 250 - "default_local.md"
-Cohesion: 0.04
-Nodes (48): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+40 more)
+Cohesion: 0.06
+Nodes (30): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+22 more)
 
 ### Community 251 - "llama_cpp_models.rs"
 Cohesion: 0.05
-Nodes (69): available_space_at(), available_space_at_a_real_directory_returns_a_plausible_value_or_none(), available_space_at_walks_up_to_the_nearest_existing_ancestor(), check_disk_space(), check_disk_space_allows_when_comfortably_available(), check_disk_space_rejects_when_available_is_below_needed_plus_margin(), check_disk_space_skips_when_available_is_unknown(), CHECKSUM_MISMATCH_ERROR_PREFIX (+61 more)
+Nodes (82): best_fitting_model(), best_fitting_model_is_none_for_an_empty_list(), best_fitting_model_is_none_when_nothing_fits(), best_fitting_model_picks_the_largest_that_fits_or_is_tight(), check_disk_space(), check_disk_space_allows_when_comfortably_available(), check_disk_space_rejects_when_available_is_below_needed_plus_margin(), check_disk_space_skips_when_available_is_unknown() (+74 more)
 
 ### Community 252 - "tool_call_recovery.rs"
 Cohesion: 0.17
 Nodes (26): bash_tool(), brace_depth_at(), commits_to_an_offered_tool_call(), commits_to_an_offered_tool_call_accepts_the_top_level_name_after_other_keys(), commits_to_an_offered_tool_call_does_not_scan_past_the_window(), commits_to_an_offered_tool_call_recognizes_compact_and_spaced_name_keys(), commits_to_an_offered_tool_call_rejects_a_fenced_block(), commits_to_an_offered_tool_call_rejects_a_nested_name_field() (+18 more)
 
 ### Community 253 - "ask_user.md"
-Cohesion: 0.06
-Nodes (21): Signature, Signature, Signature, Signature, Called by, Calls, Signature, Signature (+13 more)
+Cohesion: 0.07
+Nodes (16): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+8 more)
 
 ### Community 255 - "doc_parser.md"
 Cohesion: 0.02
-Nodes (73): Signature, Signature, Signature, Signature, Called by, Calls, Signature, Called by (+65 more)
+Nodes (81): Signature, Signature, Signature, Signature, Called by, Calls, Signature, Called by (+73 more)
 
 ### Community 257 - "ls.md"
 Cohesion: 0.07
 Nodes (18): Signature, Signature, Called by, Signature, Called by, Calls, Signature, Signature (+10 more)
 
 ### Community 258 - "forget_memory.md"
-Cohesion: 0.08
-Nodes (15): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+7 more)
+Cohesion: 0.05
+Nodes (30): Signature, Signature, Called by, Signature, Signature, Signature, Signature, Called by (+22 more)
 
 ### Community 259 - "MemoryStore/save.md"
-Cohesion: 0.04
-Nodes (38): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+30 more)
+Cohesion: 0.03
+Nodes (64): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+56 more)
 
-### Community 260 - "add_message.md"
-Cohesion: 0.13
-Nodes (12): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+4 more)
-
-### Community 269 - "web_search.md"
+### Community 260 - "agent/compaction.md"
 Cohesion: 0.07
-Nodes (15): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+7 more)
+Nodes (24): Signature, Signature, Called by, Calls, Signature, Calls, Signature, Calls (+16 more)
+
+### Community 269 - "test_to_ollama_request_maps_common_fields.md"
+Cohesion: 0.11
+Nodes (16): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Signature (+8 more)
 
 ### Community 382 - "sandbox.rs"
-Cohesion: 0.11
-Nodes (26): absolute_path_outside_root_denied(), absolute_path_to_nonexistent_file_in_subdir_allowed(), absolute_path_to_nonexistent_file_inside_root_allowed(), absolute_path_to_nonexistent_file_outside_root_still_denied(), absolute_path_to_nonexistent_file_through_a_symlinked_root_allowed(), AllowAll, and_policy_denies_trusted_command_that_a_later_rule_rejects(), and_policy_does_not_trust_unlisted_program() (+18 more)
+Cohesion: 0.07
+Nodes (37): absolute_path_outside_root_denied(), absolute_path_to_nonexistent_file_in_subdir_allowed(), absolute_path_to_nonexistent_file_inside_root_allowed(), absolute_path_to_nonexistent_file_outside_root_still_denied(), absolute_path_to_nonexistent_file_through_a_symlinked_root_allowed(), AllowAll, AllowToolRule, and_policy_denies_trusted_command_that_a_later_rule_rejects() (+29 more)
 
 ### Community 398 - "MemoryStore/recall.md"
-Cohesion: 0.04
-Nodes (41): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Called by (+33 more)
-
-### Community 411 - "AgentRun/run.md"
 Cohesion: 0.05
-Nodes (34): Signature, Signature, Signature, Called by, Signature, Calls, Signature, Called by (+26 more)
+Nodes (36): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+28 more)
+
+### Community 411 - "secret_scan.rs"
+Cohesion: 0.18
+Nodes (21): commit_hashes_and_uuids_pass(), COMPILED, detects_a_high_entropy_token(), detects_a_jwt(), detects_a_private_key_header(), detects_an_aws_access_key(), detects_authorization_and_cookie_headers(), detects_credentials_in_a_url() (+13 more)
 
 ### Community 412 - "services/file.md"
-Cohesion: 0.03
-Nodes (53): Signature, Called by, Calls, Signature, Called by, Calls, Called by, Calls (+45 more)
+Cohesion: 0.02
+Nodes (100): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+92 more)
 
 ### Community 413 - "repository/memory.md"
 Cohesion: 0.02
-Nodes (117): Signature, Signature, Called by, Calls, Signature, Called by, Signature, Called by (+109 more)
+Nodes (115): Signature, Signature, Called by, Calls, Signature, Called by, Signature, Called by (+107 more)
 
-### Community 414 - "repository/message.md"
-Cohesion: 0.05
-Nodes (35): Signature, Called by, Signature, Calls, Signature, Called by, Calls, Signature (+27 more)
+### Community 414 - "anchors_are_replaced_listed_and_deleted_with_their_memory.md"
+Cohesion: 0.10
+Nodes (16): Called by, Calls, Signature, Called by, Signature, Calls, Signature, Calls (+8 more)
 
 ### Community 415 - "render_approval.md"
 Cohesion: 0.07
@@ -1789,20 +1799,20 @@ Cohesion: 0.05
 Nodes (52): name, runs-on, steps, strategy, name, runs-on, steps, name (+44 more)
 
 ### Community 417 - "search_memory.md"
-Cohesion: 0.06
-Nodes (20): Signature, Signature, Signature, Calls, Signature, Calls, Signature, Calls (+12 more)
+Cohesion: 0.05
+Nodes (26): Signature, Signature, Calls, Signature, Signature, Calls, Signature, Calls (+18 more)
 
 ### Community 418 - "ollama_provider_from_config.md"
-Cohesion: 0.04
-Nodes (46): Called by, Calls, Signature, Calls, Signature, Called by, Calls, Signature (+38 more)
+Cohesion: 0.06
+Nodes (27): Calls, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+19 more)
 
 ### Community 419 - "compaction_fires_at_threshold.md"
-Cohesion: 0.09
-Nodes (16): Calls, Signature, Called by, Signature, Called by, Signature, Called by, Signature (+8 more)
+Cohesion: 0.10
+Nodes (14): Calls, Signature, Called by, Signature, Called by, Signature, Called by, Signature (+6 more)
 
 ### Community 420 - "to_qwen_request.md"
 Cohesion: 0.06
-Nodes (24): Called by, Calls, Signature, Called by, Signature, Called by, Signature, Called by (+16 more)
+Nodes (22): Called by, Calls, Signature, Called by, Signature, Called by, Signature, Called by (+14 more)
 
 ### Community 421 - "project_memory.md"
 Cohesion: 0.05
@@ -1810,54 +1820,54 @@ Nodes (34): Signature, Called by, Calls, Signature, Called by, Calls, Signature,
 
 ### Community 422 - "llama_cpp.md"
 Cohesion: 0.04
-Nodes (25): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+17 more)
+Nodes (29): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+21 more)
 
 ### Community 423 - "coalesce_input.md"
 Cohesion: 0.04
 Nodes (42): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Calls (+34 more)
 
 ### Community 424 - "provider/retry.md"
-Cohesion: 0.07
-Nodes (20): Signature, Called by, Calls, Signature, Called by, Signature, Signature, Signature (+12 more)
+Cohesion: 0.06
+Nodes (23): Signature, Called by, Signature, Signature, Signature, Signature, Called by, Signature (+15 more)
 
 ### Community 425 - "PlanTaskStatus/parse.md"
-Cohesion: 0.05
-Nodes (32): Called by, Signature, Called by, Calls, Signature, Calls, Signature, Calls (+24 more)
+Cohesion: 0.04
+Nodes (43): Signature, Called by, Signature, Calls, Signature, Calls, Signature, Calls (+35 more)
 
 ### Community 426 - "AgentService/new.md"
 Cohesion: 0.03
-Nodes (128): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+120 more)
+Nodes (140): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+132 more)
 
 ### Community 427 - "VectorIndex/contains.md"
 Cohesion: 0.03
-Nodes (61): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Called by (+53 more)
+Nodes (54): Calls, Signature, Called by, Calls, Calls, Signature, Calls, Signature (+46 more)
 
 ### Community 428 - "failed_task_stores_error_without_completion_timestamp.md"
-Cohesion: 0.04
-Nodes (41): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Signature (+33 more)
+Cohesion: 0.05
+Nodes (40): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Signature (+32 more)
 
 ### Community 429 - "tools/read.md"
 Cohesion: 0.05
-Nodes (31): Signature, Signature, Called by, Calls, Signature, Signature, Signature, Called by (+23 more)
+Nodes (30): Signature, Called by, Calls, Signature, Signature, Signature, Called by, Calls (+22 more)
 
 ### Community 430 - "repo_with_projects.md"
-Cohesion: 0.06
-Nodes (42): Called by, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+34 more)
+Cohesion: 0.07
+Nodes (34): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Signature (+26 more)
 
 ### Community 431 - "qwen.md"
-Cohesion: 0.02
-Nodes (93): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+85 more)
+Cohesion: 0.03
+Nodes (31): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+23 more)
 
 ### Community 432 - "identify.md"
-Cohesion: 0.06
-Nodes (30): Signature, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+22 more)
+Cohesion: 0.05
+Nodes (35): Signature, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+27 more)
 
 ### Community 433 - "interfaces/index.md"
 Cohesion: 0.08
 Nodes (14): Interfaces, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+6 more)
 
 ### Community 434 - "registry.rs"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (25): an_exact_match_wins_over_an_alias_entry(), execute_evaluates_policy_against_the_canonical_name_not_the_alias(), execute_reports_not_found_using_the_original_unresolved_name(), execute_resolves_an_alias_name_to_the_registered_tool(), get_resolves_a_known_alias_to_the_registered_canonical_tool(), has_tool_is_false_for_an_alias_whose_target_is_not_registered(), INPUT_PREVIEW_CHARS, is_denied_follows_the_policy_through_aliases() (+17 more)
 
 ### Community 435 - "code_exec.md"
@@ -1865,40 +1875,40 @@ Cohesion: 0.09
 Nodes (13): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Calls (+5 more)
 
 ### Community 436 - "vector_index.md"
-Cohesion: 0.05
-Nodes (36): Signature, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+28 more)
+Cohesion: 0.06
+Nodes (33): Signature, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+25 more)
 
 ### Community 437 - "create_provider.md"
-Cohesion: 0.05
-Nodes (31): Calls, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+23 more)
+Cohesion: 0.04
+Nodes (40): Calls, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+32 more)
 
 ### Community 438 - "Commands"
 Cohesion: 0.04
-Nodes (57): Cli, Commands, AutoPlan, Chat, Config, Db, Init, Keyring (+49 more)
+Nodes (50): Cli, cmd_db(), cmd_logs(), Commands, AutoPlan, Chat, Config, Db (+42 more)
 
 ### Community 439 - "event_sender.md"
-Cohesion: 0.04
-Nodes (39): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+31 more)
+Cohesion: 0.05
+Nodes (31): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+23 more)
 
 ### Community 440 - "parse_markdown.md"
 Cohesion: 0.06
 Nodes (29): Signature, Called by, Signature, Called by, Signature, Called by, Signature, Called by (+21 more)
 
 ### Community 441 - "arc"
-Cohesion: 0.07
-Nodes (48): an_episode_only_at_session_end_and_only_one(), build_prompt(), Candidate, check(), CODE_OMIT_LINES, extraction_runs_after_enough_messages_or_at_session_end(), invalid_candidates_are_dropped_one_by_one(), long_code_is_omitted_and_short_code_is_kept() (+40 more)
+Cohesion: 0.11
+Nodes (27): an_episode_only_at_session_end_and_only_one(), build_prompt(), Candidate, check(), CODE_OMIT_LINES, extraction_runs_after_enough_messages_or_at_session_end(), invalid_candidates_are_dropped_one_by_one(), long_code_is_omitted_and_short_code_is_kept() (+19 more)
 
-### Community 442 - "cmd_logs.md"
-Cohesion: 0.13
-Nodes (11): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+3 more)
+### Community 442 - "from_qwen_response.md"
+Cohesion: 0.09
+Nodes (16): Called by, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+8 more)
 
 ### Community 444 - "parse_markdown"
 Cohesion: 0.12
 Nodes (19): last_code_block(), last_code_block_extracts_fenced_content(), last_code_block_returns_none_without_any_code(), last_code_block_returns_the_last_of_multiple_blocks(), markdown_escapes_backslash_before_punctuation(), MarkdownRenderer, parse_markdown(), parse_plain_text() (+11 more)
 
-### Community 445 - "config/update.md"
-Cohesion: 0.15
-Nodes (9): Signature, Signature, Calls, Signature, Called by, Signature, Contains, Imports (+1 more)
+### Community 445 - "parse_hermes_tool_calls.md"
+Cohesion: 0.09
+Nodes (16): Called by, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+8 more)
 
 ### Community 446 - "last_code_block.md"
 Cohesion: 0.15
@@ -1910,23 +1920,23 @@ Nodes (7): Called by, Calls, Calls, Signature, Signature, Calls, Signature
 
 ### Community 448 - "id_for_root.md"
 Cohesion: 0.06
-Nodes (29): Called by, Signature, Called by, Calls, Signature, Calls, Signature, Calls (+21 more)
+Nodes (32): Called by, Calls, Signature, Called by, Signature, Called by, Calls, Signature (+24 more)
 
 ### Community 449 - "config/openai_compatible.md"
-Cohesion: 0.05
-Nodes (29): Signature, Signature, Signature, Signature, Called by, Signature, Called by, Signature (+21 more)
+Cohesion: 0.14
+Nodes (8): Signature, Signature, Signature, Signature, Signature, Contains, Imports, Member of
 
-### Community 450 - "trim_to_fit.md"
-Cohesion: 0.15
-Nodes (9): Called by, Calls, Signature, Called by, Signature, Calls, Signature, Calls (+1 more)
+### Community 450 - "configure_qwen.md"
+Cohesion: 0.10
+Nodes (15): Calls, Signature, Called by, Calls, Calls, Signature, Calls, Signature (+7 more)
 
-### Community 451 - "OpenAIProvider/provider/stream.md"
-Cohesion: 0.07
-Nodes (21): Called by, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+13 more)
+### Community 451 - "OpenAIProvider/handle_error.md"
+Cohesion: 0.06
+Nodes (27): Calls, Signature, Called by, Signature, Called by, Signature, Called by, Calls (+19 more)
 
 ### Community 452 - "tui/render.md"
-Cohesion: 0.04
-Nodes (27): Signature, Signature, Calls, Signature, Calls, Signature, Signature, Signature (+19 more)
+Cohesion: 0.05
+Nodes (25): Signature, Signature, Calls, Signature, Signature, Signature, Signature, Signature (+17 more)
 
 ### Community 453 - "`llama-cpp-2` Integration Plan"
 Cohesion: 0.06
@@ -1944,17 +1954,17 @@ Nodes (18): 0. Résumé exécutif, 1.1 Échelle et modèle, 1.2 Architecture, 1.
 Cohesion: 0.09
 Nodes (22): A crash takes down the whole Crustly process, `--best-fit`: which model already on disk should I actually run?, Build fails with a cmake/compiler error, Build requirements (read this before enabling), Configuration, `crustly llama-cpp doctor`, Getting a model, GPU acceleration (+14 more)
 
-### Community 457 - "crabrace.md"
-Cohesion: 0.17
-Nodes (7): Signature, Signature, Signature, Signature, Contains, Imports, Member of
+### Community 457 - "QwenProvider/provider/stream.md"
+Cohesion: 0.10
+Nodes (16): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+8 more)
 
-### Community 458 - "apply_env_overrides.md"
-Cohesion: 0.05
-Nodes (32): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+24 more)
+### Community 458 - "exists.md"
+Cohesion: 0.04
+Nodes (38): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+30 more)
 
 ### Community 459 - "handle_memory_key.md"
-Cohesion: 0.06
-Nodes (28): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+20 more)
+Cohesion: 0.05
+Nodes (35): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+27 more)
 
 ### Community 460 - "TuiEvent"
 Cohesion: 0.05
@@ -1965,12 +1975,12 @@ Cohesion: 0.11
 Nodes (11): Signature, Signature, Signature, Calls, Signature, Signature, Signature, Signature (+3 more)
 
 ### Community 462 - "OpenAIProvider"
-Cohesion: 0.08
-Nodes (15): AuthStyle, ApiKeyHeader, Bearer, check_event_stream(), default_auth_style_still_sends_bearer(), OpenAIProvider, test_calculate_cost(), test_calculate_cost_current_models_are_not_free() (+7 more)
+Cohesion: 0.07
+Nodes (22): AuthStyle, ApiKeyHeader, Bearer, check_event_stream(), ReplyTimings, ok_events(), OpenAIProvider, OpenAIStreamState (+14 more)
 
-### Community 463 - ".handle_key_event"
-Cohesion: 0.09
-Nodes (22): a_save_during_a_response_is_announced_in_the_chat(), approve_makes_a_pending_memory_active(), enter_shows_details_with_the_history(), forget_asks_first_and_deletes_only_on_y(), forget_asks_first_and_deletes_only_with_yes(), last_note(), memories_opens_the_screen_with_pending_memories_first(), memory_commands_say_so_when_memory_is_off() (+14 more)
+### Community 463 - "identify"
+Cohesion: 0.13
+Nodes (25): identify(), a_save_during_a_response_is_announced_in_the_chat(), app_with_extraction(), approve_makes_a_pending_memory_active(), enter_shows_details_with_the_history(), episodes(), forget_asks_first_and_deletes_only_on_y(), forget_asks_first_and_deletes_only_with_yes() (+17 more)
 
 ### Community 464 - "logo.md"
 Cohesion: 0.11
@@ -1997,27 +2007,27 @@ Cohesion: 0.15
 Nodes (11): Calls, Signature, Called by, Signature, Called by, Signature, Called by, Signature (+3 more)
 
 ### Community 470 - "put_embedding.md"
-Cohesion: 0.06
-Nodes (30): Called by, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+22 more)
-
-### Community 471 - "tool_call_recovery.md"
 Cohesion: 0.07
-Nodes (20): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Called by (+12 more)
+Nodes (28): Called by, Calls, Signature, Called by, Calls, Signature, Calls, Signature (+20 more)
+
+### Community 471 - "list_skills.md"
+Cohesion: 0.09
+Nodes (15): Called by, Calls, Calls, Signature, Calls, Signature, Calls, Signature (+7 more)
 
 ### Community 472 - "recall.rs"
-Cohesion: 0.09
-Nodes (43): a_memory_cannot_close_the_block_early(), ABOUT_USER, block_has_sections_in_order_and_skips_empty_ones(), clean(), empty_sections_are_left_out(), everything_fitting_is_taken_without_ranking(), fts_match_expr(), HEADER (+35 more)
+Cohesion: 0.08
+Nodes (47): describe(), result_line(), Memory, a_memory_cannot_close_the_block_early(), ABOUT_USER, block_has_sections_in_order_and_skips_empty_ones(), clean(), empty_sections_are_left_out() (+39 more)
 
 ### Community 473 - "memory/code_knowledge.md"
-Cohesion: 0.09
-Nodes (12): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+4 more)
+Cohesion: 0.06
+Nodes (24): Signature, Signature, Signature, Signature, Calls, Signature, Signature, Signature (+16 more)
 
-### Community 474 - "embed.rs"
-Cohesion: 0.10
-Nodes (29): an_unreachable_server_is_a_transport_error(), check_settings(), client(), configured_prefixes_override_the_built_in_ones(), EmbedError, BadResponse, Config, Dimensions (+21 more)
+### Community 474 - "semantic.rs"
+Cohesion: 0.05
+Nodes (62): an_unreachable_server_is_a_transport_error(), check_settings(), client(), configured_prefixes_override_the_built_in_ones(), Embedder, EmbedError, BadResponse, Config (+54 more)
 
 ### Community 475 - "pdf_context.rs"
-Cohesion: 0.25
+Cohesion: 0.23
 Nodes (12): augment_message_with_pdf(), augment_returns_original_on_extraction_failure(), augment_returns_original_when_no_pdf(), case_insensitive_extension(), detects_absolute_pdf_token(), detects_relative_pdf_token(), extract_pdf_text(), looks_like_pdf_path() (+4 more)
 
 ### Community 476 - "Crustly Performance Improvement Plan"
@@ -2030,67 +2040,67 @@ Nodes (34): Signature, Signature, Called by, Calls, Signature, Signature, Called
 
 ### Community 478 - "transfer.md"
 Cohesion: 0.05
-Nodes (31): Signature, Signature, Signature, Signature, Signature, Calls, Signature, Called by (+23 more)
+Nodes (29): Signature, Signature, Signature, Signature, Signature, Calls, Signature, Called by (+21 more)
 
-### Community 479 - "create_openai_compatible.md"
-Cohesion: 0.05
-Nodes (29): Calls, Signature, Called by, Signature, Called by, Calls, Signature, Calls (+21 more)
+### Community 479 - "model_label.md"
+Cohesion: 0.33
+Nodes (4): Calls, Signature, Called by, Signature
 
 ### Community 480 - "App"
-Cohesion: 0.19
-Nodes (31): context_usage_color(), input_box_height(), llama_cpp_hardware_line(), provider_icon(), render(), render_chat(), render_file_picker(), render_header() (+23 more)
+Cohesion: 0.15
+Nodes (35): chat_block(), elapsed_time_reads_naturally(), fit_scroll(), format_elapsed(), input_box_height(), llama_cpp_hardware_line(), provider_icon(), render() (+27 more)
 
 ### Community 481 - "strata_real_test.rs"
-Cohesion: 0.11
-Nodes (33): Signature, Signature, Signature, Signature, DoctorTarget, ContentDelta, InputJsonDelta, TextDelta (+25 more)
+Cohesion: 0.10
+Nodes (32): Signature, Signature, Signature, Signature, ContentDelta, InputJsonDelta, TextDelta, ThinkingDelta (+24 more)
 
 ### Community 482 - "extract_thinking.md"
-Cohesion: 0.06
-Nodes (26): Calls, Signature, Called by, Calls, Calls, Signature, Calls, Signature (+18 more)
+Cohesion: 0.10
+Nodes (15): Called by, Calls, Signature, Called by, Signature, Called by, Signature, Calls (+7 more)
 
 ### Community 483 - "paths.md"
-Cohesion: 0.05
-Nodes (34): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Called by (+26 more)
+Cohesion: 0.06
+Nodes (29): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Called by (+21 more)
 
 ### Community 484 - "flush_current_line.md"
 Cohesion: 0.11
 Nodes (15): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+7 more)
 
 ### Community 485 - "render_message_lines.md"
-Cohesion: 0.10
-Nodes (14): Called by, Signature, Calls, Signature, Called by, Calls, Signature, Called by (+6 more)
+Cohesion: 0.08
+Nodes (17): Called by, Signature, Calls, Signature, Called by, Calls, Signature, Called by (+9 more)
 
 ### Community 486 - "render_model_download.md"
 Cohesion: 0.15
 Nodes (9): Called by, Calls, Called by, Signature, Called by, Signature, Called by, Signature (+1 more)
 
 ### Community 487 - "agent/compaction.rs"
-Cohesion: 0.10
-Nodes (33): compact(), compact_keeping(), compaction_atomicity_db_failure_leaves_context_unchanged(), compaction_integration_preserves_last_10_turns(), compaction_never_splits_a_tool_use_result_pair(), compaction_of_one_long_request_keeps_the_task_and_latest_rounds(), compaction_refuses_when_nothing_would_be_dropped(), CompactionPlan (+25 more)
-
-### Community 488 - "DatabaseConfig/default/default.md"
-Cohesion: 0.20
-Nodes (7): Called by, Calls, Signature, Called by, Signature, Calls, Signature
-
-### Community 489 - "ToolCacheConfig/default/default.md"
 Cohesion: 0.12
-Nodes (11): Called by, Signature, Called by, Signature, Called by, Signature, Called by, Signature (+3 more)
+Nodes (28): SqlitePool, compact(), compact_keeping(), compaction_atomicity_db_failure_leaves_context_unchanged(), compaction_integration_preserves_last_10_turns(), compaction_never_splits_a_tool_use_result_pair(), compaction_of_one_long_request_keeps_the_task_and_latest_rounds(), compaction_refuses_when_nothing_would_be_dropped() (+20 more)
+
+### Community 488 - "compaction_test.md"
+Cohesion: 0.11
+Nodes (15): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+7 more)
+
+### Community 489 - "write.rs"
+Cohesion: 0.15
+Nodes (12): test_creating_a_new_file_needs_no_prior_read(), test_overwrite_existing_file(), test_overwrite_rejects_a_file_changed_since_it_was_read(), test_overwrite_rejects_a_file_never_read_this_session(), test_write_file(), test_write_file_accepts_file_path_alias(), test_write_file_missing_parent_dir(), test_write_file_with_create_dirs() (+4 more)
 
 ### Community 490 - "llama_cpp_model_lines.md"
-Cohesion: 0.06
-Nodes (27): Called by, Calls, Signature, Signature, Called by, Signature, Called by, Calls (+19 more)
+Cohesion: 0.07
+Nodes (23): Called by, Signature, Called by, Calls, Calls, Signature, Calls, Signature (+15 more)
 
 ### Community 491 - "ContentBlock"
-Cohesion: 0.11
-Nodes (27): apply_streamed_tool_input(), is_parallelizable(), loop_detection_recovery_message_logic(), plan_completion_gate_decision_matrix(), plan_completion_rejection(), AgentService, completed(), refused() (+19 more)
+Cohesion: 0.07
+Nodes (40): ToolCallRecord, apply_streamed_tool_input(), is_parallelizable(), loop_detection_recovery_message_logic(), MAX_OVERFLOW_RETRIES, plan_completion_gate_decision_matrix(), plan_completion_rejection(), a_path_memory_cannot_close_the_notes_block() (+32 more)
 
 ### Community 492 - "memory/anchors.md"
-Cohesion: 0.03
-Nodes (67): Signature, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+59 more)
-
-### Community 493 - "repository/session.md"
 Cohesion: 0.06
-Nodes (27): Signature, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+19 more)
+Nodes (28): Signature, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+20 more)
+
+### Community 493 - "GeminiProvider"
+Cohesion: 0.13
+Nodes (3): GeminiProvider, test_calculate_cost_gemini_flash(), test_supported_models_include_gemma()
 
 ### Community 494 - "handle_end_tag.md"
 Cohesion: 0.13
@@ -2110,7 +2120,7 @@ Nodes (27): a_candidate_with_an_unknown_scope_is_dropped(), a_long_backlog_is_re
 
 ### Community 498 - "estimate_tokens.md"
 Cohesion: 0.06
-Nodes (26): Signature, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+18 more)
+Nodes (25): Signature, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+17 more)
 
 ### Community 499 - "elide_tool_results.md"
 Cohesion: 0.17
@@ -2121,92 +2131,92 @@ Cohesion: 0.14
 Nodes (14): 4.0 Codebase precedents (confirmed via `docs/graph/graph.json` and `knowledge/`), 4.10.1 Knowledge-graph staleness note (methodology, not a code issue), 4.10 Compatibility with `ModelRouter` / prompt-tier auto-routing, 4.11 Process isolation & security surface, 4.1 Dependencies (`Cargo.toml`), 4.2 Build requirements (must be documented, not hidden), 4.3 New module: `src/llm/provider/llama_cpp.rs`, 4.4 Why a dedicated worker thread, not `spawn_blocking` per request (+6 more)
 
 ### Community 501 - "build.md"
-Cohesion: 0.05
-Nodes (33): Called by, Calls, Signature, Called by, Signature, Called by, Signature, Called by (+25 more)
+Cohesion: 0.04
+Nodes (42): Called by, Calls, Signature, Called by, Signature, Called by, Signature, Called by (+34 more)
 
 ### Community 502 - "memory_test.md"
-Cohesion: 0.07
-Nodes (28): Called by, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+20 more)
+Cohesion: 0.09
+Nodes (22): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Signature (+14 more)
 
 ### Community 503 - "Interfaces"
 Cohesion: 0.15
 Nodes (12): Contents, crustly, Documentation, Interfaces, Packages, PermissionPolicy, PoolExt, Provider (+4 more)
 
 ### Community 504 - "schema_check.md"
-Cohesion: 0.07
-Nodes (25): Calls, Signature, Called by, Calls, Signature, Called by, Signature, Called by (+17 more)
+Cohesion: 0.06
+Nodes (28): Called by, Calls, Signature, Calls, Signature, Called by, Calls, Signature (+20 more)
 
 ### Community 505 - "VectorIndex"
-Cohesion: 0.06
-Nodes (46): pair_similarity(), Embedder, a_user_memory_beats_a_newer_one_the_user_did_not_save(), archive_near_duplicates(), backfill(), CachedIndex, current_index(), drop_near_duplicates() (+38 more)
+Cohesion: 0.11
+Nodes (22): decode(), decode_refuses_a_length_that_does_not_match(), encode(), encode_then_decode_round_trips_exactly(), encoding_is_little_endian(), insert_replaces_and_remove_deletes(), search_drops_hits_below_the_threshold(), search_returns_the_most_similar_first_and_respects_k() (+14 more)
 
 ### Community 506 - "tools/context.md"
-Cohesion: 0.06
-Nodes (20): Signature, Signature, Signature, Signature, Signature, Called by, Calls, Signature (+12 more)
+Cohesion: 0.05
+Nodes (24): Signature, Signature, Signature, Signature, Signature, Called by, Calls, Signature (+16 more)
 
-### Community 507 - "PlanTool/tool/execute.md"
-Cohesion: 0.06
-Nodes (23): Called by, Calls, Signature, Called by, Signature, Called by, Calls, Called by (+15 more)
-
-### Community 508 - "ValueType"
+### Community 507 - "BashCommandAllowlist/permissionpolicy/evaluate.md"
 Cohesion: 0.10
-Nodes (23): BoundedReader, BoundedReader<R>, DecodedValue, Bool, Other, Str, UInt, ggml_type_to_string() (+15 more)
+Nodes (14): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+6 more)
+
+### Community 508 - "grep.rs"
+Cohesion: 0.16
+Nodes (7): collect_searchable_files(), GrepInput, GrepTool, test_grep_accepts_glob_alias_for_file_pattern(), test_pattern_is_regex_by_default(), test_regex_false_still_searches_literally(), test_search_respects_gitignore()
 
 ### Community 509 - "llama_cpp_grammar.md"
 Cohesion: 0.07
 Nodes (24): Calls, Signature, Signature, Called by, Signature, Called by, Calls, Signature (+16 more)
 
 ### Community 510 - "from_layers.md"
-Cohesion: 0.08
-Nodes (22): Called by, Signature, Called by, Calls, Signature, Called by, Signature, Called by (+14 more)
+Cohesion: 0.06
+Nodes (28): Called by, Calls, Signature, Called by, Signature, Called by, Calls, Signature (+20 more)
 
 ### Community 511 - "LLMRequest"
-Cohesion: 0.03
-Nodes (14): GatedProvider, InterruptedProvider, MockProvider, RateLimitedProvider, MockProvider, ProviderStream, LLMRequest, test_llm_request_builder() (+6 more)
+Cohesion: 0.02
+Nodes (52): ToolProfile, Auto, Core, Full, ToolsConfig, drain_stream_assembles_anthropic_tool_input_from_json_deltas(), drain_stream_to_response(), drain_stream_to_response_carries_perf_metrics_through() (+44 more)
 
-### Community 512 - "CrabraceConfig/default/default.md"
-Cohesion: 0.12
-Nodes (11): Called by, Calls, Signature, Called by, Signature, Called by, Signature, Called by (+3 more)
+### Community 512 - "crabrace.md"
+Cohesion: 0.05
+Nodes (32): Signature, Signature, Called by, Calls, Signature, Signature, Called by, Calls (+24 more)
 
 ### Community 513 - "save_memory.rs"
-Cohesion: 0.13
-Nodes (21): append_fact(), append_fact_adds_header_to_a_file_that_lacks_one(), context(), database_replace_with_an_unknown_id_is_an_error(), database_save_can_be_global_with_a_category(), database_save_is_stored_announced_and_not_written_to_the_file(), database_save_refuses_episodes_bad_expiry_and_secrets(), db_context() (+13 more)
+Cohesion: 0.11
+Nodes (23): append_fact(), append_fact_adds_header_to_a_file_that_lacks_one(), context(), database_replace_with_an_unknown_id_is_an_error(), database_save_can_be_global_with_a_category(), database_save_is_stored_announced_and_not_written_to_the_file(), database_save_refuses_episodes_bad_expiry_and_secrets(), db_context() (+15 more)
 
 ### Community 514 - "memory/recall.md"
 Cohesion: 0.07
 Nodes (22): Signature, Called by, Calls, Signature, Calls, Signature, Signature, Signature (+14 more)
 
-### Community 515 - "OpenAIProvider/new.md"
-Cohesion: 0.08
-Nodes (18): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Signature (+10 more)
+### Community 515 - "PathBoundaryRule/permissionpolicy/evaluate.md"
+Cohesion: 0.12
+Nodes (13): Calls, Signature, Called by, Signature, Calls, Signature, Called by, Calls (+5 more)
 
 ### Community 516 - "OllamaProvider"
 Cohesion: 0.11
-Nodes (12): context_window_reflects_the_per_model_num_ctx_that_is_actually_requested(), ModelOverrides, OllamaProvider, overrides_for_returns_provider_defaults_when_no_per_model_map(), parse_keep_alive(), parse_think(), per_model_override_falls_back_field_by_field(), per_model_override_wins_over_provider_default_for_that_model() (+4 more)
+Nodes (10): context_window_reflects_the_per_model_num_ctx_that_is_actually_requested(), ModelOverrides, OllamaProvider, overrides_for_returns_provider_defaults_when_no_per_model_map(), parse_keep_alive(), parse_think(), per_model_override_falls_back_field_by_field(), per_model_override_wins_over_provider_default_for_that_model() (+2 more)
 
 ### Community 517 - "test_task_state_transitions.md"
 Cohesion: 0.22
 Nodes (6): Calls, Signature, Called by, Signature, Called by, Signature
 
 ### Community 518 - "CodeKnowledge"
-Cohesion: 0.11
+Cohesion: 0.12
 Nodes (10): CodeKnowledge, Connector, Detection, Available, Off, Status, Idle, Off (+2 more)
 
 ### Community 519 - "classify_tier.md"
-Cohesion: 0.13
-Nodes (12): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+4 more)
+Cohesion: 0.11
+Nodes (14): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+6 more)
 
 ### Community 520 - "memory_code_knowledge_test.md"
 Cohesion: 0.04
-Nodes (41): Signature, Signature, Signature, Called by, Calls, Signature, Called by, Calls (+33 more)
+Nodes (40): Signature, Signature, Signature, Called by, Calls, Signature, Called by, Signature (+32 more)
 
 ### Community 521 - "ModelRouter/default/default.md"
-Cohesion: 0.15
-Nodes (9): Called by, Calls, Signature, Called by, Signature, Calls, Signature, Calls (+1 more)
+Cohesion: 0.20
+Nodes (7): Called by, Calls, Signature, Called by, Signature, Calls, Signature
 
 ### Community 522 - "plan_autorun_test.md"
-Cohesion: 0.09
-Nodes (18): Called by, Signature, Called by, Signature, Called by, Calls, Signature, Calls (+10 more)
+Cohesion: 0.07
+Nodes (22): Called by, Signature, Called by, Signature, Called by, Signature, Called by, Calls (+14 more)
 
 ### Community 523 - "v0.5.2 — Local-Model Reliability & Per-Model Tuning"
 Cohesion: 0.18
@@ -2217,20 +2227,20 @@ Cohesion: 0.17
 Nodes (11): Bash command allowlisting — resistant to operator smuggling, Configuration, 🔒 Crustly's Security & Permission Model, How this compares to other terminal AI agents, Path boundary enforcement, Plan Mode approval gating, The built-in rules, The core idea: a composable policy engine, not a single on/off switch (+3 more)
 
 ### Community 525 - "code_knowledge.rs"
-Cohesion: 0.10
-Nodes (23): a_bundle_is_found_through_okf_toml_or_knowledge(), a_plain_word_needs_its_type_and_a_type_name_does_not(), a_qualified_name_keeps_its_type(), backticked_snake_and_camel_names_are_found(), bundle_dir(), commands_paths_and_common_words_are_left_out(), COMMON_NAMES, CONCEPTS_SCHEMA (+15 more)
+Cohesion: 0.09
+Nodes (25): a_bundle_is_found_through_okf_toml_or_knowledge(), a_plain_word_needs_its_type_and_a_type_name_does_not(), a_qualified_name_keeps_its_type(), backticked_snake_and_camel_names_are_found(), bundle_dir(), commands_paths_and_common_words_are_left_out(), COMMON_NAMES, CONCEPTS_SCHEMA (+17 more)
 
-### Community 526 - "Deserialize"
-Cohesion: 0.12
-Nodes (17): base_url_is_accepted_as_an_alias_of_endpoint(), default_connect_seconds(), default_headers_seconds(), default_idle_seconds(), is_valid_instance_name(), model_label_defaults_to_the_instance_name(), OpenAICompatibleConfig, parse() (+9 more)
+### Community 526 - "MemoryCommands"
+Cohesion: 0.11
+Nodes (19): MemoryCommands, Add, Anchors, Approve, Consolidate, Edit, Export, Forget (+11 more)
 
 ### Community 527 - "capability.rs"
 Cohesion: 0.12
 Nodes (15): a_new_fingerprint_forgets_what_the_old_one_taught(), a_server_without_template_caps_knows_nothing(), Cap, Declared, Detected, Unknown, Verified, Capabilities (+7 more)
 
 ### Community 528 - "OpenAIStreamState/new.md"
-Cohesion: 0.05
-Nodes (43): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+35 more)
+Cohesion: 0.04
+Nodes (57): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+49 more)
 
 ### Community 529 - "ROADMAP.md"
 Cohesion: 0.16
@@ -2245,8 +2255,8 @@ Cohesion: 0.20
 Nodes (7): Calls, Signature, Calls, Signature, Called by, Calls, Signature
 
 ### Community 532 - "llama_cpp_models.md"
-Cohesion: 0.05
-Nodes (26): Signature, Signature, Signature, Signature, Signature, Calls, Signature, Called by (+18 more)
+Cohesion: 0.07
+Nodes (19): Signature, Signature, Signature, Signature, Signature, Calls, Signature, Called by (+11 more)
 
 ### Community 533 - "ferris.md"
 Cohesion: 0.08
@@ -2254,15 +2264,15 @@ Nodes (21): Signature, Calls, Signature, Calls, Signature, Calls, Signature, Cal
 
 ### Community 534 - "memory_benchmark_test.md"
 Cohesion: 0.07
-Nodes (17): Signature, Signature, Signature, Signature, Signature, Called by, Signature, Called by (+9 more)
+Nodes (19): Signature, Signature, Signature, Signature, Signature, Called by, Signature, Calls (+11 more)
 
 ### Community 535 - "is_ok.md"
 Cohesion: 0.07
 Nodes (20): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+12 more)
 
 ### Community 536 - "list_all_local_models.md"
-Cohesion: 0.07
-Nodes (19): Called by, Calls, Calls, Signature, Calls, Signature, Calls, Signature (+11 more)
+Cohesion: 0.06
+Nodes (21): Called by, Calls, Calls, Signature, Calls, Signature, Calls, Signature (+13 more)
 
 ### Community 537 - "parse_anthropic_sse_stream.md"
 Cohesion: 0.22
@@ -2273,92 +2283,92 @@ Cohesion: 0.20
 Nodes (7): Called by, Calls, Calls, Signature, Signature, Calls, Signature
 
 ### Community 539 - "utils/retry.rs"
-Cohesion: 0.12
-Nodes (13): categories_follow_status_and_kind(), recognises_context_overflow_from_each_provider(), retry(), retry_with_check(), RetryableError, RetryConfig, test_max_attempts_exceeded(), test_no_retry_config() (+5 more)
+Cohesion: 0.13
+Nodes (11): retry(), retry_with_check(), RetryableError, RetryConfig, test_max_attempts_exceeded(), test_no_retry_config(), test_non_retryable_error_fails_immediately(), test_preset_configs() (+3 more)
 
 ### Community 540 - "memory_code_knowledge_test.rs"
 Cohesion: 0.17
 Nodes (14): a_concept_gone_from_a_newer_bundle_is_flagged_and_not_from_an_older_one(), a_memory_naming_a_function_is_anchored_to_it_and_an_ambiguous_name_is_not(), a_slow_okf_mcp_is_skipped_and_recall_still_works(), an_older_okf_mcp_turns_the_feature_off_and_recall_still_works(), Concept, concepts(), fixture(), naming_the_concept_or_a_caller_recalls_the_anchored_memory() (+6 more)
 
 ### Community 541 - "Session/new.md"
-Cohesion: 0.09
-Nodes (18): Signature, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+10 more)
+Cohesion: 0.10
+Nodes (16): Signature, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+8 more)
 
-### Community 542 - "memory/consolidate.md"
-Cohesion: 0.07
-Nodes (22): Signature, Calls, Signature, Calls, Signature, Calls, Signature, Called by (+14 more)
+### Community 542 - "similarity.md"
+Cohesion: 0.12
+Nodes (12): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+4 more)
 
 ### Community 543 - "skip.md"
-Cohesion: 0.09
-Nodes (17): Called by, Calls, Signature, Called by, Signature, Called by, Calls, Signature (+9 more)
+Cohesion: 0.18
+Nodes (8): Called by, Signature, Called by, Calls, Signature, Called by, Calls, Signature
 
 ### Community 544 - "find.md"
-Cohesion: 0.08
-Nodes (19): Called by, Calls, Signature, Called by, Signature, Calls, Signature, Called by (+11 more)
+Cohesion: 0.09
+Nodes (17): Called by, Calls, Signature, Called by, Signature, Called by, Calls, Calls (+9 more)
 
 ### Community 545 - "ToolResult/success.md"
-Cohesion: 0.05
-Nodes (26): Called by, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+18 more)
+Cohesion: 0.04
+Nodes (30): Called by, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+22 more)
 
 ### Community 546 - "memory/vector.md"
-Cohesion: 0.06
-Nodes (24): Signature, Called by, Calls, Signature, Signature, Called by, Signature, Calls (+16 more)
+Cohesion: 0.08
+Nodes (18): Signature, Called by, Calls, Signature, Signature, Called by, Signature, Calls (+10 more)
 
 ### Community 547 - "copy_last_response_to_clipboard.md"
-Cohesion: 0.04
-Nodes (35): Called by, Signature, Called by, Calls, Signature, Called by, Signature, Called by (+27 more)
+Cohesion: 0.05
+Nodes (33): Called by, Signature, Called by, Calls, Signature, Called by, Signature, Called by (+25 more)
 
 ### Community 548 - "configure_agent.md"
-Cohesion: 0.03
-Nodes (49): Calls, Signature, Called by, Calls, Signature, Called by, Signature, Called by (+41 more)
+Cohesion: 0.05
+Nodes (31): Calls, Signature, Called by, Calls, Signature, Called by, Signature, Called by (+23 more)
 
 ### Community 549 - "prompt_analyzer.md"
 Cohesion: 0.06
 Nodes (30): Signature, Called by, Calls, Signature, Called by, Signature, Calls, Signature (+22 more)
 
-### Community 550 - "pathbuf"
-Cohesion: 0.14
-Nodes (10): LsInput, LsTool, forget_is_refused_in_plan_mode_and_deletes_nothing(), memory(), now(), project(), relinking_a_project_to_itself_is_refused_and_deletes_nothing(), relinking_moves_a_duplicate_as_archived_and_the_rest_as_active() (+2 more)
+### Community 550 - "tui/app/App/new.md"
+Cohesion: 0.11
+Nodes (12): Calls, Signature, Called by, Signature, Calls, Signature, Called by, Signature (+4 more)
 
 ### Community 551 - "truncate_at_char_boundary.md"
 Cohesion: 0.11
 Nodes (11): Calls, Signature, Called by, Signature, Calls, Signature, Calls, Signature (+3 more)
 
 ### Community 552 - "grep.md"
-Cohesion: 0.08
-Nodes (15): Signature, Signature, Called by, Calls, Signature, Signature, Signature, Signature (+7 more)
+Cohesion: 0.05
+Nodes (29): Signature, Signature, Called by, Calls, Signature, Signature, Called by, Calls (+21 more)
 
 ### Community 553 - "download_model.md"
-Cohesion: 0.05
-Nodes (32): Called by, Calls, Calls, Signature, Calls, Signature, Calls, Signature (+24 more)
+Cohesion: 0.08
+Nodes (23): Called by, Calls, Calls, Signature, Calls, Signature, Calls, Signature (+15 more)
 
-### Community 554 - "open.md"
-Cohesion: 0.09
-Nodes (18): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+10 more)
+### Community 554 - "semantic_scores.md"
+Cohesion: 0.12
+Nodes (12): Called by, Calls, Signature, Called by, Signature, Called by, Calls, Signature (+4 more)
 
 ### Community 555 - "read_value.md"
 Cohesion: 0.08
 Nodes (23): Called by, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+15 more)
 
 ### Community 556 - "resolve_provider_api_keys.md"
-Cohesion: 0.08
-Nodes (17): Calls, Signature, Calls, Signature, Called by, Signature, Called by, Calls (+9 more)
+Cohesion: 0.07
+Nodes (20): Calls, Signature, Calls, Signature, Called by, Signature, Called by, Calls (+12 more)
 
 ### Community 557 - "secret_scan.md"
 Cohesion: 0.09
 Nodes (19): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+11 more)
 
-### Community 558 - "override_default_model.md"
-Cohesion: 0.08
-Nodes (17): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+9 more)
+### Community 558 - ".new"
+Cohesion: 0.17
+Nodes (14): test_calculate_cost_all_known_models(), test_context_window(), test_context_window_all_known_models(), test_custom_default_model(), test_full_json_schema_sets_response_schema(), test_gemini_provider_creation(), test_gemma_cost_is_free(), test_image_url_source_is_skipped_without_panicking() (+6 more)
 
 ### Community 559 - "memory_semantic_test.rs"
-Cohesion: 0.24
-Nodes (21): a_clear_semantic_match_beats_a_weak_keyword_match_under_a_tight_budget(), a_failed_embedding_is_retried_and_then_stored(), a_memory_is_recalled_by_meaning_without_a_shared_word(), an_approved_memory_is_embedded(), an_edited_memory_is_embedded_again_from_its_new_text(), an_unrelated_memory_below_the_threshold_is_not_recalled(), database(), FakeEmbedder (+13 more)
+Cohesion: 0.26
+Nodes (20): a_clear_semantic_match_beats_a_weak_keyword_match_under_a_tight_budget(), a_failed_embedding_is_retried_and_then_stored(), a_memory_is_recalled_by_meaning_without_a_shared_word(), an_approved_memory_is_embedded(), an_edited_memory_is_embedded_again_from_its_new_text(), an_unrelated_memory_below_the_threshold_is_not_recalled(), database(), FakeEmbedder (+12 more)
 
 ### Community 560 - "prefix.rs"
-Cohesion: 0.10
-Nodes (18): appending_messages_keeps_the_prefix(), compare(), hash_of(), PrefixChange, Extended, First, History, Model (+10 more)
+Cohesion: 0.14
+Nodes (16): appending_messages_keeps_the_prefix(), compare(), hash_of(), PrefixChange, Extended, First, History, Model (+8 more)
 
 ### Community 561 - "take_notices.md"
 Cohesion: 0.07
@@ -2373,7 +2383,7 @@ Cohesion: 0.22
 Nodes (6): Calls, Signature, Calls, Signature, Called by, Signature
 
 ### Community 564 - "PlanDocument/new.md"
-Cohesion: 0.08
+Cohesion: 0.09
 Nodes (16): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+8 more)
 
 ### Community 565 - "run_stream.md"
@@ -2393,24 +2403,24 @@ Cohesion: 0.13
 Nodes (12): Calls, Signature, Called by, Calls, Signature, Calls, Signature, Calls (+4 more)
 
 ### Community 569 - "MCPClient/connect.md"
-Cohesion: 0.13
-Nodes (12): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+4 more)
+Cohesion: 0.09
+Nodes (17): Called by, Calls, Signature, Called by, Calls, Signature, Calls, Signature (+9 more)
 
-### Community 570 - "fetch_providers.md"
-Cohesion: 0.29
-Nodes (5): Called by, Calls, Signature, Calls, Signature
+### Community 570 - "pending.md"
+Cohesion: 0.12
+Nodes (11): Called by, Signature, Calls, Signature, Calls, Signature, Called by, Calls (+3 more)
 
-### Community 571 - "ProviderUpdater/update.md"
-Cohesion: 0.33
-Nodes (4): Calls, Called by, Signature, Signature
+### Community 571 - "check_path.md"
+Cohesion: 0.12
+Nodes (11): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signature (+3 more)
 
 ### Community 572 - "list_ollama_models.md"
 Cohesion: 0.08
 Nodes (17): Calls, Signature, Called by, Calls, Calls, Signature, Calls, Signature (+9 more)
 
-### Community 573 - "ssrf_guard.md"
-Cohesion: 0.10
-Nodes (16): Signature, Calls, Signature, Called by, Calls, Calls, Signature, Signature (+8 more)
+### Community 573 - "db_context.md"
+Cohesion: 0.14
+Nodes (11): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Calls (+3 more)
 
 ### Community 574 - "prompt_cache.md"
 Cohesion: 0.09
@@ -2425,92 +2435,92 @@ Cohesion: 0.09
 Nodes (17): Called by, Signature, Called by, Signature, Called by, Calls, Signature, Calls (+9 more)
 
 ### Community 577 - ".extract_thinking"
-Cohesion: 0.40
-Nodes (3): test_thinking_extraction(), test_thinking_extraction_out_of_order_tags_does_not_panic(), test_thinking_mode_configuration()
+Cohesion: 0.33
+Nodes (4): test_sampling_defaults_qwen3_thinking(), test_thinking_extraction(), test_thinking_extraction_out_of_order_tags_does_not_panic(), test_thinking_mode_configuration()
 
 ### Community 578 - "commits_to_an_offered_tool_call.md"
-Cohesion: 0.05
-Nodes (32): Signature, Called by, Signature, Calls, Signature, Called by, Calls, Calls (+24 more)
+Cohesion: 0.04
+Nodes (45): Signature, Calls, Signature, Called by, Calls, Calls, Signature, Calls (+37 more)
 
-### Community 579 - "spawn_start.md"
-Cohesion: 0.25
-Nodes (6): Called by, Calls, Signature, Called by, Calls, Signature
+### Community 579 - "get_most_recent_plan.md"
+Cohesion: 0.13
+Nodes (12): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+4 more)
 
-### Community 580 - "health_check.md"
-Cohesion: 0.29
-Nodes (5): Called by, Calls, Signature, Calls, Signature
+### Community 580 - "gemini/test_custom_default_model.md"
+Cohesion: 0.13
+Nodes (10): Called by, Signature, Called by, Signature, Called by, Signature, Calls, Signature (+2 more)
 
 ### Community 581 - "OllamaProviderConfig/default/default.md"
 Cohesion: 0.15
 Nodes (9): Called by, Signature, Called by, Calls, Signature, Calls, Signature, Calls (+1 more)
 
 ### Community 582 - "runtime_metrics.rs"
-Cohesion: 0.13
-Nodes (14): describe_transport_error(), base_name(), fetch(), get_text(), impossible_prefix_counters_are_ignored(), json_metrics_are_read_by_name_at_any_depth(), MetricsUnavailable, missing_metrics_are_unknown_never_zero() (+6 more)
+Cohesion: 0.15
+Nodes (13): base_name(), fetch(), get_text(), impossible_prefix_counters_are_ignored(), json_metrics_are_read_by_name_at_any_depth(), MetricsUnavailable, missing_metrics_are_unknown_never_zero(), number() (+5 more)
 
 ### Community 583 - "sse.rs"
 Cohesion: 0.19
 Nodes (19): all(), comments_and_other_fields_produce_no_event(), crlf_and_lf_line_endings(), data(), data_without_a_space_after_the_colon(), empty_stream_has_no_items(), invalid_utf8_is_an_error_when_strict_and_replaced_when_lossy(), last_event_without_blank_line_is_flushed_at_eof() (+11 more)
 
 ### Community 584 - "runner.rs"
-Cohesion: 0.11
-Nodes (4): run(), run_inner(), run_loop(), run_loop_exits_immediately_when_should_quit_is_set()
+Cohesion: 0.08
+Nodes (5): DummyProvider, run(), run_inner(), run_loop(), run_loop_exits_immediately_when_should_quit_is_set()
 
 ### Community 585 - "forget_memory.rs"
-Cohesion: 0.17
+Cohesion: 0.18
 Nodes (11): context(), ForgetMemoryInput, ForgetMemoryTool, forgetting_removes_the_memories_and_records_the_actor(), MAX_IDS, one_unknown_id_deletes_nothing(), resolve(), save() (+3 more)
 
 ### Community 586 - "FailoverProvider"
-Cohesion: 0.13
+Cohesion: 0.14
 Nodes (5): FailoverProvider, ModelRecorder, test_failover_all_fail_returns_last_error(), test_failover_on_rate_limit_tries_next_provider(), test_failover_sends_the_secondary_its_own_model()
 
-### Community 587 - "from_openai_response.md"
-Cohesion: 0.09
-Nodes (16): Calls, Signature, Called by, Calls, Signature, Called by, Signature, Called by (+8 more)
+### Community 587 - "PathBoundaryRule/check.md"
+Cohesion: 0.14
+Nodes (11): Called by, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+3 more)
 
-### Community 588 - "anchors.rs"
-Cohesion: 0.09
-Nodes (15): AnchorHits, Drift, MemoryStore, MAX_ANCHORS, MAX_NEIGHBOUR_SOURCES, Fixture, FixtureMemory, FixtureQuery (+7 more)
+### Community 588 - "arc"
+Cohesion: 0.19
+Nodes (3): AnchorHits, Drift, MemoryStore
 
 ### Community 589 - "reject.md"
 Cohesion: 0.33
 Nodes (4): Calls, Signature, Called by, Signature
 
-### Community 590 - "finish_checked.md"
-Cohesion: 0.09
-Nodes (16): Called by, Signature, Called by, Signature, Called by, Calls, Signature, Called by (+8 more)
+### Community 590 - "file_only.md"
+Cohesion: 0.13
+Nodes (10): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Signature (+2 more)
 
 ### Community 591 - "LlamaCppProvider/new.md"
-Cohesion: 0.11
-Nodes (13): Calls, Signature, Called by, Calls, Signature, Signature, Called by, Calls (+5 more)
+Cohesion: 0.07
+Nodes (20): Calls, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+12 more)
 
 ### Community 592 - "identifiers.md"
-Cohesion: 0.09
-Nodes (17): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+9 more)
+Cohesion: 0.06
+Nodes (29): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+21 more)
 
 ### Community 593 - "try_create_azure.md"
 Cohesion: 0.10
-Nodes (15): Called by, Calls, Signature, Calls, Signature, Called by, Calls, Signature (+7 more)
+Nodes (16): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+8 more)
 
-### Community 594 - "ForgetMemoryTool/new.md"
-Cohesion: 0.10
-Nodes (15): Called by, Signature, Called by, Calls, Signature, Calls, Signature, Calls (+7 more)
+### Community 594 - "download_model"
+Cohesion: 0.17
+Nodes (13): available_space_at(), available_space_at_a_real_directory_returns_a_plausible_value_or_none(), available_space_at_walks_up_to_the_nearest_existing_ancestor(), download_model(), download_model_falls_back_to_a_fresh_start_when_the_server_ignores_range(), download_model_rejects_a_checksum_mismatch_and_cleans_up(), download_model_resumes_from_an_existing_partial_file(), download_model_verifies_checksum_across_a_resumed_download() (+5 more)
 
 ### Community 595 - "supported_languages.md"
 Cohesion: 0.33
 Nodes (4): Called by, Signature, Calls, Signature
 
-### Community 596 - "agent/prefix.md"
-Cohesion: 0.10
-Nodes (13): Signature, Signature, Signature, Signature, Called by, Signature, Called by, Calls (+5 more)
+### Community 596 - "estimate_tokens.md"
+Cohesion: 0.14
+Nodes (10): Called by, Calls, Signature, Called by, Calls, Signature, Calls, Signature (+2 more)
 
 ### Community 597 - "search_memory.rs"
 Cohesion: 0.14
 Nodes (14): bad_arguments_are_errors_and_search_needs_no_approval(), DEFAULT_LIMIT, finds_project_and_global_memories_by_words(), MAX_LIMIT, never_returns_another_projects_memories(), save(), scope_and_category_narrow_the_results(), SearchMemoryInput (+6 more)
 
 ### Community 598 - "consolidate.rs"
-Cohesion: 0.11
-Nodes (16): test_should_update_when_disabled(), test_should_update_when_never_updated(), a_lesson_is_read_from_the_first_json_object(), a_year_unused_fact_is_stale_but_a_preference_never_is(), ConsolidationReport, episodes_expire_after_the_retention_period(), EPISODES_FOR_LESSON, EPISODES_PER_LESSON (+8 more)
+Cohesion: 0.17
+Nodes (15): a_lesson_is_read_from_the_first_json_object(), a_year_unused_fact_is_stale_but_a_preference_never_is(), ConsolidationReport, episodes_expire_after_the_retention_period(), EPISODES_FOR_LESSON, EPISODES_PER_LESSON, is_expired_episode(), is_stale() (+7 more)
 
 ### Community 599 - "deadline.rs"
 Cohesion: 0.16
@@ -2520,13 +2530,13 @@ Nodes (9): a_silent_stream_times_out(), an_active_stream_is_not_cut(), bounded()
 Cohesion: 0.70
 Nodes (4): log(), manual_timing_loop(), benchmark-vs-opencode.sh script, usage()
 
-### Community 601 - "init_debug_logging.md"
-Cohesion: 0.10
-Nodes (15): Called by, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+7 more)
+### Community 601 - "GeminiPart"
+Cohesion: 0.16
+Nodes (11): GeminiFunctionCall, GeminiFunctionCallingConfig, GeminiFunctionDeclaration, GeminiFunctionResponse, GeminiGenerationConfig, GeminiInlineData, GeminiPart, GeminiRequest (+3 more)
 
-### Community 602 - "parse_xml.md"
-Cohesion: 0.20
-Nodes (7): Called by, Signature, Called by, Calls, Signature, Called by, Signature
+### Community 602 - "MCPClient"
+Cohesion: 0.19
+Nodes (3): MCPClient, send_request_errors_when_the_server_process_is_gone(), send_request_skips_a_notification_and_matches_the_response_for_its_own_id()
 
 ### Community 603 - "gguf_metadata.md"
 Cohesion: 0.10
@@ -2534,7 +2544,7 @@ Nodes (12): Signature, Signature, Signature, Signature, Signature, Signature, Ca
 
 ### Community 605 - "try_recall.md"
 Cohesion: 0.10
-Nodes (15): Called by, Signature, Called by, Signature, Called by, Signature, Called by, Calls (+7 more)
+Nodes (15): Called by, Signature, Called by, Calls, Signature, Called by, Signature, Called by (+7 more)
 
 ### Community 606 - "try_create_openai.md"
 Cohesion: 0.13
@@ -2556,25 +2566,25 @@ Nodes (20): A Faster, Friendlier Terminal UI, Agent Profiles, Agent Runtime and 
 Cohesion: 0.10
 Nodes (11): Signature, Signature, Signature, Signature, Signature, Signature, Signature, Signature (+3 more)
 
-### Community 611 - "try_create_gemini.md"
-Cohesion: 0.25
-Nodes (6): Called by, Calls, Signature, Called by, Calls, Signature
+### Community 611 - "stream_events_from_buffered_content.md"
+Cohesion: 0.15
+Nodes (9): Called by, Signature, Called by, Calls, Signature, Calls, Signature, Calls (+1 more)
 
-### Community 612 - "QwenProvider/provider/stream.md"
-Cohesion: 0.04
-Nodes (43): Calls, Signature, Calls, Signature, Called by, Calls, Signature, Called by (+35 more)
+### Community 612 - "deadline.md"
+Cohesion: 0.08
+Nodes (22): Calls, Signature, Calls, Signature, Called by, Signature, Called by, Calls (+14 more)
 
 ### Community 613 - "resolve_download_source.md"
-Cohesion: 0.12
-Nodes (12): Called by, Calls, Signature, Called by, Calls, Calls, Signature, Calls (+4 more)
+Cohesion: 0.10
+Nodes (14): Called by, Calls, Signature, Called by, Calls, Calls, Signature, Calls (+6 more)
 
-### Community 614 - "bundle_is_older_than_sources.md"
-Cohesion: 0.29
-Nodes (5): Called by, Calls, Signature, Called by, Signature
+### Community 614 - "MemoryStore/set_anchors.md"
+Cohesion: 0.11
+Nodes (14): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+6 more)
 
 ### Community 615 - "path"
-Cohesion: 0.11
-Nodes (26): as_text(), globs_match_paths_and_stop_at_directories(), globs_that_leave_the_project_are_refused(), lexical(), matches(), MAX_GLOB_CHARS, MAX_GLOBS, mentioned_paths() (+18 more)
+Cohesion: 0.08
+Nodes (33): as_text(), globs_match_paths_and_stop_at_directories(), globs_that_leave_the_project_are_refused(), lexical(), matches(), MAX_GLOB_CHARS, MAX_GLOBS, mentioned_paths() (+25 more)
 
 ### Community 616 - "Crustly Persistent Memory v2: Technical Specification"
 Cohesion: 0.11
@@ -2585,24 +2595,24 @@ Cohesion: 0.11
 Nodes (13): Called by, Signature, Called by, Calls, Calls, Signature, Calls, Signature (+5 more)
 
 ### Community 618 - "SamplingDefaults/default/default.md"
-Cohesion: 0.11
-Nodes (13): Calls, Signature, Called by, Signature, Called by, Calls, Signature, Calls (+5 more)
+Cohesion: 0.07
+Nodes (20): Called by, Calls, Calls, Signature, Signature, Calls, Signature, Called by (+12 more)
 
-### Community 619 - "LLMRequest/with_thinking.md"
-Cohesion: 0.10
-Nodes (14): Calls, Signature, Called by, Signature, Calls, Signature, Calls, Signature (+6 more)
+### Community 619 - "LLMRequest/new.md"
+Cohesion: 0.05
+Nodes (36): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Calls (+28 more)
 
-### Community 620 - "resolve_api_key.md"
-Cohesion: 0.10
-Nodes (15): Called by, Signature, Called by, Signature, Calls, Signature, Called by, Calls (+7 more)
+### Community 620 - "extract_retry_after.md"
+Cohesion: 0.15
+Nodes (9): Called by, Calls, Signature, Called by, Signature, Calls, Signature, Calls (+1 more)
 
 ### Community 621 - "token_count.md"
 Cohesion: 0.11
-Nodes (14): Calls, Signature, Called by, Signature, Called by, Calls, Signature, Calls (+6 more)
+Nodes (14): Called by, Calls, Signature, Signature, Called by, Calls, Signature, Calls (+6 more)
 
-### Community 622 - "LocalGgufModel"
-Cohesion: 0.15
-Nodes (20): best_fitting_model(), best_fitting_model_is_none_for_an_empty_list(), best_fitting_model_is_none_when_nothing_fits(), best_fitting_model_picks_the_largest_that_fits_or_is_tight(), deduplicate_and_merge(), estimate_default_context_length(), fixture_model(), is_richer() (+12 more)
+### Community 622 - "NotebookEditTool/tool/execute.md"
+Cohesion: 0.17
+Nodes (9): Called by, Signature, Called by, Calls, Signature, Calls, Signature, Calls (+1 more)
 
 ### Community 624 - "render_block.md"
 Cohesion: 0.11
@@ -2620,25 +2630,25 @@ Nodes (13): Calls, Signature, Calls, Signature, Calls, Signature, Calls, Signatu
 Cohesion: 0.11
 Nodes (13): Called by, Signature, Called by, Signature, Called by, Signature, Called by, Signature (+5 more)
 
-### Community 628 - ".default_local"
-Cohesion: 0.15
-Nodes (14): invalid_think_value_is_ignored(), request_thinking_wins_over_configured_think(), streamed_tool_call_reaches_caller(), test_calculate_cost_is_always_zero(), test_ollama_provider_creation(), test_supported_models_includes_gemma4(), test_supports_vision_detection(), test_to_ollama_request_maps_common_fields() (+6 more)
+### Community 628 - "DenyPathPrefixRule/permissionpolicy/evaluate.md"
+Cohesion: 0.17
+Nodes (9): Calls, Signature, Calls, Signature, Called by, Signature, Called by, Calls (+1 more)
 
-### Community 629 - "observe.md"
-Cohesion: 0.11
-Nodes (13): Calls, Signature, Called by, Signature, Called by, Signature, Called by, Calls (+5 more)
+### Community 629 - "agent/prefix.md"
+Cohesion: 0.04
+Nodes (36): Calls, Signature, Called by, Signature, Called by, Signature, Called by, Signature (+28 more)
 
 ### Community 630 - "AnthropicProvider/provider/complete.md"
-Cohesion: 0.12
-Nodes (13): Called by, Signature, Called by, Signature, Called by, Calls, Signature, Calls (+5 more)
+Cohesion: 0.15
+Nodes (9): Called by, Signature, Called by, Calls, Signature, Calls, Signature, Called by (+1 more)
 
 ### Community 631 - "drain_valid_utf8.md"
 Cohesion: 0.11
 Nodes (12): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+4 more)
 
 ### Community 632 - "memory_minor_fixes_test.md"
-Cohesion: 0.14
-Nodes (10): Calls, Signature, Called by, Signature, Signature, Calls, Signature, Contains (+2 more)
+Cohesion: 0.10
+Nodes (14): Calls, Signature, Calls, Signature, Called by, Signature, Signature, Calls (+6 more)
 
 ### Community 633 - "memory_repository_test.rs"
 Cohesion: 0.31
@@ -2652,25 +2662,25 @@ Nodes (31): 10. Relationship to existing docs, 1. What was analyzed, 2. Current 
 Cohesion: 0.12
 Nodes (16): 10. Capabilities (optional; P2), 13.1 Scenarios, 13.2 Notes, 13. Deployment and Network Topologies, 14. Hardware and Model Compatibility, 16. Acceptance Criteria and Traceability, 18. Architectural Decision Records, 19. Risks (+8 more)
 
-### Community 636 - "agent/compaction.md"
-Cohesion: 0.06
-Nodes (27): Signature, Signature, Called by, Calls, Signature, Calls, Signature, Calls (+19 more)
+### Community 636 - "user.md"
+Cohesion: 0.11
+Nodes (16): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Called by (+8 more)
 
 ### Community 637 - "list_local_models.md"
 Cohesion: 0.12
 Nodes (12): Called by, Signature, Called by, Calls, Calls, Signature, Calls, Signature (+4 more)
 
 ### Community 638 - "HttpTimeouts"
-Cohesion: 0.14
-Nodes (9): OpenAICompatibleTimeouts, context_window_resolution_and_clamping(), ContextWindow, HttpTimeouts, timeouts_from_config(), CompatState, ImageSource, Base64 (+1 more)
+Cohesion: 0.08
+Nodes (18): base_url_is_accepted_as_an_alias_of_endpoint(), default_connect_seconds(), default_headers_seconds(), default_idle_seconds(), model_label_defaults_to_the_instance_name(), OpenAICompatibleTimeouts, parse(), RESERVED_INSTANCE_NAMES (+10 more)
 
-### Community 639 - "OpenAIStreamState/on_chunk.md"
-Cohesion: 0.11
-Nodes (13): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Signature (+5 more)
+### Community 639 - "take.md"
+Cohesion: 0.04
+Nodes (38): Calls, Signature, Calls, Signature, Called by, Signature, Called by, Calls (+30 more)
 
-### Community 640 - "retry_with_backoff.md"
-Cohesion: 0.12
-Nodes (12): Called by, Signature, Called by, Signature, Calls, Signature, Calls, Signature (+4 more)
+### Community 640 - "SaveMemoryTool/tool/execute.md"
+Cohesion: 0.15
+Nodes (9): Calls, Signature, Calls, Signature, Called by, Signature, Called by, Calls (+1 more)
 
 ### Community 641 - "render_processing_indicator.md"
 Cohesion: 0.12
@@ -2696,25 +2706,29 @@ Nodes (11): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Cal
 Cohesion: 0.19
 Nodes (6): Pool, PoolExt, create_test_pool(), ServiceManager, test_service_context_creation(), test_service_manager_creation()
 
-### Community 647 - "LoggingConfig/default/default.md"
-Cohesion: 0.11
-Nodes (12): Called by, Calls, Signature, Called by, Signature, Called by, Signature, Called by (+4 more)
+### Community 647 - "AgentConfig/default/default.md"
+Cohesion: 0.13
+Nodes (10): Called by, Calls, Signature, Called by, Signature, Called by, Signature, Called by (+2 more)
 
 ### Community 648 - "transcript.md"
 Cohesion: 0.14
 Nodes (11): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Calls (+3 more)
 
-### Community 649 - "detect.md"
-Cohesion: 0.12
-Nodes (12): Calls, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+4 more)
+### Community 649 - "loser.md"
+Cohesion: 0.15
+Nodes (9): Calls, Signature, Calls, Signature, Called by, Calls, Signature, Calls (+1 more)
 
 ### Community 650 - "memory_store_test.rs"
 Cohesion: 0.39
 Nodes (15): a_model_cannot_replace_a_memory_the_user_saved(), a_secret_is_rejected_and_nothing_is_stored(), invalid_text_is_rejected_with_a_reason(), project(), recall_includes_own_project_and_global_only(), recall_is_none_when_nothing_is_stored(), recall_records_what_it_sent(), recent_work_is_added_only_on_the_first_request() (+7 more)
 
-### Community 651 - "CrabraceIntegration/new.md"
-Cohesion: 0.18
+### Community 651 - "stop_reason_for.md"
+Cohesion: 0.17
 Nodes (8): Called by, Signature, Called by, Signature, Calls, Signature, Calls, Signature
+
+### Community 652 - "DenyToolRule/new.md"
+Cohesion: 0.17
+Nodes (8): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Signature
 
 ### Community 653 - "resolve_skill_content.md"
 Cohesion: 0.12
@@ -2724,17 +2738,17 @@ Nodes (11): Called by, Calls, Calls, Signature, Calls, Signature, Calls, Signatu
 Cohesion: 0.13
 Nodes (10): Calls, Signature, Called by, Signature, Calls, Signature, Calls, Signature (+2 more)
 
-### Community 655 - "AppMode"
-Cohesion: 0.13
-Nodes (15): AppMode, Chat, FilePicker, Help, LlamaCppModelPicker, Mcp, Memory, ModelDownload (+7 more)
+### Community 655 - "TaskTool/tool/execute.md"
+Cohesion: 0.17
+Nodes (8): Called by, Signature, Called by, Signature, Calls, Signature, Called by, Signature
 
 ### Community 656 - "memory_vectors_test.rs"
 Cohesion: 0.40
 Nodes (11): a_second_put_replaces_the_first_vector(), a_stored_vector_comes_back_for_its_model_only(), a_vector_whose_size_does_not_match_its_record_is_skipped(), forgetting_a_memory_removes_its_vector(), insert(), missing_lists_active_memories_without_a_vector_for_the_model(), now(), project() (+3 more)
 
 ### Community 657 - ".on_chunk"
-Cohesion: 0.33
-Nodes (11): a_code_block_after_text_streams_immediately(), chunk(), json_after_text_is_streamed_as_text_and_never_run(), OllamaStreamState, printed_tool_call_is_withheld_then_recovered(), read_file_tool(), stop_reason(), text_is_forwarded_as_each_chunk_arrives() (+3 more)
+Cohesion: 0.20
+Nodes (16): a_code_block_after_text_streams_immediately(), a_reply_cut_off_before_the_done_chunk_is_an_error(), chunk(), json_after_text_is_streamed_as_text_and_never_run(), ollama_stream_error_is_reported(), OllamaStreamState, printed_tool_call_is_withheld_then_recovered(), read_file_tool() (+8 more)
 
 ### Community 658 - "memory_recall.md"
 Cohesion: 0.16
@@ -2745,8 +2759,8 @@ Cohesion: 0.12
 Nodes (13): Called by, Calls, Signature, Called by, Signature, Calls, Signature, Calls (+5 more)
 
 ### Community 660 - "web_fetch.rs"
-Cohesion: 0.23
-Nodes (10): html_to_text(), NEWLINE_RE, SCRIPT_RE, STYLE_RE, TAG_RE, test_html_to_text_decodes_entities(), test_html_to_text_strips_script(), test_html_to_text_strips_tags() (+2 more)
+Cohesion: 0.12
+Nodes (15): execute_denies_cloud_metadata_endpoint(), execute_denies_loopback_address(), html_to_text(), NEWLINE_RE, SCRIPT_RE, STYLE_RE, TAG_RE, test_html_to_text_decodes_entities() (+7 more)
 
 ### Community 661 - "📈 Status"
 Cohesion: 0.13
@@ -2756,13 +2770,13 @@ Nodes (15): Next Priorities, Sprint 0-1 Achievements ✅ (Database & Foundation)
 Cohesion: 0.14
 Nodes (10): Called by, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+2 more)
 
-### Community 663 - "App/provider_name.md"
-Cohesion: 0.06
-Nodes (23): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+15 more)
+### Community 663 - "render_model_info.md"
+Cohesion: 0.03
+Nodes (58): Called by, Calls, Signature, Called by, Signature, Called by, Signature, Called by (+50 more)
 
 ### Community 664 - "llama_cpp_model_lines"
-Cohesion: 0.20
-Nodes (14): format_param_count(), format_param_count_formats_at_the_expected_scale(), llama_cpp_fit_tag(), llama_cpp_model_fixture(), llama_cpp_model_lines(), llama_cpp_model_lines_labels_a_paired_and_an_unpaired_mmproj_entry_differently(), llama_cpp_model_lines_prefers_display_name_over_the_raw_filename(), llama_cpp_model_lines_shows_a_detail_line_only_when_selected() (+6 more)
+Cohesion: 0.24
+Nodes (13): format_param_count(), format_param_count_formats_at_the_expected_scale(), llama_cpp_model_fixture(), llama_cpp_model_lines(), llama_cpp_model_lines_labels_a_paired_and_an_unpaired_mmproj_entry_differently(), llama_cpp_model_lines_prefers_display_name_over_the_raw_filename(), llama_cpp_model_lines_shows_a_detail_line_only_when_selected(), llama_cpp_model_lines_shows_a_fit_tag_when_budget_is_known() (+5 more)
 
 ### Community 665 - "memory_test.rs"
 Cohesion: 0.38
@@ -2773,8 +2787,8 @@ Cohesion: 0.15
 Nodes (12): 1. Configure, 2. Check the connection, 3. Behaviour, 4. Topologies, 5. Troubleshooting, 6. Privacy, 7. Known limitations, 8. Rollback (+4 more)
 
 ### Community 667 - "execute_tool_round.md"
-Cohesion: 0.08
-Nodes (22): Signature, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+14 more)
+Cohesion: 0.14
+Nodes (11): Signature, Called by, Signature, Called by, Signature, Called by, Calls, Signature (+3 more)
 
 ### Community 668 - "read_gguf_metadata.md"
 Cohesion: 0.07
@@ -2788,9 +2802,9 @@ Nodes (9): Calls, Signature, Called by, Calls, Signature, Calls, Signature, Call
 Cohesion: 0.15
 Nodes (9): Calls, Signature, Called by, Calls, Signature, Called by, Calls, Signature (+1 more)
 
-### Community 671 - "parse_system_profiler_json.md"
-Cohesion: 0.15
-Nodes (9): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+1 more)
+### Community 671 - "hardware_detect.md"
+Cohesion: 0.05
+Nodes (30): Signature, Signature, Signature, Calls, Signature, Calls, Signature, Signature (+22 more)
 
 ### Community 672 - "parse_split_gguf_filename.md"
 Cohesion: 0.15
@@ -2800,33 +2814,33 @@ Nodes (9): Called by, Calls, Calls, Signature, Calls, Signature, Calls, Signatur
 Cohesion: 0.13
 Nodes (11): Called by, Calls, Signature, Called by, Signature, Called by, Calls, Signature (+3 more)
 
-### Community 674 - "ProviderConfigs"
-Cohesion: 0.16
-Nodes (7): OllamaModelConfig, OllamaProviderConfig, ProviderConfig, ProviderConfigs, ThinkSetting, Enabled, Level
+### Community 674 - "archive_near_duplicates.md"
+Cohesion: 0.18
+Nodes (8): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Signature
 
 ### Community 675 - "DisplayMessage"
 Cohesion: 0.19
 Nodes (8): DisplayMessage, line_text(), message_header_timestamp_is_shown_in_local_time(), MessageLineCache, render_key(), render_message_lines(), render_perf_footer(), render_thinking_block()
 
-### Community 676 - "PowerShellTool"
-Cohesion: 0.18
-Nodes (5): execute_allows_read_only_command_in_plan_mode(), execute_blocks_dangerous_command_in_read_only_mode(), make_ctx(), PowerShellTool, tool_metadata()
+### Community 676 - "OpenAICompatibleTimeouts/default/default.md"
+Cohesion: 0.20
+Nodes (7): Called by, Signature, Called by, Calls, Signature, Calls, Signature
 
-### Community 677 - ".from_ollama_response"
-Cohesion: 0.26
-Nodes (9): bash_tool(), fenced_call_in_prose_becomes_a_tool_use_block(), from_ollama_response_extracts_tool_calls(), from_ollama_response_falls_back_to_think_tags(), from_ollama_response_plain_text_with_final_data(), from_ollama_response_uses_explicit_thinking_field(), from_ollama_response_without_final_data_has_zero_usage_and_no_perf(), mock_response() (+1 more)
+### Community 677 - "Cap/label.md"
+Cohesion: 0.20
+Nodes (7): Called by, Calls, Signature, Called by, Signature, Calls, Signature
 
 ### Community 678 - "parse_skill_frontmatter_value.md"
 Cohesion: 0.15
 Nodes (9): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Calls (+1 more)
 
-### Community 679 - "WebFetchTool/tool/execute.md"
-Cohesion: 0.15
-Nodes (9): Called by, Signature, Calls, Signature, Calls, Signature, Called by, Calls (+1 more)
+### Community 679 - "merge.md"
+Cohesion: 0.22
+Nodes (7): Called by, Calls, Signature, Called by, Signature, Calls, Signature
 
-### Community 680 - "progress_percentage.md"
-Cohesion: 0.15
-Nodes (9): Calls, Signature, Calls, Signature, Called by, Signature, Called by, Calls (+1 more)
+### Community 680 - "pair_mmproj_files.md"
+Cohesion: 0.20
+Nodes (7): Called by, Calls, Signature, Signature, Called by, Calls, Signature
 
 ### Community 681 - "ErrorInfo/error.md"
 Cohesion: 0.15
@@ -2836,9 +2850,9 @@ Nodes (9): Called by, Calls, Signature, Calls, Signature, Calls, Signature, Call
 Cohesion: 0.17
 Nodes (11): 1.1 Wrong statements about the existing Crustly code, 1.2 Internal contradictions and wrong references, 1. Errors, 2.1 Configuration and selection, 2.2 Protocol behaviour, 2.3 Conversation state, 2.4 Diagnostics and process, 2. Missing information (+3 more)
 
-### Community 683 - "hardware_detect.md"
-Cohesion: 0.17
-Nodes (7): Signature, Signature, Signature, Signature, Contains, Imports, Member of
+### Community 683 - "map_ollama_error.md"
+Cohesion: 0.20
+Nodes (7): Called by, Calls, Signature, Calls, Signature, Calls, Signature
 
 ### Community 684 - "test_plan_state_transitions.md"
 Cohesion: 0.17
@@ -2848,13 +2862,13 @@ Nodes (8): Calls, Signature, Called by, Signature, Called by, Signature, Called 
 Cohesion: 0.15
 Nodes (10): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Signature (+2 more)
 
-### Community 686 - ".execute"
+### Community 686 - "with_keep_alive.md"
 Cohesion: 0.20
-Nodes (8): check_url_not_blocked(), check_url_not_blocked_allows_normal_domain(), check_url_not_blocked_rejects_ip_literal_metadata_url(), checked_redirect_policy(), checked_redirect_policy_blocks_redirect_to_blocked_address(), guard(), execute_denies_cloud_metadata_endpoint(), execute_denies_loopback_address()
+Nodes (7): Called by, Calls, Signature, Called by, Signature, Calls, Signature
 
-### Community 687 - "is_plain_user_message.md"
+### Community 687 - "top_level_name_key_matches.md"
 Cohesion: 0.20
-Nodes (8): Called by, Calls, Signature, Called by, Signature, Called by, Calls, Signature
+Nodes (7): Called by, Signature, Called by, Signature, Called by, Calls, Signature
 
 ### Community 688 - "parameter_count_sums_across_tensor_dimensions.md"
 Cohesion: 0.17
@@ -2865,16 +2879,16 @@ Cohesion: 0.17
 Nodes (8): Calls, Signature, Calls, Signature, Calls, Signature, Called by, Signature
 
 ### Community 690 - "gpu_vendor_from_pci_id.md"
-Cohesion: 0.17
-Nodes (8): Calls, Signature, Called by, Calls, Signature, Calls, Signature, Signature
+Cohesion: 0.10
+Nodes (14): Calls, Signature, Called by, Calls, Signature, Calls, Signature, Signature (+6 more)
 
 ### Community 691 - "vram_available_bytes.md"
-Cohesion: 0.17
-Nodes (8): Called by, Signature, Calls, Signature, Calls, Signature, Calls, Signature
+Cohesion: 0.10
+Nodes (14): Called by, Calls, Signature, Signature, Called by, Signature, Calls, Signature (+6 more)
 
-### Community 692 - "from_props.md"
-Cohesion: 0.20
-Nodes (8): Called by, Calls, Signature, Called by, Calls, Signature, Calls, Signature
+### Community 692 - "detect_from_props.md"
+Cohesion: 0.29
+Nodes (5): Calls, Signature, Called by, Calls, Signature
 
 ### Community 693 - "namespaced_tool_name.md"
 Cohesion: 0.17
@@ -2889,8 +2903,8 @@ Cohesion: 0.17
 Nodes (9): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+1 more)
 
 ### Community 696 - ".parse_fallback_tool_calls"
-Cohesion: 0.18
-Nodes (7): QwenFunction, test_fallback_does_not_corrupt_unrelated_fenced_code_block(), test_fallback_ignores_unrelated_json(), test_fallback_parses_bare_json_tool_call(), test_fallback_parses_fenced_json_tool_call(), test_fallback_rejects_unregistered_tool_name(), test_find_json_objects_recovers_nested_object_after_failed_outer_parse()
+Cohesion: 0.20
+Nodes (6): test_fallback_does_not_corrupt_unrelated_fenced_code_block(), test_fallback_ignores_unrelated_json(), test_fallback_parses_bare_json_tool_call(), test_fallback_parses_fenced_json_tool_call(), test_fallback_rejects_unregistered_tool_name(), test_find_json_objects_recovers_nested_object_after_failed_outer_parse()
 
 ### Community 697 - "steps"
 Cohesion: 0.25
@@ -2901,8 +2915,8 @@ Cohesion: 0.10
 Nodes (15): Called by, Calls, Signature, Called by, Signature, Called by, Calls, Signature (+7 more)
 
 ### Community 699 - "check_capabilities.md"
-Cohesion: 0.18
-Nodes (8): Calls, Signature, Called by, Calls, Signature, Called by, Calls, Signature
+Cohesion: 0.09
+Nodes (16): Called by, Calls, Signature, Calls, Signature, Called by, Calls, Signature (+8 more)
 
 ### Community 700 - "line.md"
 Cohesion: 0.20
@@ -2936,41 +2950,53 @@ Nodes (10): with, asset_content_type, asset_name, asset_path, draft, prerelease,
 Cohesion: 0.18
 Nodes (8): Calls, Signature, Called by, Calls, Signature, Called by, Calls, Signature
 
-### Community 708 - "memory_line.md"
-Cohesion: 0.20
-Nodes (7): Called by, Calls, Signature, Calls, Signature, Called by, Signature
-
-### Community 710 - "run_and_capture_stdout.md"
+### Community 708 - "store_with_db.md"
 Cohesion: 0.20
 Nodes (7): Calls, Signature, Calls, Signature, Called by, Calls, Signature
+
+### Community 709 - "tools/mod.rs"
+Cohesion: 0.11
+Nodes (13): distinct_paths_are_tracked_independently(), FileFingerprint, FileReadCache, fp(), matching_fingerprint_after_record_is_ok(), mismatched_fingerprint_is_stale(), never_read_path_is_rejected(), re_recording_updates_the_fingerprint() (+5 more)
+
+### Community 710 - "with_lock.md"
+Cohesion: 0.20
+Nodes (7): Called by, Signature, Called by, Signature, Called by, Calls, Signature
 
 ### Community 711 - "parse_size_string.md"
 Cohesion: 0.20
 Nodes (7): Called by, Calls, Calls, Signature, Calls, Signature, Signature
 
-### Community 712 - "parse_vulkaninfo_summary.md"
+### Community 712 - ".dashscope_intl"
 Cohesion: 0.20
-Nodes (7): Called by, Calls, Signature, Calls, Signature, Calls, Signature
+Nodes (7): test_calculate_cost_cloud(), test_calculate_cost_local(), test_calculate_cost_unknown_cloud_model_returns_zero(), test_context_window(), test_qwen_provider_creation(), test_sampling_config_override_wins_over_defaults(), test_sampling_defaults_dashscope_omits_vendor_extensions()
 
 ### Community 713 - "available_space_at.md"
 Cohesion: 0.20
 Nodes (7): Calls, Signature, Called by, Calls, Signature, Calls, Signature
 
+### Community 714 - "summarise_turns.md"
+Cohesion: 0.22
+Nodes (6): Called by, Calls, Signature, Signature, Calls, Signature
+
+### Community 715 - "Deserialize"
+Cohesion: 0.11
+Nodes (8): all_tiers_resolve_to_non_empty_model(), ModelRouter, ModelTier, Balanced, Fast, Powerful, thinking_budget_by_tier(), token_limits_ordered_correctly()
+
 ### Community 716 - "nested_array_kv.md"
 Cohesion: 0.20
 Nodes (7): Calls, Signature, Called by, Calls, Signature, Calls, Signature
 
-### Community 717 - "OpenAIProvider/provider/supported_models.md"
-Cohesion: 0.20
-Nodes (7): Called by, Signature, Called by, Calls, Signature, Calls, Signature
+### Community 717 - "GeminiProvider/provider/context_window.md"
+Cohesion: 0.22
+Nodes (6): Called by, Signature, Calls, Signature, Calls, Signature
 
 ### Community 718 - "McpTool/new.md"
 Cohesion: 0.20
 Nodes (7): Calls, Signature, Called by, Calls, Signature, Called by, Signature
 
 ### Community 719 - "CodeKnowledge/resolve.md"
-Cohesion: 0.12
-Nodes (12): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Signature (+4 more)
+Cohesion: 0.09
+Nodes (16): Called by, Calls, Signature, Called by, Calls, Signature, Called by, Calls (+8 more)
 
 ### Community 720 - "Review"
 Cohesion: 0.20
@@ -2988,21 +3014,21 @@ Nodes (8): env, CARGO_TERM_COLOR, UNIX_FEATURES, jobs, name, on, push, tags
 Cohesion: 0.20
 Nodes (7): PlanExecMode, AutoPlan, FullAuto, Interactive, PlanModeConfig, CLIPBOARD_TESTS, setting_auto_mode_state_shares_the_same_cell_as_a_clone()
 
-### Community 724 - "GpuInfo"
-Cohesion: 0.24
-Nodes (9): detect_amd_rocm(), detect_vulkan_fallback(), GpuInfo, parse_rocm_smi_json(), parse_vulkaninfo_summary(), parses_a_real_shaped_rocm_smi_json_blob(), parses_a_real_shaped_vulkaninfo_summary(), rocm_smi_malformed_json_is_none() (+1 more)
-
-### Community 725 - "MemoryCategory/as_str.md"
+### Community 724 - "qwen/test_custom_default_model.md"
 Cohesion: 0.22
-Nodes (6): Calls, Signature, Calls, Signature, Called by, Signature
+Nodes (6): Called by, Signature, Called by, Signature, Calls, Signature
+
+### Community 725 - "QwenProvider/provider/supported_models.md"
+Cohesion: 0.22
+Nodes (6): Called by, Signature, Calls, Signature, Calls, Signature
 
 ### Community 726 - "test_anthropic_provider_creation.md"
 Cohesion: 0.22
 Nodes (6): Called by, Signature, Called by, Signature, Calls, Signature
 
-### Community 727 - "LogCommands"
+### Community 727 - "max_output_tokens.md"
 Cohesion: 0.22
-Nodes (9): cmd_logs(), LogCommands, Clean, Open, ShowCacheStats, Status, View, cleanup_old_logs() (+1 more)
+Nodes (6): Called by, Signature, Calls, Signature, Calls, Signature
 
 ### Community 728 - "a_string_array_between_two_kv_pairs_is_skipped_correctly.md"
 Cohesion: 0.22
@@ -3012,37 +3038,41 @@ Nodes (6): Calls, Signature, Called by, Signature, Calls, Signature
 Cohesion: 0.22
 Nodes (6): Calls, Signature, Calls, Signature, Called by, Signature
 
-### Community 730 - "detect_hardware.md"
-Cohesion: 0.22
-Nodes (6): Called by, Calls, Signature, Signature, Calls, Signature
-
-### Community 731 - "run_with_timeout.md"
-Cohesion: 0.22
-Nodes (6): Called by, Calls, Signature, Calls, Signature, Signature
-
-### Community 732 - "trim_dxgi_description.md"
-Cohesion: 0.22
-Nodes (6): Called by, Calls, Signature, Signature, Calls, Signature
-
-### Community 733 - "build_sampler.md"
-Cohesion: 0.20
-Nodes (7): Called by, Calls, Calls, Signature, Signature, Calls, Signature
-
-### Community 734 - "PullProgress/fraction.md"
-Cohesion: 0.22
-Nodes (6): Calls, Calls, Signature, Signature, Called by, Signature
-
-### Community 735 - "GpuVendor"
-Cohesion: 0.25
-Nodes (9): gpu_vendor_from_pci_id(), gpu_vendor_from_pci_id_falls_back_to_other_for_an_unrecognized_id(), gpu_vendor_from_pci_id_recognizes_the_three_named_vendors(), GpuVendor, Amd, Apple, Intel, Nvidia (+1 more)
-
-### Community 736 - ".stream"
-Cohesion: 0.33
-Nodes (6): a_reply_cut_off_before_the_done_chunk_is_an_error(), ok_events(), ollama_stream_error_is_reported(), test_invalid_host_falls_back_to_default(), text_arrives_before_the_response_is_complete(), held_response_server()
-
-### Community 738 - "try_create_azure.md"
+### Community 730 - "PlanRepository/update.md"
 Cohesion: 0.25
 Nodes (6): Called by, Calls, Signature, Called by, Calls, Signature
+
+### Community 731 - "is_valid_instance_name.md"
+Cohesion: 0.29
+Nodes (5): Called by, Calls, Signature, Calls, Signature
+
+### Community 732 - "MemoryStore/recent_work.md"
+Cohesion: 0.29
+Nodes (5): Called by, Signature, Called by, Calls, Signature
+
+### Community 733 - "merge_summaries.md"
+Cohesion: 0.29
+Nodes (5): Called by, Calls, Calls, Signature, Signature
+
+### Community 734 - "any_known.md"
+Cohesion: 0.29
+Nodes (5): Called by, Calls, Signature, Calls, Signature
+
+### Community 735 - "rebind.md"
+Cohesion: 0.29
+Nodes (5): Called by, Calls, Signature, Called by, Signature
+
+### Community 736 - "Capabilities/summary.md"
+Cohesion: 0.29
+Nodes (5): Called by, Calls, Signature, Calls, Signature
+
+### Community 737 - "from_props.md"
+Cohesion: 0.29
+Nodes (5): Called by, Calls, Signature, Calls, Signature
+
+### Community 738 - "append_fact.md"
+Cohesion: 0.29
+Nodes (5): Calls, Signature, Called by, Calls, Signature
 
 ### Community 739 - "ErrorInfo/new.md"
 Cohesion: 0.22
@@ -3064,9 +3094,9 @@ Nodes (8): 6.1 Responsibilities, 6.2 SSE parsing [Impl] (`provider/sse.rs`), 6.3
 Cohesion: 0.25
 Nodes (8): 7.1 Ownership, 7.2 Request mapping, 7.3 Response parsing [Impl] (M-11), 7.4 Printed tool calls and Strata's own recovery [Decision] [Impl] (E-07), 7.5 Malformed calls [Impl] (E-06), 7.6 Multiple calls (E-08), 7.7 Flow, 7. Tool Calling
 
-### Community 744 - "MemoryLifecycleConfig/default/default.md"
+### Community 744 - "acquire.md"
 Cohesion: 0.29
-Nodes (5): Called by, Signature, Called by, Calls, Signature
+Nodes (5): Called by, Calls, Signature, Calls, Signature
 
 ### Community 745 - "PlanRepository/delete.md"
 Cohesion: 0.29
@@ -3081,8 +3111,8 @@ Cohesion: 0.39
 Nodes (6): a_changed_prompt_reuses_only_the_common_prefix(), a_growing_prompt_reuses_everything_already_cached(), prefill_batches(), prefill_is_split_into_batches_no_larger_than_n_batch(), reusable_prefix(), the_last_prompt_token_is_always_decoded_again()
 
 ### Community 748 - "McpToolDef"
-Cohesion: 0.27
-Nodes (3): McpToolDef, MCPClient, OkfServer
+Cohesion: 0.21
+Nodes (5): McpToolDef, capabilities_need_json_and_the_file_relation(), check_capabilities(), MCPClient, OkfServer
 
 ### Community 749 - "Spec"
 Cohesion: 0.25
@@ -3108,31 +3138,31 @@ Nodes (7): name, needs, permissions, runs-on, permissions, build-release, conten
 Cohesion: 0.29
 Nodes (7): strategy, artifact_name, asset_name, os, target, include, matrix
 
-### Community 755 - "SubAgentsConfig/default/default.md"
+### Community 755 - "TaskStore/load.md"
 Cohesion: 0.29
-Nodes (5): Called by, Signature, Called by, Calls, Signature
+Nodes (5): Called by, Calls, Signature, Called by, Signature
 
 ### Community 756 - "ModelRouter/new.md"
 Cohesion: 0.29
 Nodes (5): Called by, Calls, Signature, Called by, Signature
 
-### Community 757 - "call_tool.md"
+### Community 757 - ".from_gemini_response"
 Cohesion: 0.29
-Nodes (5): Called by, Calls, Signature, Calls, Signature
+Nodes (6): GeminiCandidate, GeminiContent, GeminiResponse, GeminiUsageMetadata, test_from_gemini_response_maps_thinking(), test_from_gemini_response_maps_tool_use()
 
-### Community 758 - "panic_to_provider_error.md"
-Cohesion: 0.29
-Nodes (5): Called by, Signature, Called by, Calls, Signature
+### Community 758 - "a_server_without_template_caps_knows_nothing.md"
+Cohesion: 0.33
+Nodes (4): Calls, Signature, Called by, Signature
 
-### Community 759 - "run_and_capture_stdout"
-Cohesion: 0.40
-Nodes (4): run_and_capture_stdout(), run_with_timeout(), run_with_timeout_returns_none_for_a_nonexistent_binary(), run_with_timeout_returns_output_for_a_fast_real_command()
-
-### Community 760 - "CrabraceIntegration/new.md"
+### Community 759 - "gemini_role.md"
 Cohesion: 0.33
 Nodes (4): Called by, Signature, Calls, Signature
 
-### Community 761 - "test_update_result_success.md"
+### Community 760 - "format_hermes_tools.md"
+Cohesion: 0.33
+Nodes (4): Called by, Signature, Calls, Signature
+
+### Community 761 - "allow_all_never_confers_trust.md"
 Cohesion: 0.33
 Nodes (4): Calls, Signature, Called by, Signature
 
@@ -3152,7 +3182,7 @@ Nodes (5): Called by, Calls, Signature, Called by, Signature
 Cohesion: 0.29
 Nodes (5): Called by, Calls, Signature, Calls, Signature
 
-### Community 766 - "ModelRecorder/provider/complete.md"
+### Community 766 - "is_permitted.md"
 Cohesion: 0.33
 Nodes (4): Calls, Signature, Called by, Signature
 
@@ -3180,9 +3210,9 @@ Nodes (6): 18.1 Unit tests, 18.2 Integration tests, 18.3 Acceptance tests, 18.4 
 Cohesion: 0.33
 Nodes (4): Called by, Calls, Signature, Signature
 
-### Community 773 - "complexity_stars.md"
+### Community 773 - "format_param_count.md"
 Cohesion: 0.33
-Nodes (4): Calls, Signature, Called by, Signature
+Nodes (4): Called by, Calls, Signature, Signature
 
 ### Community 774 - "anthropic/test_context_window.md"
 Cohesion: 0.33
@@ -3196,17 +3226,17 @@ Nodes (4): Called by, Signature, Calls, Signature
 Cohesion: 0.33
 Nodes (4): Calls, Signature, Called by, Signature
 
-### Community 777 - "advance.md"
+### Community 777 - "DoctorStatus"
 Cohesion: 0.33
-Nodes (4): Called by, Signature, Calls, Signature
-
-### Community 778 - "detect_hardware"
-Cohesion: 0.33
-Nodes (4): detect_hardware(), detect_hardware_is_cached_across_calls(), HARDWARE_INFO, HardwareInfo
+Nodes (5): DoctorFinding, DoctorStatus, Fail, Ok, Warn
 
 ### Community 779 - "should_extract.md"
 Cohesion: 0.33
 Nodes (4): Calls, Signature, Called by, Signature
+
+### Community 780 - "open_skills.md"
+Cohesion: 0.50
+Nodes (3): Called by, Calls, Signature
 
 ### Community 781 - "keyword_score.md"
 Cohesion: 0.33
@@ -3260,9 +3290,9 @@ Nodes (5): 14.1 Secret scan, 14.2 Rendering, 14.3 Deletion that really deletes, 
 Cohesion: 0.40
 Nodes (5): name, outputs, runs-on, create-release, upload_url
 
-### Community 796 - "hardware_fit"
-Cohesion: 0.18
-Nodes (11): hardware_fit(), hardware_fit_is_unknown_when_budget_is_missing(), hardware_fit_is_unknown_when_estimate_is_missing(), hardware_fit_reports_fits_comfortably_under_budget(), hardware_fit_reports_tight_near_the_threshold(), hardware_fit_reports_wont_fit_over_budget(), HardwareFit, Fits (+3 more)
+### Community 796 - "HardwareFit"
+Cohesion: 0.40
+Nodes (5): HardwareFit, Fits, Tight, Unknown, WontFit
 
 ### Community 797 - "2. Baseline: Existing Systems"
 Cohesion: 0.50
@@ -3289,24 +3319,24 @@ Cohesion: 0.67
 Nodes (3): 15.1 CLI, 15.2 TUI (Phase 1), 15. CLI and TUI
 
 ## Knowledge Gaps
-- **598 isolated node(s):** `Chat`, `Run`, `Init`, `Config`, `Memory` (+593 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 14772 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **196 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **602 isolated node(s):** `Interactive`, `AutoPlan`, `FullAuto`, `Always`, `FullProfile` (+597 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 14751 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **206 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Fixed` connect `middleware.rs` to `Changelog`?**
-  _High betweenness centrality (0.030) - this node is a cross-community bridge._
+- **Why does `Provider` connect `Provider` to `openai.rs`, `ollama.rs`, `render.rs`, `app.rs`, `ProviderError`, `cli/mod.rs`, `error_scenarios_test.rs`, `QwenProvider`, `MockProvider`, `StreamingMockProvider`, `AnthropicProvider`, `ToolResult`, `Database`, `qwen.rs`, `service.rs`, `memory/mod.rs`, `AgentService`, `gemini.rs`, `AzureOpenAIProvider`, `MemoryStore`, `llama_cpp_download.rs`, `llama_cpp.rs`, `LlamaCppProvider`, `TuiEvent`, `OpenAIProvider`, `ContentBlock`, `GeminiProvider`, `memory_extraction_test.rs`, `LLMRequest`, `OllamaProvider`, `runner.rs`, `FailoverProvider`?**
+  _High betweenness centrality (0.022) - this node is a cross-community bridge._
 - **Are the 10 inferred relationships involving `App` (e.g. with `LlamaCppProviderConfig` and `OllamaProviderConfig`) actually correct?**
   _`App` has 10 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Chat`, `Run`, `Init` to the rest of the system?**
-  _598 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `LLMResponse` be split into smaller, more focused modules?**
-  _Cohesion score 0.052917232021709636 - nodes in this community are weakly interconnected._
-- **Why does `Unreleased — Long-Term Memory` connect `Changelog` to `middleware.rs`?**
-  _High betweenness centrality (0.030) - this node is a cross-community bridge._
+- **What connects `Interactive`, `AutoPlan`, `FullAuto` to the rest of the system?**
+  _602 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `FileService` be split into smaller, more focused modules?**
+  _Cohesion score 0.13140096618357489 - nodes in this community are weakly interconnected._
+- **Why does `pipeline_consults_everyone_and_the_first_decision_wins()` connect `Decision` to `middleware.rs`?**
+  _High betweenness centrality (0.022) - this node is a cross-community bridge._
 - **Are the 25 inferred relationships involving `LLMRequest` (e.g. with `.complete()` and `.stream()`) actually correct?**
   _`LLMRequest` has 25 INFERRED edges - model-reasoned connections that need verification._
-- **Should `events.rs` be split into smaller, more focused modules?**
-  _Cohesion score 0.07831677381648158 - nodes in this community are weakly interconnected._
+- **Should `sanitized.md` be split into smaller, more focused modules?**
+  _Cohesion score 0.033016734509271825 - nodes in this community are weakly interconnected._
