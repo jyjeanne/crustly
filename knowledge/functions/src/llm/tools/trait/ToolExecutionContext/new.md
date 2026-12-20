@@ -85,6 +85,9 @@ relationships:
   - target: functions/src/llm/tools/http/execute_denies_loopback_address
     resolved_by: tree-sitter-receiver
     confidence: semantic
+  - target: functions/src/llm/tools/ls/ls
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
   - target: functions/src/llm/tools/notebook/test_add_cell_within_working_directory_succeeds
     resolved_by: tree-sitter-receiver
     confidence: semantic
@@ -224,6 +227,7 @@ relationships:
 - [test_search_respects_gitignore](../../../../../../functions/src/llm/tools/grep/test_search_respects_gitignore.md)
 - [execute_denies_cloud_metadata_endpoint](../../../../../../functions/src/llm/tools/http/execute_denies_cloud_metadata_endpoint.md)
 - [execute_denies_loopback_address](../../../../../../functions/src/llm/tools/http/execute_denies_loopback_address.md)
+- [ls](../../../../../../functions/src/llm/tools/ls/ls.md)
 - [test_add_cell_within_working_directory_succeeds](../../../../../../functions/src/llm/tools/notebook/test_add_cell_within_working_directory_succeeds.md)
 - [test_path_outside_working_directory_is_denied](../../../../../../functions/src/llm/tools/notebook/test_path_outside_working_directory_is_denied.md)
 - [acceptance_criteria_are_surfaced_at_start_and_completion](../../../../../../functions/src/llm/tools/plan_tool/acceptance_criteria_are_surfaced_at_start_and_completion.md)

@@ -2172,6 +2172,7 @@
 - [execute_denies_cloud_metadata_endpoint](../functions/src/llm/tools/http/execute_denies_cloud_metadata_endpoint.md) — Rust Function
 - [execute_denies_loopback_address](../functions/src/llm/tools/http/execute_denies_loopback_address.md) — Rust Function
 - [parse_method](../functions/src/llm/tools/http/parse_method.md) — Rust Function
+- [depth_limit](../functions/src/llm/tools/ls/LsInput/depth_limit.md) — Rust Method
 - [list_directory](../functions/src/llm/tools/ls/LsTool/list_directory.md) — Rust Method
 - [list_recursive](../functions/src/llm/tools/ls/LsTool/list_recursive.md) — Rust Method
 - [capabilities](../functions/src/llm/tools/ls/LsTool/tool/capabilities.md) — Rust Method
@@ -2181,6 +2182,11 @@
 - [name](../functions/src/llm/tools/ls/LsTool/tool/name.md) — Rust Method
 - [requires_approval](../functions/src/llm/tools/ls/LsTool/tool/requires_approval.md) — Rust Method
 - [validate_input](../functions/src/llm/tools/ls/LsTool/tool/validate_input.md) — Rust Method
+- [a_listing_within_the_limit_has_no_note](../functions/src/llm/tools/ls/a_listing_within_the_limit_has_no_note.md) — Rust Function
+- [ls](../functions/src/llm/tools/ls/ls.md) — Rust Function
+- [max_depth_is_followed_and_capped](../functions/src/llm/tools/ls/max_depth_is_followed_and_capped.md) — Rust Function
+- [nested](../functions/src/llm/tools/ls/nested.md) — Rust Function
+- [recursive_listing_stops_at_the_default_depth](../functions/src/llm/tools/ls/recursive_listing_stops_at_the_default_depth.md) — Rust Function
 - [capabilities](../functions/src/llm/tools/notebook/NotebookEditTool/tool/capabilities.md) — Rust Method
 - [description](../functions/src/llm/tools/notebook/NotebookEditTool/tool/description.md) — Rust Method
 - [execute](../functions/src/llm/tools/notebook/NotebookEditTool/tool/execute.md) — Rust Method
