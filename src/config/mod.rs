@@ -7,7 +7,7 @@ pub mod credentials;
 pub mod openai_compatible;
 pub mod secrets;
 
-pub use crabrace::{CrabraceConfig, CrabraceIntegration};
+pub use crabrace::CrabraceConfig;
 pub use credentials::{KeyProvenance, KeySource};
 pub use openai_compatible::{OpenAICompatibleConfig, OpenAICompatibleTimeouts};
 pub use secrets::{ProviderSecrets, SecretString};

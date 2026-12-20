@@ -94,9 +94,6 @@ sysinfo = { version = "0.40", optional = true, default-features = false, feature
 llguidance = { version = "1.7", optional = true }
 toktrie = { version = "1.7", optional = true }
 
-# Provider Registry (Crabrace - replaces Catwalk)
-crabrace = "0.1.0"
-
 # Error Handling
 anyhow = "1.0"
 thiserror = "2.0"
