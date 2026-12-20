@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: missing_and_blank_keys
-resource: src/config/mod.rs#L1966-L1986
+resource: src/config/mod.rs#L2007-L2027
 tags:
 - test
 visibility: private

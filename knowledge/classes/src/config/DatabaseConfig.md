@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: DatabaseConfig
-resource: src/config/mod.rs#L1408-L1412
+resource: src/config/mod.rs#L1415-L1419
 generated:
   by: okf-rs/0.8.0
 ---

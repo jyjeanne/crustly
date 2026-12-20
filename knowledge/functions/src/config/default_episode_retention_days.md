@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: default_episode_retention_days
-resource: src/config/mod.rs#L2670-L2672
+resource: src/config/mod.rs#L2711-L2713
 visibility: private
 generated:
   by: okf-rs/0.8.0

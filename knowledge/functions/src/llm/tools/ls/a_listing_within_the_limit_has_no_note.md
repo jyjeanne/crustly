@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_listing_within_the_limit_has_no_note
-resource: src/llm/tools/ls.rs#L440-L446
+resource: src/llm/tools/ls.rs#L468-L474
 tags:
 - test
 visibility: private

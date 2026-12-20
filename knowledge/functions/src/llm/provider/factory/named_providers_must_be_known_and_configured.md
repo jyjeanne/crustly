@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: named_providers_must_be_known_and_configured
-resource: src/llm/provider/factory.rs#L898-L911
+resource: src/llm/provider/factory.rs#L915-L928
 tags:
 - test
 visibility: private

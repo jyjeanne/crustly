@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: complete
-resource: src/llm/provider/factory.rs#L849-L856
+resource: src/llm/provider/factory.rs#L866-L873
 tags:
 - test
 visibility: private

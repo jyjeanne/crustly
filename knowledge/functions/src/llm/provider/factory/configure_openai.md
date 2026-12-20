@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: configure_openai
-resource: src/llm/provider/factory.rs#L678-L684
+resource: src/llm/provider/factory.rs#L695-L701
 visibility: private
 generated:
   by: okf-rs/0.8.0

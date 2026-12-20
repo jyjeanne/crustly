@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: enabled_empty
-resource: src/config/mod.rs#L1067-L1074
+resource: src/config/mod.rs#L1074-L1081
 generated:
   by: okf-rs/0.8.0
 ---

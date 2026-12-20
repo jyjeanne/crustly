@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: allow_bash_trusts_only_the_listed_read_only_programs
-resource: src/config/mod.rs#L2200-L2252
+resource: src/config/mod.rs#L2241-L2293
 tags:
 - test
 visibility: private

@@ -306,6 +306,7 @@
 - [test_provider_config_api_keys_from_env](../functions/src/config/test_provider_config_api_keys_from_env.md) — Rust Function
 - [test_provider_configs_default](../functions/src/config/test_provider_configs_default.md) — Rust Function
 - [test_system_config_path](../functions/src/config/test_system_config_path.md) — Rust Function
+- [the_openai_config_file_key_is_kept_behind_an_env_key](../functions/src/config/the_openai_config_file_key_is_kept_behind_an_env_key.md) — Rust Function
 - [close](../functions/src/db/Database/close.md) — Rust Method
 - [connect](../functions/src/db/Database/connect.md) — Rust Method
 - [connect_in_memory](../functions/src/db/Database/connect_in_memory.md) — Rust Method
@@ -2182,6 +2183,7 @@
 - [name](../functions/src/llm/tools/ls/LsTool/tool/name.md) — Rust Method
 - [requires_approval](../functions/src/llm/tools/ls/LsTool/tool/requires_approval.md) — Rust Method
 - [validate_input](../functions/src/llm/tools/ls/LsTool/tool/validate_input.md) — Rust Method
+- [a_full_walk_does_not_also_suggest_raising_max_depth](../functions/src/llm/tools/ls/a_full_walk_does_not_also_suggest_raising_max_depth.md) — Rust Function
 - [a_large_directory_is_cut_at_the_entry_limit](../functions/src/llm/tools/ls/a_large_directory_is_cut_at_the_entry_limit.md) — Rust Function
 - [a_listing_within_the_limit_has_no_note](../functions/src/llm/tools/ls/a_listing_within_the_limit_has_no_note.md) — Rust Function
 - [ls](../functions/src/llm/tools/ls/ls.md) — Rust Function

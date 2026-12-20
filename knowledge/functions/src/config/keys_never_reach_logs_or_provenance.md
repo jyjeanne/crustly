@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: keys_never_reach_logs_or_provenance
-resource: src/config/mod.rs#L1991-L2007
+resource: src/config/mod.rs#L2032-L2048
 tags:
 - test
 visibility: private

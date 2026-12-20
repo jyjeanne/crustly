@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: validate
-resource: src/config/mod.rs#L1803-L1837
+resource: src/config/mod.rs#L1820-L1854
 generated:
   by: okf-rs/0.8.0
 relationships:

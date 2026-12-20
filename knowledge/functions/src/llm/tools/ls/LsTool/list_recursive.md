@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: list_recursive
-resource: src/llm/tools/ls.rs#L280-L337
+resource: src/llm/tools/ls.rs#L284-L341
 visibility: private
 generated:
   by: okf-rs/0.8.0

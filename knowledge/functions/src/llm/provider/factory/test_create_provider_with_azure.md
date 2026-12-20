@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_create_provider_with_azure
-resource: src/llm/provider/factory.rs#L982-L1009
+resource: src/llm/provider/factory.rs#L999-L1026
 tags:
 - test
 visibility: private

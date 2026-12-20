@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: disabled_qwen_is_skipped_in_favour_of_the_next_provider
-resource: src/llm/provider/factory.rs#L1178-L1203
+resource: src/llm/provider/factory.rs#L1195-L1220
 tags:
 - test
 visibility: private

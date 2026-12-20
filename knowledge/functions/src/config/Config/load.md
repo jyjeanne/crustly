@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: load
-resource: src/config/mod.rs#L1513-L1546
+resource: src/config/mod.rs#L1520-L1553
 generated:
   by: okf-rs/0.8.0
 relationships:

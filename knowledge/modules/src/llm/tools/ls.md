@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: ls
-resource: src/llm/tools/ls.rs#L1-L447
+resource: src/llm/tools/ls.rs#L1-L475
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -63,6 +63,7 @@ relationships:
 - [max_depth_is_followed_and_capped](../../../../functions/src/llm/tools/ls/max_depth_is_followed_and_capped.md)
 - [a_large_directory_is_cut_at_the_entry_limit](../../../../functions/src/llm/tools/ls/a_large_directory_is_cut_at_the_entry_limit.md)
 - [the_entry_limit_counts_across_directories](../../../../functions/src/llm/tools/ls/the_entry_limit_counts_across_directories.md)
+- [a_full_walk_does_not_also_suggest_raising_max_depth](../../../../functions/src/llm/tools/ls/a_full_walk_does_not_also_suggest_raising_max_depth.md)
 - [a_listing_within_the_limit_has_no_note](../../../../functions/src/llm/tools/ls/a_listing_within_the_limit_has_no_note.md)
 
 # Imports

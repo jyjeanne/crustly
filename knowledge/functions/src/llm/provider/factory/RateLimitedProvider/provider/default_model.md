@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: default_model
-resource: src/llm/provider/factory.rs#L761-L763
+resource: src/llm/provider/factory.rs#L778-L780
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: empty_security_config_trusts_nothing
-resource: src/config/mod.rs#L2257-L2266
+resource: src/config/mod.rs#L2298-L2307
 tags:
 - test
 visibility: private

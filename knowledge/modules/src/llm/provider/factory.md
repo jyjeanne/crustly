@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: factory
-resource: src/llm/provider/factory.rs#L1-L1420
+resource: src/llm/provider/factory.rs#L1-L1437
 generated:
   by: okf-rs/0.8.0
 relationships:
