@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: gemini_without_api_key_falls_through_to_anthropic
-resource: src/llm/provider/factory.rs#L1086-L1112
+resource: src/llm/provider/factory.rs#L1103-L1129
 tags:
 - test
 visibility: private

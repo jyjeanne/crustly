@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: configure_qwen_auto_selects_openai_parser_for_coder_next
-resource: src/llm/provider/factory.rs#L1327-L1348
+resource: src/llm/provider/factory.rs#L1344-L1365
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: SucceedingProvider
-resource: src/llm/provider/factory.rs#L776-L778
+resource: src/llm/provider/factory.rs#L793-L795
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_disabled_section_stays_disabled
-resource: src/config/mod.rs#L1954-L1961
+resource: src/config/mod.rs#L1971-L1978
 tags:
 - test
 visibility: private

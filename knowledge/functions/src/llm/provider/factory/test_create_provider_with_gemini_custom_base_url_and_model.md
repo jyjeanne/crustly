@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_create_provider_with_gemini_custom_base_url_and_model
-resource: src/llm/provider/factory.rs#L1066-L1083
+resource: src/llm/provider/factory.rs#L1083-L1100
 tags:
 - test
 visibility: private

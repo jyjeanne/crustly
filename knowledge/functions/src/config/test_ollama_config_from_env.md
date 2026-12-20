@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_ollama_config_from_env
-resource: src/config/mod.rs#L2525-L2560
+resource: src/config/mod.rs#L2566-L2601
 tags:
 - test
 visibility: private

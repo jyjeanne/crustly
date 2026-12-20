@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: RateLimitedProvider
-resource: src/llm/provider/factory.rs#L748
+resource: src/llm/provider/factory.rs#L765
 visibility: private
 generated:
   by: okf-rs/0.8.0

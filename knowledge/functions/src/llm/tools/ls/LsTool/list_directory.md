@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: list_directory
-resource: src/llm/tools/ls.rs#L200-L278
+resource: src/llm/tools/ls.rs#L204-L282
 visibility: private
 generated:
   by: okf-rs/0.8.0

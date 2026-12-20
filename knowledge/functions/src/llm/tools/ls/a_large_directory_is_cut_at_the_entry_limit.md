@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: a_large_directory_is_cut_at_the_entry_limit
-resource: src/llm/tools/ls.rs#L402-L421
+resource: src/llm/tools/ls.rs#L406-L425
 tags:
 - test
 visibility: private

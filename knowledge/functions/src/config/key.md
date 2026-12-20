@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: key
-resource: src/config/mod.rs#L1867-L1869
+resource: src/config/mod.rs#L1884-L1886
 tags:
 - test
 visibility: private

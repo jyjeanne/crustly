@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: key_for_base_url
-resource: src/llm/provider/factory.rs#L624-L638
+resource: src/llm/provider/factory.rs#L641-L655
 visibility: private
 generated:
   by: okf-rs/0.8.0

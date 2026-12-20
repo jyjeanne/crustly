@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_disabled_azure_falls_through_to_anthropic
-resource: src/llm/provider/factory.rs#L1014-L1037
+resource: src/llm/provider/factory.rs#L1031-L1054
 tags:
 - test
 visibility: private

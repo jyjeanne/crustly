@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: config
-resource: src/config/mod.rs#L1-L2672
+resource: src/config/mod.rs#L1-L2713
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -165,6 +165,7 @@ relationships:
 - [every_builtin_provider_follows_the_same_precedence](../../functions/src/config/every_builtin_provider_follows_the_same_precedence.md)
 - [a_keyring_key_enables_a_provider_without_a_section](../../functions/src/config/a_keyring_key_enables_a_provider_without_a_section.md)
 - [a_disabled_section_stays_disabled](../../functions/src/config/a_disabled_section_stays_disabled.md)
+- [the_openai_config_file_key_is_kept_behind_an_env_key](../../functions/src/config/the_openai_config_file_key_is_kept_behind_an_env_key.md)
 - [missing_and_blank_keys](../../functions/src/config/missing_and_blank_keys.md)
 - [keys_never_reach_logs_or_provenance](../../functions/src/config/keys_never_reach_logs_or_provenance.md)
 - [model_override_targets_the_selected_provider](../../functions/src/config/model_override_targets_the_selected_provider.md)

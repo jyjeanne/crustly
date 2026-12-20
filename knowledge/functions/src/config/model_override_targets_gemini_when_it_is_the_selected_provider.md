@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: model_override_targets_gemini_when_it_is_the_selected_provider
-resource: src/config/mod.rs#L2128-L2164
+resource: src/config/mod.rs#L2169-L2205
 tags:
 - test
 visibility: private

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_create_provider_with_anthropic
-resource: src/llm/provider/factory.rs#L929-L947
+resource: src/llm/provider/factory.rs#L946-L964
 tags:
 - test
 visibility: private

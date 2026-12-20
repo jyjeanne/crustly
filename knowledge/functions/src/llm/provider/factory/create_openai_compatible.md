@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: create_openai_compatible
-resource: src/llm/provider/factory.rs#L641-L675
+resource: src/llm/provider/factory.rs#L658-L692
 visibility: private
 generated:
   by: okf-rs/0.8.0

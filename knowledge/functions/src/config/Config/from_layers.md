@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: from_layers
-resource: src/config/mod.rs#L1604-L1625
+resource: src/config/mod.rs#L1611-L1632
 visibility: private
 generated:
   by: okf-rs/0.8.0

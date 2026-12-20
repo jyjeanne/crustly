@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: override_default_model
-resource: src/config/mod.rs#L903-L958
+resource: src/config/mod.rs#L910-L965
 generated:
   by: okf-rs/0.8.0
 relationships:

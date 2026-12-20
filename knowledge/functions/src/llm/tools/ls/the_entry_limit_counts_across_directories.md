@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: the_entry_limit_counts_across_directories
-resource: src/llm/tools/ls.rs#L424-L437
+resource: src/llm/tools/ls.rs#L428-L441
 tags:
 - test
 visibility: private

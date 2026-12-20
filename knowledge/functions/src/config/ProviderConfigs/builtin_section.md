@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: builtin_section
-resource: src/config/mod.rs#L878-L888
+resource: src/config/mod.rs#L885-L895
 visibility: private
 generated:
   by: okf-rs/0.8.0

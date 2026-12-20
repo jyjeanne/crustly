@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_config_validation_invalid_log_level
-resource: src/config/mod.rs#L2309-L2313
+resource: src/config/mod.rs#L2350-L2354
 tags:
 - test
 visibility: private

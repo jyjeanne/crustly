@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: as_str
-resource: src/config/mod.rs#L1261-L1267
+resource: src/config/mod.rs#L1268-L1274
 generated:
   by: okf-rs/0.8.0
 ---

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: test_failover_on_rate_limit_tries_next_provider
-resource: src/llm/provider/factory.rs#L822-L840
+resource: src/llm/provider/factory.rs#L839-L857
 tags:
 - test
 visibility: private

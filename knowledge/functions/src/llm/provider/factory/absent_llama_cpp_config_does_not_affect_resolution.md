@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: absent_llama_cpp_config_does_not_affect_resolution
-resource: src/llm/provider/factory.rs#L1245-L1262
+resource: src/llm/provider/factory.rs#L1262-L1279
 tags:
 - test
 visibility: private
