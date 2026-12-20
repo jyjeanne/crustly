@@ -116,6 +116,10 @@ create_stubs.sh
 # .graphify_* state files under version control, but not the regenerable
 # extraction cache or the dated pre-update safety backups.
 docs/graph/cache/
+# Machine-specific build state (absolute scan root) and the partition cache
+# written by newer graphify versions: regenerable, not shared.
+docs/graph/.graphify_build_state.json
+docs/graph/.graphify_partition_cache.json
 docs/graph/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
 
 # Universal Ctags symbol index (scripts/generate-ctags.sh) - regenerable, not diffable
