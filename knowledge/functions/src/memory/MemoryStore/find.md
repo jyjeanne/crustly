@@ -25,9 +25,6 @@ relationships:
   - target: functions/src/cli/keyring_list_never_prints_a_key
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/config/crabrace/CrabraceIntegration/get_provider
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/config/ProviderConfigs/override_default_model
     resolved_by: tree-sitter
     confidence: exact
@@ -249,7 +246,6 @@ relationships:
 - [llama_cpp_doctor_findings_warns_on_a_missing_models_dir](../../../../functions/src/cli/llama_cpp_doctor_findings_warns_on_a_missing_models_dir.md)
 - [llama_cpp_doctor_findings_always_reports_detected_hardware](../../../../functions/src/cli/llama_cpp_doctor_findings_always_reports_detected_hardware.md)
 - [keyring_list_never_prints_a_key](../../../../functions/src/cli/keyring_list_never_prints_a_key.md)
-- [get_provider](../../../../functions/src/config/crabrace/CrabraceIntegration/get_provider.md)
 - [override_default_model](../../../../functions/src/config/ProviderConfigs/override_default_model.md)
 - [plan_compaction](../../../../functions/src/llm/agent/compaction/plan_compaction.md)
 - [merge_summaries](../../../../functions/src/llm/agent/compaction/merge_summaries.md)
