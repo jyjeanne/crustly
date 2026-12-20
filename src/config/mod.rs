@@ -6,13 +6,11 @@ pub mod crabrace;
 pub mod credentials;
 pub mod openai_compatible;
 pub mod secrets;
-pub mod update;
 
 pub use crabrace::{CrabraceConfig, CrabraceIntegration};
 pub use credentials::{KeyProvenance, KeySource};
 pub use openai_compatible::{OpenAICompatibleConfig, OpenAICompatibleTimeouts};
 pub use secrets::{ProviderSecrets, SecretString};
-pub use update::{ProviderUpdater, UpdateResult};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};

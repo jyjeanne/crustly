@@ -151,7 +151,6 @@ src/
 │   ├── mod.rs             # Config struct, loading, validation
 │   ├── secrets.rs         # Secret management (API keys)
 │   ├── crabrace.rs        # Crabrace provider registry
-│   └── update.rs          # Configuration updater
 │
 ├── db/                    # Database layer
 │   ├── mod.rs             # Database connection, pool

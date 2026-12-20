@@ -17,11 +17,12 @@ pub struct CrabraceConfig {
     #[serde(default = "default_base_url")]
     pub base_url: String,
 
-    /// Enable automatic provider updates on startup
+    /// Accepted so existing configs load; has no effect (Crustly has no
+    /// provider auto-update).
     #[serde(default = "default_auto_update")]
     pub auto_update: bool,
 
-    /// Update interval in seconds (0 = only on startup)
+    /// Accepted so existing configs load; has no effect.
     #[serde(default = "default_update_interval")]
     pub update_interval_seconds: u64,
 }

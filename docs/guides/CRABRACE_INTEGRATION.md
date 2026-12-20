@@ -26,7 +26,7 @@ This document describes how Crustly integrates with Crabrace (the Rust port of C
 │              ↓                      │
 │  ┌──────────────────────────────┐  │
 │  │   CrabraceIntegration         │  │
-│  │   (Auto-Update)              │  │
+│  │   (library API)              │  │
 │  └──────────────────────────────┘  │
 │              ↓                      │
 └──────────────┼──────────────────────┘
@@ -87,8 +87,12 @@ Edit `~/.config/crustly/config.json`:
 |-------|------|---------|-------------|
 | `enabled` | bool | `true` | Enable Crabrace integration |
 | `base_url` | string | `"http://localhost:8080"` | Crabrace server URL |
-| `auto_update` | bool | `true` | Auto-update providers on startup |
-| `update_interval_seconds` | u64 | `3600` | Update interval (0 = only on startup) |
+| `auto_update` | bool | `true` | Accepted for compatibility; has no effect |
+| `update_interval_seconds` | u64 | `3600` | Accepted for compatibility; has no effect |
+
+Crustly does not update its provider list from Crabrace on its own: the
+auto-update loop was never started and has been removed. `auto_update` and
+`update_interval_seconds` are still read so existing configs load.
 
 ### 3. Verify Integration
 
