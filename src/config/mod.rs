@@ -871,6 +871,13 @@ pub struct ProviderConfigs {
     /// never holds a key.
     #[serde(skip)]
     pub key_sources: std::collections::BTreeMap<String, KeyProvenance>,
+
+    /// `api_key` written in `[providers.openai]` when an environment
+    /// variable or keyring entry took precedence over it. Kept so the key
+    /// meant for a custom `base_url` can still be sent there when the other
+    /// key is withheld (plain HTTP to another machine). Never serialized.
+    #[serde(skip)]
+    pub openai_config_file_key: Option<String>,
 }
 
 impl ProviderConfigs {
@@ -1688,6 +1695,16 @@ impl Config {
             let Some(key) = credentials::resolve(&spec, current.as_deref(), lookup) else {
                 continue;
             };
+            // Skip a value that is already the resolved key (a second
+            // resolution of the same config): it is not the file's own key.
+            if spec.provider == "openai"
+                && key.source != credentials::KeySource::ConfigFile
+                && current.as_deref().map(str::trim) != Some(key.expose())
+            {
+                providers.openai_config_file_key = current
+                    .filter(|k| !k.trim().is_empty())
+                    .map(|k| k.trim().to_string());
+            }
             providers
                 .key_sources
                 .insert(spec.provider.clone(), key.provenance());
@@ -1958,6 +1975,30 @@ mod tests {
             let openai = config.providers.openai.as_ref().unwrap();
             assert!(!openai.enabled);
             assert_eq!(openai.api_key, Some(key("keyring")));
+        }
+
+        /// An environment key takes precedence, but the file's own OpenAI
+        /// key is kept for a custom `base_url` that must not get the other.
+        #[test]
+        fn the_openai_config_file_key_is_kept_behind_an_env_key() {
+            let mut config = parse(&format!(
+                "[providers.openai]\napi_key = \"{}\"\nbase_url = \"http://192.168.1.20:1234/v1\"\n",
+                key("file")
+            ));
+            let lookup = FakeLookup::default().with_env("OPENAI_API_KEY", &key("env"));
+            Config::resolve_provider_api_keys(&mut config, &lookup);
+            assert_eq!(api_key(&config, "openai"), Some(key("env")));
+            assert_eq!(config.providers.openai_config_file_key, Some(key("file")));
+            // Resolving again does not take the env key for the file's.
+            Config::resolve_provider_api_keys(&mut config, &lookup);
+            assert_eq!(config.providers.openai_config_file_key, Some(key("file")));
+
+            let mut config = parse(&format!(
+                "[providers.openai]\napi_key = \"{}\"\n",
+                key("file")
+            ));
+            Config::resolve_provider_api_keys(&mut config, &FakeLookup::default());
+            assert_eq!(config.providers.openai_config_file_key, None);
         }
 
         /// No key anywhere: nothing is created; a blank `api_key` in the file

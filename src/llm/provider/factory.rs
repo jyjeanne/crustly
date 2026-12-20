@@ -581,6 +581,23 @@ fn try_create_openai(config: &Config) -> Result<Option<Arc<dyn Provider>>> {
                 }
                 OpenAIProvider::with_base_url(key.cloned().unwrap_or_default(), url)
             }
+            BaseUrlKey::Withheld if config.providers.openai_config_file_key.is_some() => {
+                // The section's own key, written next to the URL it goes
+                // to, is the one meant for this server.
+                tracing::info!(
+                    "Not sending the OpenAI key from the {} to {url}; sending api_key from \
+                     [providers.openai] instead",
+                    source.label()
+                );
+                OpenAIProvider::with_base_url(
+                    config
+                        .providers
+                        .openai_config_file_key
+                        .clone()
+                        .unwrap_or_default(),
+                    url,
+                )
+            }
             BaseUrlKey::Withheld => {
                 tracing::warn!(
                     "Not sending the OpenAI key from the {} to {url}: plain HTTP to another \
