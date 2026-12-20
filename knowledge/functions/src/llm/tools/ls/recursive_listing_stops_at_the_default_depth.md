@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: recursive_listing_stops_at_the_default_depth
-resource: src/llm/tools/ls.rs#L332-L342
+resource: src/llm/tools/ls.rs#L365-L375
 tags:
 - test
 visibility: private

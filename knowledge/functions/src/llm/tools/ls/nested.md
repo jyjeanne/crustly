@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: nested
-resource: src/llm/tools/ls.rs#L314-L323
+resource: src/llm/tools/ls.rs#L347-L356
 tags:
 - test
 visibility: private

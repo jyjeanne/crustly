@@ -319,6 +319,7 @@
 - [HttpInput](../classes/src/llm/tools/http/HttpInput.md) — Rust Struct
 - [LsInput](../classes/src/llm/tools/ls/LsInput.md) — Rust Struct
 - [LsTool](../classes/src/llm/tools/ls/LsTool.md) — Rust Struct
+- [Walk](../classes/src/llm/tools/ls/Walk.md) — Rust Struct
 - [Cell](../classes/src/llm/tools/notebook/Cell.md) — Rust Struct
 - [Notebook](../classes/src/llm/tools/notebook/Notebook.md) — Rust Struct
 - [NotebookEditTool](../classes/src/llm/tools/notebook/NotebookEditTool.md) — Rust Struct

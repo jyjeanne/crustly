@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: list_recursive
-resource: src/llm/tools/ls.rs#L255-L304
+resource: src/llm/tools/ls.rs#L280-L337
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -24,7 +24,7 @@ relationships:
 
 # Signature
 
-`fn list_recursive<'a>( path: &'a PathBuf, input: &'a LsInput, output: &'a mut String, depth: usize, cut_off: &'a mut usize, ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>>`
+`fn list_recursive<'a>( path: &'a PathBuf, input: &'a LsInput, output: &'a mut String, depth: usize, walk: &'a mut Walk, ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>>`
 
 # Calls
 

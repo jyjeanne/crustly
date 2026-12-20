@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: capabilities
-resource: src/llm/tools/ls.rs#L99-L101
+resource: src/llm/tools/ls.rs#L115-L117
 visibility: private
 generated:
   by: okf-rs/0.8.0

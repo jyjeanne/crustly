@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: ls
-resource: src/llm/tools/ls.rs#L1-L375
+resource: src/llm/tools/ls.rs#L1-L447
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -44,6 +44,7 @@ relationships:
 
 # Contains
 
+- [Walk](../../../../classes/src/llm/tools/ls/Walk.md)
 - [LsTool](../../../../classes/src/llm/tools/ls/LsTool.md)
 - [LsInput](../../../../classes/src/llm/tools/ls/LsInput.md)
 - [depth_limit](../../../../functions/src/llm/tools/ls/LsInput/depth_limit.md)
@@ -60,6 +61,8 @@ relationships:
 - [ls](../../../../functions/src/llm/tools/ls/ls.md)
 - [recursive_listing_stops_at_the_default_depth](../../../../functions/src/llm/tools/ls/recursive_listing_stops_at_the_default_depth.md)
 - [max_depth_is_followed_and_capped](../../../../functions/src/llm/tools/ls/max_depth_is_followed_and_capped.md)
+- [a_large_directory_is_cut_at_the_entry_limit](../../../../functions/src/llm/tools/ls/a_large_directory_is_cut_at_the_entry_limit.md)
+- [the_entry_limit_counts_across_directories](../../../../functions/src/llm/tools/ls/the_entry_limit_counts_across_directories.md)
 - [a_listing_within_the_limit_has_no_note](../../../../functions/src/llm/tools/ls/a_listing_within_the_limit_has_no_note.md)
 
 # Imports

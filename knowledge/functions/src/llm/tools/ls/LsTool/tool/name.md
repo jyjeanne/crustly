@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: name
-resource: src/llm/tools/ls.rs#L58-L60
+resource: src/llm/tools/ls.rs#L73-L75
 visibility: private
 generated:
   by: okf-rs/0.8.0

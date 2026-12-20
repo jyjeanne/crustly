@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: depth_limit
-resource: src/llm/tools/ls.rs#L49-L53
+resource: src/llm/tools/ls.rs#L64-L68
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -2182,11 +2182,13 @@
 - [name](../functions/src/llm/tools/ls/LsTool/tool/name.md) — Rust Method
 - [requires_approval](../functions/src/llm/tools/ls/LsTool/tool/requires_approval.md) — Rust Method
 - [validate_input](../functions/src/llm/tools/ls/LsTool/tool/validate_input.md) — Rust Method
+- [a_large_directory_is_cut_at_the_entry_limit](../functions/src/llm/tools/ls/a_large_directory_is_cut_at_the_entry_limit.md) — Rust Function
 - [a_listing_within_the_limit_has_no_note](../functions/src/llm/tools/ls/a_listing_within_the_limit_has_no_note.md) — Rust Function
 - [ls](../functions/src/llm/tools/ls/ls.md) — Rust Function
 - [max_depth_is_followed_and_capped](../functions/src/llm/tools/ls/max_depth_is_followed_and_capped.md) — Rust Function
 - [nested](../functions/src/llm/tools/ls/nested.md) — Rust Function
 - [recursive_listing_stops_at_the_default_depth](../functions/src/llm/tools/ls/recursive_listing_stops_at_the_default_depth.md) — Rust Function
+- [the_entry_limit_counts_across_directories](../functions/src/llm/tools/ls/the_entry_limit_counts_across_directories.md) — Rust Function
 - [capabilities](../functions/src/llm/tools/notebook/NotebookEditTool/tool/capabilities.md) — Rust Method
 - [description](../functions/src/llm/tools/notebook/NotebookEditTool/tool/description.md) — Rust Method
 - [execute](../functions/src/llm/tools/notebook/NotebookEditTool/tool/execute.md) — Rust Method

@@ -1,7 +1,7 @@
 ---
 type: Rust Function
 title: ls
-resource: src/llm/tools/ls.rs#L325-L329
+resource: src/llm/tools/ls.rs#L358-L362
 tags:
 - test
 visibility: private
@@ -25,6 +25,12 @@ relationships:
   - target: functions/src/llm/tools/ls/max_depth_is_followed_and_capped
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/tools/ls/a_large_directory_is_cut_at_the_entry_limit
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: functions/src/llm/tools/ls/the_entry_limit_counts_across_directories
+    resolved_by: tree-sitter
+    confidence: exact
   - target: functions/src/llm/tools/ls/a_listing_within_the_limit_has_no_note
     resolved_by: tree-sitter
     confidence: exact
@@ -44,4 +50,6 @@ relationships:
 
 - [recursive_listing_stops_at_the_default_depth](../../../../../functions/src/llm/tools/ls/recursive_listing_stops_at_the_default_depth.md)
 - [max_depth_is_followed_and_capped](../../../../../functions/src/llm/tools/ls/max_depth_is_followed_and_capped.md)
+- [a_large_directory_is_cut_at_the_entry_limit](../../../../../functions/src/llm/tools/ls/a_large_directory_is_cut_at_the_entry_limit.md)
+- [the_entry_limit_counts_across_directories](../../../../../functions/src/llm/tools/ls/the_entry_limit_counts_across_directories.md)
 - [a_listing_within_the_limit_has_no_note](../../../../../functions/src/llm/tools/ls/a_listing_within_the_limit_has_no_note.md)

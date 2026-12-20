@@ -1,11 +1,15 @@
 ---
 type: Rust Method
 title: list_directory
-resource: src/llm/tools/ls.rs#L178-L253
+resource: src/llm/tools/ls.rs#L200-L278
 visibility: private
 generated:
   by: okf-rs/0.8.0
 relationships:
+  calls:
+  - target: functions/src/llm/agent/service/PartialReply/take
+    resolved_by: tree-sitter
+    confidence: exact
   called_by:
   - target: functions/src/llm/tools/ls/LsTool/tool/execute
     resolved_by: tree-sitter
@@ -15,6 +19,10 @@ relationships:
 # Signature
 
 `async fn list_directory( &self, path: &Path, input: &LsInput, output: &mut String, ) -> Result<()>`
+
+# Calls
+
+- [take](../../../../../../functions/src/llm/agent/service/PartialReply/take.md)
 
 # Called by
 
