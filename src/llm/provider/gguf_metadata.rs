@@ -41,6 +41,10 @@ const MAX_TENSOR_COUNT: u64 = 100_000;
 const MAX_TENSOR_DIMS: u32 = 8;
 const MAX_STRING_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_ARRAY_LEN: u64 = 1_000_000;
+/// Deepest array-of-arrays nesting accepted. Each level costs a crafted
+/// file only 12 bytes, so without a cap the recursive decode of nested
+/// arrays could exhaust the stack well inside `MAX_TOTAL_METADATA_BYTES`.
+const MAX_ARRAY_DEPTH: u32 = 8;
 /// Cumulative cap on total bytes read while parsing the KV + tensor-info
 /// sections, independent of the per-value caps above — defense in depth
 /// against many small-but-not-individually-over-cap values adding up.
@@ -228,9 +232,17 @@ impl<R: Read> BoundedReader<R> {
     /// regardless of whether it's retained, so the next KV pair or tensor
     /// info starts at the right offset.
     fn read_value(&mut self, ty: ValueType) -> Option<DecodedValue> {
+        self.read_value_at(ty, 0)
+    }
+
+    /// [`Self::read_value`] for a value nested `depth` arrays deep.
+    fn read_value_at(&mut self, ty: ValueType, depth: u32) -> Option<DecodedValue> {
         match ty {
             ValueType::String => Some(DecodedValue::Str(self.read_string()?)),
             ValueType::Array => {
+                if depth >= MAX_ARRAY_DEPTH {
+                    return None;
+                }
                 let elem_tag = self.read_u32()?;
                 let elem_ty = ValueType::from_tag(elem_tag)?;
                 let len = self.read_u64()?;
@@ -241,7 +253,7 @@ impl<R: Read> BoundedReader<R> {
                 // array contents today) - each element is still fully
                 // decoded to keep the stream position correct.
                 for _ in 0..len {
-                    self.read_value(elem_ty)?;
+                    self.read_value_at(elem_ty, depth + 1)?;
                 }
                 Some(DecodedValue::Other)
             }
@@ -815,6 +827,36 @@ mod tests {
         buf.extend_from_slice(&(MAX_ARRAY_LEN + 1).to_le_bytes()); // over the cap, no elements follow
 
         let file = write_temp_gguf(&buf);
+        assert!(read_gguf_metadata(file.path()).is_none());
+    }
+
+    /// Nested arrays, `levels` deep, around one U32 element.
+    fn nested_array_kv(levels: u32) -> Vec<u8> {
+        let mut buf = header(0, 1);
+        push_string(&mut buf, "general.nested");
+        buf.extend_from_slice(&9u32.to_le_bytes()); // ValueType::Array
+        for _ in 1..levels {
+            buf.extend_from_slice(&9u32.to_le_bytes()); // element type: Array
+            buf.extend_from_slice(&1u64.to_le_bytes()); // one element
+        }
+        buf.extend_from_slice(&4u32.to_le_bytes()); // element type: U32
+        buf.extend_from_slice(&1u64.to_le_bytes());
+        buf.extend_from_slice(&7u32.to_le_bytes());
+        buf
+    }
+
+    #[test]
+    fn nested_arrays_up_to_the_depth_cap_are_skipped() {
+        let file = write_temp_gguf(&nested_array_kv(MAX_ARRAY_DEPTH));
+        assert!(read_gguf_metadata(file.path()).is_some());
+    }
+
+    #[test]
+    fn arrays_nested_past_the_depth_cap_are_rejected_without_recursing() {
+        // Deep enough to overflow the stack if each level recursed.
+        let file = write_temp_gguf(&nested_array_kv(1_000_000));
+        assert!(read_gguf_metadata(file.path()).is_none());
+        let file = write_temp_gguf(&nested_array_kv(MAX_ARRAY_DEPTH + 1));
         assert!(read_gguf_metadata(file.path()).is_none());
     }
 

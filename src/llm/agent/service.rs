@@ -240,10 +240,6 @@ pub struct AgentService {
     /// across every `send_message*` call on this instance.
     file_read_cache: Arc<FileReadCache>,
 
-    /// SQLite pool for compaction records (T032). Defaults to the session
-    /// database in `context`; set only to write them elsewhere.
-    pool: Option<Arc<sqlx::SqlitePool>>,
-
     /// Long-term memory for recall before each request (docs/improve-memory.md
     /// §9.1). `None` for sub-agents and when `[memory] long_term` is off.
     memory: Option<Arc<MemoryStore>>,
@@ -641,7 +637,6 @@ impl AgentService {
             model_router: None,
             tool_cache: Arc::new(ToolResultCache::new(ToolTtlConfig::default())),
             file_read_cache: Arc::new(FileReadCache::new()),
-            pool: None,
             allow_sub_agents: true,
             tool_profile: ToolProfile::Full,
             extra_tools: Vec::new(),
@@ -775,6 +770,13 @@ impl AgentService {
         self
     }
 
+    /// Set how long tool results are cached (the `[tool_cache]` config).
+    /// Replaces the cache, so call it before the service runs.
+    pub fn with_tool_cache_ttl(mut self, ttl: ToolTtlConfig) -> Self {
+        self.tool_cache = Arc::new(ToolResultCache::new(ttl));
+        self
+    }
+
     /// Set when each MCP server's tools are offered (`[[mcp.servers]]
     /// expose`), as (server name, setting).
     pub fn with_mcp_exposure(mut self, exposure: Vec<(String, crate::config::McpExpose)>) -> Self {
@@ -792,12 +794,6 @@ impl AgentService {
     /// Enable tier-based model routing (T046)
     pub fn with_model_router(mut self, router: ModelRouter) -> Self {
         self.model_router = Some(router);
-        self
-    }
-
-    /// Write compaction records to `pool` instead of the session database (T032)
-    pub fn with_pool(mut self, pool: Arc<sqlx::SqlitePool>) -> Self {
-        self.pool = Some(pool);
         self
     }
 
@@ -1050,9 +1046,8 @@ impl AgentService {
         }
 
         // Step 2: summarize and drop older messages. The compaction record
-        // goes to the session database, which every service already holds;
-        // `with_pool` only overrides it.
-        let pool: &sqlx::SqlitePool = self.pool.as_deref().unwrap_or(&self.context.pool);
+        // goes to the session database, which every service already holds.
+        let pool: &sqlx::SqlitePool = &self.context.pool;
         let keeps: &[usize] = match level {
             0 => &[compaction::DEFAULT_KEEP_MESSAGES, 4],
             1 => &[4],
@@ -1265,38 +1260,6 @@ impl AgentService {
         })
     }
 
-    /// Send a message and get a streaming response
-    ///
-    /// Returns a stream of response chunks that can be consumed incrementally.
-    pub async fn send_message_streaming(
-        &self,
-        session_id: Uuid,
-        user_message: String,
-        model: Option<String>,
-    ) -> Result<AgentStreamResponse> {
-        // Prepare message context (common setup logic)
-        let (model_name, request, _message_service, _session_service, _budget) = self
-            .prepare_message_context(session_id, user_message, model)
-            .await?;
-
-        // Add streaming flag to request
-        let request = request.with_streaming();
-
-        // Get streaming response from provider
-        let stream = self
-            .provider
-            .stream(request)
-            .await
-            .map_err(AgentError::Provider)?;
-
-        Ok(AgentStreamResponse {
-            session_id,
-            message_id: Uuid::new_v4(),
-            stream,
-            model: model_name,
-        })
-    }
-
     /// Send a message with automatic tool execution
     ///
     /// This method implements a tool execution loop:
@@ -1367,6 +1330,7 @@ impl AgentService {
             tool_profile: self.tool_profile,
             extra_tools: self.extra_tools.clone(),
             mcp_exposure: self.mcp_exposure.clone(),
+            tool_cache_ttl: self.tool_cache.ttl().clone(),
             approval_callback: self.approval_callback.clone(),
             auto_approve_tools: self.auto_approve_tools,
             verification: self.verification,
@@ -1688,7 +1652,7 @@ impl AgentService {
     /// Helper to prepare message context for LLM requests
     ///
     /// This extracts the common setup logic shared between send_message() and
-    /// send_message_streaming() to reduce code duplication.
+    /// the streaming entry points to reduce code duplication.
     async fn prepare_message_context(
         &self,
         session_id: Uuid,

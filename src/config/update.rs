@@ -6,7 +6,6 @@
 use anyhow::{Context, Result};
 use crabrace::Provider;
 use std::time::{Duration, SystemTime};
-use tokio::time;
 use tracing::{debug, info, warn};
 
 use super::crabrace::CrabraceIntegration;
@@ -150,41 +149,6 @@ impl ProviderUpdater {
         }
 
         updated
-    }
-
-    /// Start automatic update loop in the background
-    pub async fn start_auto_update_loop(mut self, mut config: Config) {
-        info!("Starting provider auto-update loop");
-
-        loop {
-            if self.should_update(&config) {
-                match self.update(&mut config).await {
-                    Ok(result) => {
-                        if result.success {
-                            info!(
-                                "Auto-update successful: {} providers updated",
-                                result.providers_updated
-                            );
-                        } else {
-                            warn!("Auto-update failed: {:?}", result.error);
-                        }
-                    }
-                    Err(e) => {
-                        warn!("Auto-update error: {}", e);
-                    }
-                }
-            }
-
-            // Sleep for a short period before checking again
-            time::sleep(Duration::from_secs(60)).await;
-        }
-    }
-
-    /// Perform a one-time update (for manual updates)
-    pub async fn update_once(config: &mut Config) -> Result<UpdateResult> {
-        let crabrace = CrabraceIntegration::new(config.crabrace.clone())?;
-        let mut updater = Self::new(crabrace);
-        updater.update(config).await
     }
 }
 

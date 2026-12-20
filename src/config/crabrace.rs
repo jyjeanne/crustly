@@ -89,22 +89,6 @@ impl CrabraceIntegration {
         Ok(providers.into_iter().find(|p| p.id == provider_id))
     }
 
-    /// Get all available model IDs across all providers
-    pub async fn get_all_model_ids(&self) -> Result<Vec<String>> {
-        let providers = self.fetch_providers().await?;
-        let model_ids: Vec<String> = providers
-            .into_iter()
-            .flat_map(|p| p.models.into_iter().map(|m| m.id))
-            .collect();
-
-        Ok(model_ids)
-    }
-
-    /// Check if a specific provider is available
-    pub async fn is_provider_available(&self, provider_id: &str) -> Result<bool> {
-        Ok(self.get_provider(provider_id).await?.is_some())
-    }
-
     /// Get the configuration
     pub fn config(&self) -> &CrabraceConfig {
         &self.config

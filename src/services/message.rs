@@ -82,17 +82,6 @@ impl MessageService {
             .context("Failed to list messages for session")
     }
 
-    /// Update a message
-    pub async fn update_message(&self, message: &Message) -> Result<()> {
-        let repo = MessageRepository::new(self.context.pool());
-        repo.update(message)
-            .await
-            .context("Failed to update message")?;
-
-        tracing::debug!("Updated message: {}", message.id);
-        Ok(())
-    }
-
     /// Update message usage statistics
     pub async fn update_message_usage(&self, id: Uuid, token_count: i32, cost: f64) -> Result<()> {
         let mut message = self.get_message_required(id).await?;

@@ -58,6 +58,18 @@ impl Default for ToolTtlConfig {
 }
 
 impl ToolTtlConfig {
+    /// TTLs from the `[tool_cache]` config section. Tools the section does
+    /// not name (`ls`, `http_get`, the rest) keep their defaults.
+    pub fn from_config(config: &crate::config::ToolCacheConfig) -> Self {
+        Self {
+            read_file: Duration::from_secs(config.read_file_secs),
+            glob: Duration::from_secs(config.glob_secs),
+            grep: Duration::from_secs(config.grep_secs),
+            web_search: Duration::from_secs(config.web_search_secs),
+            ..Self::default()
+        }
+    }
+
     pub fn ttl_for(&self, tool_name: &str) -> Duration {
         match tool_name {
             "read_file" => self.read_file,
@@ -83,6 +95,11 @@ impl ToolResultCache {
             entries: DashMap::new(),
             ttl,
         }
+    }
+
+    /// The TTLs this cache applies.
+    pub fn ttl(&self) -> &ToolTtlConfig {
+        &self.ttl
     }
 
     /// Get a cached result. Returns `None` if absent or expired.
@@ -116,12 +133,6 @@ impl ToolResultCache {
         self.insert(key, result, ttl);
     }
 
-    /// Remove all expired entries.
-    pub fn evict_expired(&self) {
-        let now = Instant::now();
-        self.entries.retain(|_, v| now < v.expires_at);
-    }
-
     /// Drop every cached entry whose tool name matches `pred`.
     ///
     /// Callers invalidate after a mutating tool (write_file, edit_file,
@@ -137,6 +148,31 @@ impl ToolResultCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ttl_config_follows_the_tool_cache_section() {
+        let config = crate::config::ToolCacheConfig {
+            read_file_secs: 0,
+            glob_secs: 5,
+            grep_secs: 7,
+            web_search_secs: 900,
+        };
+        let ttl = ToolTtlConfig::from_config(&config);
+        assert_eq!(ttl.ttl_for("read_file"), Duration::ZERO);
+        assert_eq!(ttl.ttl_for("glob"), Duration::from_secs(5));
+        assert_eq!(ttl.ttl_for("grep"), Duration::from_secs(7));
+        assert_eq!(ttl.ttl_for("web_search"), Duration::from_secs(900));
+        // Tools the section does not name keep their defaults.
+        let defaults = ToolTtlConfig::default();
+        assert_eq!(ttl.ttl_for("ls"), defaults.ls);
+        assert_eq!(ttl.ttl_for("http_get"), defaults.http_get);
+
+        // A zero TTL means the result is never stored.
+        let cache = ToolResultCache::new(ttl);
+        let key = CacheKey::from_tool("read_file", &serde_json::json!({ "path": "a" }));
+        cache.insert_for_tool(key.clone(), "content".to_string());
+        assert_eq!(cache.get(&key), None);
+    }
 
     #[test]
     fn cache_hit_returns_same_result() {

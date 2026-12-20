@@ -585,37 +585,6 @@ impl PlanTaskRepository {
         Ok(row_to_plan_task(row))
     }
 
-    /// Fetch all tasks for a plan ordered by task_order.
-    pub async fn list_tasks_for_plan(&self, plan_id: Uuid) -> Result<Vec<PlanTask>> {
-        #[allow(clippy::type_complexity)]
-        let rows: Vec<(
-            String,
-            String,
-            i32,
-            String,
-            String,
-            String,
-            String,
-            i32,
-            String,
-            String,
-            Option<String>,
-            Option<i64>,
-            Option<i64>,
-            Option<String>,
-            Option<String>,
-        )> = sqlx::query_as(
-            "SELECT id, plan_id, task_order, title, description, task_type, dependencies, \
-                 complexity, acceptance_criteria, status, notes, started_at, completed_at, \
-                 output_summary, error_text FROM plan_tasks WHERE plan_id = ? ORDER BY task_order",
-        )
-        .bind(plan_id.to_string())
-        .fetch_all(&self.pool)
-        .await
-        .context("Failed to list tasks")?;
-        Ok(rows.into_iter().map(row_to_plan_task).collect())
-    }
-
     /// Fetch tasks that are not Done or Skipped (for crash recovery).
     pub async fn get_incomplete_tasks(&self, plan_id: Uuid) -> Result<Vec<PlanTask>> {
         #[allow(clippy::type_complexity)]

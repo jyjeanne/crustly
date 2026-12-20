@@ -45,11 +45,6 @@ impl AnthropicProvider {
         Self { api_key, client }
     }
 
-    /// Create with custom HTTP client
-    pub fn with_client(api_key: String, client: Client) -> Self {
-        Self { api_key, client }
-    }
-
     /// Build request headers.
     ///
     /// The API key is user/config-supplied (env var, keyring, file) and

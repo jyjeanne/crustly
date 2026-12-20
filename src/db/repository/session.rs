@@ -145,30 +145,6 @@ impl SessionRepository {
         Ok(sessions)
     }
 
-    /// List non-archived sessions
-    pub async fn list_active(&self) -> Result<Vec<Session>> {
-        let sessions = sqlx::query_as::<_, Session>(
-            "SELECT * FROM sessions WHERE archived_at IS NULL ORDER BY updated_at DESC",
-        )
-        .fetch_all(&self.pool)
-        .await
-        .context("Failed to list active sessions")?;
-
-        Ok(sessions)
-    }
-
-    /// List archived sessions
-    pub async fn list_archived(&self) -> Result<Vec<Session>> {
-        let sessions = sqlx::query_as::<_, Session>(
-            "SELECT * FROM sessions WHERE archived_at IS NOT NULL ORDER BY updated_at DESC",
-        )
-        .fetch_all(&self.pool)
-        .await
-        .context("Failed to list archived sessions")?;
-
-        Ok(sessions)
-    }
-
     /// Archive a session
     pub async fn archive(&self, id: Uuid) -> Result<()> {
         let now = Utc::now();
@@ -197,30 +173,6 @@ impl SessionRepository {
             .context("Failed to unarchive session")?;
 
         tracing::debug!("Unarchived session: {}", id);
-        Ok(())
-    }
-
-    /// Update session statistics
-    pub async fn update_stats(&self, id: Uuid, token_delta: i32, cost_delta: f64) -> Result<()> {
-        let updated_at = Utc::now();
-
-        sqlx::query(
-            r#"
-            UPDATE sessions
-            SET token_count = token_count + ?,
-                total_cost = total_cost + ?,
-                updated_at = ?
-            WHERE id = ?
-            "#,
-        )
-        .bind(token_delta)
-        .bind(cost_delta)
-        .bind(updated_at.timestamp())
-        .bind(id.to_string())
-        .execute(&self.pool)
-        .await
-        .context("Failed to update session stats")?;
-
         Ok(())
     }
 

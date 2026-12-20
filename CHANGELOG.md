@@ -17,6 +17,11 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - Text held back as a possible printed tool call is kept when the stream then fails, so it is shown and stored as the partial reply.
 - A local Qwen deployment (`base_url` on this machine or the LAN) counts as local: a cloud `[fallback]` is announced (FR-14).
 
+#### Fixes from a knowledge-graph review
+- **`[tool_cache]` is applied.** The section was read but never used: tool results were always cached for the built-in times (`read_file` 60 s, `glob`/`grep` 30 s, `web_search` 300 s), and `0` did not turn caching off. The settings now reach the agent and its sub-agents; `config.toml.example` documents them.
+- **A crafted `.gguf` file can no longer crash Crustly** while its metadata is read (model picker, `crustly llama-cpp`). Arrays nested inside arrays were decoded recursively with no limit, so a small file could overflow the stack and abort the process. Nesting deeper than 8 levels is now refused like any other malformed file.
+- Removed code nothing called: about 40 unused functions (session, plan, file and message helpers, retry presets, the Crabrace helpers `get_all_model_ids`/`is_provider_available`, the unstarted provider auto-update loop) and four source files no module declared (`llm/prompt`, `macros`, `tui/components/chat`, `tui/components/dialogs`).
+
 
 - **Tokens/s for llama.cpp-style servers.** When an OpenAI-compatible reply carries a `timings` object (llama.cpp server, Strata), its prefill and generation times become the same performance metrics native Ollama reports, streamed or not. Unknown or missing fields are ignored; `usage` still wins for token counts.
 - **`crustly openai-compatible doctor --json`** prints the result as a compatibility fingerprint (Crustly version, endpoint, server version from `/props`, model, context, check results; never the key) to attach to a report. The text output gains a `Server version` line.

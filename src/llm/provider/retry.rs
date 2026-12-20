@@ -165,31 +165,6 @@ where
     }
 }
 
-/// Retry a provider operation with rate limit aware backoff
-///
-/// This variant respects Retry-After headers from rate limit responses
-pub async fn retry_with_rate_limit<F, Fut, T>(
-    operation: F,
-    config: &RetryConfig,
-    retry_after: Option<Duration>,
-) -> Result<T>
-where
-    F: FnMut() -> Fut,
-    Fut: Future<Output = Result<T>>,
-{
-    // If we have a Retry-After header, wait for it first
-    if let Some(wait_duration) = retry_after {
-        tracing::info!(
-            "Rate limit detected, waiting {}s as requested by server",
-            wait_duration.as_secs()
-        );
-        sleep(wait_duration).await;
-    }
-
-    // Then use normal retry logic
-    retry_with_backoff(operation, config).await
-}
-
 /// Extract Retry-After duration from rate limit error
 ///
 /// Parses rate limit error messages to extract retry duration

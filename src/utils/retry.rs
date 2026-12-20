@@ -56,31 +56,9 @@ impl RetryConfig {
         }
     }
 
-    /// Create aggressive database retry config
-    pub fn database_aggressive() -> Self {
-        Self {
-            max_attempts: 10,
-            initial_delay: Duration::from_millis(100),
-            max_delay: Duration::from_secs(10),
-            backoff_multiplier: 1.5,
-            jitter: 0.0,
-        }
-    }
-
     /// Create API-optimized config (distributed backoff with jitter)
     pub fn api() -> Self {
         Self::default()
-    }
-
-    /// Create aggressive API retry config
-    pub fn api_aggressive() -> Self {
-        Self {
-            max_attempts: 5,
-            initial_delay: Duration::from_secs(1),
-            max_delay: Duration::from_secs(60),
-            backoff_multiplier: 2.0,
-            jitter: 0.2,
-        }
     }
 
     /// Create no-retry config

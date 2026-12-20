@@ -266,25 +266,6 @@ impl PlanDocument {
         })
     }
 
-    /// Get mutable next executable task
-    pub fn next_executable_task_mut(&mut self) -> Option<&mut PlanTask> {
-        let completed_ids: std::collections::HashSet<Uuid> = self
-            .tasks
-            .iter()
-            .filter(|t| matches!(t.status, TaskStatus::Completed | TaskStatus::Skipped))
-            .map(|t| t.id)
-            .collect();
-
-        self.updated_at = Utc::now();
-        self.tasks.iter_mut().find(|task| {
-            matches!(task.status, TaskStatus::Pending)
-                && task
-                    .dependencies
-                    .iter()
-                    .all(|dep| completed_ids.contains(dep))
-        })
-    }
-
     /// Get task by order number (1-indexed)
     pub fn get_task_by_order(&self, order: usize) -> Option<&PlanTask> {
         self.tasks.iter().find(|t| t.order == order)
@@ -334,21 +315,6 @@ impl PlanDocument {
         };
 
         summary
-    }
-
-    /// Get tasks that are ready to execute (dependencies satisfied, pending status)
-    pub fn ready_tasks(&self) -> Vec<&PlanTask> {
-        self.tasks
-            .iter()
-            .filter(|task| {
-                matches!(task.status, TaskStatus::Pending) && self.dependencies_satisfied(task)
-            })
-            .collect()
-    }
-
-    /// Get failed tasks that can be retried
-    pub fn retriable_tasks(&self) -> Vec<&PlanTask> {
-        self.tasks.iter().filter(|task| task.can_retry()).collect()
     }
 
     /// Get validation warnings for this plan
@@ -634,26 +600,6 @@ impl PlanTask {
         }
     }
 
-    /// Mark execution as failed with error
-    pub fn fail_execution(&mut self, error: String) {
-        if let Some(execution) = self.execution_history.last_mut() {
-            execution.ended_at = Some(Utc::now());
-            execution.error = Some(error.clone());
-            execution.success = false;
-        }
-
-        self.retry_count += 1;
-        if self.retry_count >= self.max_retries {
-            self.status = TaskStatus::Failed;
-            self.notes = Some(format!(
-                "Failed after {} attempts: {}",
-                self.retry_count, error
-            ));
-        } else {
-            self.status = TaskStatus::Pending;
-        }
-    }
-
     /// Add reflection notes after execution
     pub fn add_reflection(&mut self, reflection: String) {
         self.reflection = Some(reflection);
@@ -668,11 +614,6 @@ impl PlanTask {
     pub fn can_retry(&self) -> bool {
         self.retry_count < self.max_retries
             && matches!(self.status, TaskStatus::Pending | TaskStatus::Failed)
-    }
-
-    /// Get the last execution attempt
-    pub fn last_execution(&self) -> Option<&TaskExecution> {
-        self.execution_history.last()
     }
 
     /// Complete the task

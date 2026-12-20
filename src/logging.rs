@@ -58,12 +58,6 @@ impl LogConfig {
         self
     }
 
-    /// Set custom log directory
-    pub fn with_log_dir(mut self, dir: PathBuf) -> Self {
-        self.log_dir = dir;
-        self
-    }
-
     /// Set log level
     pub fn with_log_level(mut self, level: Level) -> Self {
         self.log_level = level;

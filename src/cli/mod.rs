@@ -274,6 +274,9 @@ fn configure_agent_loop(
     service
         .with_core_system_prompt(CORE_SYSTEM_PROMPT.to_string())
         .with_tool_profile(config.tools.profile, config.tools.extra.clone())
+        .with_tool_cache_ttl(crate::llm::tools::cache::ToolTtlConfig::from_config(
+            &config.tool_cache,
+        ))
         .with_mcp_exposure(
             config
                 .mcp

@@ -258,6 +258,15 @@ default_model = "qwen2.5-coder-7b-instruct"
 #
 # The TUI header shows how much of the window a request uses ("Ctx"), and
 # Ctrl+O shows the fixed cost of the system prompt and tool schemas.
+#
+# Results of read-only tools are cached for the session, and dropped when a
+# tool that changes files (write_file, edit_file, bash, ...) runs.
+#
+# [tool_cache]
+# read_file_secs = 60     # 0 = do not cache
+# glob_secs = 30
+# grep_secs = 30
+# web_search_secs = 300
 
 # ========================================
 # Agent Loop
