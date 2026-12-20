@@ -176,7 +176,11 @@ impl Tool for LsTool {
                      or lower max_depth)\n"
                 ));
             }
-            if walk.cut_off > 0 {
+            // Raising max_depth cannot help a walk already stopped at the
+            // entry limit: the "…" marks still show which directories were
+            // not expanded, but advice to raise it would contradict the
+            // advice above.
+            if walk.cut_off > 0 && !walk.full {
                 let what = if walk.cut_off == 1 {
                     "1 directory".to_string()
                 } else {
@@ -434,6 +438,30 @@ mod tests {
         // Three directory lines count too: 3 + 497 files.
         assert_eq!(result.output.matches(".txt").count(), MAX_ENTRIES - 3);
         assert!(result.output.contains("listing stopped after"));
+    }
+
+    #[tokio::test]
+    async fn a_full_walk_does_not_also_suggest_raising_max_depth() {
+        let dir = TempDir::new().unwrap();
+        for d in 0..3 {
+            let sub = dir.path().join(format!("d{d}"));
+            std::fs::create_dir(&sub).unwrap();
+            for i in 0..200 {
+                std::fs::create_dir(sub.join(format!("s{i:03}"))).unwrap();
+            }
+        }
+        let result = ls(
+            &dir,
+            serde_json::json!({ "recursive": true, "max_depth": 2 }),
+        )
+        .await;
+        assert!(result.output.contains("listing stopped after"));
+        assert!(result.output.contains("s000/ …"), "{}", result.output);
+        assert!(
+            !result.output.contains("raise max_depth"),
+            "{}",
+            result.output
+        );
     }
 
     #[tokio::test]

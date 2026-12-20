@@ -23,6 +23,8 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - Removed code nothing called: about 40 unused functions (session, plan, file and message helpers, retry presets, the Crabrace helpers `get_all_model_ids`/`is_provider_available`, the unstarted provider auto-update loop) and four source files no module declared (`llm/prompt`, `macros`, `tui/components/chat`, `tui/components/dialogs`).
 - Removed the Crabrace client: the provider auto-update module (`config/update.rs`, `ProviderUpdater`), which was never started, the `CrabraceIntegration` wrapper, which nothing called, and the `crabrace` dependency (39 crates fewer in `Cargo.lock`, among them an axum server and a second reqwest/hyper stack). The `[crabrace]` section is still accepted so configs load; none of its settings has an effect, as before.
 - **`ls` with `recursive` stops at 3 levels by default.** It used to walk the whole tree, so a project with `node_modules` or `target` produced a listing far larger than the context window. A new `max_depth` input (1–10) changes the limit; directories it does not expand are marked `…` and counted in a note at the end.
+- **An `api_key` written in `[providers.openai]` reaches a plain-HTTP LAN `base_url` even when `OPENAI_API_KEY` is also exported.** The environment key took its place and was then withheld, so the request went out with no key and got 401, although the warning said to write exactly that `api_key`.
+- When a recursive `ls` stops at the entry limit, it no longer also suggests raising `max_depth`.
 - **`ls` returns at most 500 entries**, recursive or not, so one huge directory (a build cache, a dataset) no longer fills the context. A note says the listing was cut and, for a single directory, how many entries were left out.
 
 
