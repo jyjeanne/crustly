@@ -17,6 +17,21 @@ const DEFAULT_MAX_DEPTH: usize = 3;
 /// `target` returns a listing far larger than any context window.
 const MAX_DEPTH_LIMIT: usize = 10;
 
+/// Most entries one listing returns. A single directory can hold thousands
+/// of files (a build cache, a dataset), and each line costs context.
+const MAX_ENTRIES: usize = 500;
+
+/// What a recursive walk has done so far, across directories.
+#[derive(Default)]
+struct Walk {
+    /// Entries written to the output.
+    listed: usize,
+    /// Directories left unexpanded at the depth limit.
+    cut_off: usize,
+    /// The walk stopped at `MAX_ENTRIES`.
+    full: bool,
+}
+
 /// List directory tool
 pub struct LsTool;
 
@@ -60,7 +75,8 @@ impl Tool for LsTool {
     }
 
     fn description(&self) -> &str {
-        "List contents of a directory. Shows files and subdirectories with optional details."
+        "List contents of a directory. Shows files and subdirectories with optional details. \
+         Returns at most 500 entries; list a subdirectory for more."
     }
 
     fn input_schema(&self) -> Value {
@@ -152,13 +168,19 @@ impl Tool for LsTool {
         let mut output = String::new();
 
         if input.recursive {
-            let mut cut_off = 0;
-            Self::list_recursive(&path, &input, &mut output, 0, &mut cut_off).await?;
-            if cut_off > 0 {
-                let what = if cut_off == 1 {
+            let mut walk = Walk::default();
+            Self::list_recursive(&path, &input, &mut output, 0, &mut walk).await?;
+            if walk.full {
+                output.push_str(&format!(
+                    "\n(listing stopped after {MAX_ENTRIES} entries; list a subdirectory \
+                     or lower max_depth)\n"
+                ));
+            }
+            if walk.cut_off > 0 {
+                let what = if walk.cut_off == 1 {
                     "1 directory".to_string()
                 } else {
-                    format!("{cut_off} directories")
+                    format!("{} directories", walk.cut_off)
                 };
                 output.push_str(&format!(
                     "\n({what} below depth {} not listed; list one of them \
@@ -240,13 +262,16 @@ impl LsTool {
         }
 
         // Output directories first, then files
-        for dir in dirs {
-            output.push_str(&dir);
+        let total = dirs.len() + files.len();
+        for line in dirs.into_iter().chain(files).take(MAX_ENTRIES) {
+            output.push_str(&line);
             output.push('\n');
         }
-        for file in files {
-            output.push_str(&file);
-            output.push('\n');
+        if total > MAX_ENTRIES {
+            output.push_str(&format!(
+                "\n({} more entries not listed, {total} in all; list a subdirectory)\n",
+                total - MAX_ENTRIES
+            ));
         }
 
         Ok(())
@@ -257,7 +282,7 @@ impl LsTool {
         input: &'a LsInput,
         output: &'a mut String,
         depth: usize,
-        cut_off: &'a mut usize,
+        walk: &'a mut Walk,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
         Box::pin(async move {
             let indent = "  ".repeat(depth);
@@ -276,11 +301,19 @@ impl LsTool {
             entries.sort_by_key(|entry| entry.file_name().into_string().unwrap_or_default());
 
             for entry in entries {
+                if walk.full {
+                    break;
+                }
                 let file_name = entry.file_name().into_string().unwrap_or_default();
 
                 if !input.show_hidden && file_name.starts_with('.') {
                     continue;
                 }
+                if walk.listed >= MAX_ENTRIES {
+                    walk.full = true;
+                    break;
+                }
+                walk.listed += 1;
 
                 let metadata = entry.metadata().await.map_err(ToolError::Io)?;
                 let is_dir = metadata.is_dir();
@@ -288,12 +321,12 @@ impl LsTool {
                 if is_dir {
                     if depth + 1 >= input.depth_limit() {
                         output.push_str(&format!("{}{}/ …\n", indent, file_name));
-                        *cut_off += 1;
+                        walk.cut_off += 1;
                         continue;
                     }
                     output.push_str(&format!("{}{}/\n", indent, file_name));
                     let subdir = entry.path();
-                    Self::list_recursive(&subdir, input, output, depth + 1, cut_off).await?;
+                    Self::list_recursive(&subdir, input, output, depth + 1, walk).await?;
                 } else {
                     output.push_str(&format!("{}{}\n", indent, file_name));
                 }
@@ -366,10 +399,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_large_directory_is_cut_at_the_entry_limit() {
+        let dir = TempDir::new().unwrap();
+        for i in 0..MAX_ENTRIES + 20 {
+            std::fs::write(dir.path().join(format!("f{i:04}.txt")), "x").unwrap();
+        }
+        let flat = ls(&dir, serde_json::json!({})).await;
+        assert_eq!(flat.output.matches(".txt").count(), MAX_ENTRIES);
+        assert!(
+            flat.output.contains(&format!(
+                "20 more entries not listed, {} in all",
+                MAX_ENTRIES + 20
+            )),
+            "{}",
+            flat.output
+        );
+
+        let walked = ls(&dir, serde_json::json!({ "recursive": true })).await;
+        assert_eq!(walked.output.matches(".txt").count(), MAX_ENTRIES);
+        assert!(walked.output.contains("listing stopped after 500 entries"));
+    }
+
+    #[tokio::test]
+    async fn the_entry_limit_counts_across_directories() {
+        let dir = TempDir::new().unwrap();
+        for d in 0..3 {
+            let sub = dir.path().join(format!("d{d}"));
+            std::fs::create_dir(&sub).unwrap();
+            for i in 0..200 {
+                std::fs::write(sub.join(format!("f{i:03}.txt")), "x").unwrap();
+            }
+        }
+        let result = ls(&dir, serde_json::json!({ "recursive": true })).await;
+        // Three directory lines count too: 3 + 497 files.
+        assert_eq!(result.output.matches(".txt").count(), MAX_ENTRIES - 3);
+        assert!(result.output.contains("listing stopped after"));
+    }
+
+    #[tokio::test]
     async fn a_listing_within_the_limit_has_no_note() {
         let dir = nested(2);
         let result = ls(&dir, serde_json::json!({ "recursive": true })).await;
         assert!(result.output.contains("f2.txt"));
         assert!(!result.output.contains("not listed"), "{}", result.output);
+        assert!(!result.output.contains("stopped"), "{}", result.output);
     }
 }
