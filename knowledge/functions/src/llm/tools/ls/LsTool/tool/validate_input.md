@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: validate_input
-resource: src/llm/tools/ls.rs#L80-L84
+resource: src/llm/tools/ls.rs#L107-L111
 visibility: private
 generated:
   by: okf-rs/0.8.0

@@ -1,7 +1,7 @@
 ---
 type: Rust Method
 title: execute
-resource: src/llm/tools/ls.rs#L86-L134
+resource: src/llm/tools/ls.rs#L113-L174
 visibility: private
 generated:
   by: okf-rs/0.8.0
@@ -28,6 +28,13 @@ relationships:
   - target: functions/src/llm/tools/skill/SkillSource/display
     resolved_by: tree-sitter
     confidence: exact
+  - target: functions/src/llm/tools/ls/LsInput/depth_limit
+    resolved_by: tree-sitter
+    confidence: exact
+  called_by:
+  - target: functions/src/llm/tools/ls/ls
+    resolved_by: tree-sitter-receiver
+    confidence: semantic
 ---
 
 # Signature
@@ -43,3 +50,8 @@ relationships:
 - [list_directory](../../../../../../../functions/src/llm/tools/ls/LsTool/list_directory.md)
 - [success](../../../../../../../functions/src/llm/tools/trait/ToolResult/success.md)
 - [display](../../../../../../../functions/src/llm/tools/skill/SkillSource/display.md)
+- [depth_limit](../../../../../../../functions/src/llm/tools/ls/LsInput/depth_limit.md)
+
+# Called by
+
+- [ls](../../../../../../../functions/src/llm/tools/ls/ls.md)

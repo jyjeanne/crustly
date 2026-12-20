@@ -1,7 +1,7 @@
 ---
 type: Rust Struct
 title: LsTool
-resource: src/llm/tools/ls.rs#L14
+resource: src/llm/tools/ls.rs#L21
 generated:
   by: okf-rs/0.8.0
 ---

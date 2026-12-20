@@ -1,7 +1,7 @@
 ---
 type: Rust Module
 title: ls
-resource: src/llm/tools/ls.rs#L1-L259
+resource: src/llm/tools/ls.rs#L1-L375
 generated:
   by: okf-rs/0.8.0
 relationships:
@@ -27,6 +27,15 @@ relationships:
   - target: external/tokio-fs
     resolved_by: tree-sitter
     confidence: exact
+  - target: external/super
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/tempfile-tempdir
+    resolved_by: tree-sitter
+    confidence: exact
+  - target: external/uuid-uuid
+    resolved_by: tree-sitter
+    confidence: exact
   member_of:
   - target: packages/crustly
     resolved_by: tree-sitter
@@ -37,6 +46,7 @@ relationships:
 
 - [LsTool](../../../../classes/src/llm/tools/ls/LsTool.md)
 - [LsInput](../../../../classes/src/llm/tools/ls/LsInput.md)
+- [depth_limit](../../../../functions/src/llm/tools/ls/LsInput/depth_limit.md)
 - [name](../../../../functions/src/llm/tools/ls/LsTool/tool/name.md)
 - [description](../../../../functions/src/llm/tools/ls/LsTool/tool/description.md)
 - [input_schema](../../../../functions/src/llm/tools/ls/LsTool/tool/input_schema.md)
@@ -46,6 +56,11 @@ relationships:
 - [execute](../../../../functions/src/llm/tools/ls/LsTool/tool/execute.md)
 - [list_directory](../../../../functions/src/llm/tools/ls/LsTool/list_directory.md)
 - [list_recursive](../../../../functions/src/llm/tools/ls/LsTool/list_recursive.md)
+- [nested](../../../../functions/src/llm/tools/ls/nested.md)
+- [ls](../../../../functions/src/llm/tools/ls/ls.md)
+- [recursive_listing_stops_at_the_default_depth](../../../../functions/src/llm/tools/ls/recursive_listing_stops_at_the_default_depth.md)
+- [max_depth_is_followed_and_capped](../../../../functions/src/llm/tools/ls/max_depth_is_followed_and_capped.md)
+- [a_listing_within_the_limit_has_no_note](../../../../functions/src/llm/tools/ls/a_listing_within_the_limit_has_no_note.md)
 
 # Imports
 
@@ -56,6 +71,9 @@ relationships:
 - `serde_json::Value`
 - `std::path::{Path, PathBuf}`
 - `tokio::fs`
+- `super::*`
+- `tempfile::TempDir`
+- `uuid::Uuid`
 
 # Member of
 
