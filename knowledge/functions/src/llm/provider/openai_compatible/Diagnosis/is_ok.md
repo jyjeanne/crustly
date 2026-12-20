@@ -12,9 +12,6 @@ relationships:
   - target: functions/src/cli/scope_flags_accept_three_values_and_refuse_others
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/config/crabrace/test_create_integration
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/config/test_config_validation
     resolved_by: tree-sitter
     confidence: exact
@@ -163,7 +160,6 @@ relationships:
 
 - [cmd_openai_compatible](../../../../../../functions/src/cli/cmd_openai_compatible.md)
 - [scope_flags_accept_three_values_and_refuse_others](../../../../../../functions/src/cli/scope_flags_accept_three_values_and_refuse_others.md)
-- [test_create_integration](../../../../../../functions/src/config/crabrace/test_create_integration.md)
 - [test_config_validation](../../../../../../functions/src/config/test_config_validation.md)
 - [validation_rejects_bad_names_and_endpoints](../../../../../../functions/src/config/openai_compatible/validation_rejects_bad_names_and_endpoints.md)
 - [test_retry_success_immediate](../../../../../../functions/src/db/retry/test_retry_success_immediate.md)

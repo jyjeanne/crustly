@@ -48,7 +48,6 @@
 - [ToolsConfig](../classes/src/config/ToolsConfig.md) — Rust Struct
 - [VerificationConfig](../classes/src/config/VerificationConfig.md) — Rust Struct
 - [CrabraceConfig](../classes/src/config/crabrace/CrabraceConfig.md) — Rust Struct
-- [CrabraceIntegration](../classes/src/config/crabrace/CrabraceIntegration.md) — Rust Struct
 - [Captured](../classes/src/config/credentials/Captured.md) — Rust Struct
 - [FakeLookup](../classes/src/config/credentials/FakeLookup.md) — Rust Struct
 - [KeyProvenance](../classes/src/config/credentials/KeyProvenance.md) — Rust Struct

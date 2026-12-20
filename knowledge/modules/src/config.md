@@ -6,7 +6,7 @@ generated:
   by: okf-rs/0.8.0
 relationships:
   imports:
-  - target: external/pub-use-crabrace-crabraceconfig-crabraceintegration
+  - target: external/pub-use-crabrace-crabraceconfig
     resolved_by: tree-sitter
     confidence: exact
   - target: external/pub-use-credentials-keyprovenance-keysource
@@ -210,7 +210,7 @@ relationships:
 
 # Imports
 
-- `pub use crabrace::{CrabraceConfig, CrabraceIntegration}`
+- `pub use crabrace::CrabraceConfig`
 - `pub use credentials::{KeyProvenance, KeySource}`
 - `pub use openai_compatible::{OpenAICompatibleConfig, OpenAICompatibleTimeouts}`
 - `pub use secrets::{ProviderSecrets, SecretString}`

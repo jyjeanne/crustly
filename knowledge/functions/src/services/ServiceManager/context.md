@@ -27,12 +27,6 @@ relationships:
   - target: functions/src/cli/llama_cpp_exit_code_checks_the_whole_chain_not_just_the_outermost_context
     resolved_by: tree-sitter
     confidence: exact
-  - target: functions/src/config/crabrace/CrabraceIntegration/fetch_providers
-    resolved_by: tree-sitter
-    confidence: exact
-  - target: functions/src/config/crabrace/CrabraceIntegration/health_check
-    resolved_by: tree-sitter
-    confidence: exact
   - target: functions/src/config/Config/save
     resolved_by: tree-sitter
     confidence: exact
@@ -285,8 +279,6 @@ relationships:
 - [cmd_llama_cpp](../../../../functions/src/cli/cmd_llama_cpp.md)
 - [cmd_logs](../../../../functions/src/cli/cmd_logs.md)
 - [llama_cpp_exit_code_checks_the_whole_chain_not_just_the_outermost_context](../../../../functions/src/cli/llama_cpp_exit_code_checks_the_whole_chain_not_just_the_outermost_context.md)
-- [fetch_providers](../../../../functions/src/config/crabrace/CrabraceIntegration/fetch_providers.md)
-- [health_check](../../../../functions/src/config/crabrace/CrabraceIntegration/health_check.md)
 - [save](../../../../functions/src/config/Config/save.md)
 - [connect](../../../../functions/src/db/Database/connect.md)
 - [connect_in_memory](../../../../functions/src/db/Database/connect_in_memory.md)
