@@ -318,6 +318,9 @@ impl Tool for PowerShellTool {
             .args(ps_args)
             .arg(&input.command)
             .current_dir(&working_dir)
+            // As for `bash`: not the terminal's input, and gone at the timeout.
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true)
             .output();
 
         let output = match timeout(Duration::from_secs(timeout_secs), command_future).await {

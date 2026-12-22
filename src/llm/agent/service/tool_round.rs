@@ -78,12 +78,18 @@ fn completed(
 ) -> (ContentBlock, ToolCallRecord) {
     let (content, success) = match outcome {
         Ok(result) if result.success => (result.output, true),
-        Ok(result) => (
-            result
+        Ok(result) => {
+            let error = result
                 .error
-                .unwrap_or_else(|| "Tool execution failed".to_string()),
-            false,
-        ),
+                .unwrap_or_else(|| "Tool execution failed".to_string());
+            // A failed command puts what it printed in `output`: without it
+            // the model was told "exited with code 101" and nothing more.
+            let message = match result.output.trim() {
+                "" => error,
+                output => format!("{error}\n{output}"),
+            };
+            (message, false)
+        }
         Err(e @ (ToolError::InvalidInput(_) | ToolError::Json(_))) => {
             let mut message = format!("Tool execution error: {e}");
             if let Some(schema) = schema {

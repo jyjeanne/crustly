@@ -158,9 +158,26 @@ fn is_read_only_command(command: &str) -> bool {
     // of a blanket allow.
     let safe_single_commands = [
         "ls", "cat", "head", "tail", "less", "more", "grep", "tree", "file", "pwd", "whoami",
-        "hostname", "date", "echo", "which", "type", "env", "printenv", "df", "du", "wc", "rg",
-        "fd", "bat", "exa", "eza",
+        "hostname", "date", "echo", "which", "type", "printenv", "df", "du", "wc", "rg", "fd",
+        "bat", "exa", "eza",
     ];
+
+    let args: Vec<&str> = first_cmd.split_whitespace().skip(1).collect();
+    match cmd_name {
+        // `env <command>` runs the command.
+        "env" => return args.is_empty(),
+        // `-x`/`-X` run a command for the files found.
+        "fd" if args.iter().any(|a| {
+            a.starts_with("--exec")
+                || (a.starts_with('-') && !a.starts_with("--") && a.contains('x'))
+        }) =>
+        {
+            return false
+        }
+        // Runs a program on each file searched.
+        "rg" if args.iter().any(|a| a.starts_with("--pre")) => return false,
+        _ => {}
+    }
 
     if cmd_name == "find" {
         const MUTATING_FIND_FLAGS: [&str; 8] = [
@@ -321,7 +338,9 @@ impl Tool for BashTool {
 
         // Determine working directory
         let working_dir = if let Some(ref dir) = input.working_dir {
-            std::path::PathBuf::from(dir)
+            // A relative one is relative to the session's directory, like
+            // every other path, not to the process's.
+            context.working_directory.join(dir)
         } else {
             context.working_directory.clone()
         };
@@ -359,6 +378,12 @@ impl Tool for BashTool {
             .arg(shell_arg)
             .arg(&input.command)
             .current_dir(&working_dir)
+            // Inherited, stdin is the terminal: a command that reads it would
+            // take the keys typed in the TUI and wait until the timeout.
+            .stdin(std::process::Stdio::null())
+            // At the timeout this future is dropped; without this the command
+            // went on running after the model was told it had stopped.
+            .kill_on_drop(true)
             .output();
 
         let output = match timeout(Duration::from_secs(timeout_secs), command_future).await {
