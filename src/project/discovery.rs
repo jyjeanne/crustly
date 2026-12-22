@@ -1,7 +1,7 @@
 //! Stages 1 (sub-projects), 4 and 5: from the inventory to the findings.
 
 use super::inventory::{self, join, parent_dir, Inventory, InventoryOptions};
-use super::manifest::tasks::{Origin, ACTIONS};
+use super::manifest::tasks::{script_call, Origin, ACTIONS};
 use super::manifest::{self, Ecosystem, ManifestInfo};
 use super::profile::{
     finding_id, Evidence, Finding, Kind, Profile, ProjectEntry, SourceRef, Stated, Unresolved,
@@ -587,7 +587,9 @@ fn choose_commands(
             per_origin.entry(c.origin).or_insert(c);
         }
         let id = finding_id("command", subject, &key);
-        let same = |a: &Candidate, b: &Candidate| a.run == b.run && a.cwd == b.cwd;
+        let same = |a: &Candidate, b: &Candidate| {
+            script_call(&a.run) == script_call(&b.run) && a.cwd == b.cwd
+        };
         let best = per_origin.values().copied().next().expect("not empty");
         // Several origins agree when CI calls the script or target itself.
         let winner = if per_origin.values().all(|c| same(c, best)) {
@@ -634,10 +636,11 @@ fn choose_commands(
                 ));
             }
         }
-        let mut seen: Vec<&str> = winner.map(|w| w.run.as_str()).into_iter().collect();
+        let mut seen: Vec<String> = winner.map(|w| script_call(&w.run)).into_iter().collect();
         for c in &candidates {
-            if !seen.contains(&c.run.as_str()) {
-                seen.push(&c.run);
+            let call = script_call(&c.run);
+            if !seen.contains(&call) {
+                seen.push(call);
                 alternatives.push(Alternative {
                     id: id.clone(),
                     summary: c.run.clone(),

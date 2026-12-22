@@ -119,6 +119,20 @@ fn read_notes(root: &Path, path: &str) -> Result<NotesFile, ProjectError> {
     })
 }
 
+/// [`read_notes`] for a file that is not a target yet: `None` when it cannot
+/// be used (a link out of the project, not UTF-8). Damaged markers are still
+/// an error: they say that Crustly wrote there.
+fn read_optional_notes(root: &Path, path: &str) -> Result<Option<NotesFile>, ProjectError> {
+    let readable = match write::read_target(root, path) {
+        Ok(bytes) => bytes.is_none_or(|b| std::str::from_utf8(&b).is_ok()),
+        Err(err) => {
+            tracing::debug!("{path} is left out: {err}");
+            false
+        }
+    };
+    readable.then(|| read_notes(root, path)).transpose()
+}
+
 impl Existing {
     pub fn read(root: &Path) -> Result<Self, ProjectError> {
         let profile_bytes = write::read_target(root, PROFILE_PATH)?;
@@ -130,11 +144,10 @@ impl Existing {
         let mut claude_only = false;
         if main.block.is_none() && root.join(CLAUDE).is_file() {
             // Where an earlier run was told to write.
-            let claude = read_notes(root, CLAUDE)?;
-            if claude.block.is_some() {
-                main = claude;
-            } else {
-                claude_only = main.bytes.is_none();
+            match read_optional_notes(root, CLAUDE)? {
+                Some(claude) if claude.block.is_some() => main = claude,
+                Some(_) => claude_only = main.bytes.is_none(),
+                None => {}
             }
         }
         Ok(Self {
@@ -151,8 +164,9 @@ impl Existing {
         for project in profile.projects.iter().filter(|p| p.path != ".") {
             if root.join(&project.path).is_dir() {
                 let path = join(&project.path, AGENTS);
-                self.notes
-                    .insert(project.path.clone(), read_notes(root, &path)?);
+                if let Some(notes) = read_optional_notes(root, &path)? {
+                    self.notes.insert(project.path.clone(), notes);
+                }
             }
         }
         Ok(())
@@ -266,6 +280,8 @@ pub struct Plan {
     pub map_counts: Option<(usize, usize)>,
     /// Hand-edited blocks and nested files the user agreed to write.
     pub approved: BTreeSet<String>,
+    /// Components described during this run.
+    described: BTreeSet<String>,
     pub warnings: Vec<String>,
 }
 
@@ -298,7 +314,7 @@ pub async fn prepare(
         return Err(ProjectError::Interrupted);
     }
     existing.read_nested(root, &found.profile)?;
-    let (profile, alternatives) = merge(root, existing.profile.as_ref(), &found, config.refresh);
+    let (profile, alternatives) = merge(root, existing.profile.as_ref(), &found);
     let mut plan = Plan {
         root: root.to_path_buf(),
         config,
@@ -309,6 +325,7 @@ pub async fn prepare(
         outlines: BTreeMap::new(),
         map_counts: None,
         approved: BTreeSet::new(),
+        described: BTreeSet::new(),
         warnings: Vec::new(),
     };
     if plan.found.secret_files > 0 {
@@ -330,11 +347,10 @@ pub async fn prepare(
 
 /// Combine discovery with the earlier profile: the user's findings,
 /// descriptions and successful runs are kept.
-fn merge(
+pub(super) fn merge(
     root: &Path,
     old: Option<&Profile>,
     found: &Discovered,
-    refresh: bool,
 ) -> (Profile, Vec<Alternative>) {
     let mut profile = found.profile.clone();
     let mut alternatives = found.alternatives.clone();
@@ -348,11 +364,6 @@ fn merge(
             continue;
         };
         finding.derived.clone_from(&earlier.derived);
-        if refresh {
-            if let Some(derived) = &mut finding.derived {
-                derived.role = None;
-            }
-        }
         if earlier.is_from_user() {
             if earlier.value_hash != finding.value_hash {
                 alternatives.push(Alternative {
@@ -458,13 +469,18 @@ impl Plan {
         }
     }
 
-    /// Components without a description: what an annotator would be asked.
+    /// What an annotator would be asked: components without a description,
+    /// or with `refresh` all those not described in this run. The old
+    /// description stays until a new one replaces it.
     pub fn undescribed(&self) -> Vec<&Finding> {
         self.profile
             .findings
             .iter()
             .filter(|f| f.category == "component")
-            .filter(|f| f.derived.as_ref().is_none_or(|d| d.role.is_none()))
+            .filter(|f| {
+                let missing = f.derived.as_ref().is_none_or(|d| d.role.is_none());
+                missing || (self.config.refresh && !self.described.contains(&f.id))
+            })
             .collect()
     }
 
@@ -487,6 +503,7 @@ impl Plan {
             model: model.to_string(),
             prompt_version,
         });
+        self.described.insert(id.to_string());
         true
     }
 
@@ -591,6 +608,7 @@ impl Plan {
             }
             (Decision::Decline, ItemKind::Removed, _) => {
                 if let Some(old) = old {
+                    self.keep_project(&old.subject);
                     self.profile.findings.push(old.as_user(old.value.clone()));
                 }
             }
@@ -620,6 +638,22 @@ impl Plan {
             (Decision::Decline, _, None) => {}
         }
         Ok(())
+    }
+
+    /// A finding that stays needs its sub-project, which discovery may not
+    /// have reached.
+    fn keep_project(&mut self, path: &str) {
+        let Some(old) = &self.existing.profile else {
+            return;
+        };
+        if self.profile.projects.iter().any(|p| p.path == path) {
+            return;
+        }
+        if let Some(project) = old.projects.iter().find(|p| p.path == path) {
+            self.profile.projects.push(project.clone());
+            self.profile.projects.sort_by(|a, b| a.path.cmp(&b.path));
+            self.profile.kind = old.kind;
+        }
     }
 
     /// Drop descriptions that were not there before (`--yes`).

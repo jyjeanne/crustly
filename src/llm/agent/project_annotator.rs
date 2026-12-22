@@ -127,7 +127,7 @@ pub async fn annotate(
         let answer_tokens = ANSWER_TOKENS * size as u32 + 200;
         if spent + u64::from(prompt_tokens + answer_tokens) > max_tokens {
             result.warnings.push(format!(
-                "token limit reached: {} components have no description",
+                "token limit reached: {} components were not described",
                 rest.len()
             ));
             break;

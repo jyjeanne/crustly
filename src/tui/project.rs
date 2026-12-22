@@ -92,6 +92,8 @@ pub struct InitReview {
     lock: write::Lock,
     facts: RunFacts,
     rows: Vec<Row>,
+    /// Discovery ran out of time.
+    partial: bool,
     selected: usize,
     /// Text being typed for the selected row.
     editing: Option<String>,
@@ -100,13 +102,15 @@ pub struct InitReview {
 
 impl InitReview {
     fn new(plan: Plan, lock: write::Lock, facts: RunFacts) -> Self {
+        let partial = plan.profile.truncated.iter().any(|t| t == "timeout");
         let mut rows: Vec<Row> = plan
             .items()
             .into_iter()
             .map(|item| {
                 let detail = commands::item_text(&item);
                 Row {
-                    accepted: true,
+                    // Not found is not gone when the search was cut short.
+                    accepted: !(partial && item.kind == ItemKind::Removed),
                     text: detail.lines().next().unwrap_or_default().to_string(),
                     detail,
                     kind: RowKind::Item(item),
@@ -142,6 +146,7 @@ impl InitReview {
             lock,
             facts,
             rows,
+            partial,
             selected: 0,
             editing: None,
             message: None,
@@ -736,7 +741,11 @@ pub(super) fn render_init(f: &mut Frame, app: &App, area: Rect) {
     f.render_widget(
         Paragraph::new(lines)
             .scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0))
-            .block(frame_block("/init: review")),
+            .block(frame_block(if review.partial {
+                "/init: review of a PARTIAL result, discovery ran out of time"
+            } else {
+                "/init: review"
+            })),
         parts[0],
     );
 
@@ -778,6 +787,41 @@ pub(super) fn render_init(f: &mut Frame, app: &App, area: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_partial_result_removes_nothing_by_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        std::fs::create_dir_all(root.join("web")).unwrap();
+        std::fs::write(root.join("Cargo.toml"), "[package]\nname = \"demo\"\n").unwrap();
+        let package = root.join("web/package.json");
+        std::fs::write(&package, r#"{"name":"web","scripts":{"test":"vitest"}}"#).unwrap();
+        let stop = StopSignal::within(Duration::from_secs(60));
+        let plan = || init::prepare(&root, init::InitConfig::default(), true, &stop);
+        plan()
+            .await
+            .unwrap()
+            .commit(&write::lock(&root).unwrap())
+            .unwrap();
+        let read = || std::fs::read_to_string(root.join(init::PROFILE_PATH)).unwrap();
+        let before = read();
+        assert!(before.contains("npm test"));
+
+        // As if the time had run out before `web/`.
+        std::fs::remove_file(&package).unwrap();
+        let mut partial = plan().await.unwrap();
+        partial.profile.truncated.push("timeout".to_string());
+        let review = InitReview::new(partial, write::lock(&root).unwrap(), RunFacts::default());
+        assert!(review.partial);
+        assert!(review
+            .rows
+            .iter()
+            .any(|r| matches!(&r.kind, RowKind::Item(i) if i.kind == ItemKind::Removed)));
+        review.write();
+        let after = crate::project::profile::Profile::parse(&read()).unwrap();
+        assert!(after.find("command", "web", "command.test").is_some());
+        assert!(after.projects.iter().any(|p| p.path == "web"));
+    }
 
     #[test]
     fn slash_arguments_follow_the_command_line_rules() {

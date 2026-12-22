@@ -56,7 +56,7 @@ asked again. `--no-llm` makes no call at all.
 | `--no-llm` | No model call |
 | `--verify-commands` | Run the commands found, asking for each. **They are not isolated.** Command line only |
 | `--include`, `--exclude` | Limit the analysis |
-| `--refresh` | Start from nothing and write new descriptions |
+| `--refresh` | Read everything again and ask for new descriptions. The ones you have stay until a new one replaces them |
 
 A CI step that keeps the guide up to date:
 
@@ -64,7 +64,9 @@ A CI step that keeps the guide up to date:
 - run: crustly project init --check
 ```
 
-New functions do not make the check fail; a changed build command does.
+New functions do not make the check fail; a changed build command does. When
+`output` leaves `project.json` out, the block is compared with what a new run
+would write, except for new components and their descriptions.
 
 ## /map
 
