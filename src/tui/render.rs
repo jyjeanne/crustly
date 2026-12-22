@@ -76,6 +76,7 @@ pub fn render(f: &mut Frame, app: &App) {
         AppMode::LlamaCppModelPicker => {
             render_llama_cpp_models(f, app, chunks[1]);
         }
+        AppMode::Proposal => super::architect::render_proposal(f, app, chunks[1]),
         AppMode::ProjectInit => super::project::render_init(f, app, chunks[1]),
         AppMode::ProjectText => super::project::render_text(f, app, chunks[1]),
         AppMode::Skills => {
@@ -1259,6 +1260,11 @@ fn help_chat_mode(app: &App) -> Vec<Line<'static>> {
             Color::Green,
         ),
         help_row(
+            "  /architect   ",
+            "Design a change for review, then apply it: /architect <request>",
+            Color::Green,
+        ),
+        help_row(
             "  /map [focus] ",
             "Outline of the repository, around files or symbols",
             Color::Green,
@@ -1527,6 +1533,17 @@ fn render_plan_task_lines(task: &crate::plan::PlanTask, idx: usize) -> Vec<Line<
         ]),
     ];
 
+    for file in &task.files {
+        lines.push(Line::from(vec![
+            Span::styled("    ", Style::default()),
+            Span::styled(
+                format!("{} ", file.operation),
+                Style::default().fg(Color::DarkGray),
+            ),
+            Span::styled(&file.path, Style::default().fg(Color::White)),
+        ]));
+    }
+
     if !task.acceptance_criteria.is_empty() {
         lines.push(Line::from(vec![
             Span::styled("    ", Style::default()),
@@ -1546,7 +1563,11 @@ fn render_plan_task_lines(task: &crate::plan::PlanTask, idx: usize) -> Vec<Line<
 
 /// Full plan document body: header, status, description, tech stack, test
 /// strategy, task list, and the bottom action bar.
-fn render_plan_document(plan: &crate::plan::PlanDocument, area_width: usize) -> Vec<Line<'_>> {
+fn render_plan_document<'a>(
+    plan: &'a crate::plan::PlanDocument,
+    auto_mode: &PlanExecMode,
+    area_width: usize,
+) -> Vec<Line<'a>> {
     let mut lines = vec![
         Line::from(vec![
             Span::styled("📋 ", Style::default().fg(Color::Cyan)),
@@ -1621,6 +1642,17 @@ fn render_plan_document(plan: &crate::plan::PlanDocument, area_width: usize) -> 
         lines.extend(render_plan_task_lines(task, idx));
     }
 
+    if *auto_mode == PlanExecMode::AutoPlan {
+        lines.push(Line::from(Span::styled(
+            if plan.lists_files() {
+                "⚡ AutoPlan: edits to the files listed will run without asking"
+            } else {
+                "⚡ No file list: writes will ask"
+            },
+            Style::default().fg(Color::Yellow),
+        )));
+    }
+
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
         "─".repeat(area_width),
@@ -1658,7 +1690,7 @@ fn render_plan_empty_state() -> Vec<Line<'static>> {
 
 fn render_plan(f: &mut Frame, app: &App, area: Rect) {
     if let Some(plan) = &app.current_plan {
-        let lines = render_plan_document(plan, area.width as usize);
+        let lines = render_plan_document(plan, &app.auto_mode(), area.width as usize);
 
         let paragraph = Paragraph::new(lines)
             .block(
@@ -1890,6 +1922,25 @@ fn render_approval_input_summary(request: &super::events::ToolApprovalRequest) -
     lines
 }
 
+/// Why an approved proposal does not cover the call, and the way out.
+fn render_approval_outside(request: &super::events::ToolApprovalRequest) -> Vec<Line<'_>> {
+    let Some(why) = &request.outside_proposal else {
+        return Vec::new();
+    };
+    let yellow = Style::default().fg(Color::Yellow);
+    vec![
+        Line::from(Span::styled(
+            format!("Outside the approval: {why}."),
+            yellow,
+        )),
+        Line::from(Span::styled(
+            "[A] allows this one call. [R] stops the editor to revise the proposal.",
+            yellow,
+        )),
+        Line::from(""),
+    ]
+}
+
 /// The bottom `[A]pprove [D]eny [V]iew Details [Esc] Cancel` action row.
 fn render_approval_actions() -> Line<'static> {
     Line::from(vec![
@@ -1935,6 +1986,7 @@ fn render_approval(f: &mut Frame, app: &App, area: Rect) {
     let dialog_area = approval_dialog_area(area, app.show_approval_details);
 
     let mut lines = render_approval_header(request, model_name);
+    lines.extend(render_approval_outside(request));
     lines.extend(render_approval_capabilities(request));
     if app.show_approval_details {
         lines.extend(render_approval_preview(request));
@@ -3108,6 +3160,7 @@ fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
     let mode_text = match app.mode {
         AppMode::Chat => "CHAT",
         AppMode::Plan => "PLAN",
+        AppMode::Proposal => "PROPOSAL",
         AppMode::Sessions => "SESSIONS",
         AppMode::Help => "HELP",
         AppMode::Settings => "SETTINGS",

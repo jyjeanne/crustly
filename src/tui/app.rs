@@ -175,7 +175,7 @@ pub struct App {
     /// without this, switching away and back left `is_processing`/
     /// `streaming_response` permanently stuck showing whatever state the
     /// abandoned session's request last left them in.
-    processing_session: Option<Uuid>,
+    pub(super) processing_session: Option<Uuid>,
 
     // Animation state
     pub animation_frame: usize,
@@ -281,6 +281,10 @@ pub struct App {
 
     // `/init` and `/map` (see `tui::project`)
     pub(super) config: Arc<crate::config::Config>,
+    /// The `/architect` proposal under review (see `tui::architect`).
+    pub(super) proposal: Option<super::architect::ProposalView>,
+    /// Set to have the editor stopped for a revision, not cancelled.
+    pub(super) architect_revise: Arc<std::sync::atomic::AtomicBool>,
     pub(super) init_review: Option<Box<super::project::InitReview>>,
     pub(super) text_view: super::project::TextView,
     /// One of them is working in the background.
@@ -302,7 +306,7 @@ pub struct App {
     pub(super) agent_service: Arc<AgentService>,
     session_service: SessionService,
     message_service: MessageService,
-    plan_service: PlanService,
+    pub(super) plan_service: PlanService,
 
     // Events
     event_handler: EventHandler,
@@ -317,11 +321,11 @@ pub struct App {
     context_usage: Option<crate::llm::agent::ContextUsage>,
 
     /// Cancels the request in flight; Esc in the chat view triggers it.
-    request_cancel: Option<tokio_util::sync::CancellationToken>,
+    pub(super) request_cancel: Option<tokio_util::sync::CancellationToken>,
 
     /// When the request in flight was sent, for the elapsed time shown while
     /// it runs. A local model can take minutes.
-    processing_started: Option<std::time::Instant>,
+    pub(super) processing_started: Option<std::time::Instant>,
 
     /// The system clipboard, opened on first use and kept open: opening one
     /// per copy is slow on Linux, and on X11 and Wayland the copied text
@@ -484,6 +488,8 @@ impl App {
             ollama_host: "http://localhost:11434".to_string(),
             memory: None,
             config: Arc::default(),
+            proposal: None,
+            architect_revise: Arc::default(),
             init_review: None,
             text_view: Default::default(),
             project_job: false,
@@ -553,7 +559,7 @@ impl App {
     /// Cancel the request in flight, if any. The agent stops at its next
     /// model call, approval prompt or round boundary and reports
     /// "Request cancelled". Returns whether there was a request to cancel.
-    fn cancel_request(&mut self) -> bool {
+    pub(super) fn cancel_request(&mut self) -> bool {
         match self.request_cancel.take() {
             Some(cancel) => {
                 tracing::info!("User cancelled the request in flight");
@@ -584,7 +590,7 @@ impl App {
     /// Whether the chat input is empty once whitespace is trimmed (matches
     /// the old `String::trim().is_empty()` submit guard - a buffer that's
     /// just whitespace still shouldn't submit).
-    fn input_is_blank(&self) -> bool {
+    pub(super) fn input_is_blank(&self) -> bool {
         self.textarea
             .lines()
             .iter()
@@ -592,14 +598,14 @@ impl App {
     }
 
     /// Reset the chat input to empty.
-    fn clear_input(&mut self) {
+    pub(super) fn clear_input(&mut self) {
         self.textarea = plain_textarea();
     }
 
     /// Replace the chat input's entire contents with `text` (used for the
     /// Plan Mode revision-request pre-fill, which overwrites rather than
     /// appends).
-    fn set_input_text(&mut self, text: &str) {
+    pub(super) fn set_input_text(&mut self, text: &str) {
         self.textarea = plain_textarea();
         self.textarea.insert_str(text);
     }
@@ -763,7 +769,7 @@ impl App {
     }
 
     /// Show `text` in the status bar for a few seconds.
-    fn notify(&mut self, text: impl Into<String>) {
+    pub(super) fn notify(&mut self, text: impl Into<String>) {
         self.notice = Some((text.into(), std::time::Instant::now()));
     }
 
@@ -1189,6 +1195,7 @@ impl App {
                 // These are handled by the render loop
             }
             TuiEvent::ProjectResult(delivery) => self.project_result(delivery).await?,
+            TuiEvent::Architect(session, event) => self.architect_event(session, event).await?,
             TuiEvent::OllamaModelsListed(models) => {
                 self.model_download_installed = models;
                 self.refresh_model_download_suggestions();
@@ -1484,6 +1491,9 @@ impl App {
                 AppMode::Chat => {
                     // Try to load any plan (not just PendingApproval)
                     self.load_plan_for_viewing().await?;
+                    if self.proposal_is_newer().await && self.open_proposal().await? {
+                        return Ok(());
+                    }
                     // Only switch if a plan was loaded
                     if self.current_plan.is_some() {
                         self.switch_mode(AppMode::Plan).await?;
@@ -1493,7 +1503,7 @@ impl App {
                             Some("No plan available. Create a plan first.".to_string());
                     }
                 }
-                AppMode::Plan => self.switch_mode(AppMode::Chat).await?,
+                AppMode::Plan | AppMode::Proposal => self.switch_mode(AppMode::Chat).await?,
                 _ => {} // Do nothing in other modes
             }
             return Ok(());
@@ -1529,6 +1539,7 @@ impl App {
         match self.mode {
             AppMode::Chat => self.handle_chat_key(event).await?,
             AppMode::Plan => self.handle_plan_key(event).await?,
+            AppMode::Proposal => self.handle_proposal_key(event).await?,
             AppMode::Sessions => self.handle_sessions_key(event).await?,
             AppMode::ToolApproval => self.handle_approval_key(event).await?,
             AppMode::FilePicker => self.handle_file_picker_key(event).await?,
@@ -2141,7 +2152,7 @@ impl App {
     /// caller must NOT also forward it to the LLM), `false` otherwise - an
     /// unrecognized `/word` (e.g. a file path pasted into the input) falls
     /// through to a normal chat message, exactly as before this existed.
-    async fn try_handle_slash_command(&mut self, content: &str) -> Result<bool> {
+    pub(super) async fn try_handle_slash_command(&mut self, content: &str) -> Result<bool> {
         let trimmed = content.trim();
         if !trimmed.starts_with('/') {
             return Ok(false);
@@ -2154,6 +2165,10 @@ impl App {
             }
             "/init" => {
                 self.init_command(trimmed).await?;
+                Ok(true)
+            }
+            "/architect" => {
+                self.architect_command(trimmed).await?;
                 Ok(true)
             }
             "/map" => {
@@ -2283,8 +2298,11 @@ impl App {
             return Ok(());
         }
 
-        // Ctrl+I - Request plan revision
-        if event.code == KeyCode::Char('i') && event.modifiers.contains(KeyModifiers::CONTROL) {
+        // Ctrl+I - Request plan revision. Terminals without the enhanced
+        // keyboard protocol send it as Tab.
+        if event.code == KeyCode::Tab
+            || (event.code == KeyCode::Char('i') && event.modifiers.contains(KeyModifiers::CONTROL))
+        {
             tracing::info!("🔄 Ctrl+I pressed - Requesting plan revision");
             if let Some(plan) = &self.current_plan {
                 // Build plan summary for context
@@ -2341,7 +2359,7 @@ impl App {
     }
 
     /// Create a new session
-    async fn create_new_session(&mut self) -> Result<()> {
+    pub(super) async fn create_new_session(&mut self) -> Result<()> {
         self.end_session_in_background(None);
         let mut session = self
             .session_service
@@ -2399,6 +2417,7 @@ impl App {
         self.messages = messages.into_iter().map(DisplayMessage::from).collect();
         self.scroll_offset = 0;
         self.sync_processing_state_for_current_session();
+        self.announce_open_proposal().await;
 
         Ok(())
     }
@@ -2492,28 +2511,12 @@ impl App {
                 tracing::info!("✨ Prompt transformed with tool hints");
             }
 
+            let session_id = session.id;
             // Add user message to UI immediately (show original content)
-            let user_msg = DisplayMessage {
-                id: Uuid::new_v4(),
-                role: "user".to_string(),
-                content: content.clone(),
-                thinking_text: None,
-                thinking_expanded: false,
-                timestamp: chrono::Utc::now(),
-                token_count: None,
-                cost: None,
-                provider_name: None,
-                perf_metrics: None,
-                tokens_per_second: None,
-            };
-            self.messages.push(user_msg);
-
-            // Auto-scroll to show the new user message
-            self.scroll_offset = 0;
+            self.show_user_message(&content);
 
             // Send transformed content to agent in background with live streaming.
             let agent_service = self.agent_service.clone();
-            let session_id = session.id;
             let event_sender = self.event_sender();
             let read_only_mode = self.mode == AppMode::Plan;
             let cancel = tokio_util::sync::CancellationToken::new();
@@ -2563,6 +2566,14 @@ impl App {
         }
 
         Ok(())
+    }
+
+    /// Add what the user sent to the transcript.
+    pub(super) fn show_user_message(&mut self, content: &str) {
+        self.say(content);
+        if let Some(message) = self.messages.last_mut() {
+            message.role = "user".to_string();
+        }
     }
 
     /// Whether `session_id` (the session an in-flight `send_message` call
@@ -3161,7 +3172,7 @@ impl App {
         }
     }
 
-    fn show_error(&mut self, error: String) {
+    pub(super) fn show_error(&mut self, error: String) {
         self.is_processing = false;
         self.streaming_response = None;
         self.processing_session = None;
@@ -3235,6 +3246,23 @@ impl App {
                 let _ = approval_request.response_tx.send(response.clone());
 
                 // Send event to update UI
+                let _ = self
+                    .event_sender()
+                    .send(TuiEvent::ToolApprovalResponse(response));
+            } else if approval_request.outside_proposal.is_some()
+                && matches!(event.code, crossterm::event::KeyCode::Char('r' | 'R'))
+            {
+                // Stop the editor and revise the proposal. The call itself
+                // is denied.
+                let response = ToolApprovalResponse {
+                    request_id: approval_request.request_id,
+                    approved: false,
+                    reason: Some("The user stopped to revise the proposal".to_string()),
+                };
+                let answer = approval_request.response_tx.clone();
+                // First, so that the refusal does not start another round.
+                self.stop_and_revise();
+                let _ = answer.send(response.clone());
                 let _ = self
                     .event_sender()
                     .send(TuiEvent::ToolApprovalResponse(response));

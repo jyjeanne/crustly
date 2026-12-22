@@ -72,6 +72,9 @@ pub enum TuiEvent {
     /// `/init` or `/map` finished its background work.
     ProjectResult(super::project::Delivery),
 
+    /// `/architect` working in the background, for the given session.
+    Architect(Uuid, super::architect::ArchitectEvent),
+
     /// Progress update for an in-flight Ollama model pull.
     OllamaPullProgress(super::ollama_download::ModelPullProgress),
 
@@ -191,6 +194,8 @@ pub enum AppMode {
     Chat,
     /// Plan mode (read-only, planning phase)
     Plan,
+    /// Review of an `/architect` proposal
+    Proposal,
     /// Session list/management
     Sessions,
     /// Help screen

@@ -2,6 +2,7 @@
 //!
 //! Command-line interface for Crustly using Clap v4.
 
+pub mod architect;
 pub mod project;
 
 use anyhow::{Context, Result};
@@ -438,7 +439,13 @@ pub enum Commands {
         operation: KeyringCommands,
     },
 
-    /// Run in fully-autonomous plan mode (FullAuto — no approval gates).
+    /// Have an architect design a change; apply it once you approve
+    ///
+    /// Example: crustly architect "Support several inference providers"
+    Architect(architect::ArchitectArgs),
+
+    /// Run a goal in FullAuto: no approval gates. Despite the name, this is
+    /// not the AutoPlan mode, which only allows the edits of an approved plan
     ///
     /// Example: crustly autoplan "Refactor the auth module to use the repository pattern"
     AutoPlan {
@@ -1051,6 +1058,11 @@ pub async fn run() -> Result<std::process::ExitCode> {
         return Ok(std::process::ExitCode::from(code));
     }
 
+    if let Some(Commands::Architect(args)) = cli.command {
+        let code = architect::run(&config, args).await;
+        return Ok(std::process::ExitCode::from(code));
+    }
+
     let result: Result<()> = match cli.command {
         None | Some(Commands::Chat { session: _ }) => {
             // Default: Interactive TUI mode
@@ -1079,7 +1091,7 @@ pub async fn run() -> Result<std::process::ExitCode> {
         Some(Commands::OpenaiCompatible { operation }) => {
             cmd_openai_compatible(&config, operation).await
         }
-        Some(Commands::LlamaCpp { .. } | Commands::Project { .. }) => {
+        Some(Commands::LlamaCpp { .. } | Commands::Project { .. } | Commands::Architect(_)) => {
             unreachable!("handled by the early returns above")
         }
     };
@@ -2213,7 +2225,7 @@ async fn connect_configured_mcp_servers(
 /// about a tool call that needs an answer. It only asks: whether a call needs
 /// one is decided before, from what the request was started for, the Auto
 /// Mode and `[security]` (see `llm::agent::authorization`).
-fn build_approval_callback(
+pub(crate) fn build_approval_callback(
     event_sender: tokio::sync::mpsc::UnboundedSender<crate::tui::events::TuiEvent>,
 ) -> crate::llm::agent::ApprovalCallback {
     Arc::new(move |tool_info| {

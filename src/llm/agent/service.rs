@@ -39,7 +39,7 @@ use uuid::Uuid;
 
 mod base_map;
 mod run;
-mod subagents;
+pub(crate) mod subagents;
 mod tool_round;
 
 pub use base_map::{BaseMapOptions, DEFAULT_WAIT};
@@ -218,6 +218,9 @@ pub struct RequestOptions {
     /// At a limit, offer this tool alone for one last call, instead of
     /// asking for an answer without tools.
     pub(crate) last_call: Option<String>,
+    /// Wall time and tokens this request may use, instead of the service's
+    /// own limits.
+    pub(crate) limits: Option<(Option<Duration>, Option<u32>)>,
 }
 
 /// Asks the user about one call: true if approved, false if denied. It only
@@ -1211,20 +1214,21 @@ impl AgentService {
         &self,
         selection: &ToolSelection,
         read_only: bool,
-        authority: &RunAuthority,
+        options: &RequestOptions,
     ) -> Pipeline {
+        let (max_wall_time, max_tokens) = options.limits.unwrap_or(self.request_limits());
         // A task of an approved plan fails when a guard stops it (see
         // `outcome`), and working without comment is no reason to: there,
         // `max_tool_rounds` is the limit.
-        let max_silent_rounds = match authority {
+        let max_silent_rounds = match options.authority {
             RunAuthority::Chat => self.max_silent_rounds,
             RunAuthority::Plan(_) | RunAuthority::Proposal(_) => None,
         };
         let mut pipeline = Pipeline::new()
             .with(Limits {
                 max_rounds: self.max_tool_iterations,
-                max_wall_time: self.max_wall_time,
-                max_tokens: self.max_request_tokens,
+                max_wall_time,
+                max_tokens,
             })
             .with(LoopGuard::new().with_max_silent_rounds(max_silent_rounds));
         let can_edit = ["edit_file", "write_file"]
@@ -1424,6 +1428,83 @@ impl AgentService {
             .await
     }
 
+    /// The `[agent]` limits of one request: wall time and tokens.
+    pub(crate) fn request_limits(&self) -> (Option<Duration>, Option<u32>) {
+        (self.max_wall_time, self.max_request_tokens)
+    }
+
+    pub(crate) fn working_directory(&self) -> &std::path::Path {
+        &self.working_directory
+    }
+
+    pub(crate) fn context(&self) -> &ServiceContext {
+        &self.context
+    }
+
+    pub(crate) fn model_router(&self) -> Option<&ModelRouter> {
+        self.model_router.as_ref()
+    }
+
+    /// Files known to have been created by an earlier run of the same work.
+    pub(crate) fn seed_created_files(&self, files: impl IntoIterator<Item = std::path::PathBuf>) {
+        self.created_files
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend(files);
+    }
+
+    /// The budget of a first request with `message`, before it is sent.
+    pub(crate) fn budget_for(&self, model: Option<&str>, message: &str) -> ContextBudget {
+        let window = self
+            .provider
+            .context_window(model.unwrap_or(self.provider.default_model()))
+            .unwrap_or(DEFAULT_CONTEXT_WINDOW);
+        let selection = self.tool_selection(window);
+        let tools = self.exposed_tool_definitions(&selection);
+        let system = self.system_prompt_for(&selection, window);
+        ContextBudget::measure(
+            window,
+            system.as_deref(),
+            &tools,
+            token_count(message) as usize,
+            self.calibration(),
+        )
+    }
+
+    /// Run one tool as if the model had called it: same policy, same
+    /// approval. Returns its record and what the model would have read.
+    pub(crate) async fn run_tool(
+        &self,
+        session: Uuid,
+        name: &str,
+        input: Value,
+        options: &RequestOptions,
+    ) -> (super::middleware::ToolCallRecord, String) {
+        let selection = self.tool_selection(self.default_context_window());
+        let tools = RequestTools::new(self.exposed_tool_definitions(&selection));
+        let context = ToolExecutionContext::new(session)
+            .with_working_directory(self.working_directory.clone())
+            .with_cancel(options.cancel.clone());
+        let call = (Uuid::new_v4().to_string(), name.to_string(), input.clone());
+        let mut round = self
+            .execute_tool_round(vec![call], &selection, &tools, &context, &mut 0, 1, options)
+            .await;
+        let output = match round.results.pop() {
+            Some(ContentBlock::ToolResult { content, .. }) => content,
+            _ => String::new(),
+        };
+        let record = round
+            .records
+            .pop()
+            .unwrap_or(super::middleware::ToolCallRecord {
+                name: name.to_string(),
+                input,
+                success: false,
+                denied: true,
+            });
+        (record, output)
+    }
+
     /// What a sub-agent of this service inherits from it, for a request that
     /// runs on `authority`.
     pub(crate) fn child_template(&self, authority: RunAuthority) -> subagents::ChildTemplate {
@@ -1605,7 +1686,7 @@ impl AgentService {
 
         // Run rounds of model and tool calls until the model answers (see
         // `run`); the middleware decides when to stop early.
-        let pipeline = self.round_pipeline(&selection, read_only_mode, &options.authority);
+        let pipeline = self.round_pipeline(&selection, read_only_mode, &options);
         let partial = PartialReply::default();
         let outcome = run::AgentRun {
             service: self,
@@ -3557,7 +3638,7 @@ mod tests {
                 "list".to_string(),
                 None,
                 RequestOptions {
-                    cancel: cancel,
+                    cancel,
                     ..Default::default()
                 },
             ),
