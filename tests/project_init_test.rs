@@ -520,6 +520,9 @@ fn dry_run_and_diff_write_nothing() {
     assert!(!repo.root().join(".crustly/project.json").exists());
 }
 
+// Not on Windows: the configuration directory comes from the system there,
+// not from the environment, so this would write to the real one.
+#[cfg(not(windows))]
 #[test]
 fn crustly_init_still_writes_the_user_configuration() {
     let repo = Repo::rust(&[]);
@@ -533,6 +536,7 @@ fn crustly_init_still_writes_the_user_configuration() {
     );
 }
 
+#[cfg(not(windows))]
 fn walk(dir: &Path) -> Vec<String> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(dir).unwrap().flatten() {
