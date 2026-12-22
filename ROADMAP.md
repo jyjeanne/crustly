@@ -1,6 +1,6 @@
 # Crustly Roadmap
 
-**Current Version:** 0.5.3 — October 2026
+**Current Version:** 0.6.0 — December 2026
 **Author:** Jeremy JEANNE
 
 **Related strategy docs:** [`differentiation-strategy-vs-opencode.md`](./differentiation-strategy-vs-opencode.md) (competitive positioning — depth over breadth), [`docs/guides/SECURITY_MODEL.md`](./docs/guides/SECURITY_MODEL.md) (permission engine, compared to OpenCode's), [`llm-file-gguf-support.md`](./llm-file-gguf-support.md) (direct GGUF loading evaluation, conditional Go/No-Go), [`ccguf-managment-imrpoment-plan.md`](./ccguf-managment-imrpoment-plan.md) (GGUF model-management improvement plan, informed by a `llamastash` feature analysis — full design/rationale for the v0.5.3 milestone below)
@@ -34,7 +34,7 @@
 
 ### v0.4 — Claw Code Parity & Reasoning
 - Reasoning / thinking display (Anthropic extended thinking, DeepSeek-R1, QwQ-32B via `<think>` tags)
-- Codebase index with file watcher (`notify` crate, symbol index, FTS search). Never wired up; removed after v0.5.3
+- Codebase index with file watcher (`notify` crate, symbol index, FTS search). Never wired up; removed in v0.6.0
 - MCP tool server integration (`[[mcp.servers]]` config, auto-registered at startup)
 - Phase 4 tools: `web_fetch`, `todo_write`, `ask_user`, `skill`, `agent`, `powershell`
 - `SubAgentLauncher` trait — decoupled sub-agent spawning with recursion guard
@@ -280,11 +280,21 @@ local-model benchmark item under v0.7).
 - `Ctrl+C` cancels or clears first and quits on a second press; the input
   box grows with its text; the help screen scrolls
 
+### v0.6.0 — Long-Term Memory, Named Endpoints & Honest Context Budgets
+- Long-term memory across sessions and repositories: keyword and optional semantic recall, path-scoped and
+  code-anchored memories, optional extraction from conversations (ADR 0006, [`docs/improve-memory.md`](./docs/improve-memory.md))
+- Named OpenAI-compatible endpoints with strict requests, a doctor and runtime metrics (ADR 0007,
+  [`docs/guides/STRATA_GUIDE.md`](./docs/guides/STRATA_GUIDE.md))
+- One lookup order for API keys: environment variable, OS keyring, config file (ADR 0008)
+- Requests that leave no room for an answer free context, fall back or stop before being sent
+- Local models stream as they write; long replies are no longer cut at a fixed deadline
+- Claimed edits are checked against the tools that ran
+
 ---
 
 ## Upcoming Milestones
 
-### v0.6 — Stability & Developer Experience
+### v0.6.x — Stability & Developer Experience
 **Target:** Q4 2026
 
 **Competitive positioning (from `differentiation-strategy-vs-opencode.md`)** — the study
@@ -364,7 +374,7 @@ are done; the rest are tracked here as they get picked up:
 ### v1.0 — Production Release
 **Target:** Q4 2027
 
-- [ ] All v0.6–v0.9 milestones complete and stable
+- [ ] All v0.6.x–v0.9 milestones complete and stable
 - [ ] External security audit (API key handling, tool sandbox, path traversal)
 - [ ] Cross-platform validation (Linux Ubuntu/Arch, macOS Intel/Apple Silicon, Windows 11)
 - [ ] Package manager distribution (Homebrew, AUR, Scoop, Chocolatey)

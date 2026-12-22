@@ -5,19 +5,31 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
-### Unreleased — Strata: Reply Timings, Doctor Fingerprint, Release Checks
+### v0.6.0 — Long-Term Memory, Named Endpoints & Honest Context Budgets
 
-#### ⚠️ Compatibility
+Crustly now remembers facts and preferences across sessions, talks to any number of named OpenAI-compatible servers next to a cloud provider, and keeps requests inside the context window instead of sending ones that cannot be answered.
+
+#### ⚠️ Before You Upgrade
+- **Keys in the OS keyring are now used**, after the environment variable and before `api_key` in `config.toml`. This can change which key is sent, or which provider is the main one. `crustly keyring list` shows the source of each. Details under "One Order for API Keys".
+- **An OpenAI key from the environment or the keyring is no longer sent over plain HTTP to another machine.** Write `api_key` in `[providers.openai]` to send one to a LAN server.
+- **Config files are merged key by key.** A project `.crustly/config.toml` no longer hides the user config; settings it used to mask now apply.
+- **`ls` with `recursive` stops at 3 levels** by default, and `ls` returns at most 500 entries.
+- **Building from source needs Rust 1.95.**
+- The database is migrated at first start. Back up the database file first if you may want to go back to 0.5.3.
+
+#### Strata: Reply Timings, Doctor Fingerprint, Release Checks
+
+##### ⚠️ Compatibility
 - **An OpenAI key from the environment or the keyring is no longer sent over plain HTTP to another machine.** With `[providers.openai] base_url = "http://192.168.1.20:1234/v1"` (or `OPENAI_BASE_URL`), an `OPENAI_API_KEY` exported for other tools used to go to that server in clear text. It is now withheld, with a warning. HTTPS endpoints (OpenRouter, Groq) and servers on this machine still receive it. To send a key to a LAN server over HTTP, write `api_key` in `[providers.openai]`.
 
-#### Fixes from a second review
+##### Fixes from a second review
 - After a tool call whose arguments did not parse, the next request failed on Anthropic, Gemini and Ollama (the call was replayed with a string input). It is now replayed with `{}`; the refusal stays in its tool result.
 - Memory extraction no longer reads interrupted replies (FR-12).
 - `--model` reaches the instance `[providers] primary` selects when it is written `openai_compatible.<name>` or with spaces.
 - Text held back as a possible printed tool call is kept when the stream then fails, so it is shown and stored as the partial reply.
 - A local Qwen deployment (`base_url` on this machine or the LAN) counts as local: a cloud `[fallback]` is announced (FR-14).
 
-#### Fixes from a knowledge-graph review
+##### Fixes from a knowledge-graph review
 - **`[tool_cache]` is applied.** The section was read but never used: tool results were always cached for the built-in times (`read_file` 60 s, `glob`/`grep` 30 s, `web_search` 300 s), and `0` did not turn caching off. The settings now reach the agent and its sub-agents; `config.toml.example` documents them.
 - **A crafted `.gguf` file can no longer crash Crustly** while its metadata is read (model picker, `crustly llama-cpp`). Arrays nested inside arrays were decoded recursively with no limit, so a small file could overflow the stack and abort the process. Nesting deeper than 8 levels is now refused like any other malformed file.
 - Removed code nothing called: about 40 unused functions (session, plan, file and message helpers, retry presets, the Crabrace helpers `get_all_model_ids`/`is_provider_available`, the unstarted provider auto-update loop) and four source files no module declared (`llm/prompt`, `macros`, `tui/components/chat`, `tui/components/dialogs`).
@@ -27,7 +39,7 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - When a recursive `ls` stops at the entry limit, it no longer also suggests raising `max_depth`.
 - **`ls` returns at most 500 entries**, recursive or not, so one huge directory (a build cache, a dataset) no longer fills the context. A note says the listing was cut and, for a single directory, how many entries were left out.
 
-
+##### Timings, Metrics and Diagnostics
 - **Tokens/s for llama.cpp-style servers.** When an OpenAI-compatible reply carries a `timings` object (llama.cpp server, Strata), its prefill and generation times become the same performance metrics native Ollama reports, streamed or not. Unknown or missing fields are ignored; `usage` still wins for token counts.
 - **`crustly openai-compatible doctor --json`** prints the result as a compatibility fingerprint (Crustly version, endpoint, server version from `/props`, model, context, check results; never the key) to attach to a report. The text output gains a `Server version` line.
 - **The doctor no longer calls `/health` on a sleeping server or an unloaded model** (shown as "not checked"), in case that request would load it (spec OQ-16).
@@ -38,9 +50,7 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **Prompt-prefix changes are logged** (debug level, sizes and positions only): when a request stops extending the previous one, so a local server re-reads it, the log says where (system prompt, tool list, or history at message *n*). Nothing in the prompt changes. Reply text no longer appears in the agent's debug log (its length does).
 - **Real-Strata checks RS-01…RS-14** (`tests/strata_real_test.rs`), ignored unless `CRUSTLY_TEST_STRATA_ENDPOINT` names a server; see `docs/guides/STRATA_GUIDE.md`.
 
----
-
-### Unreleased — Long Replies, Cancelled Replies and Printed Tool Calls
+#### Long Replies, Cancelled Replies and Printed Tool Calls
 
 Fixes from the review of the Strata integration spec (`docs/development/STRATA_SPEC_V1.5_REVIEW.md`).
 
@@ -50,38 +60,34 @@ Fixes from the review of the Strata integration spec (`docs/development/STRATA_S
 - **A streamed tool call without an id is kept** (M-11) with the id `call_<n>`; it used to vanish with no result and no notice. A call without a name is still skipped.
 - **Unparseable stream events are logged by size, not content**, for Anthropic, Gemini and Qwen too (E-12).
 
----
-
-### Unreleased — One Order for API Keys (Keys Stored in the Keyring Are Now Used)
+#### One Order for API Keys (Keys Stored in the Keyring Are Now Used)
 
 Every provider now takes its API key from the first of: **environment variable**, **OS keyring**, **`api_key` in `config.toml`** (ADR 0008). Before, keys saved with `crustly keyring set` were never read for Anthropic, OpenAI, Gemini, Azure or Qwen, although the README said they were.
 
-#### ⚠️ Compatibility
+##### ⚠️ Compatibility
 - **A key in the keyring is now sent.** If you stored one with `crustly keyring set <provider>` and do not export the provider's environment variable, Crustly now uses the keyring key, in place of `api_key` from `config.toml` when both exist. A provider that had no key except one in the keyring becomes available, and without `[providers] primary` may become the main provider by the usual order. Run `crustly keyring list` to see the source each provider uses; `crustly keyring delete <provider>` removes an unwanted entry.
 - **Named instances** (`[providers.openai_compatible.<name>]`): the environment variable now wins over the keyring entry, the other way round from the first version.
 - **Empty values are no key.** `export OPENAI_API_KEY=` used to send an empty key; it is now skipped and the keyring or the file is used.
 - **Azure's keyring entry** is `azure_api_key`, what `crustly keyring set azure` writes.
 
-#### Also
+##### Also
 - `crustly keyring list` no longer prints the first and last four characters of each key; it shows whether an entry is stored and which source is in use, for the built-in providers and every named instance.
 - `CRUSTLY_NO_KEYRING=1` skips keyring lookups (CI, containers, machines without a credential store).
 - Keys never appear in logs or diagnostics: resolution logs the source only. `crustly keyring get` and `crustly config --show-secrets` still print keys, on explicit request.
 
----
-
-### Unreleased — Strata and Named OpenAI-Compatible Endpoints
+#### Strata and Named OpenAI-Compatible Endpoints
 
 Crustly can use [Strata](https://github.com/Niko1221/Strata), or any other OpenAI-compatible server, as a named endpoint next to a cloud OpenAI configuration instead of in its place. Guide: `docs/guides/STRATA_GUIDE.md`; design: ADR 0007; review of the integration spec: `docs/development/STRATA_SPEC_V1.5_REVIEW.md`.
 
-#### What It Does
-- **`[providers.openai_compatible.<name>]`.** An endpoint in any of the forms `http://host:port`, `…/v1` or `…/v1/chat/completions`, an optional key (`<NAME>_API_KEY`, then keyring `<name>_api_key`, then the file: see the next entry), a model label, a context window (else discovered from `GET /props` / `GET /v1/models` in the background, else 8,192; a configured value above the reported one is clamped), and connect / response-header / stream-idle / total timeouts.
+##### What It Does
+- **`[providers.openai_compatible.<name>]`.** An endpoint in any of the forms `http://host:port`, `…/v1` or `…/v1/chat/completions`, an optional key (`<NAME>_API_KEY`, then keyring `<name>_api_key`, then the file: see "One Order for API Keys"), a model label, a context window (else discovered from `GET /props` / `GET /v1/models` in the background, else 8,192; a configured value above the reported one is clamped), and connect / response-header / stream-idle / total timeouts.
 - **`[providers] primary = "<name>"`** picks the main provider by name. Without it the first enabled instance is the main provider; configurations without one resolve as before. `[fallback]` and `--model` accept instance names.
 - **Strict requests.** No automatic retries, no redirects, never a `strata_*` field, no `response_format` with tools. A stream must end with `[DONE]` or a finish reason; malformed events, invalid UTF-8, duplicate tool-call ids and a wrong content type are errors, never a successful reply. Errors keep the server's message (key and paths removed) and explain refused keys, refused `Host` headers and busy (503) servers.
 - **Interrupted replies** are kept in the history with a ⚠ notice, stored marked incomplete (new `messages.incomplete` column), never sent back to the model, and none of their tool calls run.
 - **`crustly openai-compatible list` / `doctor [name] [--inference]`** check reachability, authentication, the Host check, health, the loaded model and the context size, without loading a model.
 - **Local-first warning.** With a local main provider and a cloud `[fallback]`, Crustly warns at start-up and logs when the conversation leaves the machine.
 
-#### Fixes for Every OpenAI-Compatible User
+##### Fixes for Every OpenAI-Compatible User
 - `OPENAI_BASE_URL="http://localhost:1234/v1"` (the README's form) posted to `/v1` and failed; the `/v1` and host-only forms now reach `/v1/chat/completions`. Other values are unchanged.
 - An `api_key` set together with `base_url` was never sent; it is now (OpenRouter, Groq and authenticated servers answered 401).
 - Tool arguments that were not valid JSON were replaced by `{}`, which a tool without required arguments accepted; such a call is now refused with the expected arguments.
@@ -89,24 +95,20 @@ Crustly can use [Strata](https://github.com/Niko1221/Strata), or any other OpenA
 - SSE decoding handles `data:` without a space, multi-line events, comments and error events; unparseable chunks are no longer logged with their content.
 - Server error bodies that were not `{"error": {"message": …}}` were reported as "Unknown error"; their (sanitized) text is kept.
 
-#### Not Yet Done
-Validation against a pinned Strata release, per-reply `timings` and runtime metrics.
+##### Not Yet Done
+Validation against a pinned Strata release.
 
----
-
-### Unreleased — Claimed Edits Are Checked
+#### Claimed Edits Are Checked
 
 A small model sometimes reads a file, then answers that it "has been updated" without ever calling an edit tool; gemma4:e2b did so in about a third of a series of one-line edit tasks. When an answer says files were changed (in English or French: "I have updated…", "greet.py has been updated", "j'ai modifié…") and no tool that can change files succeeded during the request, Crustly now sends the answer back once, telling the model the files are unchanged, so it makes the edit or says it did not. It applies when the request can edit files (not in plan mode or read-only sub-agents).
 
 The same model also rewrote a whole block in `new_string` while `old_string` covered only the lines it meant to change, so the function after it ended up in the file twice. `edit_file` now notices when the end of `new_string` repeats the lines that already follow `old_string` (or its start repeats the lines before it): with one match, the repeated lines are kept once, the edit is applied and the result says so; with `replace_all` over several matches, the edit is refused with the lines that would repeat. Repeated closing braces and blank lines do not count. A refused edit no longer leaves a `.backup` file behind. Together, these took gemma4:e2b from 1 exact result in 11 to 6 in 10 on a one-line edit task (7 with working code).
 
----
-
-### Unreleased — Long-Term Memory
+#### Long-Term Memory
 
 Crustly remembers facts and preferences across sessions and repositories. Design and decisions: `docs/improve-memory.md` and ADR 0006.
 
-#### What It Does
+##### What It Does
 - **Two scopes.** Global memories (your preferences) apply in every repository. Project memories stay in the repository they came from, and a test checks one project's memory never reaches another.
 - **Recall before each request.** Relevant memories are sent with your message, marked as data that may be out of date, and are never stored in the conversation. Keyword search always works; semantic search uses a local embedding model when one is configured.
 - **Saves are announced.** Each saved memory is shown in the chat, or printed to stderr by `crustly run`.
@@ -117,7 +119,7 @@ Crustly remembers facts and preferences across sessions and repositories. Design
 - **Code knowledge (okf-rs).** With an okf-rs bundle and `okf-mcp` from okf-rs 0.8.0 or newer on `PATH`, a memory naming a function or type is anchored to it. Naming that function, a caller or a callee recalls the memory; reading its file brings it with the tool result; the recalled memory shows where the code is now. A memory whose function disappears from a newer bundle is listed for review. `crustly memory anchors`, `crustly memory add --anchor`.
 - **MCP tool exposure.** `[[mcp.servers]] expose = "always" | "full_profile" | "never"` keeps a server's tool schemas off small windows.
 
-#### Commands
+##### Commands
 - `crustly memory status | list | show | search | add | edit | promote | forget` (add `--global`, `--path`, `--expires`)
 - `crustly memory review | approve | reject` (extracted memories waiting for review)
 - `crustly memory consolidate [--yes]`, `crustly memory reindex [--prune]`
@@ -126,19 +128,19 @@ Crustly remembers facts and preferences across sessions and repositories. Design
 - In the chat: `/remember [--global] <text>`, `/forget <id> [--yes]`, `/memory`
 - `/memories` in the TUI: browse, filter by scope and category, search, see a memory's history, approve or reject memories waiting for review, and forget (after a `y`)
 
-#### Safety
+##### Safety
 - Secrets are refused on every write path, and the model is never shown them during extraction. Only the rule name is reported, never the text.
 - Deleting is real: content is removed from the database, the search index and the WAL.
 - Extraction never sees tool output, and recalled memories are framed as data.
 - Plan mode refuses memory changes.
 
-#### Configuration
+##### Configuration
 Every key is optional; defaults are in the README's Long-Term Memory section.
 
-#### Fixed
+##### Fixed
 - MCP tools were offered to the model with an empty argument schema: the client read `input_schema` where MCP sends `inputSchema`.
 
-#### Not Yet
+##### Not Yet
 - Automatic extraction at idle time (only at request and compaction time, when a TUI session ends, is left for another or the TUI quits, and at the end of `crustly run`).
 - Editing a memory from the `/memories` screen (`crustly memory edit` does it).
 - Extraction with a provider other than the active one (`provider = "inherit"` only).
@@ -146,20 +148,18 @@ Every key is optional; defaults are in the README's Long-Term Memory section.
 - The model cannot anchor memories itself (no `anchors` field on `save_memory`).
 - Real-model results: the embedding benchmark and extraction runs against a local model are pending. The shipped checks use fake models.
 
----
+#### Context Budgets That Hold
 
-### Unreleased — Context Budgets That Hold
-
-#### Rust 1.95 Required
+##### Rust 1.95 Required
 Building Crustly now needs Rust 1.95 or newer (`rust-version = "1.95"`). The declared minimum was 1.75, but the dependencies already required more: `sysinfo` 0.40 needs 1.95 and the AWS SDK crates 1.94.1, so 1.95 is the real floor, now stated.
 
-#### No More One-Token Answers
+##### No More One-Token Answers
 A request whose prompt already fills the context window used to go out with a one-token answer budget, and came back cut off or rejected. Crustly now frees context first (dropping old tool output, then older turns), hands the request to the configured `[fallback]` provider, or stops with a "Context too large" error before sending anything. The final answer at a round or time limit does the same, keeping the last reply when there is no room to ask for a new one. A window left with only a few hundred tokens for the answer is also cut deeper when the conversation, not the system prompt and tools, is what fills it.
 
-#### Local Models Stream as They Write
+##### Local Models Stream as They Write
 With native Ollama and OpenAI-compatible servers (LM Studio, Ollama's `/v1` endpoint, LocalAI), the answer now appears as the model writes it. Crustly used to read the whole response before showing any of it, so a long answer arrived all at once at the end. Output that may be a tool call printed as JSON is still held back until it is clear whether it is a call or text.
 
-#### Fixes
+##### Fixes
 - Claude models other than the four Claude 3 ids were budgeted as a 4,096-token window instead of 200k: only the core tools, constant compaction, and prompts refused as too large.
 - A fallback provider that reports no context window for its model was measured against the local window it replaces, so an overflow never reached it.
 - With the model router on, the answer budget now always comes from the routed model's window.
@@ -169,7 +169,7 @@ With native Ollama and OpenAI-compatible servers (LM Studio, Ollama's `/v1` endp
 - Native Ollama, streaming: a code block or `{` after some text held back the rest of the answer until the model finished. It now streams as it arrives.
 - Native Ollama, streaming: a reply cut off when the model failed (no final chunk from Ollama) ended like a normal answer. It now ends with an error.
 
-#### Removed
+##### Removed
 - The codebase symbol index and its file watcher. The watcher was never started and nothing read the index, so it had no effect. The `notify` dependency goes with it. Existing databases keep their (empty) `codebase_index` table, and `enable_codebase_index` in `[memory]` is still accepted but does nothing. Code structure for the memory work planned in `docs/improve-memory.md` is to come from an [okf-rs](https://github.com/jyjeanne/okf-rs) bundle instead.
 
 ---
