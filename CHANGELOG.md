@@ -34,6 +34,7 @@ Crustly now remembers facts and preferences across sessions, talks to any number
 #### Several Edits to One File
 
 - **A second change to the same file no longer ends the run.** The loop detector compared edits by path only, so two different edits in a row counted as a loop and the second never ran. Only the same edit sent twice in a row is a loop now.
+- **Long shell commands are compared in full.** The loop detector looked at the first 100 characters only, so two commands that differ later (`cd … && cargo test a`, then `… b`) counted as a loop.
 - **`max_silent_rounds` for sub-agent profiles.** A sub-agent that calls tools for 6 rounds without writing any text is still told to answer; `[subagents.profiles.<name>] max_silent_rounds` changes that limit, and `0` removes it.
 
 #### Current Claude Models

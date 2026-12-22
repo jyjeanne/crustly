@@ -226,11 +226,17 @@ pub(crate) fn tool_call_signature(name: &str, input: &Value) -> String {
             )
         }
 
-        // Command execution - include (truncated) command.
-        "bash" => {
+        // Command execution: the start of the command, for the messages, and
+        // a hash of the whole call. The start alone made two long commands
+        // that differ only at the end (`cd some/dir && ... && cargo test a`,
+        // then `... b`) a loop. The free-text description changes nothing.
+        "bash" | "powershell" => {
             let cmd = first_str(&["command"]).unwrap_or_default();
             let cmd_short: String = cmd.chars().take(100).collect();
-            format!("bash:{cmd_short}")
+            format!(
+                "{name}:{cmd_short}#{:016x}",
+                hash_arguments(input, &["description"])
+            )
         }
 
         // Other tools: name plus an input hash, so different calls to the same
@@ -873,6 +879,48 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Regression: the signature of a shell command was its first 100
+    /// characters, so two long commands that differ later were a loop.
+    #[test]
+    fn loop_guard_compares_whole_shell_commands() {
+        let prefix = format!("cd {} && cargo test ", "deep/".repeat(30));
+        for tool in ["bash", "powershell"] {
+            let command = |tail: &str| {
+                [call(
+                    tool,
+                    json!({"command": format!("{prefix}{tail}")}),
+                    vec![ToolCapability::ExecuteShell],
+                )]
+            };
+            let mut guard = LoopGuard::new();
+            for (round, tail) in ["parser", "lexer"].into_iter().enumerate() {
+                assert_eq!(
+                    guard.on_tool_calls(&state(round + 1, &command(tail), true)),
+                    Decision::Continue,
+                    "{tool} {tail}"
+                );
+            }
+            assert!(
+                matches!(
+                    guard.on_tool_calls(&state(3, &command("lexer"), true)),
+                    Decision::Finish { .. }
+                ),
+                "{tool}: the same command twice in a row is still a loop"
+            );
+        }
+    }
+
+    #[test]
+    fn shell_signatures_include_the_directory_but_not_the_description() {
+        let sig = |input| tool_call_signature("bash", &input);
+        let base = sig(json!({"command": "make", "working_dir": "a"}));
+        assert_ne!(base, sig(json!({"command": "make", "working_dir": "b"})));
+        assert_eq!(
+            base,
+            sig(json!({"command": "make", "working_dir": "a", "description": "again"}))
+        );
     }
 
     #[test]
