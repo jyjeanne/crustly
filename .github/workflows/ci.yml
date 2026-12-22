@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [ master, develop ]
 
+# A new push to a pull request replaces its previous run: only 5 macOS jobs
+# run at once per account, and stale runs would hold them. Runs on branches
+# are never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
@@ -30,13 +37,19 @@ env:
   # `cmake` install step for it), and now it does, with no toolchain cost.
   CI_FEATURES: openai,aws-bedrock,ollama,llama-cpp,llama-cpp-llguidance,profiling
 
+# macOS jobs run on Intel. GitHub is short of arm64 macOS runners
+# (`macos-latest`, `macos-15`, `macos-26`) and cancels a job that has waited
+# 15 minutes for one, before any step runs:
+# https://github.com/orgs/community/discussions/211885
+# The Build job still compiles for Apple Silicon. Go back to `macos-latest`
+# once arm64 jobs start promptly again.
 jobs:
   test:
     name: Test
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-26-intel]
         rust: [stable]
     steps:
       - uses: actions/checkout@v7
@@ -80,7 +93,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ runner.os }}-${{ steps.runner-image.outputs.version }}-target-${{ matrix.rust }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.runner-image.outputs.version }}-target-${{ matrix.rust }}-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
@@ -131,7 +144,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-26-intel]
     steps:
       - uses: actions/checkout@v7
 
@@ -149,6 +162,14 @@ jobs:
       - name: Build (Unix)
         if: matrix.os != 'windows-latest'
         run: cargo build --release --features ${{ env.CI_FEATURES }}
+
+      # Without llama.cpp, whose C++ build is not set up for cross-compiling
+      # here; the release workflow builds it on a real arm64 runner.
+      - name: Check Apple Silicon build
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin
+          cargo check --target aarch64-apple-darwin --features openai,aws-bedrock,ollama,profiling
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7

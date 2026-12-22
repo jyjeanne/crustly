@@ -40,6 +40,9 @@ jobs:
     permissions:
       contents: write
     strategy:
+      # One platform failing (often macOS arm64, when GitHub has no runner)
+      # must not cancel the others; re-run the failed job alone.
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
@@ -61,7 +64,9 @@ jobs:
             artifact_name: crustly.exe
             asset_name: crustly-windows-amd64.exe
 
-          - os: macos-latest
+          # Native Intel runner: arm64 macOS runners are in short supply (see
+          # ci.yml), so only the arm64 build below asks for one.
+          - os: macos-26-intel
             target: x86_64-apple-darwin
             artifact_name: crustly
             asset_name: crustly-macos-amd64
