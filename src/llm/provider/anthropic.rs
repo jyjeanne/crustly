@@ -3,10 +3,13 @@
 //! Implements the Provider trait for Anthropic's Claude models.
 //!
 //! ## Supported Models
-//! - claude-3-opus-20240229
-//! - claude-3-sonnet-20240229
-//! - claude-3-5-sonnet-20240620
-//! - claude-3-haiku-20240307
+//! See `supported_models`; any other `claude-*` ID is accepted too.
+//!
+//! ## Thinking
+//! Current models think by default and return `thinking` blocks that carry a
+//! signature tied to everything sent before them. Compaction rewrites that
+//! history, so the blocks are never sent back: the API accepts a history with
+//! all of them left out, but rejects one whose signatures no longer match.
 
 use super::error::{ProviderError, Result};
 use super::r#trait::{Provider, ProviderStream};
@@ -19,9 +22,16 @@ use std::time::Duration;
 
 const ANTHROPIC_API_URL: &str = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION: &str = "2023-06-01";
-/// Total deadline of a non-streaming request; for a stream, the deadline of
-/// its headers and the longest silence between chunks (`deadline`, E-05).
+const DEFAULT_MODEL: &str = "claude-sonnet-5-6";
+/// For a stream, the deadline of its headers and the longest silence between
+/// chunks (`deadline`, E-05).
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
+/// Total deadline of a non-streaming request, thinking included.
+const COMPLETE_TIMEOUT: Duration = Duration::from_secs(300);
+const DEFAULT_MAX_TOKENS: u32 = 4096;
+/// Added to `max_tokens` for models that think by default: thinking counts
+/// toward that limit, and could otherwise use it up before any answer.
+const THINKING_HEADROOM: u32 = 16_000;
 const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10); // Connection timeout
 const DEFAULT_POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(90); // Keep connections alive
 
@@ -80,16 +90,30 @@ impl AnthropicProvider {
 
     /// Convert our generic request to Anthropic-specific format
     fn to_anthropic_request(&self, request: LLMRequest) -> AnthropicRequest {
+        let legacy = is_legacy_model(&request.model);
+        let max_tokens = request.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS);
         AnthropicRequest {
-            model: request.model,
-            messages: request.messages,
+            messages: without_thinking(request.messages),
             system: request.system,
-            max_tokens: request.max_tokens.unwrap_or(4096),
-            temperature: request.temperature,
+            max_tokens: if legacy {
+                max_tokens
+            } else {
+                max_tokens.saturating_add(THINKING_HEADROOM)
+            },
+            temperature: request.temperature.filter(|_| legacy),
             tools: request.tools,
             stream: Some(request.stream),
             metadata: request.metadata,
-            thinking: request.thinking,
+            thinking: request.thinking.map(|config| {
+                if legacy {
+                    AnthropicThinking::Enabled {
+                        budget_tokens: config.budget_tokens,
+                    }
+                } else {
+                    AnthropicThinking::Adaptive
+                }
+            }),
+            model: request.model,
         }
     }
 
@@ -110,7 +134,11 @@ impl AnthropicProvider {
         LLMResponse {
             id: response.id,
             model: response.model,
-            content: response.content,
+            content: response
+                .content
+                .into_iter()
+                .filter_map(known_block)
+                .collect(),
             stop_reason: response.stop_reason,
             usage: TokenUsage {
                 input_tokens: response.usage.input_tokens,
@@ -193,7 +221,7 @@ impl Provider for AnthropicProvider {
             "Anthropic API request: model={}, messages={}, max_tokens={}",
             model,
             message_count,
-            request.max_tokens.unwrap_or(4096)
+            request.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS)
         );
 
         let anthropic_request = self.to_anthropic_request(request);
@@ -208,7 +236,7 @@ impl Provider for AnthropicProvider {
                     .post(ANTHROPIC_API_URL)
                     .headers(self.headers()?)
                     .json(&anthropic_request)
-                    .timeout(DEFAULT_TIMEOUT)
+                    .timeout(COMPLETE_TIMEOUT)
                     .send()
                     .await?;
 
@@ -301,28 +329,27 @@ impl Provider for AnthropicProvider {
     }
 
     fn default_model(&self) -> &str {
-        "claude-3-5-sonnet-20240620"
+        DEFAULT_MODEL
     }
 
     fn supported_models(&self) -> Vec<String> {
         vec![
-            "claude-3-opus-20240229".to_string(),
-            "claude-3-sonnet-20240229".to_string(),
-            "claude-3-5-sonnet-20240620".to_string(),
-            "claude-3-haiku-20240307".to_string(),
+            DEFAULT_MODEL.to_string(),
+            "claude-opus-5-6".to_string(),
+            "claude-opus-5-5".to_string(),
+            "claude-sonnet-5-5".to_string(),
+            "claude-haiku-5-5".to_string(),
+            "claude-opus-4-7".to_string(),
+            "claude-sonnet-4-6".to_string(),
+            "claude-haiku-4-5".to_string(),
         ]
     }
 
     fn context_window(&self, model: &str) -> Option<u32> {
         match model {
-            "claude-3-opus-20240229" => Some(200_000),
-            "claude-3-sonnet-20240229" => Some(200_000),
-            "claude-3-5-sonnet-20240620" => Some(200_000),
-            "claude-3-haiku-20240307" => Some(200_000),
-            // Every current Claude model has at least a 200k window. Without
-            // this, a model missing from the list above was budgeted as 4,096
-            // tokens: core tools only, constant compaction, and prompts
-            // refused as too large for a window 50 times bigger.
+            // Every current Claude model has at least a 200k window. The
+            // newer ones accept 1M, but the whole history is sent, and billed,
+            // every round, so the budget stays at 200k for all of them.
             m if m.starts_with("claude-") => Some(200_000),
             _ => None,
         }
@@ -335,8 +362,10 @@ impl Provider for AnthropicProvider {
         {
             return cost;
         }
-        // Costs per million tokens (as of 2024)
+        // Costs per million tokens, for models `llm_prices` does not know.
         let (input_cost, output_cost) = match model {
+            "claude-opus-5-6" => (4.0, 20.0),
+            "claude-sonnet-5-6" => (2.0, 10.0),
             "claude-3-opus-20240229" => (15.0, 75.0),
             "claude-3-sonnet-20240229" => (3.0, 15.0),
             "claude-3-5-sonnet-20240620" => (3.0, 15.0),
@@ -370,6 +399,91 @@ impl Provider for AnthropicProvider {
     }
 }
 
+/// Models that take `temperature` and a thinking budget and do not think unless
+/// asked: up to the 4.6 generation. Later ones reject both parameters. A model
+/// this does not recognise is treated as current.
+fn is_legacy_model(model: &str) -> bool {
+    const LEGACY: &[&str] = &[
+        "claude-2", "claude-3", "-4-0", "-4-1", "-4-5", "-4-6", "-4-2025",
+    ];
+    LEGACY.iter().any(|part| model.contains(part))
+}
+
+/// The history without thinking blocks (see the module docs), and without the
+/// messages that held nothing else: the API rejects empty content.
+fn without_thinking(messages: Vec<Message>) -> Vec<Message> {
+    messages
+        .into_iter()
+        .filter_map(|mut message| {
+            let before = message.content.len();
+            message
+                .content
+                .retain(|block| !matches!(block, ContentBlock::Thinking { .. }));
+            (message.content.len() == before || !message.content.is_empty()).then_some(message)
+        })
+        .collect()
+}
+
+/// A content block of a reply, or `None` for a kind Crustly does not use
+/// (`redacted_thinking`, for example) and for thinking whose text is omitted.
+fn known_block(block: serde_json::Value) -> Option<ContentBlock> {
+    match serde_json::from_value(block) {
+        Ok(ContentBlock::Thinking { thinking }) if thinking.is_empty() => None,
+        Ok(block) => Some(block),
+        Err(e) => {
+            tracing::debug!("Skipping an unsupported content block: {}", e);
+            None
+        }
+    }
+}
+
+/// Decode one SSE event, or `None` for a kind Crustly does not use: the API
+/// adds event, block and delta types (`signature_delta`, for example) without
+/// a new version, and one of them must not end the stream.
+///
+/// `input_tokens` carries the prompt size from `message_start` to
+/// `message_delta`, whose usage may give only the output tokens.
+fn decode_event(json: &str, input_tokens: &mut u64) -> Result<Option<StreamEvent>> {
+    let mut event: serde_json::Value = serde_json::from_str(json)?;
+    let kind = |value: &serde_json::Value| value["type"].as_str().unwrap_or_default().to_string();
+    let known = match kind(&event).as_str() {
+        "message_start" => {
+            if let Some(tokens) = event["message"]["usage"]["input_tokens"].as_u64() {
+                *input_tokens = tokens;
+            }
+            true
+        }
+        "message_delta" => {
+            if event["usage"]["input_tokens"].as_u64().is_none() {
+                event["usage"]["input_tokens"] = (*input_tokens).into();
+            }
+            true
+        }
+        "content_block_start" => matches!(
+            kind(&event["content_block"]).as_str(),
+            "text" | "tool_use" | "thinking"
+        ),
+        "content_block_delta" => matches!(
+            kind(&event["delta"]).as_str(),
+            "text_delta" | "input_json_delta" | "thinking_delta"
+        ),
+        "error" => {
+            let message = event["error"]["message"]
+                .as_str()
+                .unwrap_or("unknown error")
+                .to_string();
+            return Ok(Some(StreamEvent::Error { error: message }));
+        }
+        "content_block_stop" | "message_stop" | "ping" => true,
+        _ => false,
+    };
+    if !known {
+        tracing::trace!("Skipping an unsupported stream event");
+        return Ok(None);
+    }
+    Ok(Some(serde_json::from_value(event)?))
+}
+
 /// Turn a raw HTTP byte stream into a stream of parsed Anthropic SSE events.
 ///
 /// A 1:1 `.map()` over network chunks used to sit here, which is wrong on
@@ -386,52 +500,55 @@ fn parse_anthropic_sse_stream(
     byte_stream: impl futures::Stream<Item = Result<bytes::Bytes>> + Send + 'static,
 ) -> impl futures::Stream<Item = Result<StreamEvent>> + Send + 'static {
     byte_stream
-        .scan(Vec::<u8>::new(), |buf, chunk_result| {
-            let events: Vec<Result<StreamEvent>> = match chunk_result {
-                Err(e) => vec![Err(e)],
-                Ok(chunk) => {
-                    buf.extend_from_slice(&chunk);
-                    let mut events = Vec::new();
+        .scan(
+            (Vec::<u8>::new(), 0u64),
+            |(buf, input_tokens), chunk_result| {
+                let events: Vec<Result<StreamEvent>> = match chunk_result {
+                    Err(e) => vec![Err(e)],
+                    Ok(chunk) => {
+                        buf.extend_from_slice(&chunk);
+                        let mut events = Vec::new();
 
-                    // Splitting on the raw `\n` byte is safe even for UTF-8
-                    // text containing multi-byte characters: 0x0A never
-                    // appears as a continuation byte, so this never cuts a
-                    // character in half.
-                    while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
-                        let line_bytes: Vec<u8> = buf.drain(..=pos).collect();
-                        let decoded = String::from_utf8_lossy(&line_bytes);
-                        let line = decoded.trim_end_matches(['\r', '\n']);
+                        // Splitting on the raw `\n` byte is safe even for UTF-8
+                        // text containing multi-byte characters: 0x0A never
+                        // appears as a continuation byte, so this never cuts a
+                        // character in half.
+                        while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+                            let line_bytes: Vec<u8> = buf.drain(..=pos).collect();
+                            let decoded = String::from_utf8_lossy(&line_bytes);
+                            let line = decoded.trim_end_matches(['\r', '\n']);
 
-                        if let Some(json_str) = line.strip_prefix("data: ") {
-                            if json_str == "[DONE]" {
-                                tracing::trace!("Stream completed with [DONE] marker");
-                                continue;
-                            }
-                            match serde_json::from_str::<StreamEvent>(json_str) {
-                                Ok(event) => events.push(Ok(event)),
-                                Err(e) => {
-                                    tracing::warn!(
-                                        "Failed to parse SSE event JSON: {} ({} bytes)",
-                                        e,
-                                        json_str.len()
-                                    );
-                                    events.push(Err(ProviderError::JsonError(e)));
+                            if let Some(json_str) = line.strip_prefix("data: ") {
+                                if json_str == "[DONE]" {
+                                    tracing::trace!("Stream completed with [DONE] marker");
+                                    continue;
                                 }
+                                match decode_event(json_str, input_tokens) {
+                                    Ok(event) => events.extend(event.map(Ok)),
+                                    Err(e) => {
+                                        tracing::warn!(
+                                            "Failed to parse SSE event JSON: {} ({} bytes)",
+                                            e,
+                                            json_str.len()
+                                        );
+                                        events.push(Err(e));
+                                    }
+                                }
+                            } else if !line.trim().is_empty()
+                                && !line.starts_with("event:")
+                                && !line.starts_with("id:")
+                                && !line.starts_with("retry:")
+                            {
+                                tracing::debug!("Unexpected SSE line format: {}", line);
                             }
-                        } else if !line.trim().is_empty()
-                            && !line.starts_with("event:")
-                            && !line.starts_with("id:")
-                            && !line.starts_with("retry:")
-                        {
-                            tracing::debug!("Unexpected SSE line format: {}", line);
                         }
-                    }
 
-                    events
-                }
-            };
-            futures::future::ready(Some(events))
-        })
+                        events
+                    }
+                };
+                futures::future::ready(Some(events))
+            },
+        )
         .flat_map(futures::stream::iter)
 }
 
@@ -451,9 +568,17 @@ struct AnthropicRequest {
     stream: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     metadata: Option<std::collections::HashMap<String, String>>,
-    /// Extended thinking (claude-3-7-sonnet+ only). When set, temperature must be 1.0.
     #[serde(skip_serializing_if = "Option::is_none")]
-    thinking: Option<ThinkingConfig>,
+    thinking: Option<AnthropicThinking>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum AnthropicThinking {
+    /// Legacy models: a fixed budget. Requires a temperature of 1.0.
+    Enabled { budget_tokens: u32 },
+    /// Current models: the model decides how much to think.
+    Adaptive,
 }
 
 // Anthropic-specific response format
@@ -461,7 +586,8 @@ struct AnthropicRequest {
 struct AnthropicResponse {
     id: String,
     model: String,
-    content: Vec<ContentBlock>,
+    /// Decoded one by one, so that a new kind of block is skipped.
+    content: Vec<serde_json::Value>,
     stop_reason: Option<StopReason>,
     usage: AnthropicTokenUsage,
 }
@@ -498,22 +624,22 @@ mod tests {
     fn test_anthropic_provider_creation() {
         let provider = AnthropicProvider::new("test-key".to_string());
         assert_eq!(provider.name(), "anthropic");
-        assert_eq!(provider.default_model(), "claude-3-5-sonnet-20240620");
+        assert_eq!(provider.default_model(), "claude-sonnet-5-6");
     }
 
     #[test]
     fn test_supported_models() {
         let provider = AnthropicProvider::new("test-key".to_string());
         let models = provider.supported_models();
-        assert!(models.contains(&"claude-3-opus-20240229".to_string()));
-        assert!(models.contains(&"claude-3-5-sonnet-20240620".to_string()));
+        assert!(models.contains(&provider.default_model().to_string()));
+        assert!(models.contains(&"claude-opus-5-6".to_string()));
     }
 
     #[test]
     fn test_context_window() {
         let provider = AnthropicProvider::new("test-key".to_string());
         assert_eq!(
-            provider.context_window("claude-3-opus-20240229"),
+            provider.context_window(provider.default_model()),
             Some(200_000)
         );
         // Claude models not listed by name still get their real window.
@@ -524,6 +650,9 @@ mod tests {
     #[test]
     fn test_cost_calculation() {
         let provider = AnthropicProvider::new("test-key".to_string());
+
+        let cost = provider.calculate_cost(provider.default_model(), 1_000_000, 1_000_000);
+        assert_eq!(cost, 12.0); // $2 input + $10 output
 
         // Test Opus pricing (most expensive)
         let cost = provider.calculate_cost("claude-3-opus-20240229", 1_000_000, 1_000_000);
@@ -563,6 +692,159 @@ mod tests {
             provider.calculate_cost("totally-unknown-model", 1000, 1000),
             0.0
         );
+    }
+
+    fn wire_request(request: LLMRequest) -> serde_json::Value {
+        let provider = AnthropicProvider::new("test-key".to_string());
+        serde_json::to_value(provider.to_anthropic_request(request)).unwrap()
+    }
+
+    #[test]
+    fn current_models_get_no_parameter_they_reject() {
+        for model in ["claude-sonnet-5-6", "claude-opus-4-7", "claude-haiku-5-5"] {
+            let plain = LLMRequest::new(model, vec![Message::user("hi")])
+                .with_max_tokens(1000)
+                .with_temperature(0.0);
+            let body = wire_request(plain.clone());
+            assert!(body.get("temperature").is_none(), "{model}: {body}");
+            assert!(body.get("thinking").is_none(), "{model}: {body}");
+            assert_eq!(body["max_tokens"], 17_000, "{model}: room to think");
+
+            let body = wire_request(plain.with_thinking(8192));
+            assert_eq!(body["thinking"], serde_json::json!({"type": "adaptive"}));
+            assert!(body.get("temperature").is_none(), "{model}: {body}");
+        }
+    }
+
+    #[test]
+    fn legacy_models_keep_temperature_and_thinking_budget() {
+        for model in [
+            "claude-haiku-4-5-20251001",
+            "claude-sonnet-4-6",
+            "claude-opus-4-1-20250805",
+            "claude-sonnet-4-20250514",
+        ] {
+            let plain = LLMRequest::new(model, vec![Message::user("hi")])
+                .with_max_tokens(1000)
+                .with_temperature(0.0);
+            let body = wire_request(plain.clone());
+            assert_eq!(body["temperature"], 0.0, "{model}");
+            assert_eq!(body["max_tokens"], 1000, "{model}");
+
+            let body = wire_request(plain.with_thinking(8192));
+            assert_eq!(
+                body["thinking"],
+                serde_json::json!({"type": "enabled", "budget_tokens": 8192})
+            );
+        }
+    }
+
+    #[test]
+    fn thinking_is_never_sent_back() {
+        let thinking = || ContentBlock::Thinking {
+            thinking: "hmm".to_string(),
+        };
+        let assistant = |content| Message {
+            role: Role::Assistant,
+            content,
+        };
+        let body = wire_request(LLMRequest::new(
+            "claude-sonnet-5-6",
+            vec![
+                Message::user("one"),
+                assistant(vec![
+                    thinking(),
+                    ContentBlock::Text {
+                        text: "answer".to_string(),
+                    },
+                ]),
+                Message::user("two"),
+                assistant(vec![thinking()]),
+                Message::user("three"),
+            ],
+        ));
+        let messages = body["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 4, "the message left empty is dropped");
+        assert_eq!(
+            messages[1]["content"],
+            serde_json::json!([{"type": "text", "text": "answer"}])
+        );
+    }
+
+    #[test]
+    fn reply_with_unknown_blocks_and_stop_reason_is_read() {
+        let provider = AnthropicProvider::new("test-key".to_string());
+        let response: AnthropicResponse = serde_json::from_value(serde_json::json!({
+            "id": "msg_1", "model": "claude-sonnet-5-6", "stop_reason": "something_new",
+            "content": [
+                {"type": "thinking", "thinking": "", "signature": "abc"},
+                {"type": "redacted_thinking", "data": "abc"},
+                {"type": "text", "text": "hello"}
+            ],
+            "usage": {"input_tokens": 3, "output_tokens": 5}
+        }))
+        .unwrap();
+        let response = provider.from_anthropic_response(response);
+        assert_eq!(response.stop_reason, Some(StopReason::Other));
+        assert_eq!(response.content.len(), 1);
+        assert!(matches!(&response.content[0], ContentBlock::Text { text } if text == "hello"));
+    }
+
+    /// A stream as current models send it. The signature delta alone used to
+    /// end the stream with a JSON error.
+    #[tokio::test]
+    async fn sse_stream_of_a_thinking_model_is_read_to_the_end() {
+        let body = concat!(
+            r#"data: {"type":"message_start","message":{"id":"m","type":"message","role":"assistant","model":"claude-sonnet-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":25,"output_tokens":1}}}"#,
+            "\n",
+            r#"data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}"#,
+            "\n",
+            r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"","estimated_tokens":50}}"#,
+            "\n",
+            r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"abc"}}"#,
+            "\n",
+            r#"data: {"type":"content_block_stop","index":0}"#,
+            "\n",
+            r#"data: {"type":"brand_new_event"}"#,
+            "\n",
+            r#"data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}"#,
+            "\n",
+            r#"data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"hello"}}"#,
+            "\n",
+            r#"data: {"type":"content_block_stop","index":1}"#,
+            "\n",
+            r#"data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null},"usage":{"output_tokens":15}}"#,
+            "\n",
+            r#"data: {"type":"message_stop"}"#,
+            "\n",
+        );
+        let events: Vec<StreamEvent> =
+            parse_anthropic_sse_stream(futures::stream::iter(vec![Ok::<
+                bytes::Bytes,
+                ProviderError,
+            >(
+                bytes::Bytes::from(body)
+            )]))
+            .map(|r| r.expect("every event must be read or skipped"))
+            .collect()
+            .await;
+
+        assert_eq!(events.len(), 9, "{events:?}");
+        assert!(matches!(events.last(), Some(StreamEvent::MessageStop)));
+        let Some(StreamEvent::MessageDelta { delta, usage, .. }) = events.get(7) else {
+            panic!("expected MessageDelta, got {events:?}");
+        };
+        assert_eq!(delta.stop_reason, Some(StopReason::Refusal));
+        assert_eq!((usage.input_tokens, usage.output_tokens), (25, 15));
+    }
+
+    #[test]
+    fn error_event_carries_the_servers_message() {
+        let json = r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#;
+        match decode_event(json, &mut 0).unwrap() {
+            Some(StreamEvent::Error { error }) => assert_eq!(error, "Overloaded"),
+            other => panic!("expected Error, got {other:?}"),
+        }
     }
 
     /// Regression: the old `.map()` over network chunks only ever returned

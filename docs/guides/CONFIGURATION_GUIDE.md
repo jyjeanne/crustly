@@ -169,7 +169,7 @@ path = "~/.crustly/crustly.db"
 [providers.anthropic]
 enabled = true
 api_key = "sk-ant-api03-YOUR_KEY_HERE"  # Or use ANTHROPIC_API_KEY env var
-default_model = "claude-3-5-sonnet-20240620"
+default_model = "claude-sonnet-5-6"
 ```
 
 #### Configuration 4: Multiple Providers (Hybrid)
@@ -188,7 +188,7 @@ default_model = "qwen2.5-coder-7b-instruct"
 [providers.anthropic]
 enabled = true
 api_key = "sk-ant-api03-YOUR_KEY_HERE"
-default_model = "claude-3-5-sonnet-20240620"
+default_model = "claude-sonnet-5-6"
 ```
 
 ---

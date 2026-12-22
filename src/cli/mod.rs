@@ -1209,7 +1209,7 @@ async fn cmd_config(config: &crate::config::Config, show_secrets: bool) -> Resul
                 anthropic
                     .default_model
                     .as_ref()
-                    .unwrap_or(&"claude-3-5-sonnet-20240620".to_string())
+                    .unwrap_or(&"claude-sonnet-5-6".to_string())
             );
             println!(
                 "    API Key: {}",

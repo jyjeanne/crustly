@@ -2903,6 +2903,24 @@ mod tests {
     /// When the provider says the prompt overflowed its window, the loop
     /// compacts the history and retries the same round instead of failing.
     #[tokio::test]
+    async fn refused_reply_is_an_error_and_runs_no_tool() {
+        let context = test_context().await;
+        let session = session_for(&context).await;
+        let mut refused = tool_call("ls", serde_json::json!({}));
+        refused.stop_reason = Some(StopReason::Refusal);
+        let provider = Arc::new(ScriptedProvider::new(128_000, vec![Ok(refused)]));
+        let service = AgentService::new(provider.clone(), context);
+
+        let error = service
+            .send_message_with_tools(session, "question".to_string(), None)
+            .await
+            .unwrap_err();
+
+        assert!(error.to_string().contains("declined"), "{error}");
+        assert_eq!(provider.requests().len(), 1, "no tool round followed");
+    }
+
+    #[tokio::test]
     async fn context_overflow_compacts_and_retries_the_round() {
         use crate::llm::provider::ProviderError;
 
