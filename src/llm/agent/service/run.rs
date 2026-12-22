@@ -8,7 +8,7 @@
 //! a round lives in `tool_round`.
 
 use super::tool_round::ToolUse;
-use super::{AgentService, RequestTools, MAX_OVERFLOW_RETRIES};
+use super::{AgentService, RequestOptions, RequestTools, MAX_OVERFLOW_RETRIES};
 use crate::llm::agent::budget::ContextBudget;
 use crate::llm::agent::context::AgentContext;
 use crate::llm::agent::error::{AgentError, Result};
@@ -18,10 +18,9 @@ use crate::llm::provider::{
     ContentBlock, LLMResponse, Message, Provider, ProviderError, Role, StopReason,
 };
 use crate::llm::tools::ToolExecutionContext;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 
 /// Window assumed for a fallback provider that reports none for its model.
 /// The fallback is called in when the local window is too small; budgeting
@@ -41,8 +40,7 @@ pub(super) struct AgentRun<'a> {
     pub selection: &'a ToolSelection,
     pub tools: &'a RequestTools,
     pub tool_context: ToolExecutionContext,
-    pub chunk_tx: Option<&'a mpsc::UnboundedSender<String>>,
-    pub cancel: &'a CancellationToken,
+    pub options: &'a RequestOptions,
     pub pipeline: Pipeline,
     /// The text of the reply in flight, kept when the request is cancelled.
     pub partial: &'a super::PartialReply,
@@ -67,6 +65,8 @@ pub(super) struct RunOutcome {
     pub tool_log: Vec<ToolCallRecord>,
     /// Number of rounds that ran tools.
     pub tool_rounds: usize,
+    /// Why the model was told to stop (a limit or a loop guard), when it was.
+    pub stopped: Option<String>,
 }
 
 /// What the run has used so far.
@@ -80,6 +80,8 @@ struct Totals {
     tool_rounds: usize,
     /// Set once the run fell back: why, for the notice.
     fallback_reason: Option<String>,
+    /// Set when a limit or a loop guard ended the run.
+    stopped: Option<String>,
 }
 
 impl AgentRun<'_> {
@@ -107,6 +109,7 @@ impl AgentRun<'_> {
             };
             if let Decision::Finish { reason, notice } = self.pipeline.before_round(&state) {
                 let response = self.finish(&reason, None, &mut totals).await?;
+                totals.stopped = Some(reason);
                 return Ok(self.outcome(response, notice, totals));
             }
 
@@ -216,6 +219,7 @@ impl AgentRun<'_> {
             };
             if let Decision::Finish { reason, notice } = self.pipeline.on_tool_calls(&state) {
                 let response = self.finish(&reason, Some(response), &mut totals).await?;
+                totals.stopped = Some(reason);
                 return Ok(self.outcome(response, notice, totals));
             }
 
@@ -228,7 +232,7 @@ impl AgentRun<'_> {
                     &self.tool_context,
                     &mut mutating_evidence,
                     round,
-                    self.cancel,
+                    self.options,
                 )
                 .await;
             totals.tool_rounds += 1;
@@ -256,6 +260,22 @@ impl AgentRun<'_> {
                     blocks
                 },
             });
+
+            // A tool ended the run: what it recorded is the result.
+            if self
+                .options
+                .ended
+                .as_ref()
+                .is_some_and(|ended| ended.load(Ordering::SeqCst))
+            {
+                let mut response = response;
+                if !produced_text {
+                    response.content.push(ContentBlock::Text {
+                        text: "Done.".to_string(),
+                    });
+                }
+                return Ok(self.outcome(response, None, totals));
+            }
 
             // Compaction is not triggered here: `make_room` at the top of the
             // next round checks the full request - system prompt and tool
@@ -344,6 +364,7 @@ impl AgentRun<'_> {
             notice,
             tool_log: totals.tool_log,
             tool_rounds: totals.tool_rounds,
+            stopped: totals.stopped,
         }
     }
 
@@ -358,7 +379,7 @@ impl AgentRun<'_> {
     }
 
     fn check_cancelled(&self) -> Result<()> {
-        if self.cancel.is_cancelled() {
+        if self.options.cancel.is_cancelled() {
             tracing::info!("Request cancelled by the user");
             return Err(AgentError::Cancelled);
         }
@@ -420,7 +441,7 @@ impl AgentRun<'_> {
             let call = AgentService::call_provider_streaming(
                 &self.provider,
                 request,
-                self.chunk_tx,
+                self.options.chunk_tx.as_ref(),
                 &self.model_name,
                 Some(self.partial),
             );
@@ -428,7 +449,7 @@ impl AgentRun<'_> {
             let outcome = tokio::select! {
                 outcome = call => outcome,
                 // `partial` keeps the text streamed so far.
-                _ = self.cancel.cancelled() => return Err(AgentError::Cancelled),
+                _ = self.options.cancel.cancelled() => return Err(AgentError::Cancelled),
             };
             // The call ended on its own: a complete reply, or an error that
             // carries its own partial text.
@@ -527,6 +548,40 @@ impl AgentRun<'_> {
         true
     }
 
+    /// Run the calls of the one tool offered in the last reply.
+    async fn run_last_call(
+        &mut self,
+        response: &LLMResponse,
+        tools: &RequestTools,
+        totals: &mut Totals,
+    ) {
+        let calls: Vec<ToolUse> = response
+            .content
+            .iter()
+            .filter_map(|block| match block {
+                ContentBlock::ToolUse { id, name, input }
+                    if tools.defs.iter().any(|t| t.name == *name) =>
+                {
+                    Some((id.clone(), name.clone(), input.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        let round = self
+            .service
+            .execute_tool_round(
+                calls,
+                self.selection,
+                tools,
+                &self.tool_context,
+                &mut 0,
+                totals.tool_rounds + 1,
+                self.options,
+            )
+            .await;
+        totals.tool_log.extend(round.records);
+    }
+
     /// Stop calling tools: tell the model `reason` and ask it, with no tools
     /// offered, to answer from what it has.
     ///
@@ -566,10 +621,26 @@ impl AgentRun<'_> {
                 });
             }
         }
-        self.context.add_message(Message::user(reason));
-
-        // Ask without tools so the model is forced to produce a text answer.
-        let no_tools = RequestTools::new(Vec::new());
+        // Ask without tools so the model is forced to produce a text answer,
+        // or with the one tool the run exists for.
+        let last_tool: Vec<_> = self
+            .tools
+            .defs
+            .iter()
+            .filter(|t| self.options.last_call.as_deref() == Some(t.name.as_str()))
+            .cloned()
+            .collect();
+        self.context
+            .add_message(Message::user(match last_tool.first() {
+                Some(tool) => format!(
+                    "You have reached the limit of this run. Call {} now, with what you know: no \
+                 other tool is available any more.",
+                    tool.name
+                ),
+                None => reason.to_string(),
+            }));
+        let asks_for_tool = !last_tool.is_empty();
+        let no_tools = RequestTools::new(last_tool);
         // The reply, its "not run" results and the instruction were just
         // added: make the routine room, and never send a prompt that already
         // fills the window with the one-token minimum answer budget.
@@ -589,17 +660,21 @@ impl AgentRun<'_> {
                 None => Err(budget.overflow_error()),
             };
         }
-        let max_tokens = budget.completion_budget().min(2048);
+        let cap = if asks_for_tool { 8192 } else { 2048 };
+        let max_tokens = budget.completion_budget().min(cap);
         let request =
             self.service
                 .build_request(&self.model_name, &self.context, &no_tools, max_tokens);
         let outcome = tokio::select! {
             outcome = self.provider.complete(request) => outcome,
-            _ = self.cancel.cancelled() => return Err(AgentError::Cancelled),
+            _ = self.options.cancel.cancelled() => return Err(AgentError::Cancelled),
         };
         match (outcome, pending) {
             (Ok(response), _) => {
                 self.add_usage(&response, totals);
+                if asks_for_tool {
+                    self.run_last_call(&response, &no_tools, totals).await;
+                }
                 Ok(response)
             }
             (Err(e), Some(pending)) => {
@@ -699,6 +774,7 @@ mod tests {
             name: "read".into(),
             input: serde_json::json!({ "path": "src/main.rs" }),
             success: true,
+            denied: false,
         }];
         let notes = |text: &Option<String>| {
             text.as_deref()
@@ -775,6 +851,7 @@ mod tests {
                 name: "read".into(),
                 input: serde_json::json!({ "path": "src/main.rs" }),
                 success: true,
+                denied: false,
             }],
         )
         .await

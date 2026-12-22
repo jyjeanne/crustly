@@ -114,6 +114,7 @@ pub struct Plan {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub approved_at: Option<DateTime<Utc>>,
+    pub architect: Option<String>, // JSON ArchitectMeta, for Architect / Editor proposals
 }
 
 /// Execution-state enum for plan task crash recovery.
@@ -178,6 +179,7 @@ pub struct PlanTask {
     pub started_at: Option<DateTime<Utc>>,
     pub output_summary: Option<String>,
     pub error_text: Option<String>,
+    pub files: String, // JSON array of PlannedFile
 }
 
 impl PlanTask {
@@ -375,6 +377,7 @@ impl<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> for Plan {
             approved_at: row
                 .try_get::<Option<i64>, _>("approved_at")?
                 .and_then(|ts| DateTime::from_timestamp(ts, 0)),
+            architect: row.try_get("architect")?,
         })
     }
 }
@@ -406,6 +409,7 @@ impl<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> for PlanTask {
                 .and_then(|ts| DateTime::from_timestamp(ts, 0)),
             output_summary: row.try_get("output_summary").unwrap_or(None),
             error_text: row.try_get("error_text").unwrap_or(None),
+            files: row.try_get("files")?,
         })
     }
 }

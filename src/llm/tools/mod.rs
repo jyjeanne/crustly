@@ -51,7 +51,7 @@ pub mod web_fetch;
 pub use error::{Result, ToolError};
 pub use file_read_cache::{FileFingerprint, FileReadCache, ReadGate};
 pub use r#trait::{
-    SubAgentLauncher, SubAgentReport, SubAgentStatus, SubAgentTask, Tool, ToolCapability,
-    ToolExecutionContext, ToolResult,
+    SubAgentLauncher, SubAgentReport, SubAgentStatus, SubAgentTask, SubAgentUsage, Tool,
+    ToolCapability, ToolExecutionContext, ToolResult,
 };
 pub use registry::ToolRegistry;

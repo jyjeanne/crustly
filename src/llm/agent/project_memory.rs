@@ -351,6 +351,7 @@ mod tests {
             name: name.to_string(),
             input,
             success,
+            denied: false,
         }
     }
 

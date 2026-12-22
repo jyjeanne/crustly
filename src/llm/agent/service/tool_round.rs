@@ -3,14 +3,18 @@
 //!
 //! Each call goes: exposed by the tool profile? -> arguments plausible for
 //! the schema? -> (read-only calls: cached result, else run concurrently) or
-//! (others, one at a time: plan-evidence gate -> approval -> run). Every
+//! (others, one at a time: plan-evidence gate -> `[security]` policy ->
+//! authorization, see `authorization` -> the user, if it asks -> run). Every
 //! call produces exactly one `ToolResult` block, so the reply's tool uses
 //! stay paired with results whatever happens, and one [`ToolCallRecord`] for
 //! the middleware and the tool log.
 
 use super::{
     has_mutating_capability, is_parallelizable, plan_completion_rejection, AgentService,
-    RequestTools, ToolApprovalInfo,
+    RequestOptions, RequestTools, ToolApprovalInfo,
+};
+use crate::llm::agent::authorization::{
+    classify, edited_path, gate, ExecutionAuthorization, Gate, Operation, RunAuthority,
 };
 use crate::llm::agent::middleware::ToolCallRecord;
 use crate::llm::agent::tool_profile::ToolSelection;
@@ -21,7 +25,6 @@ use crate::llm::tools::{ToolCapability, ToolError, ToolExecutionContext, ToolRes
 use futures::future::join_all;
 use serde_json::Value;
 use std::sync::Arc;
-use tokio_util::sync::CancellationToken;
 
 /// A tool call from the model: id, registered (canonical) name, arguments.
 pub(super) type ToolUse = (String, String, Value);
@@ -44,6 +47,13 @@ impl ToolRound {
     fn refuse(&mut self, tool_id: String, name: String, input: Value, message: String) {
         self.push(refused(tool_id, name, input, message));
     }
+
+    /// A call that lacked permission.
+    fn deny(&mut self, tool_id: String, name: String, input: Value, message: String) {
+        let (block, mut record) = refused(tool_id, name, input, message);
+        record.denied = true;
+        self.push((block, record));
+    }
 }
 
 fn refused(
@@ -62,6 +72,7 @@ fn refused(
             name,
             input,
             success: false,
+            denied: false,
         },
     )
 }
@@ -76,6 +87,10 @@ fn completed(
     outcome: std::result::Result<ToolResult, ToolError>,
     schema: Option<&Value>,
 ) -> (ContentBlock, ToolCallRecord) {
+    let denied = matches!(
+        &outcome,
+        Err(ToolError::PermissionDenied(_) | ToolError::ApprovalRequired(_))
+    );
     let (content, success) = match outcome {
         Ok(result) if result.success => (result.output, true),
         Ok(result) => {
@@ -112,8 +127,18 @@ fn completed(
             name,
             input,
             success,
+            denied,
         },
     )
+}
+
+/// Why an approved proposal does not cover a call.
+fn outside_proposal(operation: Operation) -> &'static str {
+    match operation {
+        Operation::UnplannedEdit => "the approved proposal does not list this file",
+        Operation::Destructive => "deleting, renaming, replacing or emptying a file always asks",
+        Operation::PlannedEdit | Operation::Other => "the approved proposal covers file edits only",
+    }
 }
 
 impl AgentService {
@@ -130,7 +155,7 @@ impl AgentService {
         tool_context: &ToolExecutionContext,
         mutating_evidence: &mut usize,
         round: usize,
-        cancel: &CancellationToken,
+        options: &RequestOptions,
     ) -> ToolRound {
         let mut out = ToolRound {
             results: Vec::new(),
@@ -197,7 +222,10 @@ impl AgentService {
                     // well: every call faces the policy, not only the ones
                     // that reach `ToolRegistry::execute`.
                     let cache_key = CacheKey::from_tool(&name, &input);
-                    if !registry.is_denied(&name, &input) {
+                    if registry
+                        .denial(&name, &input, &ctx.working_directory)
+                        .is_none()
+                    {
                         if let Some(cached) = cache.get(&cache_key) {
                             tracing::debug!("Cache hit for tool '{}'", name);
                             return completed(
@@ -261,31 +289,71 @@ impl AgentService {
                 continue;
             };
 
-            // Check if approval is needed. `requires_approval` is a static
-            // property of the tool (bash always returns true), so it alone
-            // would re-prompt for every `ls`. Defer to the permission policy
-            // too: if it explicitly vouches for this exact command - the
-            // program is on `security.allow_bash` and there is no active
-            // shell operator to smuggle another one in - that stands in for
-            // the user's approval. Anything not allowlisted still prompts.
-            let needs_approval = tool.requires_approval_for(&input)
-                && !self.auto_approve_tools
-                && !tool_context.auto_approve
-                && !self.tool_registry.is_trusted(&name, &input);
+            // The policy comes first: nothing below can permit what it
+            // denies, and the user is not asked about it.
+            let root = &tool_context.working_directory;
+            if let Some(reason) = self.tool_registry.denial(&name, &input, root) {
+                let outcome = Err(ToolError::PermissionDenied(reason));
+                out.push(completed(tool_id, name, input, outcome, None));
+                continue;
+            }
 
+            // `requires_approval` is a static property of the tool (bash
+            // always returns true); what the request was started for, the
+            // Auto Mode and the policy's allowlist decide whether this call
+            // of it asks.
+            let mut input = input;
             let mut run_context = tool_context.clone();
-            if needs_approval {
+            let mut decision = Gate::Run;
+            let mut operation = Operation::Other;
+            let new_file = (name == "write_file")
+                .then(|| edited_path(&input, root))
+                .flatten()
+                .filter(|path| !path.exists());
+            if tool.requires_approval_for(&input) {
+                let authorization =
+                    ExecutionAuthorization::resolve(&options.authority, &self.auto_mode());
+                operation = {
+                    let created = self.created_files.lock().unwrap_or_else(|e| e.into_inner());
+                    classify(&name, &input, &options.authority, root, &created)
+                };
+                let trusted = self.tool_registry.is_trusted(&name, &input);
+                decision = gate(&authorization, operation, trusted);
+                tracing::info!(
+                    "Authorization: {} - {} is {:?}: {:?}",
+                    authorization.name(),
+                    name,
+                    operation,
+                    decision
+                );
+                if decision == Gate::Run {
+                    // This one call is approved.
+                    run_context.auto_approve = true;
+                    // The user approved a change of this file, not a second
+                    // file next to it.
+                    let by_scope = !matches!(
+                        authorization,
+                        ExecutionAuthorization::Interactive | ExecutionAuthorization::Unattended
+                    );
+                    if by_scope && name == "edit_file" {
+                        input["create_backup"] = Value::Bool(false);
+                    }
+                }
+            }
+            if decision == Gate::Ask {
+                let outside_proposal = matches!(options.authority, RunAuthority::Proposal(_))
+                    .then(|| outside_proposal(operation).to_string());
                 let Some(approval_callback) = &self.approval_callback else {
                     tracing::warn!(
                         "Tool '{}' requires approval but no approval callback configured",
                         name
                     );
-                    out.refuse(
-                        tool_id,
-                        name,
-                        input,
-                        "Tool requires approval but no approval mechanism configured".to_string(),
-                    );
+                    let message = match outside_proposal {
+                        Some(why) => format!("Refused: {why}, and nobody can be asked."),
+                        None => "Tool requires approval but no approval mechanism configured"
+                            .to_string(),
+                    };
+                    out.deny(tool_id, name, input, message);
                     continue;
                 };
 
@@ -300,6 +368,7 @@ impl AgentService {
                         .map(|c| format!("{:?}", c))
                         .collect(),
                     preview,
+                    outside_proposal,
                 };
                 // Log the inputs: for `bash` the command decides whether the
                 // allowlist trusts it, and without it a prompt here is
@@ -307,11 +376,11 @@ impl AgentService {
                 tracing::info!(
                     "Requesting user approval for tool '{}' with input {}",
                     name,
-                    input
+                    crate::llm::tools::registry::preview_input(&input)
                 );
                 let answer = tokio::select! {
                     answer = approval_callback(info) => answer,
-                    _ = cancel.cancelled() => {
+                    _ = options.cancel.cancelled() => {
                         // Answer this call and every remaining one so each
                         // tool use still has its result.
                         let message = "Not run: the user cancelled the request".to_string();
@@ -330,7 +399,7 @@ impl AgentService {
                     }
                     Ok(false) => {
                         tracing::warn!("User denied approval for tool '{}'", name);
-                        out.refuse(
+                        out.deny(
                             tool_id,
                             name,
                             input,
@@ -363,6 +432,12 @@ impl AgentService {
             if matches!(&outcome, Ok(result) if result.success) {
                 if is_mutating {
                     *mutating_evidence += 1;
+                }
+                if let Some(path) = new_file {
+                    self.created_files
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .insert(path);
                 }
                 // Checkpoint: an accepted completion consumes the evidence,
                 // so the NEXT task needs its own.

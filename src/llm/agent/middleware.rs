@@ -54,6 +54,9 @@ pub struct ToolCallRecord {
     /// Whether the tool ran and reported success. Calls refused before
     /// running (hidden tool, denied, invalid arguments) count as failures.
     pub success: bool,
+    /// Whether it did not run for lack of permission: the user said no,
+    /// nobody could be asked, or the `[security]` policy forbids it.
+    pub denied: bool,
 }
 
 /// What a middleware sees of the run when it is consulted.
@@ -839,6 +842,7 @@ mod tests {
             name: name.to_string(),
             input,
             success,
+            denied: false,
         }
     }
 

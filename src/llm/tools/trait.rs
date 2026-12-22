@@ -57,6 +57,19 @@ pub struct SubAgentReport {
     pub error: Option<String>,
     /// One-line summary of the tool calls it made.
     pub tools_used: Option<String>,
+    /// What it cost, once completed.
+    pub usage: Option<SubAgentUsage>,
+}
+
+/// The model behind a sub-agent's answer and what it cost.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SubAgentUsage {
+    pub provider: String,
+    pub model: String,
+    pub input_tokens: u32,
+    pub output_tokens: u32,
+    /// In USD.
+    pub cost: f64,
 }
 
 /// Runs sub-agents for the `agent` tool and keeps track of them.

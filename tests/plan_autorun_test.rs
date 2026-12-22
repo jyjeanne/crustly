@@ -23,6 +23,7 @@ fn make_plan_task(order: usize, title: &str) -> PlanTask {
         max_retries: 3,
         artifacts: vec![],
         reflection: None,
+        files: Vec::new(),
     }
 }
 

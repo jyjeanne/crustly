@@ -261,145 +261,9 @@ impl Tool for EditTool {
         // Read file content
         let content = fs::read_to_string(&path).await.map_err(ToolError::Io)?;
 
-        // Said to the model with the result, when the edit was adjusted.
-        let mut adjustment: Option<String> = None;
-
-        // Perform edit operation
-        let new_content = match input.operation {
-            EditOperation::Replace {
-                old_text,
-                mut new_text,
-                replace_all,
-            } => {
-                let occurrences = content.matches(&old_text).count();
-                if occurrences == 0 {
-                    return Ok(ToolResult::error(format!(
-                        "Text not found in file: '{}'",
-                        old_text
-                    )));
-                }
-                if occurrences > 1 && !replace_all {
-                    return Ok(ToolResult::error(format!(
-                        "Text '{}' appears {} times in the file - the match must be unique. \
-                         Include more surrounding context to narrow it to one occurrence, or \
-                         set replace_all to true to replace every occurrence.",
-                        old_text, occurrences
-                    )));
-                }
-                // new_string repeating the lines beside old_string: with one
-                // match, the repeated lines are dropped from new_string, which
-                // gives the file the model meant to write; with several, the
-                // edit is refused, as the lines beside each match differ.
-                if occurrences == 1 {
-                    let start = content.find(&old_text).unwrap_or_default();
-                    if let Some(repeat) = repeated_neighbour(&content, start, &old_text, &new_text)
-                    {
-                        new_text = repeat.trimmed(&new_text);
-                        adjustment = Some(repeat.note());
-                    }
-                } else {
-                    for (start, _) in content.match_indices(&old_text) {
-                        if let Some(repeat) =
-                            repeated_neighbour(&content, start, &old_text, &new_text)
-                        {
-                            return Ok(ToolResult::error(repeat.refusal()));
-                        }
-                    }
-                }
-                content.replace(&old_text, &new_text)
-            }
-
-            EditOperation::ReplaceLines {
-                start_line,
-                end_line,
-                new_text,
-            } => {
-                let lines: Vec<&str> = content.lines().collect();
-                if start_line >= lines.len() || end_line >= lines.len() {
-                    return Ok(ToolResult::error(format!(
-                        "Line range {}-{} out of bounds (file has {} lines)",
-                        start_line,
-                        end_line,
-                        lines.len()
-                    )));
-                }
-                if start_line > end_line {
-                    return Ok(ToolResult::error(
-                        "start_line must be <= end_line".to_string(),
-                    ));
-                }
-
-                let mut new_lines = Vec::new();
-                new_lines.extend_from_slice(&lines[..start_line]);
-                new_lines.push(&new_text);
-                if end_line + 1 < lines.len() {
-                    new_lines.extend_from_slice(&lines[end_line + 1..]);
-                }
-                new_lines.join("\n")
-            }
-
-            EditOperation::InsertLine { line, text } => {
-                let lines: Vec<&str> = content.lines().collect();
-                if line > lines.len() {
-                    return Ok(ToolResult::error(format!(
-                        "Line {} out of bounds (file has {} lines)",
-                        line,
-                        lines.len()
-                    )));
-                }
-
-                let mut new_lines = Vec::new();
-                new_lines.extend_from_slice(&lines[..line]);
-                new_lines.push(&text);
-                new_lines.extend_from_slice(&lines[line..]);
-                new_lines.join("\n")
-            }
-
-            EditOperation::DeleteLines {
-                start_line,
-                end_line,
-            } => {
-                let lines: Vec<&str> = content.lines().collect();
-                if start_line >= lines.len() || end_line >= lines.len() {
-                    return Ok(ToolResult::error(format!(
-                        "Line range {}-{} out of bounds (file has {} lines)",
-                        start_line,
-                        end_line,
-                        lines.len()
-                    )));
-                }
-                if start_line > end_line {
-                    return Ok(ToolResult::error(
-                        "start_line must be <= end_line".to_string(),
-                    ));
-                }
-
-                let mut new_lines = Vec::new();
-                new_lines.extend_from_slice(&lines[..start_line]);
-                if end_line + 1 < lines.len() {
-                    new_lines.extend_from_slice(&lines[end_line + 1..]);
-                }
-                new_lines.join("\n")
-            }
-
-            EditOperation::RegexReplace {
-                pattern,
-                replacement,
-            } => {
-                let regex = regex::Regex::new(&pattern)
-                    .map_err(|e| ToolError::InvalidInput(format!("Invalid regex: {}", e)))?;
-
-                if !regex.is_match(&content) {
-                    return Ok(ToolResult::error(format!(
-                        "Pattern not found in file: '{}'",
-                        pattern
-                    )));
-                }
-
-                regex
-                    .replace_all(&content, replacement.as_str())
-                    .to_string()
-            }
+        let (new_content, adjustment) = match apply(input.operation, &content)? {
+            Ok(edited) => edited,
+            Err(refusal) => return Ok(ToolResult::error(refusal)),
         };
 
         // Create backup if requested: only now, so an edit that is refused
@@ -441,6 +305,145 @@ impl Tool for EditTool {
         }
         Ok(ToolResult::success(message))
     }
+}
+
+/// The text of a file after an edit, and a note for the model when the edit
+/// was adjusted; or why the edit is refused.
+type Edited = std::result::Result<(String, Option<String>), String>;
+
+/// Apply `operation` to `content`, the text of the file.
+fn apply(operation: EditOperation, content: &str) -> Result<Edited> {
+    let mut adjustment: Option<String> = None;
+    let new_content = match operation {
+        EditOperation::Replace {
+            old_text,
+            mut new_text,
+            replace_all,
+        } => {
+            let occurrences = content.matches(&old_text).count();
+            if occurrences == 0 {
+                return Ok(Err(format!("Text not found in file: '{}'", old_text)));
+            }
+            if occurrences > 1 && !replace_all {
+                return Ok(Err(format!(
+                    "Text '{}' appears {} times in the file - the match must be unique. \
+                         Include more surrounding context to narrow it to one occurrence, or \
+                         set replace_all to true to replace every occurrence.",
+                    old_text, occurrences
+                )));
+            }
+            // new_string repeating the lines beside old_string: with one
+            // match, the repeated lines are dropped from new_string, which
+            // gives the file the model meant to write; with several, the
+            // edit is refused, as the lines beside each match differ.
+            if occurrences == 1 {
+                let start = content.find(&old_text).unwrap_or_default();
+                if let Some(repeat) = repeated_neighbour(content, start, &old_text, &new_text) {
+                    new_text = repeat.trimmed(&new_text);
+                    adjustment = Some(repeat.note());
+                }
+            } else {
+                for (start, _) in content.match_indices(&old_text) {
+                    if let Some(repeat) = repeated_neighbour(content, start, &old_text, &new_text) {
+                        return Ok(Err(repeat.refusal()));
+                    }
+                }
+            }
+            content.replace(&old_text, &new_text)
+        }
+
+        EditOperation::ReplaceLines {
+            start_line,
+            end_line,
+            new_text,
+        } => {
+            let lines: Vec<&str> = content.lines().collect();
+            if start_line >= lines.len() || end_line >= lines.len() {
+                return Ok(Err(format!(
+                    "Line range {}-{} out of bounds (file has {} lines)",
+                    start_line,
+                    end_line,
+                    lines.len()
+                )));
+            }
+            if start_line > end_line {
+                return Ok(Err("start_line must be <= end_line".to_string()));
+            }
+
+            let mut new_lines = Vec::new();
+            new_lines.extend_from_slice(&lines[..start_line]);
+            new_lines.push(&new_text);
+            if end_line + 1 < lines.len() {
+                new_lines.extend_from_slice(&lines[end_line + 1..]);
+            }
+            new_lines.join("\n")
+        }
+
+        EditOperation::InsertLine { line, text } => {
+            let lines: Vec<&str> = content.lines().collect();
+            if line > lines.len() {
+                return Ok(Err(format!(
+                    "Line {} out of bounds (file has {} lines)",
+                    line,
+                    lines.len()
+                )));
+            }
+
+            let mut new_lines = Vec::new();
+            new_lines.extend_from_slice(&lines[..line]);
+            new_lines.push(&text);
+            new_lines.extend_from_slice(&lines[line..]);
+            new_lines.join("\n")
+        }
+
+        EditOperation::DeleteLines {
+            start_line,
+            end_line,
+        } => {
+            let lines: Vec<&str> = content.lines().collect();
+            if start_line >= lines.len() || end_line >= lines.len() {
+                return Ok(Err(format!(
+                    "Line range {}-{} out of bounds (file has {} lines)",
+                    start_line,
+                    end_line,
+                    lines.len()
+                )));
+            }
+            if start_line > end_line {
+                return Ok(Err("start_line must be <= end_line".to_string()));
+            }
+
+            let mut new_lines = Vec::new();
+            new_lines.extend_from_slice(&lines[..start_line]);
+            if end_line + 1 < lines.len() {
+                new_lines.extend_from_slice(&lines[end_line + 1..]);
+            }
+            new_lines.join("\n")
+        }
+
+        EditOperation::RegexReplace {
+            pattern,
+            replacement,
+        } => {
+            let regex = regex::Regex::new(&pattern)
+                .map_err(|e| ToolError::InvalidInput(format!("Invalid regex: {}", e)))?;
+
+            if !regex.is_match(content) {
+                return Ok(Err(format!("Pattern not found in file: '{}'", pattern)));
+            }
+
+            regex.replace_all(content, replacement.as_str()).to_string()
+        }
+    };
+    Ok(Ok((new_content, adjustment)))
+}
+
+/// What `content` becomes with the edit `input` asks for; `None` when the
+/// edit would be refused.
+pub(crate) fn preview(input: &Value, content: &str) -> Option<String> {
+    let input: EditInput = serde_json::from_value(normalize_input(input.clone())).ok()?;
+    let (new_content, _) = apply(input.operation, content).ok()?.ok()?;
+    Some(new_content)
 }
 
 /// A repeated line counts only with at least this many non-space characters,

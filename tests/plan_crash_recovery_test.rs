@@ -59,6 +59,7 @@ fn minimal_task(plan_id: Uuid, task_order: i32, status: &str) -> crustly::db::mo
         started_at: None,
         output_summary: None,
         error_text: None,
+        files: "[]".to_string(),
     }
 }
 

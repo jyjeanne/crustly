@@ -4162,6 +4162,7 @@ pub(crate) mod tests {
             tool_name: "write_file".to_string(),
             tool_description: "Writes contents to a file".to_string(),
             preview: None,
+            outside_proposal: None,
             tool_input,
             capabilities,
             response_tx,

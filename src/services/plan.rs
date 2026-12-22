@@ -52,11 +52,11 @@ impl PlanService {
         self.repo.find_by_session_id(session_id).await
     }
 
-    /// Get the most recent plan for a session
+    /// Get the most recent plan of the `plan` tool for a session
     pub async fn get_most_recent_plan(&self, session_id: Uuid) -> Result<Option<PlanDocument>> {
         let plans = self.find_by_session_id(session_id).await?;
         // Plans are already sorted by updated_at DESC in the repository
-        Ok(plans.into_iter().next())
+        Ok(plans.into_iter().find(|p| p.architect.is_none()))
     }
 
     /// Create a new plan
@@ -67,6 +67,64 @@ impl PlanService {
     /// Update an existing plan
     pub async fn update(&self, plan: &PlanDocument) -> Result<()> {
         self.repo.update(plan).await
+    }
+
+    /// Move a plan between statuses atomically (see the repository).
+    pub async fn transition(
+        &self,
+        id: Uuid,
+        from: &[crate::plan::PlanStatus],
+        to: &crate::plan::PlanStatus,
+    ) -> Result<bool> {
+        self.repo.transition(id, from, to).await
+    }
+
+    /// Record the hash of what the user approved.
+    pub async fn set_approved_sha256(&self, id: Uuid, sha256: &str) -> Result<()> {
+        self.repo.set_approved_sha256(id, sha256).await
+    }
+
+    /// The hash the user approved, if any.
+    pub async fn approved_sha256(&self, id: Uuid) -> Result<Option<String>> {
+        self.repo.approved_sha256(id).await
+    }
+
+    /// Add to a plan's audit trail.
+    pub async fn add_event(
+        &self,
+        plan_id: Uuid,
+        event: &str,
+        content_sha256: Option<&str>,
+        detail: Option<&serde_json::Value>,
+    ) -> Result<()> {
+        self.repo
+            .add_event(plan_id, event, content_sha256, detail)
+            .await
+    }
+
+    /// A plan's audit trail, oldest first: (event, detail).
+    pub async fn events(&self, plan_id: Uuid) -> Result<Vec<(String, serde_json::Value)>> {
+        self.repo.events(plan_id).await
+    }
+
+    /// The newest plan of the `plan` tool that waits for the user's approval.
+    pub async fn newest_pending_plan(&self, session_id: Uuid) -> Result<Option<PlanDocument>> {
+        Ok(self
+            .find_by_session_id(session_id)
+            .await?
+            .into_iter()
+            .find(|p| {
+                p.architect.is_none() && p.status == crate::plan::PlanStatus::PendingApproval
+            }))
+    }
+
+    /// The newest Architect / Editor proposal of a session.
+    pub async fn newest_proposal(&self, session_id: Uuid) -> Result<Option<PlanDocument>> {
+        Ok(self
+            .find_by_session_id(session_id)
+            .await?
+            .into_iter()
+            .find(|p| p.architect.is_some()))
     }
 
     /// Delete a plan
@@ -163,6 +221,7 @@ mod tests {
             max_retries: 3,
             artifacts: Vec::new(),
             reflection: None,
+            files: Vec::new(),
         };
 
         plan.add_task(task);

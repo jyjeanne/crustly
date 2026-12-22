@@ -397,6 +397,7 @@ mod tests {
             max_retries: 3,
             artifacts: Vec::new(),
             reflection: None,
+            files: Vec::new(),
         };
         assert_eq!(task1.complexity_stars(), "★☆☆☆☆");
 
