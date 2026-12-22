@@ -5,6 +5,7 @@
 //! with the editing tools. Four profiles are built in; `[subagents.profiles]`
 //! adds more or overrides fields of the built-in ones.
 
+use super::middleware::DEFAULT_MAX_SILENT_ROUNDS;
 use crate::config::AgentProfileConfig;
 use std::collections::{BTreeMap, HashMap};
 
@@ -22,6 +23,9 @@ pub struct AgentProfile {
     pub read_only: bool,
     /// Rounds of tool calls before it must answer.
     pub max_rounds: usize,
+    /// Consecutive rounds of tool calls without text before it must answer;
+    /// `None` = no limit but `max_rounds`.
+    pub max_silent_rounds: Option<usize>,
     /// Role instructions added to its system prompt.
     pub instructions: String,
 }
@@ -40,6 +44,7 @@ pub fn builtin_profiles() -> BTreeMap<String, AgentProfile> {
             tools: None,
             read_only: false,
             max_rounds: 15,
+            max_silent_rounds: Some(DEFAULT_MAX_SILENT_ROUNDS),
             instructions: "You are a sub-agent doing one task for another agent. Do the task, \
                            then answer with a concise report of what you found or changed, \
                            with file paths. Your answer is all the other agent will see."
@@ -53,6 +58,7 @@ pub fn builtin_profiles() -> BTreeMap<String, AgentProfile> {
             tools: names(&["read_file", "grep", "glob", "ls", "repo_map"]),
             read_only: true,
             max_rounds: 12,
+            max_silent_rounds: Some(DEFAULT_MAX_SILENT_ROUNDS),
             instructions: "You are an explorer sub-agent. Find what the task asks for with your \
                            read-only tools, then answer with your findings: the relevant file \
                            paths, line numbers and short quotes. Do not propose changes unless \
@@ -75,6 +81,7 @@ pub fn builtin_profiles() -> BTreeMap<String, AgentProfile> {
             ]),
             read_only: false,
             max_rounds: 20,
+            max_silent_rounds: Some(DEFAULT_MAX_SILENT_ROUNDS),
             instructions: "You are an implementer sub-agent. Make the change the task asks for, \
                            check that it builds or that its tests pass, then answer with what \
                            you changed (each file and a one-line summary) and the check you ran."
@@ -88,6 +95,7 @@ pub fn builtin_profiles() -> BTreeMap<String, AgentProfile> {
             tools: names(&["read_file", "grep", "glob", "ls", "repo_map", "bash"]),
             read_only: true,
             max_rounds: 12,
+            max_silent_rounds: Some(DEFAULT_MAX_SILENT_ROUNDS),
             instructions: "You are a reviewer sub-agent. Read the code the task points at (use \
                            `git diff` with the bash tool for recent changes) and answer with \
                            concrete findings: file, line, the problem and why it matters. \
@@ -120,6 +128,9 @@ pub fn resolve_profiles(
         }
         if let Some(max_rounds) = config.max_rounds {
             profile.max_rounds = max_rounds.max(1);
+        }
+        if let Some(max) = config.max_silent_rounds {
+            profile.max_silent_rounds = (max > 0).then_some(max);
         }
         if let Some(instructions) = &config.instructions {
             profile.instructions = instructions.clone();
@@ -178,5 +189,20 @@ mod tests {
         );
         assert_eq!(tester.max_rounds, 1, "at least one round");
         assert_eq!(tester.instructions, profiles["general"].instructions);
+    }
+
+    #[test]
+    fn zero_silent_rounds_means_no_limit() {
+        let resolve = |max_silent_rounds| {
+            let config = AgentProfileConfig {
+                max_silent_rounds,
+                ..Default::default()
+            };
+            resolve_profiles(&HashMap::from([("explorer".to_string(), config)]))["explorer"]
+                .max_silent_rounds
+        };
+        assert_eq!(resolve(None), Some(DEFAULT_MAX_SILENT_ROUNDS));
+        assert_eq!(resolve(Some(12)), Some(12));
+        assert_eq!(resolve(Some(0)), None);
     }
 }

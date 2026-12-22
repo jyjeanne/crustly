@@ -218,6 +218,10 @@ pub struct AgentService {
     /// Maximum tool execution iterations
     max_tool_iterations: usize,
 
+    /// Consecutive tool rounds without text before the model must answer;
+    /// `None` = no limit
+    max_silent_rounds: Option<usize>,
+
     /// System prompt template
     default_system_prompt: Option<String>,
 
@@ -638,6 +642,7 @@ impl AgentService {
             context,
             tool_registry: Arc::new(ToolRegistry::new()),
             max_tool_iterations: 10,
+            max_silent_rounds: Some(super::middleware::DEFAULT_MAX_SILENT_ROUNDS),
             default_system_prompt: None,
             auto_approve_tools: false,
             approval_callback: None,
@@ -815,6 +820,13 @@ impl AgentService {
     /// Set maximum tool iterations
     pub fn with_max_tool_iterations(mut self, max: usize) -> Self {
         self.max_tool_iterations = max;
+        self
+    }
+
+    /// Set how many consecutive tool rounds may pass without text before the
+    /// model must answer (`None` = no limit).
+    pub fn with_max_silent_rounds(mut self, max: Option<usize>) -> Self {
+        self.max_silent_rounds = max;
         self
     }
 
@@ -1139,7 +1151,7 @@ impl AgentService {
                 max_wall_time: self.max_wall_time,
                 max_tokens: self.max_request_tokens,
             })
-            .with(LoopGuard::new());
+            .with(LoopGuard::new().with_max_silent_rounds(self.max_silent_rounds));
         let can_edit = ["edit_file", "write_file"]
             .iter()
             .any(|tool| selection.exposes(tool) && self.tool_registry.has_tool(tool));
@@ -2005,7 +2017,7 @@ mod tests {
             "edit_file",
             &serde_json::json!({ "path": "./exercice2", "operation": "create" }),
         );
-        assert_eq!(a, "edit_file:./exercice1");
+        assert!(a.starts_with("edit_file:./exercice1#"), "{a}");
         assert_ne!(a, b, "different paths must yield different signatures");
     }
 
@@ -3892,6 +3904,93 @@ mod tests {
         let task = std::fs::read_to_string(dir.join(md)).unwrap();
         assert!(task.contains("Where is parse_config used?"));
         assert!(task.contains("## Answer\n\nparse_config is called in src/main.rs:12"));
+    }
+
+    /// Regression: the loop guard ended the run at the second edit of a file,
+    /// before that edit ran.
+    #[tokio::test]
+    async fn consecutive_edits_to_one_file_all_run() {
+        let workdir = tempfile::tempdir().unwrap();
+        let file = workdir.path().join("a.txt");
+        std::fs::write(&file, "one two three\n").unwrap();
+        let edit = |from: &str, to: &str| {
+            Ok(tool_call(
+                "edit_file",
+                serde_json::json!({"path": "a.txt", "old_string": from, "new_string": to}),
+            ))
+        };
+        let context = test_context().await;
+        let session = session_for(&context).await;
+        let provider = Arc::new(ScriptedProvider::new(
+            128_000,
+            vec![
+                Ok(tool_call("read_file", serde_json::json!({"path": "a.txt"}))),
+                edit("one", "1"),
+                edit("two", "2"),
+                edit("three", "3"),
+                Ok(text_reply("Replaced the three words.")),
+            ],
+        ));
+        let mut registry = ToolRegistry::new();
+        registry.register(Arc::new(crate::llm::tools::read::ReadTool));
+        registry.register(Arc::new(crate::llm::tools::edit::EditTool));
+        let service = AgentService::new(provider, context)
+            .with_tool_registry(Arc::new(registry))
+            .with_auto_approve_tools(true)
+            .with_working_directory(workdir.path().to_path_buf());
+
+        let response = service
+            .send_message_with_tools(session, "use digits".to_string(), None)
+            .await
+            .unwrap();
+
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "1 2 3\n");
+        assert_eq!(response.content, "Replaced the three words.");
+    }
+
+    /// `max_silent_rounds` of a profile reaches the sub-agent's loop: a quiet
+    /// one is stopped after 6 rounds by default, and not at all with 0.
+    #[tokio::test]
+    async fn a_profile_sets_how_long_a_sub_agent_may_stay_silent() {
+        use crate::llm::tools::SubAgentLauncher;
+
+        for (configured, expected_requests) in [(None, 7), (Some(0), 9)] {
+            let workdir = tempfile::tempdir().unwrap();
+            let script = (1..=8)
+                .map(|n| {
+                    let path = format!("{n}.rs");
+                    Ok(tool_call("read_file", serde_json::json!({ "path": path })))
+                })
+                .collect();
+            let provider = Arc::new(ScriptedProvider::new(128_000, script));
+            let profiles =
+                crate::llm::agent::profiles::resolve_profiles(&std::collections::HashMap::from([
+                    (
+                        "explorer".to_string(),
+                        crate::config::AgentProfileConfig {
+                            max_silent_rounds: configured,
+                            ..Default::default()
+                        },
+                    ),
+                ]));
+            let service = AgentService::new(provider.clone(), test_context().await)
+                .with_tool_registry(registry_of(&[("read_file", false)]))
+                .with_working_directory(workdir.path().to_path_buf())
+                .with_subagents(1, profiles);
+
+            launcher_for(&service)
+                .run(
+                    task("look around", Some("explorer")),
+                    CancellationToken::new(),
+                )
+                .await;
+
+            assert_eq!(
+                provider.requests().len(),
+                expected_requests,
+                "max_silent_rounds = {configured:?}"
+            );
+        }
     }
 
     /// Without an approval prompt (crustly run without --auto-approve), a

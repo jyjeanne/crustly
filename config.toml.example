@@ -315,6 +315,8 @@ default_model = "qwen2.5-coder-7b-instruct"
 # [subagents.profiles.implementer]
 # model = "qwen2.5-coder:14b"
 # max_rounds = 25
+# max_silent_rounds = 0       # rounds of tool calls without any text before it
+#                             # must answer (default 6; 0 = only max_rounds)
 #
 # [subagents.profiles.tester]  # a new profile
 # tools = ["bash", "read_file", "grep"]
