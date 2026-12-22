@@ -135,6 +135,27 @@ Crustly: [creates comprehensive docs]
 
 ## ✨ What's New
 
+### v0.6.0 — Long-Term Memory, Named Endpoints & Honest Context Budgets
+
+Read "Before You Upgrade" in [CHANGELOG.md](CHANGELOG.md) first: API keys
+stored in the OS keyring are now used, and config files are merged key by key.
+
+- **Long-term memory.** Facts and preferences are remembered across sessions,
+  per project or globally, and recalled before each request. `/remember`,
+  `/forget` and `/memories` in the chat, `crustly memory` on the command line.
+  Secrets are refused, and learning from conversations is off by default.
+- **Named OpenAI-compatible endpoints.** Strata, llama.cpp server, vLLM and
+  others under `[providers.openai_compatible.<name>]`, next to a cloud
+  provider. `crustly openai-compatible list|doctor|metrics` diagnoses them.
+  See the [Strata guide](docs/guides/STRATA_GUIDE.md).
+- **Context budgets that hold.** A request that would leave no room for an
+  answer frees context first, or goes to the fallback provider.
+- **Long replies are no longer cut at 120 seconds**, and local models stream
+  as they write. `Esc` keeps the text already shown.
+- **Claimed edits are checked.** A model that says it changed a file without
+  doing so is sent back once to make the edit or say it did not.
+- **One order for API keys:** environment variable, OS keyring, config file.
+
 ### v0.5.3 — In-Process llama.cpp, GGUF Management & a Local-Model Harness
 
 A third local backend that needs no server, tools to find and manage
