@@ -5002,6 +5002,66 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn slash_init_edits_answers_and_checks() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = app_in_project(dir.path()).await;
+        let command = |app: &App| app.messages.last().unwrap().content.clone();
+        let typed = |text: &'static str| text.chars().map(|c| key(KeyCode::Char(c)));
+
+        assert!(app.try_handle_slash_command("/init --check").await.unwrap());
+        finish_project_job(&mut app).await;
+        assert!(command(&app).contains("stale"), "{}", command(&app));
+
+        let dry = "/init --dry-run --no-llm";
+        assert!(app.try_handle_slash_command(dry).await.unwrap());
+        finish_project_job(&mut app).await;
+        assert_eq!(app.mode, AppMode::ProjectText);
+        app.handle_key_event(key(KeyCode::PageDown)).await.unwrap();
+        app.handle_key_event(key(KeyCode::Up)).await.unwrap();
+        app.handle_key_event(key(KeyCode::Esc)).await.unwrap();
+        assert!(!dir.path().join(".crustly/project.json").exists());
+
+        assert!(app
+            .try_handle_slash_command("/init --no-llm")
+            .await
+            .unwrap());
+        finish_project_job(&mut app).await;
+        // The first row is the build command: a refused edit, then a good one.
+        app.handle_key_event(key(KeyCode::Char('e'))).await.unwrap();
+        for event in typed(" `x`") {
+            app.handle_key_event(event).await.unwrap();
+        }
+        app.handle_key_event(key(KeyCode::Enter)).await.unwrap();
+        let screen = crate::tui::render::tests::render_to_string(&app, 100, 40);
+        assert!(screen.contains("cannot be recorded"), "{screen}");
+        for _ in 0..4 {
+            app.handle_key_event(key(KeyCode::Backspace)).await.unwrap();
+        }
+        for event in typed(" --locked") {
+            app.handle_key_event(event).await.unwrap();
+        }
+        app.handle_key_event(key(KeyCode::Enter)).await.unwrap();
+        // The last row is the open question about releases.
+        for _ in 0..3 {
+            app.handle_key_event(key(KeyCode::PageDown)).await.unwrap();
+        }
+        app.handle_key_event(key(KeyCode::Char('e'))).await.unwrap();
+        for event in typed("make release") {
+            app.handle_key_event(event).await.unwrap();
+        }
+        app.handle_key_event(key(KeyCode::Enter)).await.unwrap();
+        app.handle_key_event(key(KeyCode::Char('w'))).await.unwrap();
+        finish_project_job(&mut app).await;
+        let guide = std::fs::read_to_string(dir.path().join("AGENTS.md")).unwrap();
+        assert!(guide.contains("`cargo build --locked` ○"), "{guide}");
+        assert!(guide.contains("`make release` ○"), "{guide}");
+
+        assert!(app.try_handle_slash_command("/init --check").await.unwrap());
+        finish_project_job(&mut app).await;
+        assert!(command(&app).contains("up to date"), "{}", command(&app));
+    }
+
     #[cfg(feature = "repo-map")]
     #[tokio::test]
     async fn slash_map_is_shown_and_stays_out_of_the_conversation() {
