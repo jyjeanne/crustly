@@ -100,14 +100,26 @@ async fn a_damaged_index_is_rebuilt() {
         .await
         .unwrap();
     let cache = dir.path().join(".crustly/cache");
+    // The connection closes on its own thread, and removes these files then.
+    let open = || {
+        std::fs::read_dir(&cache)
+            .unwrap()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().contains(".db-"))
+    };
+    for _ in 0..200 {
+        if !open() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(!open(), "the index is still open");
     let mut damaged = 0;
     for entry in std::fs::read_dir(&cache).unwrap().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         if name.ends_with(".db") {
             std::fs::write(entry.path(), b"not a database, ".repeat(400)).unwrap();
             damaged += 1;
-        } else if name.contains(".db-") {
-            std::fs::remove_file(entry.path()).unwrap();
         }
     }
     assert_eq!(damaged, 1);

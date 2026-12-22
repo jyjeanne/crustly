@@ -104,6 +104,18 @@ pub fn clean(root: &Path) -> std::io::Result<bool> {
     Ok(existed)
 }
 
+/// [`clean`] after a failed open. Windows cannot delete a file that is still
+/// open, and a dropped connection closes a moment later, on its own thread.
+async fn clean_after_use(root: &Path) -> bool {
+    for _ in 0..20 {
+        if clean(root).is_ok() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    false
+}
+
 async fn connect(root: &Path) -> anyhow::Result<SqlitePool> {
     let path = index_path(root);
     super::write::ensure_private_dir(root, "cache")?;
@@ -156,7 +168,7 @@ impl Index {
                 Ok(pool) => pool,
                 Err(err) => {
                     tracing::debug!("repo map index unusable (attempt {attempt}): {err:#}");
-                    if attempt == 0 && index_path(root).exists() && clean(root).is_ok() {
+                    if attempt == 0 && index_path(root).exists() && clean_after_use(root).await {
                         continue;
                     }
                     break;
@@ -180,7 +192,7 @@ impl Index {
                 Err(err) => {
                     tracing::debug!("repo map index corrupt, rebuilding: {err:#}");
                     pool.close().await;
-                    if clean(root).is_err() {
+                    if !clean_after_use(root).await {
                         break;
                     }
                 }

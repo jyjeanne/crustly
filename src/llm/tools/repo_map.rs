@@ -87,7 +87,7 @@ impl Tool for RepoMapTool {
         let here = &context.working_directory;
         let root = match root::find_root(here, None) {
             Ok(root) => root,
-            Err(_) if root::is_home_or_above(here) => {
+            Err(_) if root::is_too_broad(here) => {
                 return Ok(ToolResult::error(
                     "No map: the working directory is not a project".to_string(),
                 ));
@@ -223,10 +223,12 @@ mod tests {
     #[tokio::test]
     async fn the_home_directory_is_not_indexed() {
         let (_dir, context, tool) = project();
-        // `/` holds every home, and has no project of its own.
-        let context = context.with_working_directory("/".into());
-        let result = tool.execute(json!({}), &context).await.unwrap();
-        assert!(!result.success);
+        // On Windows, `/` is a drive that may not be the one of the home.
+        for broad in [dirs::home_dir().unwrap(), "/".into()] {
+            let context = context.clone().with_working_directory(broad.clone());
+            let result = tool.execute(json!({}), &context).await.unwrap();
+            assert!(!result.success, "{}", broad.display());
+        }
     }
 
     #[tokio::test]
