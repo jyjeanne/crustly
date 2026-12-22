@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 /// A session does not wait longer for its map. The index is still completed
 /// in the background, for the next one.
-const WAIT: Duration = Duration::from_millis(500);
+pub const DEFAULT_WAIT: Duration = Duration::from_millis(500);
 const BUILD_LIMIT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone)]
@@ -22,6 +22,8 @@ pub struct BaseMapOptions {
     /// Upper limit; the window's own limit also applies.
     pub max_tokens: u32,
     pub include_tests: bool,
+    /// How long a session waits for its map ([`DEFAULT_WAIT`]).
+    pub wait: Duration,
 }
 
 pub(super) struct BaseMap {
@@ -81,7 +83,7 @@ impl BaseMap {
                 .map(&request, &StopSignal::within(BUILD_LIMIT))
                 .await
         });
-        match tokio::time::timeout(WAIT, work).await {
+        match tokio::time::timeout(self.options.wait, work).await {
             Ok(Ok(Ok(output))) if !output.symbols.is_empty() => Some(output.text),
             Ok(Ok(Err(err))) => {
                 tracing::debug!("no base map: {err}");

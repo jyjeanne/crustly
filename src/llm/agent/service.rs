@@ -41,7 +41,7 @@ mod run;
 mod subagents;
 mod tool_round;
 
-pub use base_map::BaseMapOptions;
+pub use base_map::{BaseMapOptions, DEFAULT_WAIT};
 
 /// Prefixed to the answer when a response carried no visible text and its
 /// reasoning was surfaced as a fallback (see `final_text_and_thinking`). Makes
@@ -4766,20 +4766,20 @@ mod tests {
             inventory: Default::default(),
             max_tokens: 1024,
             include_tests: false,
+            // Not a matter of how fast this machine is.
+            wait: Duration::from_secs(60),
         };
-        // Filled beforehand: a session waits only half a second for it.
-        crate::project::map::MapService::shared(
-            &std::fs::canonicalize(dir.path()).unwrap(),
-            &options.inventory,
-        )
-        .map(
-            &Default::default(),
-            &crate::project::StopSignal::within(Duration::from_secs(60)),
-        )
-        .await
-        .unwrap();
-
-        for (window, expected) in [(128_000, true), (8_192, false)] {
+        let late = BaseMapOptions {
+            wait: Duration::ZERO,
+            ..options.clone()
+        };
+        // Too small a window, or a map that comes too late: none, and it
+        // does not appear in the middle of the session either.
+        for (window, options, expected) in [
+            (128_000, &options, true),
+            (8_192, &options, false),
+            (128_000, &late, false),
+        ] {
             let provider = Arc::new(ScriptedProvider::new(window, vec![]));
             let agent = AgentService::new(provider.clone(), context.clone())
                 .with_system_prompt("base".to_string())

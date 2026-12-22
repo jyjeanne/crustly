@@ -312,6 +312,7 @@ fn configure_agent_loop(
                     inventory: config.map_inventory(),
                     max_tokens: u32::try_from(config.repo_map.base_max_tokens).unwrap_or(u32::MAX),
                     include_tests: config.repo_map.include_tests,
+                    wait: crate::llm::agent::service::DEFAULT_WAIT,
                 }
             }),
         )
