@@ -135,7 +135,7 @@ Crustly remembers facts and preferences across sessions and repositories. Design
 - Plan mode refuses memory changes.
 
 ##### Configuration
-Every key is optional; defaults are in the README's Long-Term Memory section.
+Every key is optional; defaults are in `docs/guides/MEMORY_GUIDE.md`.
 
 ##### Fixed
 - MCP tools were offered to the model with an empty argument schema: the client read `input_schema` where MCP sends `inputSchema`.
