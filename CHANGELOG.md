@@ -31,6 +31,11 @@ Crustly now remembers facts and preferences across sessions, talks to any number
 - **Building from source needs Rust 1.95.**
 - The database is migrated at first start. Back up the database file first if you may want to go back to 0.5.3.
 
+#### Several Edits to One File
+
+- **A second change to the same file no longer ends the run.** The loop detector compared edits by path only, so two different edits in a row counted as a loop and the second never ran. Only the same edit sent twice in a row is a loop now.
+- **`max_silent_rounds` for sub-agent profiles.** A sub-agent that calls tools for 6 rounds without writing any text is still told to answer; `[subagents.profiles.<name>] max_silent_rounds` changes that limit, and `0` removes it.
+
 #### Current Claude Models
 
 - **The default Anthropic model is `claude-sonnet-5-6`** (was `claude-3-5-sonnet-20240620`, retired by Anthropic). The model list shows current models instead of the Claude 3 family.

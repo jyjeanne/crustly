@@ -538,6 +538,10 @@ pub struct AgentProfileConfig {
     /// Rounds of tool calls before it must answer.
     #[serde(default)]
     pub max_rounds: Option<usize>,
+    /// Consecutive rounds of tool calls without text before it must answer
+    /// (default 6; 0 = no limit but `max_rounds`).
+    #[serde(default)]
+    pub max_silent_rounds: Option<usize>,
     /// Role instructions added to its system prompt.
     #[serde(default)]
     pub instructions: Option<String>,

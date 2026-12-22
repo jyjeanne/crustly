@@ -71,6 +71,7 @@ impl ChildTemplate {
             // No sub-agents of its own.
             .with_allow_sub_agents(false)
             .with_max_tool_iterations(profile.max_rounds)
+            .with_max_silent_rounds(profile.max_silent_rounds)
             .with_tool_profile(self.tool_profile, self.extra_tools.clone())
             .with_mcp_exposure(self.mcp_exposure.clone())
             .with_tool_cache_ttl(self.tool_cache_ttl.clone())

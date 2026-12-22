@@ -165,6 +165,9 @@ pub(crate) fn has_mutating_capability(caps: &[ToolCapability]) -> bool {
 /// here yielded a bare `read_file:`/`edit_file:`/`write_file:` for every normal
 /// call, so two operations on *different* paths shared a signature and the
 /// second was falsely aborted as a loop.
+///
+/// Edits also carry a hash of their other arguments: changing one file in
+/// several steps is ordinary work, and only the same edit again is a loop.
 pub(crate) fn tool_call_signature(name: &str, input: &Value) -> String {
     // First string-valued input under any of `keys`, path-normalized.
     let first_str = |keys: &[&str]| -> Option<String> {
@@ -217,8 +220,9 @@ pub(crate) fn tool_call_signature(name: &str, input: &Value) -> String {
         ),
         "write_file" | "edit_file" => {
             format!(
-                "{name}:{}",
-                first_str(&["path", "file_path"]).unwrap_or_default()
+                "{name}:{}#{:016x}",
+                first_str(&["path", "file_path"]).unwrap_or_default(),
+                hash_arguments(input, &["path", "file_path"])
             )
         }
 
@@ -231,36 +235,73 @@ pub(crate) fn tool_call_signature(name: &str, input: &Value) -> String {
 
         // Other tools: name plus an input hash, so different calls to the same
         // tool never share a signature.
-        _ => {
-            use std::collections::hash_map::DefaultHasher;
-            use std::hash::{Hash, Hasher};
-            let mut h = DefaultHasher::new();
-            input.to_string().hash(&mut h);
-            format!("{name}:{:016x}", h.finish())
-        }
+        _ => format!("{name}:{:016x}", hash_arguments(input, &[])),
     }
 }
 
+/// Hash of a call's arguments except those named in `skip`. The order the
+/// model wrote them in does not matter.
+fn hash_arguments(input: &Value, skip: &[&str]) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    match input.as_object() {
+        Some(arguments) => {
+            let mut arguments: Vec<_> = arguments
+                .iter()
+                .filter(|(key, _)| !skip.contains(&key.as_str()))
+                .collect();
+            arguments.sort_by_key(|(key, _)| *key);
+            for (key, value) in arguments {
+                key.hash(&mut h);
+                value.to_string().hash(&mut h);
+            }
+        }
+        None => input.to_string().hash(&mut h),
+    }
+    h.finish()
+}
+
 /// Consecutive tool-calling rounds with nothing said to the user before the
-/// loop forces an answer.
-const MAX_SILENT_TOOL_CALLS: usize = 6;
+/// loop forces an answer, unless a sub-agent profile sets its own limit
+/// (`max_silent_rounds`).
+pub const DEFAULT_MAX_SILENT_ROUNDS: usize = 6;
 
 /// Recent round signatures kept for repeat detection.
 const LOOP_HISTORY: usize = 15;
 
 /// Stops a model that is stuck: one repeating the same call, or one that
 /// keeps calling tools without ever answering.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct LoopGuard {
     recent: Vec<String>,
     /// Consecutive tool-calling rounds in which the model said nothing to
     /// the user. Reset by any round that produces text.
     silent: usize,
+    /// Silent rounds allowed; `None` = no limit.
+    max_silent: Option<usize>,
+}
+
+impl Default for LoopGuard {
+    fn default() -> Self {
+        Self {
+            recent: Vec::new(),
+            silent: 0,
+            max_silent: Some(DEFAULT_MAX_SILENT_ROUNDS),
+        }
+    }
 }
 
 impl LoopGuard {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Allow `max` consecutive silent rounds; `None` leaves only the cap on
+    /// rounds ([`Limits`]) and the repeated-call check.
+    pub fn with_max_silent_rounds(mut self, max: Option<usize>) -> Self {
+        self.max_silent = max;
+        self
     }
 }
 
@@ -298,7 +339,7 @@ impl RoundMiddleware for LoopGuard {
         } else if !all_plan_calls {
             self.silent += 1;
         }
-        let drifting = self.silent >= MAX_SILENT_TOOL_CALLS;
+        let drifting = self.max_silent.is_some_and(|max| self.silent >= max);
         if drifting {
             tracing::warn!(
                 "⚠️ {} consecutive tool calls with no answer to the user (last: '{}'). \
@@ -809,6 +850,83 @@ mod tests {
         );
         assert!(matches!(
             guard.on_tool_calls(&state(2, &calls, true)),
+            Decision::Finish { .. }
+        ));
+    }
+
+    /// Regression: the signature of an edit was its path alone, so a second
+    /// change to the same file ended the run as a loop.
+    #[test]
+    fn loop_guard_allows_several_different_edits_to_one_file() {
+        for (tool, key) in [("edit_file", "new_string"), ("write_file", "content")] {
+            let mut guard = LoopGuard::new();
+            for round in 1..=5 {
+                let calls = [call(
+                    tool,
+                    json!({"path": "a.rs", key: format!("version {round}")}),
+                    vec![ToolCapability::WriteFiles],
+                )];
+                assert_eq!(
+                    guard.on_tool_calls(&state(round, &calls, true)),
+                    Decision::Continue,
+                    "{tool}, round {round}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn loop_guard_still_stops_the_same_edit_sent_twice() {
+        let edit = |input| [call("edit_file", input, vec![ToolCapability::WriteFiles])];
+        let mut guard = LoopGuard::new();
+        let first = edit(json!({"path": "a.rs", "old_string": "x", "new_string": "y"}));
+        // The same edit, with the path alias and another argument order.
+        let again = edit(json!({"new_string": "y", "old_string": "x", "file_path": "a.rs"}));
+        assert_eq!(
+            guard.on_tool_calls(&state(1, &first, true)),
+            Decision::Continue
+        );
+        assert!(matches!(
+            guard.on_tool_calls(&state(2, &again, true)),
+            Decision::Finish { .. }
+        ));
+    }
+
+    /// The round, up to 20, at which `guard` stops a silent model that reads
+    /// a different file every time.
+    fn silent_reads_stop_at(mut guard: LoopGuard) -> Option<usize> {
+        (1..=20).find(|&round| {
+            let calls = [call(
+                "read_file",
+                json!({"path": format!("{round}.rs")}),
+                vec![ToolCapability::ReadFiles],
+            )];
+            guard.on_tool_calls(&state(round, &calls, false)) != Decision::Continue
+        })
+    }
+
+    #[test]
+    fn the_silent_round_limit_can_be_changed_or_removed() {
+        let guard = |max| LoopGuard::new().with_max_silent_rounds(max);
+        assert_eq!(silent_reads_stop_at(LoopGuard::new()), Some(6), "default");
+        assert_eq!(silent_reads_stop_at(guard(Some(9))), Some(9));
+        assert_eq!(silent_reads_stop_at(guard(None)), None);
+    }
+
+    #[test]
+    fn a_repeated_call_is_stopped_without_a_silent_round_limit() {
+        let mut guard = LoopGuard::new().with_max_silent_rounds(None);
+        let calls = [call(
+            "bash",
+            json!({"command": "make"}),
+            vec![ToolCapability::ExecuteShell],
+        )];
+        assert_eq!(
+            guard.on_tool_calls(&state(1, &calls, false)),
+            Decision::Continue
+        );
+        assert!(matches!(
+            guard.on_tool_calls(&state(2, &calls, false)),
             Decision::Finish { .. }
         ));
     }
