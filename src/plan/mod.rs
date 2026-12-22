@@ -92,7 +92,7 @@ pub struct PlannedFile {
 }
 
 /// What an Architect / Editor proposal has besides the plan itself.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ArchitectMeta {
     /// The user's request, word for word.
     pub request: String,

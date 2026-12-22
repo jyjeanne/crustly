@@ -3,6 +3,7 @@
 //! Provides an interactive terminal interface for the AI assistant using Ratatui.
 
 pub mod app;
+pub mod architect;
 pub mod error;
 pub mod events;
 pub mod llama_cpp_download;

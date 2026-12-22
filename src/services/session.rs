@@ -17,6 +17,15 @@ pub struct SessionService {
     context: ServiceContext,
 }
 
+/// Whether a session holds an agent's work for another session: a sub-agent's
+/// or a role's of `/architect`. Nobody chatted in it.
+fn is_agents_own(session: &Session) -> bool {
+    let title = session.title.as_deref().unwrap_or_default();
+    ["sub-agent: ", "architect: ", "editor: "]
+        .iter()
+        .any(|prefix| title.starts_with(prefix))
+}
+
 impl SessionService {
     /// Create a new session service
     pub fn new(context: ServiceContext) -> Self {
@@ -151,15 +160,25 @@ impl SessionService {
 
     /// Get the most recent active session
     pub async fn get_most_recent_session(&self) -> Result<Option<Session>> {
+        const PAGE: usize = 50;
         let repo = SessionRepository::new(self.context.pool());
-        let options = SessionListOptions {
-            include_archived: false,
-            limit: Some(1),
-            offset: 0,
-        };
-
-        let sessions = repo.list(options).await?;
-        Ok(sessions.into_iter().next())
+        let mut offset = 0;
+        loop {
+            let options = SessionListOptions {
+                include_archived: false,
+                limit: Some(PAGE),
+                offset,
+            };
+            let sessions = repo.list(options).await?;
+            let last_page = sessions.len() < PAGE;
+            if let Some(session) = sessions.into_iter().find(|s| !is_agents_own(s)) {
+                return Ok(Some(session));
+            }
+            if last_page {
+                return Ok(None);
+            }
+            offset += PAGE;
+        }
     }
 
     /// Count total sessions (excluding archived)

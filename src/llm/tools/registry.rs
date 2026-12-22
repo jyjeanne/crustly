@@ -50,6 +50,7 @@ pub(crate) fn preview_input(input: &Value) -> String {
 }
 
 /// Registry of available tools
+#[derive(Clone)]
 pub struct ToolRegistry {
     tools: HashMap<String, Arc<dyn Tool>>,
     policy: Option<Arc<dyn crate::llm::tools::sandbox::PermissionPolicy>>,

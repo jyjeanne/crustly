@@ -37,6 +37,7 @@ pub mod plan_tool;
 pub mod repo_map;
 pub mod save_memory;
 pub mod search_memory;
+pub mod submit_proposal;
 pub mod task;
 
 // Tool implementations - Phase 4: Claw Code parity
