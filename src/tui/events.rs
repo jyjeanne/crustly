@@ -69,6 +69,9 @@ pub enum TuiEvent {
     /// Download dialog's suggestion list.
     OllamaModelsListed(Vec<String>),
 
+    /// `/init` or `/map` finished its background work.
+    ProjectResult(super::project::Delivery),
+
     /// Progress update for an in-flight Ollama model pull.
     OllamaPullProgress(super::ollama_download::ModelPullProgress),
 
@@ -208,6 +211,10 @@ pub enum AppMode {
     /// `/skills` slash command - lists every discoverable skill (project-
     /// local and user-global).
     Skills,
+    /// Review of `/init`.
+    ProjectInit,
+    /// Read-only text of `/map` and of `/init --dry-run`.
+    ProjectText,
     /// `/mcp` slash command - lists configured MCP servers and their
     /// connection status.
     Mcp,

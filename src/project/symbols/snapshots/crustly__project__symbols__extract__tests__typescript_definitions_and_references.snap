@@ -1,0 +1,15 @@
+---
+source: src/project/symbols/extract.rs
+expression: "outline(\"src/user.ts\", source)"
+---
+Repo | trait | public | interface Repo<T>
+Repo.find | method | public | find(id: string): Promise<T>
+UserRepo | type | public | abstract class UserRepo extends Base implements Repo<User>
+UserRepo.constructor | method | public | constructor(private store: Store, token = …)
+UserRepo.find | method | public | async find(id: string): Promise<User>
+UserRepo.load | method | private | private load(id: string)
+UserRepo.#hidden | method | private | #hidden()
+Id | type | public | type Id = … | number
+useUser | function | public | const useUser = async (id: Id, retries = …): Promise<User>
+internal | function | private | function internal()
+listed | function | public | function listed()

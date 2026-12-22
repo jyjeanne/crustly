@@ -50,7 +50,7 @@ pub fn builtin_profiles() -> BTreeMap<String, AgentProfile> {
         "explorer".to_string(),
         AgentProfile {
             model: None,
-            tools: names(&["read_file", "grep", "glob", "ls"]),
+            tools: names(&["read_file", "grep", "glob", "ls", "repo_map"]),
             read_only: true,
             max_rounds: 12,
             instructions: "You are an explorer sub-agent. Find what the task asks for with your \
@@ -85,7 +85,7 @@ pub fn builtin_profiles() -> BTreeMap<String, AgentProfile> {
         "reviewer".to_string(),
         AgentProfile {
             model: None,
-            tools: names(&["read_file", "grep", "glob", "ls", "bash"]),
+            tools: names(&["read_file", "grep", "glob", "ls", "repo_map", "bash"]),
             read_only: true,
             max_rounds: 12,
             instructions: "You are a reviewer sub-agent. Read the code the task points at (use \

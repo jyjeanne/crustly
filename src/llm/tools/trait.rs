@@ -127,6 +127,10 @@ pub struct ToolExecutionContext {
     /// is visible to the next (see `AgentService`).
     pub file_read_cache: Arc<FileReadCache>,
 
+    /// Context window of the model that called the tool, in tokens, for
+    /// tools that size their output to it.
+    pub context_window: Option<u32>,
+
     /// Cancelled when the user cancels the request this call belongs to.
     /// Long-running tools (sub-agents) stop with it.
     pub cancel: CancellationToken,
@@ -144,6 +148,7 @@ impl ToolExecutionContext {
             read_only_mode: false,
             sub_agent_launcher: None,
             file_read_cache: Arc::new(FileReadCache::new()),
+            context_window: None,
             cancel: CancellationToken::new(),
         }
     }
@@ -151,6 +156,12 @@ impl ToolExecutionContext {
     /// Tie this context to the cancellation of the request it belongs to.
     pub fn with_cancel(mut self, cancel: CancellationToken) -> Self {
         self.cancel = cancel;
+        self
+    }
+
+    /// Set the calling model's context window
+    pub fn with_context_window(mut self, tokens: u32) -> Self {
+        self.context_window = Some(tokens);
         self
     }
 

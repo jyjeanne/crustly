@@ -10,6 +10,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 mkdir -p docs/architecture
 
+scripts/check-project-layering.sh || true
+
 if ! command -v cargo-machete >/dev/null 2>&1; then
   echo "[validate] cargo-machete not found - install with: cargo install cargo-machete" >&2
   exit 1

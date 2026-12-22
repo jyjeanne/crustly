@@ -1,0 +1,29 @@
+---
+source: src/project/block.rs
+expression: text
+---
+## Project guide
+
+Rust project: Terminal AI assistant. *(Cargo.toml)*
+
+### Commands
+- Build: `cargo build` ●
+- Test: `cargo test --features x` ●
+
+### Components
+- `src/module_0`: Type0. Runs agent rounds ⚠
+- `src/module_1`: Type1
+- `src/module_2`: Type2
+- `src/module_3`: Type3
+- `src/module_4`: Type4
+- `src/module_5`: Type5
+- `src/module_6`: Type6
+- `src/module_7`: Type7
+- `src/module_8`: Type8
+- `src/module_9`: Type9
+- `src/module_10`: Type10
+
+### Conventions
+- Formatting: rustfmt
+
+Marks: ✔ run, ● declared, ○ documented, ~ usual, ⚠ model-written, check first.

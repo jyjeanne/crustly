@@ -17,6 +17,7 @@ cargo run -- -d                     # debug logging to .crustly/logs/ (silent ot
 cargo run -- run "What is Rust?"    # one-shot, non-interactive
 cargo run -- init                   # write a default config
 cargo run -- db init | db stats
+cargo run -- project init --dry-run --no-llm   # project profile; also `project map|status|clean`
 cargo run -- memory status          # long-term memory; `memory --help` lists the rest
 ```
 
@@ -58,6 +59,14 @@ Each provider converts `ContentBlock`s to its own wire format (`openai.rs`, `oll
 - **Long-term memory** (`src/memory/`; design in `docs/improve-memory.md`, ADR 0006): `MemoryStore` (`memory/mod.rs`) is the API. `save` applies the write rules (validation, secret scan, de-duplication by content hash, reinforcement, `replaces`); `recall` builds a per-request block (FTS5 bm25, plus embedding similarity when `[memory.embeddings]` is set; budget `min(recall_max_tokens, window / 16)`) that is sent with the message and never stored in the conversation. Around it: `semantic.rs`/`embed.rs` (embeddings and their background worker), `extraction.rs` (learning memories from conversations, off by default), `consolidate.rs`, `paths.rs` (path-scoped memories appended to tool results), `anchors.rs`/`code_knowledge.rs` (memories anchored to code through okf-mcp from okf-rs 0.8.0 or newer, optional), `transfer.rs` (export/import). SQL is in `src/db/repository/memory.rs`.
 - Memory must never fail a request: on the request path, memory errors are logged and the request carries on without it.
 - Entry points: the `save_memory`, `search_memory` and `forget_memory` tools, `crustly memory ...`, and the TUI commands `/remember`, `/forget`, `/memory`, `/memories`.
+
+### Project profile and repo map
+
+`src/project/` (design in `docs/project-intelligence.md`, ADR 0009) must not use `crate::llm::provider` (`scripts/check-project-layering.sh`); the only model call, component descriptions, is in `llm/agent/project_annotator.rs`.
+
+- **`/init`** (`cli/project.rs`, `tui/project.rs`): `init::prepare` lists files (`inventory.rs`), reads manifests, task files and workflows (`manifest/`, `workflow.rs`, `discovery.rs`) and gives a `Plan` to review; `Plan::commit` writes `.crustly/project.json` (`profile.rs`) and a hashed block in `AGENTS.md` (`block.rs`) atomically with backups (`write.rs`). `check.rs` is `--check`.
+- **Repo map** (feature `repo-map`, default): `symbols/` extracts definitions and references with tree-sitter, `index.rs` caches them in `.crustly/cache/`, `map/` ranks and renders within a token budget. Used by `/map`, the `repo_map` tool and, when `[repo_map] in_prompt` is set, `service/base_map.rs`, which freezes the text for the session so the prompt prefix stays cached.
+- Repository text (READMEs, names, values) is untrusted: it goes through `text_filter.rs` before any prompt or `AGENTS.md`. Output must be deterministic.
 
 ### Other subsystems
 

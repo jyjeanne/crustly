@@ -1,0 +1,13 @@
+---
+source: src/project/symbols/extract.rs
+expression: "outline(\"src/main/java/com/example/UserService.java\", source)"
+---
+UserService | type | public | class UserService extends Base implements Api
+UserService.UserService | method | public | UserService(Store store)
+UserService.find | method | public | List<User> find(String id) throws IOException
+UserService.hidden | method | private | private void hidden()
+Inner | type | public | static class Inner
+Inner.go | method | public | void go()
+Api | trait | public | interface Api
+Api.find | method | public | List<User> find(String id)
+Point | type | public | record Point(int x, int y)

@@ -1,0 +1,9 @@
+---
+source: src/project/symbols/extract.rs
+expression: "outline(\"app/service.py\", source)"
+---
+Service | type | public | class Service(Base)
+Service.name | method | public | def name(self) -> str
+Service._load | method | private | def _load(self, password=…, retries: int = …)
+Service.__init__ | method | public | def __init__(self)
+connect | function | public | def connect(url: str, *, timeout=…) -> Store

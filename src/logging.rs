@@ -129,7 +129,7 @@ fn init_debug_logging(config: LogConfig) -> Result<LoggerGuard, Box<dyn std::err
     if !gitignore_path.exists() {
         std::fs::write(
             &gitignore_path,
-            "# Ignore all Crustly runtime files\n*\n!.gitignore\n",
+            "# Ignore all Crustly runtime files\n*\n!.gitignore\n!project.json\n",
         )
         .ok();
     }

@@ -34,6 +34,7 @@ pub mod context;
 pub mod forget_memory;
 pub mod http;
 pub mod plan_tool;
+pub mod repo_map;
 pub mod save_memory;
 pub mod search_memory;
 pub mod task;

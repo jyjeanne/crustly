@@ -17,7 +17,7 @@
 //! mutating tools operate on binary content), and no config-level opt-out
 //! - if that turns out to be needed in practice, it can be added later.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
@@ -60,6 +60,8 @@ pub enum ReadGate {
 #[derive(Debug, Default)]
 pub struct FileReadCache {
     entries: Mutex<HashMap<PathBuf, FileFingerprint>>,
+    /// The paths among them that this session wrote.
+    edited: Mutex<HashSet<PathBuf>>,
 }
 
 impl FileReadCache {
@@ -78,6 +80,28 @@ impl FileReadCache {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(path.to_path_buf(), fingerprint);
+    }
+
+    /// [`Self::record`] for a file this session just wrote.
+    pub fn record_edit(&self, path: &Path, fingerprint: FileFingerprint) {
+        self.record(path, fingerprint);
+        self.edited
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(path.to_path_buf());
+    }
+
+    /// Every path seen, and whether this session edited it. The repo map
+    /// ranks around them.
+    pub fn paths(&self) -> Vec<(PathBuf, bool)> {
+        let edited = self.edited.lock().unwrap_or_else(|e| e.into_inner());
+        let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        let mut paths: Vec<_> = entries
+            .keys()
+            .map(|path| (path.clone(), edited.contains(path)))
+            .collect();
+        paths.sort();
+        paths
     }
 
     /// Check whether a mutating tool may proceed against `path`, given its

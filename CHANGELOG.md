@@ -5,6 +5,19 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
+### Unreleased — Project Guide & Repo Map
+
+- **`/init` and `crustly project init`** find how a project is built, tested and organised, from its manifests, task files and CI workflows. After a review, they write `.crustly/project.json` and one marked block in `AGENTS.md`; the rest of the file is not touched. Every fact has its source and how sure it is. `--check` tells CI when they are stale, `--no-llm` makes no model call. `crustly init` still writes the user configuration.
+- **`/map`, `crustly project map` and the `repo_map` tool** give a ranked outline of the code (Rust, Python, TypeScript/JavaScript, Java, Go) within a token budget, around the files or names given. Computed locally, without a model.
+- `crustly project status` and `crustly project clean` show and delete the index.
+- New `[project_init]` and `[repo_map]` sections. A repository's own configuration can only make them stricter.
+- Started in a subdirectory without notes, Crustly now reads those at the repository root.
+- Building from source compiles tree-sitter grammars (C). `--no-default-features` leaves them out.
+
+See the [guide](docs/guides/PROJECT_GUIDE.md).
+
+---
+
 ### v0.6.0 — Long-Term Memory, Named Endpoints & Honest Context Budgets
 
 Crustly now remembers facts and preferences across sessions, talks to any number of named OpenAI-compatible servers next to a cloud provider, and keeps requests inside the context window instead of sending ones that cannot be answered.

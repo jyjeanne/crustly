@@ -139,6 +139,9 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      - name: Check that src/project does not use the LLM providers
+        run: scripts/check-project-layering.sh
+
   build:
     name: Build
     runs-on: ${{ matrix.os }}

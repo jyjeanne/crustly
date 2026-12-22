@@ -1,0 +1,17 @@
+---
+source: src/project/symbols/extract.rs
+expression: "outline(\"src/a.rs\",\nr#\"\nuse std::fmt;\n/// Docs.\n#[derive(Debug)]\npub struct Store<T: Clone> { secret: T }\nstruct Unit(u8);\npub enum Kind { A, B }\npub type Result<T> = std::result::Result<T, Error>;\npub(crate) trait Tool: Send + Sync {\n    /// Docs.\n    async fn run(&self, input: &str) -> Result<()>;\n}\nimpl<T: Clone> Store<T> {\n    pub const fn new(\n        value: T, // why\n        n: [u8; 32],\n    ) -> Self { fn nested() {} Self { secret: value } }\n    unsafe fn hidden(&self) {}\n}\nimpl<T: Clone> fmt::Display for Store<T> {\n    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { Ok(()) }\n}\nmacro_rules! check { ($x:expr) => { $x } }\nfn free() {}\n#[cfg(test)]\nmod tests { fn helper() {} #[test] fn works() {} }\n\"#)"
+---
+Store | type | public | struct Store<T: Clone>
+Unit | type | private | struct Unit
+Kind | type | public | enum Kind
+Result | type | public | type Result<T> = std::result::Result<T, Error>
+Tool | trait | public | pub(crate) trait Tool: Send + Sync
+Tool.run | method | public | async fn run(&self, input: &str) -> Result<()>
+Store.new | method | public | const fn new(value: T, n: [u8; 32]) -> Self
+Store.hidden | method | private | unsafe fn hidden(&self)
+Store.fmt | method | public | fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result
+check | macro | public | macro_rules! check
+free | function | private | fn free()
+helper | function | private test | fn helper()
+works | function | private test | fn works()

@@ -205,6 +205,11 @@ pub(crate) fn tool_call_signature(name: &str, input: &Value) -> String {
             format!("grep:{pattern}:{path}")
         }
 
+        "repo_map" => format!(
+            "repo_map:{}",
+            input.get("focus").map(Value::to_string).unwrap_or_default()
+        ),
+
         // Path-based tools: canonical key `path`, alias `file_path`.
         "read_file" => format!(
             "read_file:{}",
