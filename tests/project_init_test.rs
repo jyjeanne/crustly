@@ -628,25 +628,25 @@ async fn describe_and_write(repo: &Repo, model: &Arc<Describer>) -> Vec<String> 
 #[tokio::test]
 async fn descriptions_are_asked_once_whatever_the_model() {
     let password = format!("hunter{}xyzzy", 2);
-    let repo = Repo::rust(&[
+    let connection = format!("def connect(password=\"{password}\"):\n    pass\n");
+    let files = [
         ("src/store/disk.rs", "pub struct Disk;\n"),
-        (
-            "src/store/conn.py",
-            &format!("def connect(password=\"{password}\"):\n    pass\n"),
-        ),
-    ]);
+        ("src/store/conn.py", connection.as_str()),
+    ];
+    let repo = Repo::rust(&files);
     let first = Describer::new("one");
     describe_and_write(&repo, &first).await;
     assert_eq!(first.calls.load(Ordering::SeqCst), 1);
     assert!(!first.seen.lock().unwrap().contains(&password));
     assert!(repo.read("AGENTS.md").contains("says one"));
 
-    let cache = repo.root().join(".crustly/cache");
-    if cache.exists() {
-        std::fs::remove_dir_all(cache).unwrap();
+    // A colleague's clone: the committed files, no cache, another model.
+    let clone = Repo::rust(&files);
+    for file in ["AGENTS.md", ".crustly/project.json", ".crustly/.gitignore"] {
+        clone.write(file, &repo.read(file));
     }
     let second = Describer::new("two");
-    let written = describe_and_write(&repo, &second).await;
+    let written = describe_and_write(&clone, &second).await;
     assert_eq!(second.calls.load(Ordering::SeqCst), 0);
     assert!(written.is_empty(), "{written:?}");
 }
