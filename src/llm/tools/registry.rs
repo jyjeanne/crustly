@@ -22,7 +22,25 @@ const INPUT_PREVIEW_CHARS: usize = 300;
 ///
 /// Truncation is on `char` boundaries, never bytes - a cut through the middle of a
 /// multi-byte character would panic on a path or prompt containing non-ASCII.
-fn preview_input(input: &Value) -> String {
+/// File contents are not logged, only their size.
+pub(crate) fn preview_input(input: &Value) -> String {
+    const CONTENTS: &[&str] = &[
+        "content",
+        "old_text",
+        "new_text",
+        "old_string",
+        "new_string",
+        "text",
+        "patch",
+        "replacement",
+        "new_source",
+    ];
+    let mut input = input.clone();
+    for (key, value) in input.as_object_mut().into_iter().flatten() {
+        if let Some(text) = value.as_str().filter(|_| CONTENTS.contains(&key.as_str())) {
+            *value = Value::String(format!("<{} bytes>", text.len()));
+        }
+    }
     let rendered = input.to_string();
     if rendered.chars().count() <= INPUT_PREVIEW_CHARS {
         return rendered;
@@ -73,19 +91,28 @@ impl ToolRegistry {
         )
     }
 
-    /// Whether the policy denies this exact call. Resolves `name` through the
+    /// Why the policy denies this call, or `None`. Paths are also checked
+    /// resolved against `root`: a `deny_paths` rule holds however the model
+    /// spells the path (relative, through `..` or a symlink). Resolves `name` through the
     /// alias table first, same as [`Self::is_trusted`] and `execute()`.
     ///
     /// Lets callers that can answer a call without running the tool - the
     /// agent's read-result cache - still honour a `deny_tools`/`deny_paths`
     /// rule instead of serving a result the policy would have refused.
-    pub fn is_denied(&self, name: &str, input: &serde_json::Value) -> bool {
-        use crate::llm::tools::sandbox::PolicyDecision;
+    pub fn denial(
+        &self,
+        name: &str,
+        input: &serde_json::Value,
+        root: &std::path::Path,
+    ) -> Option<String> {
+        use crate::llm::tools::sandbox::{other_spellings, PolicyDecision};
+        let policy = self.policy.as_ref()?;
         let canonical = self.canonical_name(name);
-        matches!(
-            self.policy.as_ref().map(|p| p.evaluate(canonical, input)),
-            Some(PolicyDecision::Deny(_))
-        )
+        let denied = |input: &Value| match policy.evaluate(canonical, input) {
+            PolicyDecision::Deny(reason) => Some(reason),
+            PolicyDecision::Allow | PolicyDecision::Trusted => None,
+        };
+        denied(input).or_else(|| other_spellings(input, root).iter().find_map(denied))
     }
 
     /// The registered name `name` resolves to (see [`Self::canonical_name`]),
@@ -178,17 +205,10 @@ impl ToolRegistry {
         tool.validate_input(&input)?;
 
         // Check permission policy
-        let mut trusted = false;
-        if let Some(ref policy) = self.policy {
-            use crate::llm::tools::sandbox::PolicyDecision;
-            match policy.evaluate(canonical, &input) {
-                PolicyDecision::Allow => {}
-                PolicyDecision::Trusted => trusted = true,
-                PolicyDecision::Deny(reason) => {
-                    return Err(ToolError::PermissionDenied(reason));
-                }
-            }
+        if let Some(reason) = self.denial(canonical, &input, &context.working_directory) {
+            return Err(ToolError::PermissionDenied(reason));
         }
+        let trusted = self.is_trusted(canonical, &input);
 
         // Check if approval is required. A policy that explicitly vouched for
         // these inputs stands in for the user's approval, so an allowlisted
@@ -221,13 +241,18 @@ impl ToolRegistry {
             // wrong thing (e.g. a listing of the wrong directory), the failure is
             // invisible from the log without it, and the model's confused reply
             // is the only symptom.
+            // What a file contains stays out of the log.
             const PREVIEW: usize = 400;
-            let preview: String = result.output.chars().take(PREVIEW).collect();
+            let preview: String = if matches!(canonical, "read_file" | "grep") {
+                format!("{} bytes", result.output.len())
+            } else {
+                result.output.chars().take(PREVIEW).collect()
+            };
             tracing::info!(
                 "Tool '{}' executed successfully -> {}{}",
                 canonical,
                 preview,
-                if result.output.chars().count() > PREVIEW {
+                if preview.chars().count() == PREVIEW {
                     " …[truncated]"
                 } else {
                     ""
@@ -307,8 +332,7 @@ mod tests {
 
     #[test]
     fn preview_input_truncates_a_large_payload() {
-        // e.g. a write_file carrying a whole file body.
-        let input = serde_json::json!({ "content": "x".repeat(5_000) });
+        let input = serde_json::json!({ "prompt": "x".repeat(5_000) });
         let preview = preview_input(&input);
         assert!(preview.ends_with(" …[truncated]"), "got: {preview}");
         assert!(
@@ -316,6 +340,16 @@ mod tests {
             "preview should be bounded, got {} chars",
             preview.chars().count(),
         );
+    }
+
+    /// File contents stay out of the log.
+    #[test]
+    fn preview_input_replaces_file_contents_with_their_size() {
+        let input = serde_json::json!({ "path": "a.rs", "content": "let key = 1;" });
+        let preview = preview_input(&input);
+        assert!(preview.contains("a.rs"), "{preview}");
+        assert!(preview.contains("<12 bytes>"), "{preview}");
+        assert!(!preview.contains("let key"), "{preview}");
     }
 
     /// Truncating by byte index would panic mid-character. Tool inputs carry paths
@@ -568,7 +602,7 @@ mod tests {
     }
 
     #[test]
-    fn is_denied_follows_the_policy_through_aliases() {
+    fn denial_follows_the_policy_through_aliases() {
         use crate::llm::tools::sandbox::DenyToolRule;
 
         let mut registry = ToolRegistry::new();
@@ -582,16 +616,44 @@ mod tests {
         }));
         registry.set_policy(Arc::new(DenyToolRule::new("bash")));
 
+        let root = std::path::Path::new(".");
         let input = serde_json::json!({ "message": "test" });
-        assert!(registry.is_denied("bash", &input));
-        assert!(registry.is_denied("shell", &input));
-        assert!(!registry.is_denied("read_file", &input));
+        assert!(registry.denial("bash", &input, root).is_some());
+        assert!(registry.denial("shell", &input, root).is_some());
+        assert!(registry.denial("read_file", &input, root).is_none());
+    }
+
+    /// A `deny_paths` rule holds however the path is spelled, and whichever
+    /// way the rule is.
+    #[test]
+    fn denied_paths_are_recognised_in_every_spelling() {
+        use crate::llm::tools::sandbox::DenyPathPrefixRule;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("private")).unwrap();
+        let absolute = root.join("private").display().to_string();
+        for rule in [absolute.as_str(), "private"] {
+            let mut registry = ToolRegistry::new();
+            registry.set_policy(Arc::new(DenyPathPrefixRule::new(rule)));
+            let denied = |path: &str| {
+                let input = serde_json::json!({ "file_path": path });
+                registry.denial("write_file", &input, &root).is_some()
+            };
+            for path in ["private/a", "./private/a", "src/../private/a"] {
+                assert!(denied(path), "{path} with the rule {rule}");
+            }
+            assert!(denied(&format!("{absolute}/a")), "rule {rule}");
+            assert!(!denied("public/a"));
+        }
     }
 
     #[test]
-    fn is_denied_is_false_without_a_policy() {
+    fn nothing_is_denied_without_a_policy() {
         let registry = ToolRegistry::new();
-        assert!(!registry.is_denied("bash", &serde_json::json!({})));
+        assert!(registry
+            .denial("bash", &serde_json::json!({}), std::path::Path::new("."))
+            .is_none());
     }
 
     #[tokio::test]

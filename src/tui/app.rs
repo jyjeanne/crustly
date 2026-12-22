@@ -6,7 +6,11 @@ use super::events::{AppMode, EventHandler, ToolApprovalRequest, ToolApprovalResp
 use super::prompt_analyzer::PromptAnalyzer;
 use crate::config::PlanExecMode;
 use crate::db::models::{Message, Session};
+use crate::llm::agent::authorization::{EditScope, RunAuthority};
+use crate::llm::agent::outcome::{judge, FileSnapshot};
+use crate::llm::agent::proposal::content_hash;
 use crate::llm::agent::AgentService;
+use crate::llm::agent::RequestOptions;
 use crate::plan::PlanDocument;
 use crate::services::{MessageService, PlanService, ServiceContext, SessionService};
 use anyhow::Result;
@@ -185,6 +189,10 @@ pub struct App {
     pub plan_scroll_offset: usize,
     pub selected_task_index: Option<usize>,
     pub executing_plan: bool,
+    /// What the user approved with Ctrl+A, while that plan runs.
+    plan_scope: Option<Arc<EditScope>>,
+    /// The running task's files as they were before it.
+    task_files: FileSnapshot,
 
     // File picker state
     pub file_picker_files: Vec<std::path::PathBuf>,
@@ -456,6 +464,8 @@ impl App {
             plan_scroll_offset: 0,
             selected_task_index: None,
             executing_plan: false,
+            plan_scope: None,
+            task_files: FileSnapshot::default(),
             file_picker_files: Vec::new(),
             file_picker_selected: 0,
             file_picker_scroll_offset: 0,
@@ -810,7 +820,33 @@ impl App {
         // Load sessions list
         self.load_sessions().await?;
 
+        // Printed at startup too, but the TUI covers that.
+        if !self.config.ignored_keys.is_empty() {
+            let keys = self.config.ignored_keys.join("\n");
+            self.say(format!(
+                "⚠️ Settings of this repository not applied:\n{keys}"
+            ));
+        }
+
         Ok(())
+    }
+
+    /// Add a system message to the transcript.
+    pub(super) fn say(&mut self, content: impl Into<String>) {
+        self.messages.push(DisplayMessage {
+            id: Uuid::new_v4(),
+            role: "system".to_string(),
+            content: content.into(),
+            thinking_text: None,
+            thinking_expanded: false,
+            timestamp: chrono::Utc::now(),
+            token_count: None,
+            cost: None,
+            provider_name: None,
+            perf_metrics: None,
+            tokens_per_second: None,
+        });
+        self.scroll_offset = 0;
     }
 
     /// Get event handler
@@ -2199,15 +2235,33 @@ impl App {
         // Ctrl+A - Approve plan
         if event.code == KeyCode::Char('a') && event.modifiers.contains(KeyModifiers::CONTROL) {
             tracing::info!("✅ Ctrl+A pressed - Approving plan");
+            if self.executing_plan {
+                return Ok(());
+            }
             if let Some(plan) = &mut self.current_plan {
                 plan.approve();
                 plan.start_execution();
+                // What an earlier run left unfinished runs again.
+                for task in &mut plan.tasks {
+                    if matches!(
+                        task.status,
+                        crate::plan::TaskStatus::InProgress | crate::plan::TaskStatus::Failed
+                    ) {
+                        task.status = crate::plan::TaskStatus::Pending;
+                    }
+                }
+                // The approval covers the plan on screen: whatever is written
+                // to the plan file from now on is outside its scope.
+                let (id, hash) = (plan.id, content_hash(plan));
+                self.plan_scope =
+                    EditScope::of_plan(plan, &hash, &self.working_directory).map(Arc::new);
 
                 // Export plan to markdown file
                 self.export_plan_to_markdown("PLAN.md").await?;
 
                 // Save plan to file
                 self.save_plan().await?;
+                self.record_plan_approval(id, &hash).await;
                 self.switch_mode(AppMode::Chat).await?;
                 // Start executing tasks sequentially
                 self.execute_plan_tasks().await?;
@@ -2401,6 +2455,11 @@ impl App {
 
     /// Send a message to the agent
     async fn send_message(&mut self, content: String) -> Result<()> {
+        self.send_message_on(content, RunAuthority::Chat).await
+    }
+
+    /// Send a message for a request that runs on `authority`.
+    async fn send_message_on(&mut self, content: String, authority: RunAuthority) -> Result<()> {
         // Guard against a second concurrent request against the same session:
         // without this, submitting again while a response is still streaming
         // spawns a duplicate `send_message_with_tools_and_mode_streaming` call
@@ -2472,13 +2531,17 @@ impl App {
 
             tokio::spawn(async move {
                 let result = agent_service
-                    .send_message_with_tools_and_mode_streaming(
+                    .send_with_options(
                         session_id,
                         transformed_content,
                         None,
-                        read_only_mode,
-                        chunk_tx,
-                        cancel,
+                        RequestOptions {
+                            read_only: read_only_mode,
+                            chunk_tx: Some(chunk_tx),
+                            cancel,
+                            authority,
+                            ..Default::default()
+                        },
                     )
                     .await;
 
@@ -2569,7 +2632,7 @@ impl App {
 
         // Check task completion FIRST (before moving response.content)
         let task_failed = if self.executing_plan {
-            self.check_task_completion(&response.content).await?
+            self.check_task_completion(&response).await?
         } else {
             false
         };
@@ -2622,6 +2685,7 @@ impl App {
             if task_failed {
                 // Stop execution on failure
                 self.executing_plan = false;
+                self.plan_scope = None;
                 let error_msg = DisplayMessage {
                     id: uuid::Uuid::new_v4(),
                     role: "system".to_string(),
@@ -2650,277 +2714,166 @@ impl App {
         Ok(())
     }
 
-    /// Check if the current task completed successfully or failed
+    /// Check if the current task completed successfully or failed, from what
+    /// the run did and what happened to the task's files.
     /// Returns true if task failed, false if succeeded
-    async fn check_task_completion(&mut self, response_content: &str) -> Result<bool> {
+    async fn check_task_completion(
+        &mut self,
+        response: &crate::llm::agent::AgentResponse,
+    ) -> Result<bool> {
+        let outcome = judge(response, &self.task_files, &self.working_directory);
         let Some(plan) = &mut self.current_plan else {
             return Ok(false);
         };
-
-        // Find the in-progress task
-        let task_result = plan
+        let failed = outcome.failure.is_some();
+        let Some(task) = plan
             .tasks
             .iter_mut()
             .find(|t| matches!(t.status, crate::plan::TaskStatus::InProgress))
-            .map(|task| {
-                // Check for error indicators in the response
-                let response_lower = response_content.to_lowercase();
-                let has_error = response_lower.contains("error:")
-                    || response_lower.contains("failed to")
-                    || response_lower.contains("cannot")
-                    || response_lower.contains("unable to")
-                    || response_lower.contains("fatal:")
-                    || (response_lower.contains("error") && response_lower.contains("executing"))
-                    || response_lower.contains("compilation error")
-                    || response_lower.contains("build failed");
-
-                if has_error {
-                    // Mark task as failed
-                    task.status = crate::plan::TaskStatus::Failed;
-                    task.notes = Some(
-                        "Task failed during execution. Error detected in response.".to_string(),
-                    );
-                    true // Task failed
-                } else {
-                    // Mark task as completed successfully
-                    task.status = crate::plan::TaskStatus::Completed;
-                    task.completed_at = Some(chrono::Utc::now());
-                    task.notes = Some("Task completed successfully".to_string());
-                    false // Task succeeded
-                }
-            });
+        else {
+            return Ok(false);
+        };
+        let mut notes = match outcome.failure {
+            Some(why) => {
+                task.status = crate::plan::TaskStatus::Failed;
+                format!("Task failed: {why}")
+            }
+            None => {
+                task.status = crate::plan::TaskStatus::Completed;
+                task.completed_at = Some(chrono::Utc::now());
+                "Task completed successfully".to_string()
+            }
+        };
+        let order = task.order;
+        if !failed && !outcome.unchanged.is_empty() {
+            notes.push_str(&format!("; not changed: {}", outcome.unchanged.join(", ")));
+        }
+        task.notes = Some(notes.clone());
+        if failed {
+            plan.fail();
+            self.say(format!("⚠️ Task #{order}: {notes}"));
+        }
 
         // Save updated plan
         self.save_plan().await?;
 
-        Ok(task_result.unwrap_or(false))
+        Ok(failed)
     }
 
-    /// Load plan for manual viewing (Ctrl+P)
-    /// Loads ANY plan (Draft, PendingApproval, etc.) for viewing
-    async fn load_plan_for_viewing(&mut self) -> Result<()> {
-        // Get session ID for session-scoped operations
-        let session_id = match &self.current_session {
-            Some(session) => session.id,
-            None => {
-                tracing::debug!("No current session, skipping plan load");
-                return Ok(());
-            }
+    /// Record in the database what the user approved. A failure is logged:
+    /// the plan then only needs approval again after a restart.
+    async fn record_plan_approval(&self, id: Uuid, hash: &str) {
+        let recorded = async {
+            self.plan_service.set_approved_sha256(id, hash).await?;
+            self.plan_service
+                .add_event(id, "approved", Some(hash), None)
+                .await
         };
-
-        tracing::debug!("Loading plan for viewing (session: {})", session_id);
-
-        // Try loading from database first
-        match self.plan_service.get_most_recent_plan(session_id).await {
-            Ok(Some(plan)) => {
-                tracing::info!(
-                    "✅ Loaded plan from database: '{}' ({:?}, {} tasks)",
-                    plan.title,
-                    plan.status,
-                    plan.tasks.len()
-                );
-                self.current_plan = Some(plan);
-                return Ok(());
-            }
-            Ok(None) => {
-                tracing::debug!("No plan found in database, checking JSON file");
-            }
-            Err(e) => {
-                tracing::warn!("Failed to load plan from database: {}", e);
-            }
+        if let Err(e) = recorded.await {
+            tracing::warn!("Could not record the approval of plan {id}: {e:#}");
         }
+    }
 
-        // Fallback to JSON file for backward compatibility / migration
-        let plan_filename = format!(".crustly_plan_{}.json", session_id);
-        let plan_file = self.working_directory.join(&plan_filename);
-
-        tracing::debug!("Looking for plan file at: {}", plan_file.display());
-
-        match tokio::fs::read_to_string(&plan_file).await {
-            Ok(content) => {
-                tracing::debug!("Found plan JSON file, parsing...");
-                match serde_json::from_str::<crate::plan::PlanDocument>(&content) {
-                    Ok(plan) => {
-                        tracing::info!(
-                            "✅ Loaded plan from JSON: '{}' ({:?}, {} tasks)",
-                            plan.title,
-                            plan.status,
-                            plan.tasks.len()
-                        );
-
-                        // Migrate to database
-                        if let Err(e) = self.plan_service.create(&plan).await {
-                            tracing::warn!("Failed to migrate plan to database: {}", e);
-                        }
-
-                        self.current_plan = Some(plan);
-                    }
-                    Err(e) => {
-                        tracing::warn!("Failed to parse plan JSON: {}", e);
-                    }
-                }
-            }
-            Err(_) => {
-                tracing::debug!("No plan file found");
-            }
+    /// Load plan for manual viewing (Ctrl+P): the one waiting for approval,
+    /// or the most recent one in any state.
+    async fn load_plan_for_viewing(&mut self) -> Result<()> {
+        // The plan on screen is the one being executed.
+        if self.executing_plan {
+            return Ok(());
         }
-
+        let Some(session_id) = self.current_session.as_ref().map(|s| s.id) else {
+            return Ok(());
+        };
+        self.import_plan_file(session_id).await;
+        let found = match self.plan_service.newest_pending_plan(session_id).await {
+            Ok(None) => self.plan_service.get_most_recent_plan(session_id).await,
+            found => found,
+        };
+        match found {
+            Ok(Some(plan)) => self.current_plan = Some(plan),
+            Ok(None) => {}
+            Err(e) => tracing::warn!("Failed to load plan from database: {}", e),
+        }
         Ok(())
     }
 
-    /// Check for and load a plan if one was created
-    /// Loads from database first, with JSON fallback for migration
-    /// Only loads plans with status PendingApproval (for automatic notification)
+    /// After a reply: offer the newest plan that waits for approval, once.
     async fn check_and_load_plan(&mut self) -> Result<()> {
-        // Get session ID for session-scoped operations
-        let session_id = match &self.current_session {
-            Some(session) => session.id,
-            None => {
-                tracing::debug!("No current session, skipping plan load");
+        let Some(session_id) = self.current_session.as_ref().map(|s| s.id) else {
+            return Ok(());
+        };
+        self.import_plan_file(session_id).await;
+        let plan = match self.plan_service.newest_pending_plan(session_id).await {
+            Ok(Some(plan)) => plan,
+            Ok(None) => return Ok(()),
+            Err(e) => {
+                tracing::warn!("Failed to load plan from database: {}", e);
                 return Ok(());
             }
         };
-
-        tracing::debug!("Checking for pending plan (session: {})", session_id);
-
-        // Try loading from database first
-        match self.plan_service.get_most_recent_plan(session_id).await {
-            Ok(Some(plan)) => {
-                tracing::debug!(
-                    "Found plan in database: id={}, status={:?}",
-                    plan.id,
-                    plan.status
-                );
-                // Only load if plan is pending approval
-                if plan.status == crate::plan::PlanStatus::PendingApproval {
-                    tracing::info!("✅ Plan ready for review!");
-
-                    // Only load if not already loaded (avoid duplicate messages)
-                    if self.current_plan.is_none() {
-                        let plan_title = plan.title.clone();
-                        let task_count = plan.tasks.len();
-                        self.current_plan = Some(plan);
-
-                        // Add notification message to chat (stay in current mode)
-                        let notification = DisplayMessage {
-                            id: Uuid::new_v4(),
-                            role: "system".to_string(),
-                            content: format!(
-                                "✅ Plan '{}' is ready!\n\n\
-                                 {} tasks • Press Ctrl+P to review\n\n\
-                                 Actions:\n\
-                                 • Ctrl+A: Approve and execute\n\
-                                 • Ctrl+R: Reject\n\
-                                 • Ctrl+I: Request changes\n\
-                                 • Ctrl+P: View plan",
-                                plan_title, task_count
-                            ),
-                            thinking_text: None,
-                            thinking_expanded: false,
-                            timestamp: chrono::Utc::now(),
-                            token_count: None,
-                            cost: None,
-                            provider_name: None,
-                            perf_metrics: None,
-                            tokens_per_second: None,
-                        };
-
-                        self.messages.push(notification);
-                    }
-                }
-                return Ok(());
-            }
-            Ok(None) => {
-                tracing::debug!("No pending plan found in database, checking JSON file");
-            }
-            Err(e) => {
-                tracing::warn!("Failed to load plan from database: {}", e);
-            }
+        // Already offered, unless it was revised since.
+        if self.current_plan.as_ref().is_some_and(|known| {
+            known.id == plan.id && known.updated_at.timestamp() >= plan.updated_at.timestamp()
+        }) {
+            return Ok(());
         }
+        tracing::info!("✅ Plan ready for review!");
+        self.say(format!(
+            "✅ Plan '{}' is ready!\n\n\
+             {} tasks • Press Ctrl+P to review\n\n\
+             Actions:\n\
+             • Ctrl+A: Approve and execute\n\
+             • Ctrl+R: Reject\n\
+             • Ctrl+I: Request changes\n\
+             • Ctrl+P: View plan",
+            plan.title,
+            plan.tasks.len()
+        ));
+        self.current_plan = Some(plan);
+        Ok(())
+    }
 
-        // Fallback to JSON file for backward compatibility / migration
-        let plan_filename = format!(".crustly_plan_{}.json", session_id);
-        let plan_file = self.working_directory.join(&plan_filename);
+    /// Bring the database up to date with the plan file the `plan` tool
+    /// writes. The file can be written by a model or come with a repository,
+    /// so it can only add a plan or change one that was not decided on yet:
+    /// never one that was approved, rejected or carried out.
+    async fn import_plan_file(&self, session_id: Uuid) {
+        use crate::plan::PlanStatus;
 
-        tracing::debug!("Looking for plan file at: {}", plan_file.display());
-
-        // Check if file exists before trying to read
-        let file_exists = plan_file.exists();
-        tracing::debug!("Plan file exists: {}", file_exists);
-
-        match tokio::fs::read_to_string(&plan_file).await {
-            Ok(content) => {
-                tracing::debug!("Found plan JSON file, parsing...");
-                match serde_json::from_str::<crate::plan::PlanDocument>(&content) {
-                    Ok(plan) => {
-                        tracing::debug!(
-                            "Parsed plan: id={}, status={:?}, tasks={}",
-                            plan.id,
-                            plan.status,
-                            plan.tasks.len()
-                        );
-                        // Only load if plan is pending approval
-                        if plan.status == crate::plan::PlanStatus::PendingApproval {
-                            tracing::info!("✅ Plan ready for review!");
-
-                            // Migrate to database
-                            if let Err(e) = self.plan_service.create(&plan).await {
-                                tracing::warn!("Failed to migrate plan to database: {}", e);
-                            }
-
-                            // Only load if not already loaded (avoid duplicate messages)
-                            if self.current_plan.is_none() {
-                                let plan_title = plan.title.clone();
-                                let task_count = plan.tasks.len();
-                                self.current_plan = Some(plan);
-
-                                // Add notification message to chat (stay in current mode)
-                                let notification = DisplayMessage {
-                                    id: Uuid::new_v4(),
-                                    role: "system".to_string(),
-                                    content: format!(
-                                        "✅ Plan '{}' is ready!\n\n\
-                                         {} tasks • Press Ctrl+P to review\n\n\
-                                         Actions:\n\
-                                         • Ctrl+A: Approve and execute\n\
-                                         • Ctrl+R: Reject\n\
-                                         • Ctrl+I: Request changes\n\
-                                         • Ctrl+P: View plan",
-                                        plan_title, task_count
-                                    ),
-                                    thinking_text: None,
-                                    thinking_expanded: false,
-                                    timestamp: chrono::Utc::now(),
-                                    token_count: None,
-                                    cost: None,
-                                    provider_name: None,
-                                    perf_metrics: None,
-                                    tokens_per_second: None,
-                                };
-
-                                self.messages.push(notification);
-                            }
-                        } else {
-                            tracing::debug!(
-                                "Plan status is {:?}, not PendingApproval - skipping",
-                                plan.status
-                            );
-                        }
-                    }
-                    Err(e) => {
-                        tracing::warn!("Failed to parse plan JSON: {}", e);
-                    }
-                }
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                tracing::debug!("Plan file not found (this is normal if no plan was created)");
-            }
+        let file = self
+            .working_directory
+            .join(format!(".crustly_plan_{session_id}.json"));
+        let content = match tokio::fs::read_to_string(&file).await {
+            Ok(content) => content,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
             Err(e) => {
                 tracing::warn!("Failed to read plan JSON file: {}", e);
+                return;
             }
+        };
+        let plan: PlanDocument = match serde_json::from_str(&content) {
+            Ok(plan) => plan,
+            Err(e) => {
+                tracing::warn!("Failed to parse plan JSON: {}", e);
+                return;
+            }
+        };
+        let open =
+            |status: &PlanStatus| matches!(status, PlanStatus::Draft | PlanStatus::PendingApproval);
+        if plan.session_id != session_id || !open(&plan.status) {
+            return;
         }
-
-        Ok(())
+        let saved = match self.plan_service.find_by_id(plan.id).await {
+            Ok(None) => self.plan_service.create(&plan).await.map(|_| ()),
+            Ok(Some(known)) if open(&known.status) && plan.updated_at > known.updated_at => {
+                self.plan_service.update(&plan).await.map(|_| ())
+            }
+            Ok(Some(_)) => Ok(()),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = saved {
+            tracing::warn!("Failed to import the plan file: {e:#}");
+        }
     }
 
     /// Save the current plan
@@ -3056,12 +3009,14 @@ impl App {
         let (task_message, completion_data) = {
             let Some(plan) = &mut self.current_plan else {
                 self.executing_plan = false;
+                self.plan_scope = None;
                 return Ok(());
             };
 
             // Get tasks in dependency order
             let Some(ordered_tasks) = plan.tasks_in_order() else {
                 self.executing_plan = false;
+                self.plan_scope = None;
                 self.show_error(
                     "❌ Cannot Execute Plan\n\n\
                      Circular dependency detected in task graph. Tasks cannot be ordered \
@@ -3073,39 +3028,25 @@ impl App {
                 return Ok(());
             };
 
-            // Find the next pending task and extract its data
-            let next_task_data = ordered_tasks
+            // Find the next pending task
+            let next_task = ordered_tasks
                 .iter()
                 .find(|task| matches!(task.status, crate::plan::TaskStatus::Pending))
-                .map(|task| {
-                    (
-                        task.id,
-                        task.order,
-                        task.title.clone(),
-                        task.description.clone(),
-                    )
-                });
+                .map(|task| (*task).clone());
 
             let total_tasks = plan.tasks.len();
 
             // Drop the immutable borrow of ordered_tasks
             drop(ordered_tasks);
 
-            match next_task_data {
-                Some((task_id, order, title, description)) => {
+            match next_task {
+                Some(task) => {
                     // Mark task as in progress
-                    if let Some(task_mut) = plan.tasks.iter_mut().find(|t| t.id == task_id) {
+                    if let Some(task_mut) = plan.tasks.iter_mut().find(|t| t.id == task.id) {
                         task_mut.status = crate::plan::TaskStatus::InProgress;
                     }
-
-                    // Prepare task message
-                    let message = format!(
-                        "📋 Executing Plan Task #{}/{}\n\n\
-                         **{}**\n\n\
-                         {}\n\n\
-                         Please complete this task.",
-                        order, total_tasks, title, description
-                    );
+                    self.task_files = FileSnapshot::take(&task.files, &self.working_directory);
+                    let message = plan_task_message(&task, total_tasks);
 
                     (Some(message), None)
                 }
@@ -3115,6 +3056,7 @@ impl App {
                     let task_count = plan.tasks.len();
                     plan.complete();
                     self.executing_plan = false;
+                    self.plan_scope = None;
 
                     (None, Some((title, task_count)))
                 }
@@ -3147,7 +3089,11 @@ impl App {
             self.messages.push(completion_msg);
         } else if let Some(message) = task_message {
             // Send task message to agent
-            self.send_message(message).await?;
+            let authority = match &self.plan_scope {
+                Some(scope) => RunAuthority::Plan(scope.clone()),
+                None => RunAuthority::Chat,
+            };
+            self.send_message_on(message, authority).await?;
         }
 
         Ok(())
@@ -3164,10 +3110,16 @@ impl App {
     /// the plan instead of watching a silently frozen spinner.
     async fn fail_current_plan_task(&mut self, error: &str) -> Result<()> {
         self.executing_plan = false;
+        self.plan_scope = None;
 
         let Some(plan) = &mut self.current_plan else {
             return Ok(());
         };
+        if error == crate::llm::agent::AgentError::Cancelled.to_string() {
+            plan.cancel();
+        } else {
+            plan.fail();
+        }
 
         if let Some(task) = plan
             .tasks
@@ -3851,6 +3803,33 @@ impl App {
         Ok(())
     }
 }
+
+/// What the agent is sent for one task of an approved plan.
+fn plan_task_message(task: &crate::plan::PlanTask, total: usize) -> String {
+    let mut message = format!(
+        "📋 Executing Plan Task #{}/{}\n\n**{}**\n\n{}\n\n",
+        task.order, total, task.title, task.description
+    );
+    if !task.files.is_empty() {
+        message.push_str("Files:\n");
+        for file in &task.files {
+            message.push_str(&format!("- {} ({})\n", file.path, file.operation));
+        }
+        message.push('\n');
+    }
+    if !task.acceptance_criteria.is_empty() {
+        message.push_str("Acceptance criteria:\n");
+        for criterion in &task.acceptance_criteria {
+            message.push_str(&format!("- {criterion}\n"));
+        }
+        message.push('\n');
+    }
+    message.push_str("Please complete this task.");
+    message
+}
+
+#[cfg(test)]
+mod plan_flow_tests;
 
 #[cfg(test)]
 mod tests {
@@ -5984,6 +5963,8 @@ mod tests {
             perf_metrics: None,
             context: None,
             tool_summary: None,
+            tool_log: Vec::new(),
+            stopped: None,
         };
 
         app.handle_event(TuiEvent::ResponseComplete(session_a_id, stale_response))

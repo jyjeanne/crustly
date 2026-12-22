@@ -424,6 +424,48 @@ pub fn check_path(raw: &str, root: &Path) -> Result<(), String> {
     }
 }
 
+/// The absolute path `raw` names under `root`, with symlinks resolved in the
+/// part of it that exists. Two spellings of one file give one path.
+pub(crate) fn resolve_in(raw: &str, root: &Path) -> PathBuf {
+    let raw = Path::new(raw);
+    let path = if raw.is_absolute() {
+        raw.to_path_buf()
+    } else {
+        root.canonicalize()
+            .unwrap_or_else(|_| root.to_path_buf())
+            .join(raw)
+    };
+    strip_verbatim_prefix(&resolve_existing_prefix(&path))
+}
+
+/// `inputs` with its path arguments written the two other ways a
+/// `deny_paths` rule may be: resolved and absolute, and relative to `root`.
+pub(crate) fn other_spellings(inputs: &Value, root: &Path) -> Vec<Value> {
+    let Some(object) = inputs.as_object() else {
+        return Vec::new();
+    };
+    let resolved_root = resolve_in(".", root);
+    let mut absolute = object.clone();
+    let mut relative = object.clone();
+    let mut any = false;
+    for key in ["path", "file_path", "directory", "dir"] {
+        let Some(Value::String(raw)) = object.get(key) else {
+            continue;
+        };
+        any = true;
+        let path = resolve_in(raw, root);
+        if let Ok(inside) = path.strip_prefix(&resolved_root) {
+            relative.insert(key.into(), Value::String(inside.display().to_string()));
+        }
+        absolute.insert(key.into(), Value::String(path.display().to_string()));
+    }
+    if any {
+        vec![Value::Object(absolute), Value::Object(relative)]
+    } else {
+        Vec::new()
+    }
+}
+
 // ── Private helpers ───────────────────────────────────────────────────────────
 
 /// Resolve `..` components in a path without requiring the path to exist.

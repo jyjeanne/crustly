@@ -366,6 +366,7 @@ mod tests {
                 answer: Some("found it in src/lib.rs".to_string()),
                 error: None,
                 tools_used: Some("grep ToolRegistry".to_string()),
+                usage: None,
             }
         }
         async fn start(
@@ -449,6 +450,7 @@ mod tests {
             answer: None,
             error: Some("Provider error: timeout".to_string()),
             tools_used: None,
+            usage: None,
         };
         let result = report_result(&report);
         assert!(!result.success);

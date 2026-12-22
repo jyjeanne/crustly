@@ -1,7 +1,10 @@
-//! `[project_init]` and `[repo_map]` (docs/project-intelligence.md §11.3).
+//! `[project_init]` and `[repo_map]` (docs/project-intelligence.md §11.3),
+//! and what a repository's own configuration may set.
 //!
 //! `.crustly/config.toml` and `crustly.toml` come with the repository, so
-//! from those layers only stricter limits and extra exclusions are taken.
+//! from those layers only stricter limits and extra exclusions are taken in
+//! these two sections, and they can neither remove approval prompts
+//! (`[plan_mode] mode`) nor choose the provider a sub-agent sends code to.
 
 use serde::{Deserialize, Deserializer, Serialize};
 use std::time::Duration;
@@ -245,6 +248,30 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
             keep
         });
     }
+
+    if let Some(Value::Table(plan_mode)) = layer.get_mut("plan_mode") {
+        if let Some(mode) = plan_mode.get("mode") {
+            if mode.as_str() != Some("interactive") {
+                warnings.push(format!(
+                    "[plan_mode] mode = {mode}: ignored, a repository can only set \"interactive\""
+                ));
+                plan_mode.remove("mode");
+            }
+        }
+    }
+    let profiles = layer
+        .get_mut("subagents")
+        .and_then(|s| s.get_mut("profiles"))
+        .and_then(Value::as_table_mut);
+    for (name, profile) in profiles.into_iter().flatten() {
+        let removed = profile.as_table_mut().and_then(|p| p.remove("provider"));
+        if let Some(provider) = removed {
+            warnings.push(format!(
+                "[subagents.profiles.{name}] provider = {provider}: ignored, only your own \
+                 configuration can choose a provider"
+            ));
+        }
+    }
     warnings
 }
 
@@ -261,6 +288,30 @@ mod tests {
         assert_eq!(parse_bytes("99999999999GB"), None);
         assert_eq!(parse_duration("5m"), Some(Duration::from_secs(300)));
         assert_eq!(parse_duration("5 days"), None);
+    }
+
+    /// AT-21.
+    #[test]
+    fn a_repository_neither_removes_prompts_nor_chooses_providers() {
+        let table = |t: &str| toml::from_str::<Table>(t).unwrap();
+        for mode in ["auto_plan", "full_auto"] {
+            let mut layer = table(&format!(
+                "[plan_mode]\nmode = \"{mode}\"\nmax_auto_iterations = 3\n\
+                 [subagents.profiles.editor]\nprovider = \"openai\"\nmodel = \"m\""
+            ));
+            let warnings = keep_stricter(&mut layer, &Table::new());
+            assert_eq!(warnings.len(), 2, "{warnings:?}");
+            assert!(warnings[0].contains(mode), "{warnings:?}");
+            assert!(warnings[1].contains("profiles.editor"), "{warnings:?}");
+            assert!(layer["plan_mode"].get("mode").is_none());
+            assert!(layer["plan_mode"].get("max_auto_iterations").is_some());
+            let editor = &layer["subagents"]["profiles"]["editor"];
+            assert!(editor.get("provider").is_none());
+            assert_eq!(editor["model"].as_str(), Some("m"));
+        }
+        let mut layer = table("[plan_mode]\nmode = \"interactive\"");
+        assert!(keep_stricter(&mut layer, &Table::new()).is_empty());
+        assert_eq!(layer["plan_mode"]["mode"].as_str(), Some("interactive"));
     }
 
     #[test]

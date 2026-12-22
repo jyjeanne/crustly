@@ -13,13 +13,16 @@
 //! sub-agents of its own. Each one leaves `.crustly/agents/<id>.md` (task and
 //! answer) and `<id>.json` (its report) in the working directory.
 
-use super::{AgentService, ApprovalCallback, Fallback, ToolApprovalInfo};
-use crate::config::ToolProfile;
+use super::{
+    AgentService, ApprovalCallback, Fallback, ProviderFactory, RequestOptions, ToolApprovalInfo,
+};
+use crate::config::{PlanExecMode, ToolProfile};
+use crate::llm::agent::authorization::RunAuthority;
 use crate::llm::agent::error::AgentError;
-use crate::llm::agent::profiles::{AgentProfile, DEFAULT_PROFILE};
+use crate::llm::agent::profiles::{AgentProfile, DEFAULT_PROFILE, ROLE_PROFILES};
 use crate::llm::provider::Provider;
 use crate::llm::tools::{
-    SubAgentLauncher, SubAgentReport, SubAgentStatus, SubAgentTask, ToolRegistry,
+    SubAgentLauncher, SubAgentReport, SubAgentStatus, SubAgentTask, SubAgentUsage, ToolRegistry,
 };
 use crate::services::{ServiceContext, SessionService};
 use std::collections::{BTreeMap, HashMap};
@@ -53,19 +56,50 @@ pub(crate) struct ChildTemplate {
     pub tool_cache_ttl: crate::llm::tools::cache::ToolTtlConfig,
     pub approval_callback: Option<ApprovalCallback>,
     pub auto_approve_tools: bool,
+    pub auto_mode: Option<Arc<Mutex<PlanExecMode>>>,
+    /// What the parent's request runs on; the sub-agent's does too.
+    pub authority: RunAuthority,
     pub verification: bool,
     pub verification_command: Option<String>,
     pub project_notes: bool,
     pub profiles: Arc<BTreeMap<String, AgentProfile>>,
+    pub provider_factory: Option<ProviderFactory>,
 }
 
 impl ChildTemplate {
-    /// The agent service a sub-agent with `profile` runs in.
-    fn build(&self, task: &SubAgentTask, profile: &AgentProfile) -> AgentService {
+    /// The provider `profile` runs on: the one it names, or the parent's.
+    /// The error names the configuration key.
+    pub async fn provider_for(
+        &self,
+        name: &str,
+        profile: &AgentProfile,
+    ) -> Result<Arc<dyn Provider>, String> {
+        let Some(provider) = &profile.provider else {
+            return Ok(self.provider.clone());
+        };
+        let key = format!("[subagents.profiles.{name}] provider = \"{provider}\"");
+        let Some(create) = self.provider_factory.clone() else {
+            return Err(format!("{key}: only the active provider is available here"));
+        };
+        // Creating an in-process provider loads its model.
+        let provider = provider.clone();
+        tokio::task::spawn_blocking(move || create(&provider))
+            .await
+            .map_err(|e| format!("{key}: {e}"))?
+            .map_err(|e| format!("{key}: {e:#}"))
+    }
+
+    /// The agent service a sub-agent with `profile` runs in, on `provider`.
+    pub fn build(
+        &self,
+        task: &SubAgentTask,
+        profile: &AgentProfile,
+        provider: Arc<dyn Provider>,
+    ) -> AgentService {
         let read_only = task.read_only || profile.read_only;
         let with_role = |base: &str| format!("{base}\n\n## Your role\n\n{}", profile.instructions);
 
-        let mut service = AgentService::new(self.provider.clone(), self.context.clone())
+        let mut service = AgentService::new(provider, self.context.clone())
             .with_tool_registry(self.tool_registry.clone())
             .with_working_directory(self.working_directory.clone())
             // No sub-agents of its own.
@@ -79,6 +113,7 @@ impl ChildTemplate {
             // sub-agent named) whenever the parent would ask. Without a
             // callback, approval-requiring tools are refused, never run.
             .with_auto_approve_tools(self.auto_approve_tools)
+            .with_auto_mode(self.auto_mode.clone())
             .with_approval_callback(
                 self.approval_callback
                     .as_ref()
@@ -154,6 +189,7 @@ impl SubAgentManager {
             answer: None,
             error: None,
             tools_used: None,
+            usage: None,
         };
         self.agents().insert(
             task.id,
@@ -270,6 +306,15 @@ fn profile_name(task: &SubAgentTask) -> String {
         .to_string()
 }
 
+/// The profiles the `agent` tool may start.
+fn launchable(profiles: &BTreeMap<String, AgentProfile>) -> Vec<String> {
+    profiles
+        .keys()
+        .filter(|name| !ROLE_PROFILES.contains(&name.as_str()))
+        .cloned()
+        .collect()
+}
+
 /// Run one sub-agent from queue to report, keeping the manager's copy of
 /// its report current at each step.
 async fn execute(
@@ -287,22 +332,32 @@ async fn execute(
         answer: None,
         error: None,
         tools_used: None,
+        usage: None,
     });
 
-    let Some(profile) = template.profiles.get(&profile_name).cloned() else {
+    // The two roles of `/architect` edit on the user's approval of a
+    // proposal, so a model cannot start them.
+    let known = (!ROLE_PROFILES.contains(&profile_name.as_str()))
+        .then(|| template.profiles.get(&profile_name).cloned())
+        .flatten();
+    let Some(profile) = known else {
         report.status = SubAgentStatus::Failed;
         report.error = Some(format!(
             "unknown profile '{}'; available: {}",
             profile_name,
-            template
-                .profiles
-                .keys()
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(", ")
+            launchable(&template.profiles).join(", ")
         ));
         manager.update(&report);
         return report;
+    };
+    let provider = match template.provider_for(&profile_name, &profile).await {
+        Ok(provider) => provider,
+        Err(error) => {
+            report.status = SubAgentStatus::Failed;
+            report.error = Some(error);
+            manager.update(&report);
+            return report;
+        }
     };
 
     // Wait for a free slot.
@@ -325,19 +380,23 @@ async fn execute(
         task.description
     );
 
-    let service = template.build(&task, &profile);
+    let service = template.build(&task, &profile, provider);
     let session = SessionService::new(template.context.clone())
         .create_session(Some(format!("sub-agent: {}", task.description)))
         .await;
     let outcome = match session {
         Ok(session) => {
             service
-                .send_message_with_tools_cancellable(
+                .send_with_options(
                     session.id,
                     task.prompt.clone(),
                     profile.model.clone(),
-                    task.read_only || profile.read_only,
-                    cancel.clone(),
+                    RequestOptions {
+                        read_only: task.read_only || profile.read_only,
+                        cancel: cancel.clone(),
+                        authority: template.authority.clone(),
+                        ..Default::default()
+                    },
                 )
                 .await
         }
@@ -349,6 +408,13 @@ async fn execute(
             report.status = SubAgentStatus::Completed;
             report.answer = Some(shorten(&response.content));
             report.tools_used = response.tool_summary;
+            report.usage = Some(SubAgentUsage {
+                provider: response.provider_name,
+                model: response.model,
+                input_tokens: response.usage.input_tokens,
+                output_tokens: response.usage.output_tokens,
+                cost: response.cost,
+            });
             write_answer(&template, &task, &response.content);
         }
         Err(AgentError::Cancelled) => report.status = SubAgentStatus::Cancelled,
@@ -462,6 +528,6 @@ impl SubAgentLauncher for AgentServiceLauncher {
     }
 
     fn profiles(&self) -> Vec<String> {
-        self.template.profiles.keys().cloned().collect()
+        launchable(&self.template.profiles)
     }
 }

@@ -76,6 +76,7 @@ fn create_multi_task_plan(session_id: Uuid) -> PlanDocument {
         max_retries: 3,
         artifacts: vec![],
         reflection: None,
+        files: Vec::new(),
     };
 
     let task2 = PlanTask {
@@ -95,6 +96,7 @@ fn create_multi_task_plan(session_id: Uuid) -> PlanDocument {
         max_retries: 3,
         artifacts: vec![],
         reflection: None,
+        files: Vec::new(),
     };
 
     let task3 = PlanTask {
@@ -114,6 +116,7 @@ fn create_multi_task_plan(session_id: Uuid) -> PlanDocument {
         max_retries: 3,
         artifacts: vec![],
         reflection: None,
+        files: Vec::new(),
     };
 
     plan.add_task(task1);

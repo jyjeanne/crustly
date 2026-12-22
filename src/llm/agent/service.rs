@@ -3,6 +3,7 @@
 //! Core service for managing AI agent conversations, coordinating between
 //! LLM providers, context management, and data persistence.
 
+use super::authorization::RunAuthority;
 use super::budget::{
     calibration_from, tool_schema_tokens, ContextBudget, ContextUsage, DEFAULT_CONTEXT_WINDOW,
 };
@@ -16,7 +17,7 @@ use super::middleware::{
     Verification,
 };
 use super::tool_profile::ToolSelection;
-use crate::config::ToolProfile;
+use crate::config::{PlanExecMode, ToolProfile};
 use crate::llm::provider::router::ModelRouter;
 use crate::llm::provider::{
     ContentBlock, ContentDelta, LLMRequest, LLMResponse, Message, PerfMetrics, Provider,
@@ -196,10 +197,31 @@ pub struct ToolApprovalInfo {
     pub capabilities: Vec<String>,
     /// What the call will do, when the tool can say (see `Tool::approval_preview`).
     pub preview: Option<String>,
+    /// Why an approved proposal does not cover this call. Only set while one
+    /// is applied; the user can then also stop and revise it.
+    pub outside_proposal: Option<String>,
 }
 
-/// Type alias for approval callback function
-/// Returns true if approved, false if denied
+/// How one request runs, besides its message and model.
+#[derive(Default)]
+pub struct RequestOptions {
+    pub read_only: bool,
+    /// Receives the text of the answer as it is streamed.
+    pub chunk_tx: Option<mpsc::UnboundedSender<String>>,
+    /// Ends the request with [`AgentError::Cancelled`] at the next model
+    /// call, approval prompt or round boundary.
+    pub cancel: CancellationToken,
+    /// What the request was started for (see `authorization`).
+    pub authority: RunAuthority,
+    /// Ends the run after the round in which a tool sets it.
+    pub(crate) ended: Option<Arc<std::sync::atomic::AtomicBool>>,
+    /// At a limit, offer this tool alone for one last call, instead of
+    /// asking for an answer without tools.
+    pub(crate) last_call: Option<String>,
+}
+
+/// Asks the user about one call: true if approved, false if denied. It only
+/// asks: whether to ask is decided before (`authorization::gate`).
 pub type ApprovalCallback = Arc<
     dyn Fn(ToolApprovalInfo) -> Pin<Box<dyn Future<Output = Result<bool>> + Send>> + Send + Sync,
 >;
@@ -225,8 +247,14 @@ pub struct AgentService {
     /// System prompt template
     default_system_prompt: Option<String>,
 
-    /// Whether to auto-approve tool execution
+    /// Whether to auto-approve tool execution: the same as FullAuto
     auto_approve_tools: bool,
+
+    /// The Auto Mode, shared with the TUI and read for every tool call.
+    auto_mode: Option<Arc<std::sync::Mutex<PlanExecMode>>>,
+
+    /// Files `write_file` brought into existence in this session.
+    created_files: std::sync::Mutex<std::collections::HashSet<std::path::PathBuf>>,
 
     /// Callback for requesting tool approval from user
     approval_callback: Option<ApprovalCallback>,
@@ -316,7 +344,14 @@ pub struct AgentService {
 
     /// Sub-agent profiles by name (see `profiles`).
     profiles: Arc<std::collections::BTreeMap<String, super::profiles::AgentProfile>>,
+
+    /// Creates the provider a profile names (`provider`).
+    provider_factory: Option<ProviderFactory>,
 }
+
+/// Creates a provider from its configuration name (`anthropic`, `ollama`,
+/// the name of an OpenAI-compatible instance...).
+pub type ProviderFactory = Arc<dyn Fn(&str) -> anyhow::Result<Arc<dyn Provider>> + Send + Sync>;
 
 /// A provider to fall back to (`[fallback]` config).
 #[derive(Clone)]
@@ -645,6 +680,8 @@ impl AgentService {
             max_silent_rounds: Some(super::middleware::DEFAULT_MAX_SILENT_ROUNDS),
             default_system_prompt: None,
             auto_approve_tools: false,
+            auto_mode: None,
+            created_files: Default::default(),
             approval_callback: None,
             working_directory: std::env::current_dir().unwrap_or_default(),
             model_router: None,
@@ -669,7 +706,15 @@ impl AgentService {
             fallback: None,
             subagents: Arc::new(subagents::SubAgentManager::new(1)),
             profiles: Arc::new(super::profiles::builtin_profiles()),
+            provider_factory: None,
         }
+    }
+
+    /// Let profiles run on another provider than the active one
+    /// (`[subagents.profiles.<name>] provider`).
+    pub fn with_provider_factory(mut self, factory: ProviderFactory) -> Self {
+        self.provider_factory = Some(factory);
+        self
     }
 
     /// Limit the model to exactly these tools (a sub-agent profile).
@@ -840,6 +885,24 @@ impl AgentService {
     pub fn with_auto_approve_tools(mut self, auto_approve: bool) -> Self {
         self.auto_approve_tools = auto_approve;
         self
+    }
+
+    /// Follow the Auto Mode in `mode`. Without one, the mode is
+    /// `Interactive`, or `FullAuto` with [`Self::with_auto_approve_tools`].
+    pub fn with_auto_mode(mut self, mode: Option<Arc<std::sync::Mutex<PlanExecMode>>>) -> Self {
+        self.auto_mode = mode;
+        self
+    }
+
+    /// The Auto Mode at this moment.
+    fn auto_mode(&self) -> PlanExecMode {
+        if self.auto_approve_tools {
+            return PlanExecMode::FullAuto;
+        }
+        self.auto_mode
+            .as_ref()
+            .map(|mode| mode.lock().unwrap_or_else(|e| e.into_inner()).clone())
+            .unwrap_or_default()
     }
 
     /// Set the approval callback for interactive tool approval
@@ -1144,14 +1207,26 @@ impl AgentService {
     /// guards, a check that an answer claiming a change made one (when the
     /// request may edit files), and - when enabled, the shell tool is offered
     /// and the request may change files - verification of edits.
-    fn round_pipeline(&self, selection: &ToolSelection, read_only: bool) -> Pipeline {
+    fn round_pipeline(
+        &self,
+        selection: &ToolSelection,
+        read_only: bool,
+        authority: &RunAuthority,
+    ) -> Pipeline {
+        // A task of an approved plan fails when a guard stops it (see
+        // `outcome`), and working without comment is no reason to: there,
+        // `max_tool_rounds` is the limit.
+        let max_silent_rounds = match authority {
+            RunAuthority::Chat => self.max_silent_rounds,
+            RunAuthority::Plan(_) | RunAuthority::Proposal(_) => None,
+        };
         let mut pipeline = Pipeline::new()
             .with(Limits {
                 max_rounds: self.max_tool_iterations,
                 max_wall_time: self.max_wall_time,
                 max_tokens: self.max_request_tokens,
             })
-            .with(LoopGuard::new().with_max_silent_rounds(self.max_silent_rounds));
+            .with(LoopGuard::new().with_max_silent_rounds(max_silent_rounds));
         let can_edit = ["edit_file", "write_file"]
             .iter()
             .any(|tool| selection.exposes(tool) && self.tool_registry.has_tool(tool));
@@ -1311,6 +1386,8 @@ impl AgentService {
             perf_metrics: response.perf_metrics,
             context: Some(budget.usage(false)),
             tool_summary: None,
+            tool_log: Vec::new(),
+            stopped: None,
         })
     }
 
@@ -1339,40 +1416,17 @@ impl AgentService {
         model: Option<String>,
         read_only_mode: bool,
     ) -> Result<AgentResponse> {
-        self.send_message_with_tools_inner(
-            session_id,
-            user_message,
-            model,
-            read_only_mode,
-            None,
-            CancellationToken::new(),
-        )
-        .await
+        let options = RequestOptions {
+            read_only: read_only_mode,
+            ..Default::default()
+        };
+        self.send_with_options(session_id, user_message, model, options)
+            .await
     }
 
-    /// Non-streaming variant that stops with [`AgentError::Cancelled`] when
-    /// `cancel` is cancelled (sub-agents).
-    pub(crate) async fn send_message_with_tools_cancellable(
-        &self,
-        session_id: Uuid,
-        user_message: String,
-        model: Option<String>,
-        read_only_mode: bool,
-        cancel: CancellationToken,
-    ) -> Result<AgentResponse> {
-        self.send_message_with_tools_inner(
-            session_id,
-            user_message,
-            model,
-            read_only_mode,
-            None,
-            cancel,
-        )
-        .await
-    }
-
-    /// What a sub-agent of this service inherits from it.
-    fn child_template(&self) -> subagents::ChildTemplate {
+    /// What a sub-agent of this service inherits from it, for a request that
+    /// runs on `authority`.
+    pub(crate) fn child_template(&self, authority: RunAuthority) -> subagents::ChildTemplate {
         subagents::ChildTemplate {
             provider: self.provider.clone(),
             fallback: self.fallback.clone(),
@@ -1387,10 +1441,13 @@ impl AgentService {
             tool_cache_ttl: self.tool_cache.ttl().clone(),
             approval_callback: self.approval_callback.clone(),
             auto_approve_tools: self.auto_approve_tools,
+            auto_mode: self.auto_mode.clone(),
+            authority,
             verification: self.verification,
             verification_command: self.verification_command.clone(),
             project_notes: self.project_notes,
             profiles: self.profiles.clone(),
+            provider_factory: self.provider_factory.clone(),
         }
     }
 
@@ -1407,27 +1464,27 @@ impl AgentService {
         chunk_tx: mpsc::UnboundedSender<String>,
         cancel: CancellationToken,
     ) -> Result<AgentResponse> {
-        self.send_message_with_tools_inner(
-            session_id,
-            user_message,
-            model,
-            read_only_mode,
-            Some(chunk_tx),
+        let options = RequestOptions {
+            read_only: read_only_mode,
+            chunk_tx: Some(chunk_tx),
             cancel,
-        )
-        .await
+            ..Default::default()
+        };
+        self.send_with_options(session_id, user_message, model, options)
+            .await
     }
 
-    /// Core implementation — `chunk_tx` is `Some` when streaming to TUI, `None` for CLI/tests.
-    async fn send_message_with_tools_inner(
+    /// Send a message and run tools until the model answers. Every other
+    /// `send_message_with_tools*` method is this one with fewer options.
+    pub async fn send_with_options(
         &self,
         session_id: Uuid,
         user_message: String,
         model: Option<String>,
-        read_only_mode: bool,
-        chunk_tx: Option<mpsc::UnboundedSender<String>>,
-        cancel: CancellationToken,
+        options: RequestOptions,
     ) -> Result<AgentResponse> {
+        let read_only_mode = options.read_only;
+        let cancel = options.cancel.clone();
         // Get or create session
         let session_service = SessionService::new(self.context.clone());
         let _session = session_service
@@ -1529,7 +1586,10 @@ impl AgentService {
         // Only wire a SubAgentLauncher for top-level services; sub-agents are
         // built with allow_sub_agents=false to prevent recursive spawning.
         let mut tool_context = ToolExecutionContext::new(session_id)
-            .with_auto_approve(self.auto_approve_tools)
+            // Within a proposal each call is approved on its own.
+            .with_auto_approve(
+                self.auto_approve_tools && !matches!(options.authority, RunAuthority::Proposal(_)),
+            )
             .with_working_directory(self.working_directory.clone())
             .with_read_only_mode(read_only_mode)
             .with_file_read_cache(self.file_read_cache.clone())
@@ -1538,14 +1598,14 @@ impl AgentService {
         if self.allow_sub_agents {
             let launcher = Arc::new(subagents::AgentServiceLauncher::new(
                 self.subagents.clone(),
-                self.child_template(),
+                self.child_template(options.authority.clone()),
             ));
             tool_context = tool_context.with_sub_agent_launcher(launcher);
         }
 
         // Run rounds of model and tool calls until the model answers (see
         // `run`); the middleware decides when to stop early.
-        let pipeline = self.round_pipeline(&selection, read_only_mode);
+        let pipeline = self.round_pipeline(&selection, read_only_mode, &options.authority);
         let partial = PartialReply::default();
         let outcome = run::AgentRun {
             service: self,
@@ -1555,8 +1615,7 @@ impl AgentService {
             selection: &selection,
             tools: &tools,
             tool_context,
-            chunk_tx: chunk_tx.as_ref(),
-            cancel: &cancel,
+            options: &options,
             pipeline,
             partial: &partial,
         }
@@ -1575,7 +1634,8 @@ impl AgentService {
                 return Err(error);
             }
         };
-        let response = &outcome.response;
+        let response = outcome.response.clone();
+        let response = &response;
 
         // Resolve text: `stored` is persisted/replayed to the model, `display`
         // is shown to the user (they differ only by UI notices).
@@ -1660,6 +1720,8 @@ impl AgentService {
                 .last_budget
                 .map(|b| b.usage(selection.is_core_only())),
             tool_summary,
+            tool_log: outcome.tool_log,
+            stopped: outcome.stopped,
         })
     }
 
@@ -1923,6 +1985,12 @@ pub struct AgentResponse {
 
     /// One-line summary of the tool calls behind this answer, if any.
     pub tool_summary: Option<String>,
+
+    /// Every tool call behind this answer, in order.
+    pub tool_log: Vec<ToolCallRecord>,
+
+    /// Why the model was told to stop, when a limit or a loop guard did.
+    pub stopped: Option<String>,
 }
 
 /// Streaming response from the agent
@@ -1939,6 +2007,9 @@ pub struct AgentStreamResponse {
     /// Model being used
     pub model: String,
 }
+
+#[cfg(test)]
+mod authority_tests;
 
 #[cfg(test)]
 mod tests {
@@ -3481,12 +3552,14 @@ mod tests {
 
         let result = tokio::time::timeout(
             std::time::Duration::from_secs(5),
-            service.send_message_with_tools_cancellable(
+            service.send_with_options(
                 session,
                 "list".to_string(),
                 None,
-                false,
-                cancel,
+                RequestOptions {
+                    cancel: cancel,
+                    ..Default::default()
+                },
             ),
         )
         .await
@@ -4131,7 +4204,10 @@ mod tests {
     }
 
     fn launcher_for(service: &AgentService) -> subagents::AgentServiceLauncher {
-        subagents::AgentServiceLauncher::new(service.subagents.clone(), service.child_template())
+        subagents::AgentServiceLauncher::new(
+            service.subagents.clone(),
+            service.child_template(RunAuthority::Chat),
+        )
     }
 
     #[tokio::test]

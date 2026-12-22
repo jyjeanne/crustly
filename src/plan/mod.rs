@@ -53,6 +53,88 @@ pub struct PlanDocument {
 
     /// When the plan was approved (if applicable)
     pub approved_at: Option<DateTime<Utc>>,
+
+    /// Set for a proposal of the Architect / Editor workflow, `None` for a
+    /// plan of the `plan` tool. Never part of the plan file, which a model or
+    /// a repository can write: only the database holds it.
+    #[serde(skip)]
+    pub architect: Option<ArchitectMeta>,
+}
+
+/// What a step does to a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FileOperation {
+    Create,
+    Modify,
+    Delete,
+}
+
+impl std::fmt::Display for FileOperation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            FileOperation::Create => "create",
+            FileOperation::Modify => "modify",
+            FileOperation::Delete => "delete",
+        })
+    }
+}
+
+/// A file a task will change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlannedFile {
+    /// Relative to the working directory, `/`-separated.
+    pub path: String,
+    pub operation: FileOperation,
+    /// Content hash when proposed; `None` for a file to create.
+    #[serde(default)]
+    pub base_sha256: Option<String>,
+}
+
+/// What an Architect / Editor proposal has besides the plan itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArchitectMeta {
+    /// The user's request, word for word.
+    pub request: String,
+    /// The architect's session, continued by a revision.
+    pub architect_session: Uuid,
+    pub revision: u32,
+    /// The proposal this one replaces.
+    pub supersedes: Option<Uuid>,
+    pub out_of_scope: Vec<String>,
+    pub assumptions: Vec<String>,
+    pub open_questions: Vec<String>,
+    /// Shown to the user. Never executed.
+    pub suggested_checks: Vec<String>,
+    /// What validation wants the reviewer to know.
+    #[serde(default)]
+    pub warnings: Vec<String>,
+    /// The model that wrote the proposal and what it cost.
+    #[serde(default)]
+    pub usage: RoleUsage,
+    pub content_sha256: String,
+}
+
+/// The model behind one role and what it used.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RoleUsage {
+    pub provider: String,
+    pub model: String,
+    pub input_tokens: u32,
+    pub output_tokens: u32,
+    pub cost: f64,
+}
+
+impl RoleUsage {
+    /// Add one more request of the same role. The last model to answer is
+    /// the one named: a fallback may have taken over.
+    pub fn add(&mut self, other: &RoleUsage) {
+        self.provider.clone_from(&other.provider);
+        self.model.clone_from(&other.model);
+        self.input_tokens += other.input_tokens;
+        self.output_tokens += other.output_tokens;
+        self.cost += other.cost;
+    }
 }
 
 impl PlanDocument {
@@ -72,7 +154,25 @@ impl PlanDocument {
             created_at: Utc::now(),
             updated_at: Utc::now(),
             approved_at: None,
+            architect: None,
         }
+    }
+
+    /// Whether any task lists the files it changes.
+    pub fn lists_files(&self) -> bool {
+        self.tasks.iter().any(|t| !t.files.is_empty())
+    }
+
+    /// Mark the plan as failed: a task failed, or the final check did.
+    pub fn fail(&mut self) {
+        self.status = PlanStatus::Failed;
+        self.updated_at = Utc::now();
+    }
+
+    /// Mark the plan as cancelled.
+    pub fn cancel(&mut self) {
+        self.status = PlanStatus::Cancelled;
+        self.updated_at = Utc::now();
     }
 
     /// Add a task to the plan
@@ -410,6 +510,19 @@ pub enum PlanStatus {
     Completed,
     /// Plan was cancelled
     Cancelled,
+    /// A task failed, or the check after the last one did
+    Failed,
+}
+
+impl PlanStatus {
+    /// Whether nothing more will happen to a plan with this status, so
+    /// another one can take its place.
+    pub fn is_terminal(&self) -> bool {
+        matches!(
+            self,
+            Self::Rejected | Self::Completed | Self::Cancelled | Self::Failed
+        )
+    }
 }
 
 impl std::fmt::Display for PlanStatus {
@@ -422,6 +535,7 @@ impl std::fmt::Display for PlanStatus {
             PlanStatus::InProgress => write!(f, "In Progress"),
             PlanStatus::Completed => write!(f, "Completed"),
             PlanStatus::Cancelled => write!(f, "Cancelled"),
+            PlanStatus::Failed => write!(f, "Failed"),
         }
     }
 }
@@ -481,6 +595,10 @@ pub struct PlanTask {
     /// Reflection notes from LLM after execution
     #[serde(default)]
     pub reflection: Option<String>,
+
+    /// The files this task changes. Empty when the plan does not say.
+    #[serde(default)]
+    pub files: Vec<PlannedFile>,
 }
 
 fn default_max_retries() -> u8 {
@@ -548,6 +666,7 @@ impl PlanTask {
             max_retries: 3,
             artifacts: Vec::new(),
             reflection: None,
+            files: Vec::new(),
         }
     }
 

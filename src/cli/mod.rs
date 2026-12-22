@@ -163,10 +163,44 @@ fn configure_agent(
     config: &crate::config::Config,
     can_approve_shell: bool,
 ) -> Result<crate::llm::agent::AgentService> {
-    let mut service = configure_agent_loop(service, config, can_approve_shell).with_subagents(
-        config.subagents.max_concurrent,
-        crate::llm::agent::profiles::resolve_profiles(&config.subagents.profiles),
-    );
+    let profiles = crate::llm::agent::profiles::resolve_profiles(&config.subagents.profiles);
+    if service.provider().is_local() {
+        for (name, profile) in &profiles {
+            let Some(provider) = &profile.provider else {
+                continue;
+            };
+            // Always local, and creating it loads the model.
+            if matches!(provider.as_str(), "llama_cpp" | "llama-cpp" | "llamacpp") {
+                continue;
+            }
+            // A provider that cannot be created is reported when it is used.
+            let Ok(provider) = crate::llm::provider::create_named_provider(config, provider) else {
+                continue;
+            };
+            if let Some(warning) = crate::llm::agent::architect::leaves_machine_warning(
+                service.provider(),
+                name,
+                provider.as_ref(),
+            ) {
+                eprintln!("⚠  {warning}");
+                tracing::warn!("{warning}");
+            }
+        }
+    }
+    let provider_config = config.clone();
+    // Kept once created: a local model should not be loaded again each time.
+    let created = std::sync::Mutex::new(std::collections::HashMap::new());
+    let mut service = configure_agent_loop(service, config, can_approve_shell)
+        .with_subagents(config.subagents.max_concurrent, profiles)
+        .with_provider_factory(Arc::new(move |name| {
+            let mut created = created.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(provider) = created.get(name) {
+                return Ok(Arc::clone(provider));
+            }
+            let provider = crate::llm::provider::create_named_provider(&provider_config, name)?;
+            created.insert(name.to_string(), provider.clone());
+            Ok(provider)
+        }));
 
     if config.router.enabled {
         let provider = service.provider_name().to_string();
@@ -1183,6 +1217,10 @@ async fn load_config(config_path: Option<&str>) -> Result<crate::config::Config>
     // Validate configuration
     config.validate()?;
 
+    for ignored in &config.ignored_keys {
+        eprintln!("⚠  {ignored}");
+    }
+
     Ok(config)
 }
 
@@ -2171,36 +2209,18 @@ async fn connect_configured_mcp_servers(
     mcp_status
 }
 
-/// Build the tool-approval callback the agent invokes before executing a
-/// tool. Auto Mode (see `PlanExecMode` doc comments) lets low-risk tools
-/// through without prompting; everything else round-trips through the TUI
-/// event channel and blocks on the user's response. This does NOT touch
-/// `AgentService::auto_approve_tools` or the `SecurityConfig` policy chain in
-/// `ToolRegistry::execute` - both remain fully enforced regardless of Auto
-/// Mode, so deny-listed tools/paths/bash patterns stay blocked no matter
-/// what, and every auto-approved call still produces the same "User approved
-/// tool" log line as a manually-approved one (logged downstream in
-/// `AgentService`, not here).
+/// Build the callback that asks the user, through the TUI's event channel,
+/// about a tool call that needs an answer. It only asks: whether a call needs
+/// one is decided before, from what the request was started for, the Auto
+/// Mode and `[security]` (see `llm::agent::authorization`).
 fn build_approval_callback(
     event_sender: tokio::sync::mpsc::UnboundedSender<crate::tui::events::TuiEvent>,
-    auto_mode: Arc<std::sync::Mutex<crate::config::PlanExecMode>>,
 ) -> crate::llm::agent::ApprovalCallback {
     Arc::new(move |tool_info| {
         let sender = event_sender.clone();
-        let auto_mode = auto_mode.clone();
         Box::pin(async move {
             use crate::tui::events::{ToolApprovalRequest, TuiEvent};
             use tokio::sync::mpsc;
-
-            let mode = auto_mode.lock().expect("auto_mode mutex poisoned").clone();
-            if auto_mode_bypasses_approval(&mode, &tool_info.tool_name, &tool_info.capabilities) {
-                tracing::debug!(
-                    "Auto Mode ({:?}) approved tool '{}' without prompting",
-                    mode,
-                    tool_info.tool_name
-                );
-                return Ok(true);
-            }
 
             // Create response channel
             let (response_tx, mut response_rx) = mpsc::unbounded_channel();
@@ -2212,6 +2232,7 @@ fn build_approval_callback(
                 tool_description: tool_info.tool_description,
                 tool_input: tool_info.tool_input,
                 preview: tool_info.preview,
+                outside_proposal: tool_info.outside_proposal,
                 capabilities: tool_info.capabilities,
                 response_tx,
                 requested_at: std::time::Instant::now(),
@@ -2312,14 +2333,13 @@ async fn cmd_chat(config: &crate::config::Config, _session_id: Option<String>) -
 
     // Shared Auto Mode level (Interactive/AutoPlan/FullAuto), seeded from
     // config and toggled at runtime by the TUI's Shift+Tab handler
-    // (App::cycle_auto_mode). Cloned into the approval callback below so
-    // toggling it in the TUI takes effect on the very next tool call.
+    // (App::cycle_auto_mode). The agent reads it for every tool call, so
+    // toggling it in the TUI takes effect on the very next one.
     let auto_mode = Arc::new(std::sync::Mutex::new(config.plan_mode.mode.clone()));
     app.set_auto_mode_state(auto_mode.clone());
 
-    // Create approval callback that sends requests to TUI - unless Auto Mode
-    // bypasses it (see `build_approval_callback` doc comment).
-    let approval_callback = build_approval_callback(event_sender, auto_mode);
+    // Create approval callback that sends requests to TUI
+    let approval_callback = build_approval_callback(event_sender);
 
     // Install the [security] policy chain (deny_tools/deny_paths/allow_bash).
     // Without this the whole section is inert: nothing is denied, and nothing
@@ -2334,6 +2354,7 @@ async fn cmd_chat(config: &crate::config::Config, _session_id: Option<String>) -
             .with_system_prompt(SYSTEM_PROMPT.to_string())
             .with_tool_registry(Arc::new(tool_registry))
             .with_approval_callback(Some(approval_callback))
+            .with_auto_mode(Some(auto_mode))
             .with_working_directory(working_directory),
         config,
         true,
@@ -2349,52 +2370,6 @@ async fn cmd_chat(config: &crate::config::Config, _session_id: Option<String>) -
     println!("\n👋 Goodbye!");
 
     Ok(())
-}
-
-/// Whether the given Auto Mode level should approve `tool_name` without
-/// prompting. Extracted as a pure function (rather than left inline in the
-/// approval callback closure) specifically so this security-relevant
-/// decision has direct unit test coverage independent of the surrounding
-/// channel/TUI plumbing.
-///
-/// - `Interactive`: never bypasses - always prompts.
-/// - `AutoPlan`: bypasses everything except high-risk tools, which still
-///   prompt. A tool is high-risk when `PlanModeState::is_high_risk_tool`
-///   lists it, or when its declared capabilities (the `{:?}` strings in
-///   `ToolApprovalInfo::capabilities`) include shell execution, file writes
-///   or system modification. The capability check keeps a renamed or newly
-///   added tool from slipping through a stale name list.
-/// - `FullAuto`: bypasses everything, including high-risk tools.
-///
-/// `tool_name` must be the canonical registered name; the agent loop
-/// resolves aliases before it asks for approval.
-///
-/// Callers must not treat this as the only safety layer: the
-/// `SecurityConfig` policy chain (`deny_tools`/`deny_paths`/`allow_bash`)
-/// is installed via `ToolRegistry::set_policy` and evaluated independently in
-/// `ToolRegistry::execute()`, so it stays enforced regardless of this
-/// function's result. A `Deny` there overrides any bypass decided here.
-fn auto_mode_bypasses_approval(
-    mode: &crate::config::PlanExecMode,
-    tool_name: &str,
-    capabilities: &[String],
-) -> bool {
-    use crate::config::PlanExecMode;
-    use crate::plan::PlanModeState;
-
-    match mode {
-        PlanExecMode::Interactive => false,
-        PlanExecMode::AutoPlan => {
-            let risky_capability = capabilities.iter().any(|c| {
-                matches!(
-                    c.as_str(),
-                    "ExecuteShell" | "WriteFiles" | "SystemModification"
-                )
-            });
-            !(PlanModeState::is_high_risk_tool(tool_name) || risky_capability)
-        }
-        PlanExecMode::FullAuto => true,
-    }
 }
 
 /// One-line summary of a request's context usage for `crustly run` output.
@@ -3555,103 +3530,54 @@ mod tests {
         assert_eq!(ollama_host(&config), "http://my-ollama-box:11434");
     }
 
+    /// AT-30: with no approved plan running, `auto_plan` asks for every tool
+    /// that needs approval, as `interactive` does; `full_auto` asks for none.
+    /// The names are the registered ones: a list of tool names once missed
+    /// `execute_code` and PowerShell.
     #[test]
-    fn auto_mode_bypasses_approval_interactive_never_bypasses() {
+    fn auto_plan_alone_authorizes_nothing() {
         use crate::config::PlanExecMode;
+        use crate::llm::agent::authorization::{
+            classify, gate, ExecutionAuthorization, Gate, RunAuthority,
+        };
 
-        for tool in [
-            "read_file",
-            "grep",
-            "bash",
-            "write_file",
-            "edit_file",
-            "execute_code",
-        ] {
-            assert!(
-                !auto_mode_bypasses_approval(&PlanExecMode::Interactive, tool, &[]),
-                "Interactive must always prompt, including for {tool}"
+        let registry = build_tool_registry(&crate::config::Config::default(), None);
+        let input = serde_json::json!({ "scope": "global", "path": "a", "content": "x" });
+        let mut asking = Vec::new();
+        for name in registry.list_tools() {
+            let tool = registry.get(&name).unwrap();
+            if !tool.requires_approval_for(&input) {
+                continue;
+            }
+            let root = std::path::Path::new("/nowhere");
+            let op = classify(
+                &name,
+                &input,
+                &RunAuthority::Chat,
+                root,
+                &Default::default(),
             );
+            let gate_in = |mode| {
+                let auth = ExecutionAuthorization::resolve(&RunAuthority::Chat, &mode);
+                gate(&auth, op, false)
+            };
+            assert_eq!(gate_in(PlanExecMode::Interactive), Gate::Ask, "{name}");
+            assert_eq!(gate_in(PlanExecMode::AutoPlan), Gate::Ask, "{name}");
+            assert_eq!(gate_in(PlanExecMode::FullAuto), Gate::Run, "{name}");
+            asking.push(name);
         }
-    }
-
-    #[test]
-    fn auto_mode_bypasses_approval_autoplan_gates_high_risk_tools_only() {
-        use crate::config::PlanExecMode;
-
-        // Low-risk tools: bypassed without a prompt.
-        for tool in [
-            "read_file",
-            "grep",
-            "glob",
-            "ls",
-            "web_search",
-            "http_request",
-        ] {
-            assert!(
-                auto_mode_bypasses_approval(&PlanExecMode::AutoPlan, tool, &[]),
-                "AutoPlan should bypass the low-risk tool {tool}"
-            );
-        }
-
-        // High-risk tools: this is the load-bearing safety property of
-        // AutoPlan - these must still prompt.
-        for tool in [
+        for name in [
             "bash",
             "powershell",
             "write_file",
             "edit_file",
             "apply_patch",
+            "notebook_edit",
             "execute_code",
+            "http_request",
         ] {
-            assert!(
-                !auto_mode_bypasses_approval(&PlanExecMode::AutoPlan, tool, &[]),
-                "AutoPlan must still prompt for the high-risk tool {tool}"
-            );
+            assert!(asking.iter().any(|n| n == name), "{name} in {asking:?}");
         }
-    }
-
-    /// Regression: the high-risk list named `code_exec`, but the tool is
-    /// registered as `execute_code`, and PowerShell was missing entirely - so
-    /// AutoPlan ran arbitrary code and commands on Windows without asking.
-    #[test]
-    fn autoplan_prompts_for_the_registered_code_and_shell_tool_names() {
-        use crate::config::PlanExecMode;
-
-        let registry = build_tool_registry(&crate::config::Config::default(), None);
-        for tool in ["execute_code", "powershell"] {
-            assert!(
-                registry.has_tool(tool),
-                "{tool} must be a registered tool name"
-            );
-            assert!(
-                !auto_mode_bypasses_approval(&PlanExecMode::AutoPlan, tool, &[]),
-                "AutoPlan must prompt for {tool}"
-            );
-        }
-    }
-
-    /// Global memory saves carry the WriteFiles capability, so AutoPlan
-    /// prompts for them, while FullAuto and --auto-approve do not.
-    #[test]
-    fn global_memory_saves_prompt_in_autoplan_but_not_fullauto() {
-        use crate::config::PlanExecMode;
-
-        let writes = vec!["WriteFiles".to_string()];
-        assert!(!auto_mode_bypasses_approval(
-            &PlanExecMode::AutoPlan,
-            "save_memory",
-            &writes
-        ));
-        assert!(auto_mode_bypasses_approval(
-            &PlanExecMode::FullAuto,
-            "save_memory",
-            &writes
-        ));
-        assert!(!auto_mode_bypasses_approval(
-            &PlanExecMode::Interactive,
-            "save_memory",
-            &writes
-        ));
     }
 
     /// The core profile exists to fit small local windows: its system prompt
@@ -3696,53 +3622,6 @@ mod tests {
         );
         assert!(core.fixed_overhead() < full.fixed_overhead() / 2);
         assert!(!core.is_tight());
-    }
-
-    /// A tool missing from the name list still prompts in AutoPlan when its
-    /// declared capabilities say it writes files or runs a shell.
-    #[test]
-    fn autoplan_prompts_for_unlisted_tools_with_risky_capabilities() {
-        use crate::config::PlanExecMode;
-
-        for capability in ["ExecuteShell", "WriteFiles", "SystemModification"] {
-            assert!(
-                !auto_mode_bypasses_approval(
-                    &PlanExecMode::AutoPlan,
-                    "notebook_edit",
-                    &[capability.to_string()]
-                ),
-                "AutoPlan must prompt for a tool with {capability}"
-            );
-        }
-        assert!(auto_mode_bypasses_approval(
-            &PlanExecMode::AutoPlan,
-            "http_request",
-            &["Network".to_string()]
-        ));
-    }
-
-    #[test]
-    fn auto_mode_bypasses_approval_fullauto_bypasses_everything() {
-        use crate::config::PlanExecMode;
-
-        for tool in [
-            "read_file",
-            "grep",
-            "bash",
-            "write_file",
-            "edit_file",
-            "execute_code",
-            "powershell",
-        ] {
-            assert!(
-                auto_mode_bypasses_approval(
-                    &PlanExecMode::FullAuto,
-                    tool,
-                    &["ExecuteShell".to_string()]
-                ),
-                "FullAuto should bypass every tool, including {tool}"
-            );
-        }
     }
 
     #[test]

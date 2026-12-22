@@ -146,6 +146,9 @@ pub struct ToolApprovalRequest {
 
     /// What the call will do, when the tool can say.
     pub preview: Option<String>,
+    /// Why the approved proposal being applied does not cover the call, when
+    /// there is one: the user can then also stop and revise it (`R`).
+    pub outside_proposal: Option<String>,
 
     /// Channel to send response back
     pub response_tx: mpsc::UnboundedSender<ToolApprovalResponse>,

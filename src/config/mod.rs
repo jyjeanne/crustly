@@ -19,16 +19,21 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Plan execution mode
+/// How much a run asks (`[plan_mode] mode`, `Shift+Tab` in the TUI).
+///
+/// `[security]` applies in every mode. Architect / Editor has its own rules
+/// (`llm::agent::authorization`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum PlanExecMode {
-    /// Ask for approval before every task.
+    /// Ask before each file change and command, except commands listed in
+    /// `allow_bash`.
     #[default]
     Interactive,
-    /// Approve the plan once, then run all tasks automatically.
+    /// Once a plan is approved, changes to the files it lists run without
+    /// asking. Everything else asks as in `Interactive`.
     AutoPlan,
-    /// Fully autonomous: no approval gate at all.
+    /// No approval prompts.
     FullAuto,
 }
 
@@ -525,10 +530,14 @@ fn default_max_concurrent_subagents() -> usize {
 /// the built-in profile's value, or the parent agent's setting.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AgentProfileConfig {
-    /// Model to run the sub-agent on, from the active provider (for
-    /// example a small fast model for exploration).
+    /// Model to run the sub-agent on (for example a small fast model for
+    /// exploration), from `provider` or the active provider.
     #[serde(default)]
     pub model: Option<String>,
+    /// The configured provider to run it on; the active one when unset. Not
+    /// read from a repository's own configuration.
+    #[serde(default)]
+    pub provider: Option<String>,
     /// The only tools the sub-agent may use.
     #[serde(default)]
     pub tools: Option<Vec<String>>,
@@ -545,6 +554,23 @@ pub struct AgentProfileConfig {
     /// Role instructions added to its system prompt.
     #[serde(default)]
     pub instructions: Option<String>,
+}
+
+/// The `/architect` workflow (`[architect]` section). The models of its two
+/// roles are set in `[subagents.profiles.architect]` and
+/// `[subagents.profiles.editor]`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ArchitectConfig {
+    /// Times the editor may correct its work after the check failed;
+    /// 0 disables it.
+    pub max_fix_rounds: usize,
+}
+
+impl Default for ArchitectConfig {
+    fn default() -> Self {
+        Self { max_fix_rounds: 1 }
+    }
 }
 
 /// Model routing by request complexity (`[router]` section): each request is
@@ -793,6 +819,10 @@ pub struct Config {
     /// Sub-agents and their profiles
     #[serde(default)]
     pub subagents: SubAgentsConfig,
+
+    /// The `/architect` workflow
+    #[serde(default)]
+    pub architect: ArchitectConfig,
 
     /// Project profile (`/init`)
     #[serde(default)]
@@ -1499,6 +1529,7 @@ impl Default for Config {
             subagents: SubAgentsConfig::default(),
             project_init: ProjectInitConfig::default(),
             repo_map: RepoMapConfig::default(),
+            architect: ArchitectConfig::default(),
             ignored_keys: Vec::new(),
             router: RouterConfig::default(),
             fallback: FallbackConfig::default(),
@@ -1637,7 +1668,8 @@ impl Config {
     }
 
     /// [`Config::from_layers`] where only the first `trusted` files are the
-    /// user's: the others may only tighten `[project_init]` and
+    /// user's: from the others, what would loosen the user's settings is
+    /// dropped (see `project::keep_stricter`), as in `[project_init]` and
     /// `[repo_map]`.
     fn from_trusted_layers(paths: &[PathBuf], trusted: usize) -> Result<Self> {
         if paths.is_empty() {

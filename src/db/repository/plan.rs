@@ -49,7 +49,7 @@ impl PlanRepository {
     /// Find all plans for a session
     pub async fn find_by_session_id(&self, session_id: Uuid) -> Result<Vec<PlanDocument>> {
         let plans = sqlx::query_as::<_, Plan>(
-            "SELECT * FROM plans WHERE session_id = ? ORDER BY updated_at DESC",
+            "SELECT * FROM plans WHERE session_id = ? ORDER BY updated_at DESC, rowid DESC",
         )
         .bind(session_id.to_string())
         .fetch_all(&self.pool)
@@ -88,8 +88,9 @@ impl PlanRepository {
         sqlx::query(
             r#"
             INSERT INTO plans (id, session_id, title, description, context, risks,
-                             test_strategy, technical_stack, status, created_at, updated_at, approved_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                             test_strategy, technical_stack, status, created_at, updated_at, approved_at,
+                             architect)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(db_plan.id.to_string())
@@ -104,6 +105,7 @@ impl PlanRepository {
         .bind(db_plan.created_at.timestamp())
         .bind(db_plan.updated_at.timestamp())
         .bind(db_plan.approved_at.map(|dt| dt.timestamp()))
+        .bind(&db_plan.architect)
         .execute(&mut *tx)
         .await
         .context("Failed to create plan")?;
@@ -114,8 +116,8 @@ impl PlanRepository {
                 r#"
                 INSERT INTO plan_tasks (id, plan_id, task_order, title, description,
                                        task_type, dependencies, complexity, acceptance_criteria,
-                                       status, notes, completed_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                       status, notes, completed_at, files)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 "#,
             )
             .bind(task.id.to_string())
@@ -130,6 +132,7 @@ impl PlanRepository {
             .bind(&task.status)
             .bind(&task.notes)
             .bind(task.completed_at.map(|dt| dt.timestamp()))
+            .bind(&task.files)
             .execute(&mut *tx)
             .await
             .context("Failed to create plan task")?;
@@ -173,13 +176,15 @@ impl PlanRepository {
         .collect();
 
         // Update plan
-        sqlx::query(
+        // A plan file names its own id: it must not be able to overwrite an
+        // Architect / Editor proposal with that id.
+        let updated = sqlx::query(
             r#"
             UPDATE plans
             SET title = ?, description = ?, context = ?, risks = ?,
                 test_strategy = ?, technical_stack = ?,
-                status = ?, updated_at = ?, approved_at = ?
-            WHERE id = ?
+                status = ?, updated_at = ?, approved_at = ?, architect = ?
+            WHERE id = ? AND (architect IS NULL) = ?
             "#,
         )
         .bind(&db_plan.title)
@@ -191,10 +196,15 @@ impl PlanRepository {
         .bind(&db_plan.status)
         .bind(db_plan.updated_at.timestamp())
         .bind(db_plan.approved_at.map(|dt| dt.timestamp()))
+        .bind(&db_plan.architect)
         .bind(db_plan.id.to_string())
+        .bind(db_plan.architect.is_none())
         .execute(&mut *tx)
         .await
         .context("Failed to update plan")?;
+        if updated.rows_affected() == 0 {
+            anyhow::bail!("No plan with id {} to update", db_plan.id);
+        }
 
         // Delete existing tasks and re-insert
         sqlx::query("DELETE FROM plan_tasks WHERE plan_id = ?")
@@ -214,8 +224,8 @@ impl PlanRepository {
                 INSERT INTO plan_tasks (id, plan_id, task_order, title, description,
                                        task_type, dependencies, complexity, acceptance_criteria,
                                        status, notes, completed_at, started_at,
-                                       output_summary, error_text)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                       output_summary, error_text, files)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 "#,
             )
             .bind(task.id.to_string())
@@ -233,6 +243,7 @@ impl PlanRepository {
             .bind(started_at)
             .bind(output_summary)
             .bind(error_text)
+            .bind(&task.files)
             .execute(&mut *tx)
             .await
             .context("Failed to update plan task")?;
@@ -242,6 +253,93 @@ impl PlanRepository {
 
         tracing::debug!("Updated plan: {}", plan.id);
         Ok(())
+    }
+
+    /// Move a plan from one of `from` to `to`, in one statement, so two
+    /// processes cannot both do it. Returns whether this call did.
+    pub async fn transition(&self, id: Uuid, from: &[PlanStatus], to: &PlanStatus) -> Result<bool> {
+        let from: Vec<String> = from.iter().map(|s| self.format_plan_status(s)).collect();
+        let marks = vec!["?"; from.len()].join(", ");
+        let sql = format!(
+            "UPDATE plans SET status = ?, updated_at = ? WHERE id = ? AND status IN ({marks})"
+        );
+        let mut query = sqlx::query(&sql)
+            .bind(self.format_plan_status(to))
+            .bind(chrono::Utc::now().timestamp())
+            .bind(id.to_string());
+        for status in from {
+            query = query.bind(status);
+        }
+        let result = query
+            .execute(&self.pool)
+            .await
+            .context("Failed to change the plan's status")?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    /// Record the hash of what the user approved.
+    pub async fn set_approved_sha256(&self, id: Uuid, sha256: &str) -> Result<()> {
+        sqlx::query("UPDATE plans SET approved_sha256 = ? WHERE id = ?")
+            .bind(sha256)
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await
+            .context("Failed to record the approval")?;
+        Ok(())
+    }
+
+    /// The hash the user approved, if any.
+    pub async fn approved_sha256(&self, id: Uuid) -> Result<Option<String>> {
+        let hash: Option<Option<String>> =
+            sqlx::query_scalar("SELECT approved_sha256 FROM plans WHERE id = ?")
+                .bind(id.to_string())
+                .fetch_optional(&self.pool)
+                .await
+                .context("Failed to read the approval")?;
+        Ok(hash.flatten())
+    }
+
+    /// Add to the plan's audit trail. `detail` holds models, tokens, costs,
+    /// paths and hashes, never file contents.
+    pub async fn add_event(
+        &self,
+        plan_id: Uuid,
+        event: &str,
+        content_sha256: Option<&str>,
+        detail: Option<&serde_json::Value>,
+    ) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO plan_events (plan_id, at, event, content_sha256, detail) \
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(plan_id.to_string())
+        .bind(chrono::Utc::now().timestamp())
+        .bind(event)
+        .bind(content_sha256)
+        .bind(detail.map(ToString::to_string))
+        .execute(&self.pool)
+        .await
+        .context("Failed to record a plan event")?;
+        Ok(())
+    }
+
+    /// The plan's audit trail, oldest first: (event, detail).
+    pub async fn events(&self, plan_id: Uuid) -> Result<Vec<(String, serde_json::Value)>> {
+        let rows: Vec<(String, Option<String>)> =
+            sqlx::query_as("SELECT event, detail FROM plan_events WHERE plan_id = ? ORDER BY id")
+                .bind(plan_id.to_string())
+                .fetch_all(&self.pool)
+                .await
+                .context("Failed to read plan events")?;
+        Ok(rows
+            .into_iter()
+            .map(|(event, detail)| {
+                let detail = detail
+                    .and_then(|d| serde_json::from_str(&d).ok())
+                    .unwrap_or_default();
+                (event, detail)
+            })
+            .collect())
     }
 
     /// Delete a plan and all its tasks
@@ -285,6 +383,12 @@ impl PlanRepository {
             created_at: db_plan.created_at,
             updated_at: db_plan.updated_at,
             approved_at: db_plan.approved_at,
+            architect: db_plan
+                .architect
+                .as_deref()
+                .map(serde_json::from_str)
+                .transpose()
+                .context("Failed to parse architect JSON")?,
         })
     }
 
@@ -316,6 +420,7 @@ impl PlanRepository {
             max_retries: 3,
             artifacts: Vec::new(),
             reflection: None,
+            files: serde_json::from_str(&db_task.files).context("Failed to parse files JSON")?,
         })
     }
 
@@ -338,6 +443,12 @@ impl PlanRepository {
             created_at: plan.created_at,
             updated_at: plan.updated_at,
             approved_at: plan.approved_at,
+            architect: plan
+                .architect
+                .as_ref()
+                .map(serde_json::to_string)
+                .transpose()
+                .context("Failed to serialize architect")?,
         };
 
         let mut db_tasks = Vec::new();
@@ -371,6 +482,7 @@ impl PlanRepository {
             started_at: None,
             output_summary: None,
             error_text: None,
+            files: serde_json::to_string(&task.files).context("Failed to serialize files")?,
         })
     }
 
@@ -384,6 +496,7 @@ impl PlanRepository {
             "InProgress" => PlanStatus::InProgress,
             "Completed" => PlanStatus::Completed,
             "Cancelled" => PlanStatus::Cancelled,
+            "Failed" => PlanStatus::Failed,
             _ => anyhow::bail!("Invalid plan status: {}", status),
         })
     }
@@ -398,6 +511,7 @@ impl PlanRepository {
             PlanStatus::InProgress => "InProgress",
             PlanStatus::Completed => "Completed",
             PlanStatus::Cancelled => "Cancelled",
+            PlanStatus::Failed => "Failed",
         }
         .to_string()
     }
@@ -556,123 +670,24 @@ impl PlanTaskRepository {
 
     /// Fetch a single task by ID.
     pub async fn get_task(&self, task_id: Uuid) -> Result<PlanTask> {
-        #[allow(clippy::type_complexity)]
-        let row: (
-            String,
-            String,
-            i32,
-            String,
-            String,
-            String,
-            String,
-            i32,
-            String,
-            String,
-            Option<String>,
-            Option<i64>,
-            Option<i64>,
-            Option<String>,
-            Option<String>,
-        ) = sqlx::query_as(
-            "SELECT id, plan_id, task_order, title, description, task_type, dependencies, \
-                 complexity, acceptance_criteria, status, notes, started_at, completed_at, \
-                 output_summary, error_text FROM plan_tasks WHERE id = ?",
-        )
-        .bind(task_id.to_string())
-        .fetch_one(&self.pool)
-        .await
-        .context("Failed to fetch task")?;
-        Ok(row_to_plan_task(row))
+        sqlx::query_as::<_, PlanTask>("SELECT * FROM plan_tasks WHERE id = ?")
+            .bind(task_id.to_string())
+            .fetch_one(&self.pool)
+            .await
+            .context("Failed to fetch task")
     }
 
     /// Fetch tasks that are not Done or Skipped (for crash recovery).
     pub async fn get_incomplete_tasks(&self, plan_id: Uuid) -> Result<Vec<PlanTask>> {
-        #[allow(clippy::type_complexity)]
-        let rows: Vec<(
-            String,
-            String,
-            i32,
-            String,
-            String,
-            String,
-            String,
-            i32,
-            String,
-            String,
-            Option<String>,
-            Option<i64>,
-            Option<i64>,
-            Option<String>,
-            Option<String>,
-        )> = sqlx::query_as(
-            "SELECT id, plan_id, task_order, title, description, task_type, dependencies, \
-                 complexity, acceptance_criteria, status, notes, started_at, completed_at, \
-                 output_summary, error_text FROM plan_tasks \
+        sqlx::query_as::<_, PlanTask>(
+            "SELECT * FROM plan_tasks \
                  WHERE plan_id = ? AND status NOT IN ('Done', 'Completed', 'Skipped') \
                  ORDER BY task_order",
         )
         .bind(plan_id.to_string())
         .fetch_all(&self.pool)
         .await
-        .context("Failed to fetch incomplete tasks")?;
-        Ok(rows.into_iter().map(row_to_plan_task).collect())
-    }
-}
-
-#[allow(clippy::type_complexity)]
-fn row_to_plan_task(
-    row: (
-        String,
-        String,
-        i32,
-        String,
-        String,
-        String,
-        String,
-        i32,
-        String,
-        String,
-        Option<String>,
-        Option<i64>,
-        Option<i64>,
-        Option<String>,
-        Option<String>,
-    ),
-) -> PlanTask {
-    use chrono::DateTime;
-    let (
-        id,
-        plan_id,
-        task_order,
-        title,
-        description,
-        task_type,
-        dependencies,
-        complexity,
-        acceptance_criteria,
-        status,
-        notes,
-        started_at,
-        completed_at,
-        output_summary,
-        error_text,
-    ) = row;
-    PlanTask {
-        id: id.parse().unwrap_or_else(|_| Uuid::new_v4()),
-        plan_id: plan_id.parse().unwrap_or_else(|_| Uuid::new_v4()),
-        task_order,
-        title,
-        description,
-        task_type,
-        dependencies,
-        complexity,
-        acceptance_criteria,
-        status,
-        notes,
-        started_at: started_at.and_then(|ts| DateTime::from_timestamp(ts, 0)),
-        completed_at: completed_at.and_then(|ts| DateTime::from_timestamp(ts, 0)),
-        output_summary,
-        error_text,
+        .context("Failed to fetch incomplete tasks")
     }
 }
 
@@ -737,6 +752,7 @@ mod tests {
             max_retries: 3,
             artifacts: Vec::new(),
             reflection: None,
+            files: Vec::new(),
         };
 
         let task2 = PlanTask {
@@ -756,6 +772,7 @@ mod tests {
             max_retries: 3,
             artifacts: Vec::new(),
             reflection: None,
+            files: Vec::new(),
         };
 
         plan.add_task(task1);
@@ -874,6 +891,7 @@ mod tests {
             max_retries: 3,
             artifacts: Vec::new(),
             reflection: None,
+            files: Vec::new(),
         };
         plan.add_task(task3);
 
@@ -1212,6 +1230,7 @@ mod tests {
                 max_retries: 3,
                 artifacts: Vec::new(),
                 reflection: None,
+                files: Vec::new(),
             };
             plan.add_task(task);
         }

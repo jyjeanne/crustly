@@ -4,6 +4,7 @@
 
 use super::error::{Result, ToolError};
 use super::r#trait::{Tool, ToolCapability, ToolExecutionContext, ToolResult};
+use crate::llm::agent::proposal::{FileDraft, Validation};
 use crate::plan::{PlanDocument, PlanStatus, PlanTask, TaskType, ToolCall as PlanToolCall};
 use async_trait::async_trait;
 use chrono::Utc;
@@ -59,6 +60,10 @@ enum PlanOperation {
         complexity: u8,
         #[serde(default)]
         acceptance_criteria: Vec<String>,
+        /// The files the task changes: in `auto_plan`, only those are
+        /// written without a prompt.
+        #[serde(default)]
+        files: Vec<FileDraft>,
     },
     /// Update plan metadata
     UpdatePlan {
@@ -112,6 +117,26 @@ enum PlanOperation {
     SkipTask { task_order: usize, reason: String },
     /// Get execution summary
     Summary,
+}
+
+/// The tasks that will edit files but do not say which, as `#1`, `#3`.
+fn tasks_without_files(plan: &PlanDocument) -> Vec<String> {
+    plan.tasks
+        .iter()
+        .filter(|task| {
+            task.files.is_empty()
+                && matches!(
+                    task.task_type,
+                    TaskType::Edit
+                        | TaskType::Create
+                        | TaskType::Delete
+                        | TaskType::Refactor
+                        | TaskType::Documentation
+                        | TaskType::Configuration
+                )
+        })
+        .map(|task| format!("#{}", task.order))
+        .collect()
 }
 
 fn default_complexity() -> u8 {
@@ -261,6 +286,18 @@ impl Tool for PlanTool {
                     "items": { "type": "string" },
                     "description": "Acceptance criteria for task completion (for add_task). Strongly recommended: 2-3 concrete, checkable conditions (a file exists, a command succeeds, a behavior is observable). They are shown again at start_task and echoed at complete_task as the definition of done"
                 },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "path": { "type": "string" },
+                            "operation": { "type": "string", "enum": ["create", "modify", "delete"] }
+                        },
+                        "required": ["path", "operation"]
+                    },
+                    "description": "Every file the task changes (for add_task). Changing any other file asks the user"
+                },
                 "task_order": {
                     "type": "integer",
                     "minimum": 1,
@@ -380,10 +417,14 @@ impl Tool for PlanTool {
 
                 // Check if plan exists
                 if let Some(existing_plan) = plan.as_ref() {
-                    // Allow replacing empty Draft plans (likely stale/abandoned)
-                    if existing_plan.status == PlanStatus::Draft && existing_plan.tasks.is_empty() {
+                    // Allow replacing a plan that is over, and empty Draft plans
+                    // (likely stale/abandoned)
+                    if existing_plan.status.is_terminal()
+                        || (existing_plan.status == PlanStatus::Draft
+                            && existing_plan.tasks.is_empty())
+                    {
                         tracing::info!(
-                            "📝 Replacing empty Draft plan '{}' with new plan '{}'",
+                            "📝 Replacing plan '{}' with new plan '{}'",
                             existing_plan.title,
                             title
                         );
@@ -424,6 +465,7 @@ impl Tool for PlanTool {
                 dependencies,
                 complexity,
                 acceptance_criteria,
+                files,
             } => {
                 // Validate inputs. Description is optional (see the
                 // PlanOperation::AddTask doc comment) - only length-check it
@@ -458,6 +500,20 @@ impl Tool for PlanTool {
                     PlanTask::new(task_order, title.clone(), description, parsed_type.clone());
                 task.complexity = complexity.clamp(1, 5);
                 task.acceptance_criteria = acceptance_criteria;
+                let earlier: Vec<_> = current_plan
+                    .tasks
+                    .iter()
+                    .flat_map(|t| t.files.clone())
+                    .collect();
+                task.files = Validation {
+                    root: &context.working_directory,
+                    // The policy is checked when a file is written.
+                    denied: &|_| None,
+                    read: &Default::default(),
+                    uncommitted: &Default::default(),
+                }
+                .check_task_files(&files, &earlier)
+                .map_err(|errors| ToolError::InvalidInput(errors.join("\n")))?;
 
                 // Validate and convert dependency order numbers to task IDs
                 for dep_order in dependencies {
@@ -575,6 +631,17 @@ impl Tool for PlanTool {
                     String::new()
                 };
 
+                let unlisted = tasks_without_files(current_plan);
+                let files_text = if unlisted.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        "\n\n📄 These editing tasks list no `files`, so each of their writes \
+                         will ask the user: {}\n",
+                        unlisted.join(", ")
+                    )
+                };
+
                 // Change status
                 let old_status = current_plan.status.clone();
                 current_plan.status = PlanStatus::PendingApproval;
@@ -589,11 +656,12 @@ impl Tool for PlanTool {
                 format!(
                     "✓ Plan finalized and ready for review!\n\n\
                      📋 Plan: {}\n\
-                     📝 {} tasks ready for execution{}\n\
+                     📝 {} tasks ready for execution{}{}\n\
                      Press Ctrl+P to review the plan.",
                     current_plan.title,
                     current_plan.tasks.len(),
-                    warning_text
+                    warning_text,
+                    files_text
                 )
             }
 
