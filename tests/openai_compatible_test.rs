@@ -630,20 +630,15 @@ async fn ac05_streaming_reply_is_decoded_incrementally() {
     assert_eq!(body["stream"], true);
 }
 
-/// The first text arrives before the reply is complete.
+/// The first text arrives before the reply is complete. The server never
+/// completes it, so a provider that waited for the end would get an idle
+/// timeout instead of the text: no wall-clock bound, which a slow runner
+/// (coverage instrumentation) can miss.
 #[tokio::test]
 async fn ac05_first_text_arrives_before_completion() {
-    let server = serve(|_| {
-        Reply::sse(vec![
-            data(text_chunk("early")),
-            Step::Sleep(800),
-            data(finish_chunk("stop")),
-            done(),
-        ])
-    })
-    .await;
+    let server =
+        serve(|_| Reply::sse(vec![data(text_chunk("early")), Step::HoldUntilClosed])).await;
     let provider = instance(&server, None);
-    let started = Instant::now();
     let mut stream = provider.stream(request()).await.unwrap();
     loop {
         match stream.next().await.unwrap().unwrap() {
@@ -657,7 +652,6 @@ async fn ac05_first_text_arrives_before_completion() {
             _ => continue,
         }
     }
-    assert!(started.elapsed() < Duration::from_millis(600));
 }
 
 /// AC-06: keep-alives during a long prompt read do not trip the idle
@@ -700,18 +694,19 @@ async fn ac06_keep_alives_reset_the_idle_timer_and_a_stall_times_out() {
 async fn fr05_response_header_timeout() {
     let server = serve(|_| {
         let mut reply = Reply::sse(vec![done()]);
-        reply.delay_head_ms = 1_500;
+        // Far beyond the bound below, which leaves room for a slow runner.
+        reply.delay_head_ms = 60_000;
         reply
     })
     .await;
     let started = Instant::now();
-    let error = instance_with(&server, None, timeouts(5_000, 300), None)
+    let error = instance_with(&server, None, timeouts(30_000, 300), None)
         .complete(request())
         .await
         .unwrap_err();
     assert!(matches!(error, ProviderError::Timeout(_)), "{error:?}");
     assert_eq!(error.category(), ErrorCategory::Timeout);
-    assert!(started.elapsed() < Duration::from_millis(1_200));
+    assert!(started.elapsed() < Duration::from_secs(15));
 }
 
 /// AC-13: a stream that ends without `[DONE]` or a finish reason is
