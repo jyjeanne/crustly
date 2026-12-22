@@ -14,7 +14,9 @@ use crate::llm::agent::context::AgentContext;
 use crate::llm::agent::error::{AgentError, Result};
 use crate::llm::agent::middleware::{Decision, Pipeline, RunState, ToolCallRecord, ToolCallView};
 use crate::llm::agent::tool_profile::ToolSelection;
-use crate::llm::provider::{ContentBlock, LLMResponse, Message, Provider, ProviderError, Role};
+use crate::llm::provider::{
+    ContentBlock, LLMResponse, Message, Provider, ProviderError, Role, StopReason,
+};
 use crate::llm::tools::ToolExecutionContext;
 use std::sync::Arc;
 use std::time::Instant;
@@ -130,6 +132,11 @@ impl AgentRun<'_> {
             }
 
             log_blocks(&response);
+
+            // The reply may stop in the middle of a tool call: run nothing.
+            if response.stop_reason == Some(StopReason::Refusal) {
+                return Err(ProviderError::Refused.into());
+            }
 
             // Resolve aliases (`Bash`, `shell`, `run_shell_command`...) to the
             // registered name up front, so the approval gate, the plan checks,

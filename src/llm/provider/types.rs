@@ -377,6 +377,12 @@ pub enum StopReason {
     StopSequence,
     /// Tool use requested
     ToolUse,
+    /// The provider's safety checks stopped the reply (Anthropic). What was
+    /// received may be cut off, so none of its tool calls may run.
+    Refusal,
+    /// A reason this version does not know.
+    #[serde(other)]
+    Other,
 }
 
 /// Token usage information

@@ -57,6 +57,10 @@ pub enum ProviderError {
     #[error("Request timed out after {0}s")]
     Timeout(u64),
 
+    /// The provider's safety checks declined the request.
+    #[error("The model declined this request (safety refusal); rephrase it or use another model")]
+    Refused,
+
     /// Internal error
     #[error("Internal error: {0}")]
     Internal(String),
@@ -158,9 +162,9 @@ impl ProviderError {
             ProviderError::InvalidRequest(_) if self.is_context_overflow() => {
                 ErrorCategory::Context
             }
-            ProviderError::InvalidRequest(_) | ProviderError::ModelNotFound(_) => {
-                ErrorCategory::Request
-            }
+            ProviderError::InvalidRequest(_)
+            | ProviderError::ModelNotFound(_)
+            | ProviderError::Refused => ErrorCategory::Request,
             ProviderError::ContextLengthExceeded(_) => ErrorCategory::Context,
             ProviderError::StreamingNotSupported | ProviderError::ToolsNotSupported => {
                 ErrorCategory::Configuration

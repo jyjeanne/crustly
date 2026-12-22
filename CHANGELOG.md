@@ -12,10 +12,19 @@ Crustly now remembers facts and preferences across sessions, talks to any number
 #### ⚠️ Before You Upgrade
 - **Keys in the OS keyring are now used**, after the environment variable and before `api_key` in `config.toml`. This can change which key is sent, or which provider is the main one. `crustly keyring list` shows the source of each. Details under "One Order for API Keys".
 - **An OpenAI key from the environment or the keyring is no longer sent over plain HTTP to another machine.** Write `api_key` in `[providers.openai]` to send one to a LAN server.
+- **The default Anthropic model is now `claude-sonnet-5-6`**; the old default is retired and no longer answers. If `default_model` in your config names a `claude-3-*` model, change it. Details under "Current Claude Models".
 - **Config files are merged key by key.** A project `.crustly/config.toml` no longer hides the user config; settings it used to mask now apply.
 - **`ls` with `recursive` stops at 3 levels** by default, and `ls` returns at most 500 entries.
 - **Building from source needs Rust 1.95.**
 - The database is migrated at first start. Back up the database file first if you may want to go back to 0.5.3.
+
+#### Current Claude Models
+
+- **The default Anthropic model is `claude-sonnet-5-6`** (was `claude-3-5-sonnet-20240620`, retired by Anthropic). The model list shows current models instead of the Claude 3 family.
+- **Models that think by default work.** Their streams carry event types Crustly did not know, and the first one ended the reply with a JSON error; unknown ones are now skipped. `temperature` and fixed thinking budgets, which these models reject, are no longer sent to them, and they get 16,000 more output tokens so that thinking does not use up the answer's room.
+- **Thinking is not sent back to Claude** in later rounds: compaction rewrites the history, and Anthropic rejects thinking blocks whose history changed.
+- **A reply stopped by Anthropic's safety checks is reported as declined**, and none of its tool calls run.
+- Every Claude model is still budgeted at 200k tokens, although newer ones accept 1M: the whole history is sent, and billed, every round.
 
 #### Strata: Reply Timings, Doctor Fingerprint, Release Checks
 

@@ -80,7 +80,7 @@ cargo run -- config
 # Log level: info
 #
 # Providers:
-#   - anthropic: claude-3-5-sonnet-20240620
+#   - anthropic: claude-sonnet-5-6
 #     API Key: [SET]
 #
 # 💡 Use --show-secrets to display API keys
@@ -188,7 +188,7 @@ cargo run -- run --format json "List 3 programming languages"
     "output_tokens": 67
   },
   "cost": 0.000246,
-  "model": "claude-3-5-sonnet-20240620"
+  "model": "claude-sonnet-5-6"
 }
 ```
 
@@ -537,7 +537,7 @@ If I mix my favorite color with yellow, what do I get?
 | Medium (50-100 words) | 100-200 | $0.0003-$0.0006 |
 | Long (500+ words) | 500-1000+ | $0.0015-$0.003+ |
 
-*Costs as of October 2024 for Claude 3.5 Sonnet*
+*At $3 per million input tokens and $15 per million output tokens; check current prices*
 
 ---
 

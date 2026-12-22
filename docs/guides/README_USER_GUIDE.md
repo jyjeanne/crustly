@@ -133,7 +133,7 @@ level = "info"
 
 [providers.anthropic]
 enabled = true
-default_model = "claude-3-5-sonnet-20240620"
+default_model = "claude-sonnet-5-6"
 # API key can be set here or via environment variable
 # api_key = "sk-ant-..."
 ```
@@ -284,11 +284,12 @@ A: Currently only Anthropic/Claude is supported. More providers coming soon.
 A: Use the TUI (`Ctrl+L` for sessions) or directly manipulate the SQLite database.
 
 **Q: What models are supported?**
-A: All Claude 3 models:
-- `claude-3-opus-20240229`
-- `claude-3-sonnet-20240229`
-- `claude-3-5-sonnet-20240620` (default)
-- `claude-3-haiku-20240307`
+A: The current Claude models:
+- `claude-sonnet-5-6` (default)
+- `claude-opus-5-6` (needs 30-day data retention on your Anthropic account), `claude-opus-5-5`
+- `claude-sonnet-5-5`
+- `claude-haiku-5-5`
+- Any other `claude-*` model ID your account can use
 
 **Q: Is my API key secure?**
 A: API keys are stored in plaintext in the config file. Keep your config file permissions restricted (chmod 600).

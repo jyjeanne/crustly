@@ -67,7 +67,7 @@ default_model = "qwen2.5-coder-7b-instruct"
 # [providers.anthropic]
 # enabled = true
 # api_key = "sk-ant-..."  # Or use ANTHROPIC_API_KEY environment variable
-# default_model = "claude-3-5-sonnet-20240620"  # Optional: override default
+# default_model = "claude-sonnet-5-6"  # Optional: override default
 
 # ========================================
 # Google Gemini Provider (also serves Gemma models)
