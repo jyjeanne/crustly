@@ -271,3 +271,33 @@ fn test_cli_db_invalid_operation() {
     let result = Cli::try_parse_from(["crustly", "db", "invalid"]);
     assert!(result.is_err());
 }
+
+#[test]
+fn test_cli_parse_architect() {
+    use crustly::cli::architect::ArchitectCommands;
+    let parse = |args: &[&str]| {
+        let args = ["crustly", "architect"].iter().chain(args);
+        match Cli::try_parse_from(args).ok()?.command {
+            Some(Commands::Architect(args)) => Some(args),
+            _ => panic!("Expected Architect command"),
+        }
+    };
+    let id = "4eef941a-d3f2-4c1b-9972-a72c31be02cf";
+    let args = parse(&["Say hello"]).unwrap();
+    assert_eq!(args.request.as_deref(), Some("Say hello"));
+    assert!(args.operation.is_none());
+    assert!(matches!(
+        parse(&["show", id, "--format", "json"]).unwrap().operation,
+        Some(ArchitectCommands::Show { .. })
+    ));
+    assert!(matches!(
+        parse(&["apply", id, "--allow-stale"]).unwrap().operation,
+        Some(ArchitectCommands::Apply {
+            allow_stale: true,
+            auto_approve: false,
+            ..
+        })
+    ));
+    assert!(parse(&[]).is_none());
+    assert!(parse(&["apply", "not-an-id"]).is_none());
+}

@@ -39,3 +39,15 @@ direction). `tui`, `db`, `llm`, and `services` all depend on `crate::plan`;
 no lower layer depends on `tui`. The invariant to preserve: `src/plan/` must
 stay free of `db`, `tui`, and every other crate-internal dependency - the
 coupling report's layering check will flag regressions.
+
+## Amendment (2026-12-22): what an approved plan authorizes
+
+Decisions D-2 and D-3 of `docs/architect-editor.md`:
+
+- **`auto_plan`:** approving a plan authorizes changes to the files its tasks
+  list, while the plan runs. Other files, MCP tools, HTTP requests and commands
+  outside `allow_bash` ask. A plan without files, or no running plan, behaves
+  like `interactive`.
+- **`interactive`:** unchanged. Every edit asks, with or without a file list.
+- The scope is fixed at approval; what a model adds to the plan later is
+  outside it. See ADR 0010 for the gate that applies it.
