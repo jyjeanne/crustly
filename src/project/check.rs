@@ -3,7 +3,7 @@
 
 use super::block::{self, BLOCK_VERSION};
 use super::discovery::Discovered;
-use super::init::{sources_hash, Existing, InitConfig};
+use super::init::{merge, sources_hash, Existing, InitConfig};
 use super::profile::Profile;
 use std::path::Path;
 
@@ -22,6 +22,15 @@ pub fn check(
     found: &Discovered,
 ) -> CheckResult {
     let mut result = CheckResult::default();
+    if !config.project_json {
+        // Nothing committed to compare with but the block: is it what the
+        // next run would write?
+        if config.agents_md {
+            let (profile, _) = merge(root, existing.profile.as_ref(), found);
+            check_blocks(config, existing, &profile, &mut result);
+        }
+        return result;
+    }
     let Some(profile) = &existing.profile else {
         result
             .differences
@@ -58,7 +67,25 @@ fn check_blocks(
             continue;
         }
         let expected = block::render(profile, subject, config.block_max_tokens);
-        if block.content != expected {
+        if !config.project_json {
+            // What a component holds comes from the map, which is not built
+            // here: only that each one still exists is checked.
+            let (written, paths) = block::split_components(&block.content);
+            let known = profile.components(subject);
+            if written != block::split_components(&expected).0 {
+                result
+                    .differences
+                    .push(format!("the block in {} is out of date", file.path));
+            }
+            for path in paths {
+                if !known.iter().any(|f| f.text("path") == Some(path)) {
+                    result.differences.push(format!(
+                        "{}: component {path} is no longer found",
+                        file.path
+                    ));
+                }
+            }
+        } else if block.content != expected {
             result.differences.push(format!(
                 "the block in {} does not match .crustly/project.json",
                 file.path

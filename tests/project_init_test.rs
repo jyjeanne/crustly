@@ -398,6 +398,117 @@ fn a_file_limit_is_reported_and_stable() {
 }
 
 #[test]
+fn ci_directories_belong_to_their_project() {
+    let repo = Repo::rust(&[
+        ("frontend/package.json", r#"{"name":"front"}"#),
+        (
+            ".github/workflows/ci.yml",
+            "jobs:\n  web:\n    defaults:\n      run:\n        working-directory: frontend\n    steps:\n      - run: npm test\n  all:\n    steps:\n      - run: |\n          cd frontend\n          npm run lint\n",
+        ),
+    ]);
+    repo.init();
+    assert_eq!(
+        repo.command("frontend", "test"),
+        pair("npm test", "Declared")
+    );
+    assert_eq!(repo.command("frontend", "lint").0, "npm run lint");
+    let guide = repo.read("AGENTS.md");
+    assert!(!guide.contains("- Test: `npm test`"), "{guide}");
+}
+
+#[test]
+fn two_spellings_of_a_script_are_one_command() {
+    let repo = Repo::new(&[
+        (
+            "package.json",
+            r#"{"name":"w","scripts":{"test":"vitest run"}}"#,
+        ),
+        ("pnpm-lock.yaml", ""),
+        (
+            ".github/workflows/ci.yml",
+            "jobs:\n  a:\n    steps:\n      - run: pnpm test\n",
+        ),
+    ]);
+    repo.init();
+    assert_eq!(repo.command(".", "test").1, "Declared");
+    assert!(repo
+        .profile()
+        .unresolved
+        .iter()
+        .all(|u| u.key != "command.test"));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unusable_claude_md_is_left_out() {
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("CLAUDE.md");
+    std::fs::write(&target, "# Shared\n").unwrap();
+    let repo = Repo::rust(&[]);
+    std::os::unix::fs::symlink(&target, repo.root().join("CLAUDE.md")).unwrap();
+    repo.init();
+    assert!(repo.read("AGENTS.md").contains("cargo test"));
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "# Shared\n");
+
+    let repo = Repo::rust(&[]);
+    std::fs::write(repo.root().join("CLAUDE.md"), b"caf\xe9").unwrap();
+    repo.init();
+    assert!(repo
+        .crustly(&["project", "init", "--check"])
+        .status
+        .success());
+}
+
+#[test]
+fn an_excluded_directory_is_excluded_at_any_depth() {
+    let repo = Repo::rust(&[
+        ("services/api/vendor/dep.rs", "pub fn vendored() {}\n"),
+        ("vendor/top.rs", "pub fn vendored_too() {}\n"),
+        (
+            ".crustly/config.toml",
+            "[project_init]\nexclude = [\"vendor/\"]\n",
+        ),
+    ]);
+    repo.init();
+    let seen = format!(
+        "{}{}",
+        repo.read(".crustly/project.json"),
+        all(&repo.crustly(&["project", "map"]))
+    );
+    assert!(!seen.contains("vendor"), "{seen}");
+}
+
+#[test]
+fn check_works_when_only_agents_md_is_written() {
+    let repo = Repo::rust(&[
+        (".github/workflows/ci.yml", CI),
+        (
+            ".crustly/config.toml",
+            "[project_init]\noutput = [\"agents-md\"]\n",
+        ),
+        ("src/net/mod.rs", "pub struct Socket;\n"),
+        ("src/net/tcp.rs", "pub struct Tcp;\n"),
+        ("src/store/disk.rs", "pub struct Disk;\n"),
+    ]);
+    let check = || repo.crustly(&["project", "init", "--check"]);
+    assert_eq!(check().status.code(), Some(1));
+    repo.init();
+    assert!(!repo.root().join(".crustly/project.json").exists());
+    assert!(repo.read("AGENTS.md").contains("src/net"));
+    assert!(check().status.success(), "{}", all(&check()));
+
+    std::fs::remove_dir_all(repo.root().join("src/net")).unwrap();
+    assert!(all(&check()).contains("src/net"), "{}", all(&check()));
+    repo.init();
+    assert!(check().status.success(), "{}", all(&check()));
+    repo.write(
+        ".github/workflows/ci.yml",
+        &CI.replace("--locked", "--release"),
+    );
+    assert_eq!(check().status.code(), Some(1));
+}
+
+#[test]
 fn dry_run_and_diff_write_nothing() {
     let repo = Repo::rust(&[]);
     for option in ["--dry-run", "--diff"] {
@@ -534,6 +645,34 @@ async fn descriptions_are_asked_once_whatever_the_model() {
     let written = describe_and_write(&repo, &second).await;
     assert_eq!(second.calls.load(Ordering::SeqCst), 0);
     assert!(written.is_empty(), "{written:?}");
+}
+
+#[tokio::test]
+async fn refresh_keeps_descriptions_until_new_ones_come() {
+    let repo = Repo::rust(&[("src/store/disk.rs", "pub struct Disk;\n")]);
+    describe_and_write(&repo, &Describer::new("one")).await;
+    let before = repo.read(".crustly/project.json");
+    assert!(before.contains("says one"));
+    for option in ["--no-llm", "--quiet"] {
+        let output = repo.crustly(&["project", "init", "--yes", "--refresh", option]);
+        assert!(output.status.success(), "{}", all(&output));
+        assert_eq!(repo.read(".crustly/project.json"), before);
+    }
+
+    let config = InitConfig {
+        refresh: true,
+        ..Default::default()
+    };
+    let mut plan = init::prepare(repo.root(), config, true, &stop())
+        .await
+        .unwrap();
+    assert!(!plan.undescribed().is_empty());
+    let provider: Arc<dyn Provider> = Describer::new("two");
+    annotate(&mut plan, &provider, "two", None, 50_000, &stop()).await;
+    assert!(plan.undescribed().is_empty());
+    plan.commit(&write::lock(repo.root()).unwrap()).unwrap();
+    let after = repo.read("AGENTS.md");
+    assert!(after.contains("says two") && !after.contains("says one"));
 }
 
 #[tokio::test]

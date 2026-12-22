@@ -217,8 +217,10 @@ pub fn scan(
         let mut builder = OverrideBuilder::new(root);
         for pattern in patterns {
             let pattern = pattern.trim_start_matches('!');
-            // `vendor/` as in a .gitignore: the directory and its content.
+            // `vendor/` as in a .gitignore: the directory and its content,
+            // at any depth unless the pattern has another slash.
             let pattern = match pattern.strip_suffix('/') {
+                Some(dir) if !dir.contains('/') => format!("**/{dir}/**"),
                 Some(dir) => format!("{dir}/**"),
                 None => pattern.to_string(),
             };

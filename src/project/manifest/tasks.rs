@@ -21,6 +21,33 @@ pub enum Origin {
     Usual,
 }
 
+/// One spelling for the ways to call the same package script, to compare
+/// commands. Not for `bun`, where `bun test` is not the script `test`.
+pub fn script_call(command: &str) -> String {
+    let mut words: Vec<&str> = command.split_whitespace().collect();
+    let tool = words.first().copied().unwrap_or_default();
+    if !["npm", "pnpm", "yarn"].contains(&tool) {
+        return command.to_string();
+    }
+    if matches!(words.get(1), Some(&"run" | &"run-script")) {
+        // Only these are also npm commands of their own; the other two run
+        // any script that way, unless they have a command of that name.
+        let short = match words.get(2) {
+            Some(&("test" | "start" | "stop" | "restart")) => true,
+            Some(name) => tool != "npm" && action_of(name).is_some(),
+            None => false,
+        };
+        if short {
+            words.remove(1);
+        } else {
+            words[1] = "run";
+        }
+    } else if tool != "yarn" && matches!(words.get(1), Some(&"t" | &"tst")) {
+        words[1] = "test";
+    }
+    words.join(" ")
+}
+
 /// The action a script or target name stands for.
 pub fn action_of(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -178,6 +205,28 @@ fn classify_words(words: &[&str]) -> Option<(&'static str, Option<Ecosystem>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn script_calls_have_one_spelling() {
+        for (a, b) in [
+            ("npm run test", "npm test"),
+            ("npm t", "npm test"),
+            ("npm run-script build", "npm run build"),
+            ("pnpm run test", "pnpm test"),
+            ("pnpm run lint --fix", "pnpm lint --fix"),
+            ("yarn run build", "yarn build"),
+        ] {
+            assert_eq!(script_call(a), script_call(b), "{a} / {b}");
+        }
+        for (a, b) in [
+            ("bun run test", "bun test"),
+            ("npm test", "pnpm test"),
+            ("npm run build", "npm build"),
+            ("pnpm test --ci", "pnpm test"),
+        ] {
+            assert_ne!(script_call(a), script_call(b), "{a} / {b}");
+        }
+    }
 
     #[test]
     fn commands_are_classified_by_what_they_do() {

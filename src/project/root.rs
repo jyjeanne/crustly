@@ -28,6 +28,17 @@ pub fn find_root(start: &Path, explicit: Option<&Path>) -> Result<PathBuf, Proje
     find_root_below(start, explicit, dirs::home_dir().as_deref())
 }
 
+/// Whether `dir` is the home directory or holds it: never a project, and
+/// too much to read.
+pub fn is_home_or_above(dir: &Path) -> bool {
+    dirs::home_dir().is_some_and(|home| holds(dir, &home))
+}
+
+fn holds(dir: &Path, home: &Path) -> bool {
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    real(home).starts_with(real(dir))
+}
+
 fn find_root_below(
     start: &Path,
     explicit: Option<&Path>,
@@ -63,6 +74,16 @@ mod tests {
 
     fn canon(p: &Path) -> PathBuf {
         fs::canonicalize(p).unwrap()
+    }
+
+    #[test]
+    fn home_and_what_holds_it_are_recognised() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("me");
+        let inside = home.join("notes");
+        fs::create_dir_all(&inside).unwrap();
+        assert!(holds(&home, &home) && holds(dir.path(), &home));
+        assert!(!holds(&inside, &home));
     }
 
     #[test]
