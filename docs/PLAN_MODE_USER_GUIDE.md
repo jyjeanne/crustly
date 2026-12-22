@@ -146,6 +146,7 @@ The `[PLAN]` indicator shows you're in Plan Mode.
 |-----|--------|-------------|
 | **Ctrl+A** | Approve | Approve plan and start execution immediately |
 | **Ctrl+R** | Reject | Reject plan and return to Chat Mode to revise |
+| **Tab** / **Ctrl+I** | Request changes | Return to Chat Mode to ask for a revision |
 | **Esc** | Cancel | Return to Chat Mode without approving/rejecting |
 | **↑/↓** | Scroll | Navigate through long task lists |
 | **Page Up/Down** | Fast Scroll | Jump through tasks quickly |
@@ -178,6 +179,16 @@ Task 2: Set up API
 Task 3: Design database schema
 ```
 Backwards! Reject and ask: "Revise the plan to create the database first"
+
+---
+
+## What Runs Without Asking
+
+In `Interactive` (the default), each file change and command still asks after
+you approve. In `AutoPlan` (`Shift+Tab`), changes to the files each task lists
+run without asking until the plan ends; anything else asks. If the review says
+"No file list: writes will ask", ask for a plan that lists its files. See the
+[security model](guides/SECURITY_MODEL.md).
 
 ---
 

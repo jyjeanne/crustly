@@ -135,20 +135,25 @@ example file, which is worth updating to match.
 
 ### Plan Mode approval gating
 
-Separately, `[plan_mode] mode` (`PlanExecMode`, `src/config/mod.rs` lines
-18-29) controls how much autonomy the agent gets **within an approved
-plan**:
+Separately, `[plan_mode] mode` (`PlanExecMode`) sets how much runs without
+asking:
 
-| Mode | Behavior |
+| Mode | Behaviour |
 |---|---|
-| `interactive` (default) | Ask for approval before every task. |
-| `auto_plan` | Approve the plan once, then run all its tasks automatically. |
-| `full_auto` | No approval gate at all. |
+| `interactive` (default) | You approve the plan, then each file change and command as it comes. Commands in `allow_bash` do not ask. |
+| `auto_plan` | You approve the plan, then changes to the files it lists run without asking. Changes to other files, MCP tools, HTTP requests and commands not in `allow_bash` still ask. |
+| `full_auto` | No approval prompts, except in Architect / Editor, which still asks for changes outside the approved proposal and for destructive operations. |
 
-This is a separate, composable layer from the `[security]` policy chain
-above — even in `full_auto` plan mode, `security.deny_tools`/`deny_paths`
-still apply, since they're hard denies evaluated at the tool-call level,
-not at the plan level.
+Architect / Editor has its own approval: approving a proposal authorizes
+changes to the files it names. This does not change how Plan Mode asks. See the
+[guide](ARCHITECT_GUIDE.md).
+
+With no approved plan running, `auto_plan` behaves like `interactive`. In every
+mode, `security.deny_tools` and `security.deny_paths` are checked first, and no
+approval overrides them.
+
+A repository's own configuration cannot set `auto_plan` or `full_auto`: they
+are ignored there with a warning. `interactive` is accepted.
 
 ---
 

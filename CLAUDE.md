@@ -70,7 +70,9 @@ Each provider converts `ContentBlock`s to its own wire format (`openai.rs`, `oll
 
 ### Other subsystems
 
-- **Plan mode:** the domain model is in `src/plan/` at the crate root, not under `tui/`, to avoid circular dependencies (ADR 0004). `[plan_mode] mode` runs tasks as Interactive, AutoPlan or FullAuto.
+- **Plan mode:** the domain model is in `src/plan/` at the crate root, not under `tui/`, to avoid circular dependencies (ADR 0004). `[plan_mode] mode` sets what asks: Interactive, AutoPlan or FullAuto.
+- **Authorization:** every tool call passes `gate` in `llm/agent/authorization.rs`, with the run's `RunAuthority` (chat, approved plan, approved proposal). Never decide approvals elsewhere, and never read a scope back from a file or the database.
+- **Architect / Editor** (`docs/architect-editor.md`, ADR 0010): `llm/agent/proposal.rs` (validation, hash, `ApprovedProposal`), `llm/agent/architect.rs` (`Workflow`), `tools/submit_proposal.rs`; entry points `tui/architect.rs` and `cli/architect.rs`. A proposal is a `PlanDocument` with `architect` set; it is never written to the project directory.
 - **Security:** `src/llm/tools/sandbox.rs` (path boundaries, symlink and `..` escapes, `security.allow_bash`, composable `AndPolicy`), `ssrf_guard.rs` (private and loopback targets refused by `web_fetch` and `http`), and the approval callback (`build_approval_callback` in `cli/mod.rs`).
 - **MCP:** `src/mcp/client.rs`, JSON-RPC over stdio; `[[mcp.servers]]` tools are registered as `mcp__<server>__<tool>`.
 

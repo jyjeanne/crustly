@@ -5,7 +5,29 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
-### Unreleased — Project Guide & Repo Map
+### Unreleased — Architect / Editor, Project Guide & Repo Map
+
+#### ⚠️ Before You Upgrade
+- **`AutoPlan` asks less for planned files.** Once you approve a plan, changes to the files it lists run without asking. Without an approved plan, or for other files, writes ask as before.
+- **`AutoPlan` asks more for network calls.** MCP tools and `http_request` used to run without asking; they now ask.
+- **`auto_plan`, `full_auto` and the `provider` of the `architect` and `editor` profiles are ignored in a repository's own configuration**, with a warning. Set them in your user configuration.
+- **`architect` and `editor` are reserved sub-agent profile names.** A profile you gave one of these names now configures that role.
+- **`deny_paths` also matches other spellings of a denied path**, so it can refuse calls it used to miss.
+- An older Crustly cannot read a plan with the new status `Failed`.
+
+#### Architect / Editor
+
+- **`/architect <request>`** has an architect design a change with read-only tools. You review the proposal (steps, files, open questions, risks, cost), then approve it, reject it or ask for changes. An editor applies it, and Crustly runs the project's check itself and reports what changed.
+- **An approval covers the files the proposal names, and nothing else.** Other files, deletions and destructive commands still ask, in `FullAuto` too.
+- `crustly architect "<request>"`, `show <id>` and `apply <id>` do the same without the TUI.
+- `provider` in `[subagents.profiles.<name>]` runs a profile on another provider.
+- The review of a plan shows the files of each task, and `Tab` requests changes in terminals that cannot send `Ctrl+I`.
+- A plan's task fails on what happened, not on words in the reply, and a failed task stops the plan.
+- At startup, Crustly no longer reopens a sub-agent's session in place of yours.
+
+See the [guide](docs/guides/ARCHITECT_GUIDE.md).
+
+#### Project Guide & Repo Map
 
 - **`/init` and `crustly project init`** find how a project is built, tested and organised, from its manifests, task files and CI workflows. After a review, they write `.crustly/project.json` and one marked block in `AGENTS.md`; the rest of the file is not touched. Every fact has its source and how sure it is. `--check` tells CI when they are stale, `--no-llm` makes no model call. `crustly init` still writes the user configuration.
 - **`/map`, `crustly project map` and the `repo_map` tool** give a ranked outline of the code (Rust, Python, TypeScript/JavaScript, Java, Go) within a token budget, around the files or names given. Computed locally, without a model.

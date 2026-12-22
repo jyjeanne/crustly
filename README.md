@@ -307,8 +307,8 @@ often it asks:
 | Level | What runs without asking |
 |---|---|
 | `Interactive` (default) | Safe operations, such as reading and searching, and shell commands you allowlisted |
-| `AutoPlan` | All low-risk tools; file changes, shell and code execution still ask |
-| `FullAuto` | Everything. Use with care |
+| `AutoPlan` | The same, plus, once you approve a plan, changes to the files it lists |
+| `FullAuto` | Everything, except what an [Architect / Editor](docs/guides/ARCHITECT_GUIDE.md) proposal does not cover. Use with care |
 
 The rules in `[security]` (`deny_tools`, `deny_paths`, `allow_bash`) apply at
 every level. `crustly run --auto-approve` skips approvals for one-shot runs.
@@ -321,7 +321,7 @@ every level. `crustly run --auto-approve` skips approvals for one-shot runs.
 |---|---|
 | Setup | [Configuration](docs/guides/CONFIGURATION_GUIDE.md) · [Build notes](docs/guides/BUILD_NOTES.md) · [Debug logs](docs/guides/DEBUG_LOGGING.md) |
 | Models | [Ollama](docs/guides/OLLAMA_GUIDE.md) · [Strata](docs/guides/STRATA_GUIDE.md) · [LM Studio](docs/guides/LM_STUDIO_GUIDE.md) · [llama.cpp](docs/guides/LLAMA_CPP_GUIDE.md) · [Qwen](docs/guides/QWEN_INTEGRATION.md) · [Hardware](docs/guides/REFERENCE_MODELS.md) |
-| Using Crustly | [User guide](docs/guides/README_USER_GUIDE.md) · [Prompting](docs/guides/PROMPT_BEST_PRACTICES.md) · [Plan mode](docs/PLAN_MODE_USER_GUIDE.md) · [Skills](docs/guides/SKILLS_GUIDE.md) · [Memory](docs/guides/MEMORY_GUIDE.md) |
+| Using Crustly | [User guide](docs/guides/README_USER_GUIDE.md) · [Prompting](docs/guides/PROMPT_BEST_PRACTICES.md) · [Plan mode](docs/PLAN_MODE_USER_GUIDE.md) · [Architect / Editor](docs/guides/ARCHITECT_GUIDE.md) · [Skills](docs/guides/SKILLS_GUIDE.md) · [Memory](docs/guides/MEMORY_GUIDE.md) |
 | Project | [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md) |
 
 ## Contributing

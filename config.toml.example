@@ -324,6 +324,31 @@ default_model = "qwen2.5-coder-7b-instruct"
 # instructions = "Run the test suite and report each failure with its cause."
 
 # ========================================
+# Plan Mode and Architect / Editor
+# ========================================
+# Which operations ask, from the start; Shift+Tab changes it in the TUI.
+# auto_plan and full_auto are ignored in a repository's own configuration.
+#
+# [plan_mode]
+# mode = "interactive"   # each file change and command asks
+#                        # auto_plan: the files of an approved plan do not ask
+#                        # full_auto: nothing asks
+#
+# /architect: one role designs a change, the other applies it once you approve.
+# Both use the active model unless set here. See docs/guides/ARCHITECT_GUIDE.md.
+#
+# [architect]
+# max_fix_rounds = 1     # corrections after a failed check; 0 = none
+#
+# [subagents.profiles.architect]
+# provider = "anthropic" # default: the active provider
+# model = "claude-opus-5-6"
+#
+# [subagents.profiles.editor]
+# provider = "ollama"
+# model = "qwen2.5-coder:14b"
+
+# ========================================
 # Model Routing
 # ========================================
 # Sends each request to a model chosen from its wording: fast for lookups,
