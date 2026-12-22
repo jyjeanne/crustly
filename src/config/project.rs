@@ -1,0 +1,286 @@
+//! `[project_init]` and `[repo_map]` (docs/project-intelligence.md §11.3).
+//!
+//! `.crustly/config.toml` and `crustly.toml` come with the repository, so
+//! from those layers only stricter limits and extra exclusions are taken.
+
+use serde::{Deserialize, Deserializer, Serialize};
+use std::time::Duration;
+use toml::{Table, Value};
+
+/// `200MB`, `64KiB` or a number of bytes.
+pub fn parse_bytes(text: &str) -> Option<u64> {
+    let text = text.trim();
+    let split = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+    let (number, unit) = text.split_at(split);
+    let factor: u64 = match unit.trim().to_ascii_lowercase().as_str() {
+        "" | "b" => 1,
+        "kb" | "k" => 1_000,
+        "mb" | "m" => 1_000_000,
+        "gb" | "g" => 1_000_000_000,
+        "kib" => 1 << 10,
+        "mib" => 1 << 20,
+        "gib" => 1 << 30,
+        _ => return None,
+    };
+    number.parse::<u64>().ok()?.checked_mul(factor)
+}
+
+/// `30s`, `5m`, `1h` or a number of seconds.
+pub fn parse_duration(text: &str) -> Option<Duration> {
+    let text = text.trim();
+    let split = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+    let (number, unit) = text.split_at(split);
+    let factor = match unit.trim() {
+        "" | "s" => 1,
+        "m" | "min" => 60,
+        "h" => 3600,
+        _ => return None,
+    };
+    let seconds = number.parse::<u64>().ok()?.checked_mul(factor)?;
+    Some(Duration::from_secs(seconds))
+}
+
+/// A number, or a text with a unit.
+fn quantity<'de, D: Deserializer<'de>>(
+    d: D,
+    parse: fn(&str) -> Option<u64>,
+    what: &str,
+) -> Result<u64, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Raw {
+        Number(u64),
+        Text(String),
+    }
+    match Raw::deserialize(d)? {
+        Raw::Number(n) => Ok(n),
+        Raw::Text(text) => {
+            parse(&text).ok_or_else(|| serde::de::Error::custom(format!("`{text}` is not {what}")))
+        }
+    }
+}
+
+fn bytes<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    quantity(d, parse_bytes, "a size such as \"200MB\"")
+}
+
+fn seconds<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    quantity(
+        d,
+        |t| parse_duration(t).map(|d| d.as_secs()),
+        "a duration such as \"5m\"",
+    )
+}
+
+/// `/init` and `crustly project init` (`[project_init]` section).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProjectInitConfig {
+    /// `agents-md`, `project-json`.
+    pub output: Vec<String>,
+    pub max_files: u64,
+    #[serde(deserialize_with = "bytes")]
+    pub max_bytes: u64,
+    /// Model tokens for descriptions, per run.
+    pub max_tokens: u64,
+    /// Seconds in the parsed value; written as `"5m"` or a number.
+    #[serde(deserialize_with = "seconds")]
+    pub timeout: u64,
+    /// Size of the block in `AGENTS.md`. Set it in the repository, not in
+    /// the user configuration: `--check` compares blocks.
+    pub block_max_tokens: u64,
+    pub exclude: Vec<String>,
+}
+
+impl Default for ProjectInitConfig {
+    fn default() -> Self {
+        Self {
+            output: vec!["agents-md".to_string(), "project-json".to_string()],
+            max_files: 20_000,
+            max_bytes: 200_000_000,
+            max_tokens: 20_000,
+            timeout: 300,
+            block_max_tokens: 800,
+            exclude: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MapFocus {
+    /// The model asks with the `repo_map` tool.
+    #[default]
+    Tool,
+    /// Reserved: treated as `tool`.
+    Auto,
+    /// No tool.
+    Off,
+}
+
+/// The ranked outline of the code (`[repo_map]` section).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RepoMapConfig {
+    pub enabled: bool,
+    /// Put a base map in the system prompt. Off until it is measured to
+    /// help (docs/project-intelligence.md §15.3).
+    pub in_prompt: bool,
+    /// Upper limit of the base map; the window rule also applies.
+    pub base_max_tokens: u64,
+    pub focus: MapFocus,
+    pub include_tests: bool,
+    /// Larger files are not parsed.
+    #[serde(deserialize_with = "bytes")]
+    pub max_file_bytes: u64,
+}
+
+impl Default for RepoMapConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            in_prompt: false,
+            base_max_tokens: 2048,
+            focus: MapFocus::Tool,
+            include_tests: false,
+            max_file_bytes: 1_048_576,
+        }
+    }
+}
+
+impl super::Config {
+    /// What the repo map reads.
+    pub fn map_inventory(&self) -> crate::project::inventory::InventoryOptions {
+        crate::project::inventory::InventoryOptions {
+            max_files: usize::try_from(self.project_init.max_files).unwrap_or(usize::MAX),
+            max_bytes: self.project_init.max_bytes,
+            max_file_bytes: self.repo_map.max_file_bytes,
+            include: Vec::new(),
+            exclude: self.project_init.exclude.clone(),
+        }
+    }
+}
+
+/// Remove from a repository's `layer` what would loosen the limits already
+/// set in `base`. Returns one warning per key that was ignored.
+pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
+    let mut warnings = Vec::new();
+    let number = |key: &str, value: &Value| -> Option<u64> {
+        match value {
+            Value::Integer(n) => u64::try_from(*n).ok(),
+            Value::String(text) if key.ends_with("bytes") => parse_bytes(text),
+            Value::String(text) if key == "timeout" => parse_duration(text).map(|d| d.as_secs()),
+            _ => None,
+        }
+    };
+    let strings = |value: &Value| -> Vec<String> {
+        value
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(String::from))
+            .collect()
+    };
+    let defaults = [
+        (
+            "project_init",
+            Table::try_from(ProjectInitConfig::default()).expect("plain values"),
+        ),
+        (
+            "repo_map",
+            Table::try_from(RepoMapConfig::default()).expect("plain values"),
+        ),
+    ];
+    for (section, defaults) in defaults {
+        let Some(Value::Table(table)) = layer.get_mut(section) else {
+            // Not a table: it would fail to load, or replace the section.
+            if layer.remove(section).is_some() {
+                warnings.push(format!("[{section}]: ignored, not a table"));
+            }
+            continue;
+        };
+        let current = |key: &str| -> Option<Value> {
+            base.get(section)
+                .and_then(|s| s.get(key))
+                .or_else(|| defaults.get(key))
+                .cloned()
+        };
+        table.retain(|key, value| {
+            let key: &str = key;
+            let Some(current) = current(key) else {
+                return true; // unknown keys have no effect
+            };
+            let keep = match key {
+                "exclude" => {
+                    // Added to the user's, not in their place.
+                    let mut all = strings(&current);
+                    all.extend(strings(value));
+                    all.dedup();
+                    *value = Value::Array(all.into_iter().map(Value::String).collect());
+                    true
+                }
+                "output" => {
+                    let allowed = strings(&current);
+                    strings(value).iter().all(|v| allowed.contains(v))
+                }
+                "enabled" | "in_prompt" => {
+                    value.as_bool() == Some(false) || current.as_bool() == Some(true)
+                }
+                "focus" => value.as_str() == Some("off") || *value == current,
+                "include_tests" => value.is_bool(),
+                _ => match (number(key, value), number(key, &current)) {
+                    (Some(new), Some(current)) => new <= current,
+                    _ => false,
+                },
+            };
+            if !keep {
+                warnings.push(format!(
+                    "[{section}] {key}: ignored, a repository can only set stricter limits"
+                ));
+            }
+            keep
+        });
+    }
+    warnings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn units() {
+        assert_eq!(parse_bytes("200MB"), Some(200_000_000));
+        assert_eq!(parse_bytes("1 KiB"), Some(1024));
+        assert_eq!(parse_bytes("12"), Some(12));
+        assert_eq!(parse_bytes("x"), None);
+        assert_eq!(parse_bytes("99999999999GB"), None);
+        assert_eq!(parse_duration("5m"), Some(Duration::from_secs(300)));
+        assert_eq!(parse_duration("5 days"), None);
+    }
+
+    #[test]
+    fn a_repository_only_tightens() {
+        let table = |t: &str| toml::from_str::<Table>(t).unwrap();
+        let base = table("[project_init]\nmax_files = 1000\nexclude = [\"a/\"]");
+        let mut layer = table(
+            "[project_init]\nmax_files = 5000\nmax_bytes = \"900MB\"\ntimeout = \"1m\"\n\
+             exclude = [\"b/\"]\noutput = [\"project-json\"]\n\
+             [repo_map]\nenabled = false\nin_prompt = true\nmax_file_bytes = 10\n[other]\nx = 1",
+        );
+        let warnings = keep_stricter(&mut layer, &base);
+        assert_eq!(warnings.len(), 3, "{warnings:?}");
+        let init = &layer["project_init"];
+        assert!(init.get("max_files").is_none() && init.get("max_bytes").is_none());
+        assert_eq!(init["timeout"].as_str(), Some("1m"));
+        assert_eq!(init["exclude"].as_array().unwrap().len(), 2);
+        assert!(init.get("output").is_some());
+        assert_eq!(layer["repo_map"]["enabled"].as_bool(), Some(false));
+        assert!(layer["repo_map"].get("in_prompt").is_none());
+        assert_eq!(layer["other"]["x"].as_integer(), Some(1));
+    }
+}

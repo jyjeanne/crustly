@@ -76,6 +76,8 @@ pub fn render(f: &mut Frame, app: &App) {
         AppMode::LlamaCppModelPicker => {
             render_llama_cpp_models(f, app, chunks[1]);
         }
+        AppMode::ProjectInit => super::project::render_init(f, app, chunks[1]),
+        AppMode::ProjectText => super::project::render_text(f, app, chunks[1]),
         AppMode::Skills => {
             render_skills(f, app, chunks[1]);
         }
@@ -1249,6 +1251,16 @@ fn help_chat_mode(app: &App) -> Vec<Line<'static>> {
         help_row(
             "  Ctrl+Z       ",
             "Undo the last edit to the input (Ctrl+Shift+Z: redo)",
+            Color::Green,
+        ),
+        help_row(
+            "  /init        ",
+            "Write a project guide to AGENTS.md, after a review",
+            Color::Green,
+        ),
+        help_row(
+            "  /map [focus] ",
+            "Outline of the repository, around files or symbols",
             Color::Green,
         ),
         help_row(
@@ -3105,6 +3117,8 @@ fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
         AppMode::ModelInfo => "MODEL INFO",
         AppMode::ProviderSwitch => "SWITCH PROVIDER",
         AppMode::LlamaCppModelPicker => "LOCAL MODELS",
+        AppMode::ProjectInit => "/INIT",
+        AppMode::ProjectText => "PROJECT",
         AppMode::Skills => "/SKILLS",
         AppMode::Mcp => "/MCP",
         AppMode::Memory => "MEMORIES",
@@ -3159,7 +3173,7 @@ fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::db::Database;
     use crate::llm::agent::AgentService;
@@ -3212,7 +3226,7 @@ mod tests {
 
     /// Render `app` into a small offscreen buffer and return its text
     /// content as a single string, for substring assertions.
-    fn render_to_string(app: &App, width: u16, height: u16) -> String {
+    pub(crate) fn render_to_string(app: &App, width: u16, height: u16) -> String {
         let backend = TestBackend::new(width, height);
         let mut terminal = Terminal::new(backend).expect("create terminal");
         terminal.draw(|f| render(f, app)).expect("draw frame");

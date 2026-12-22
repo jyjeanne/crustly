@@ -349,6 +349,31 @@ default_model = "qwen2.5-coder-7b-instruct"
 # on_overflow = true
 
 # ========================================
+# Project Profile and Repo Map
+# ========================================
+# `/init` (or `crustly project init`) and `/map`. In a repository's own
+# .crustly/config.toml or crustly.toml, these can only be made stricter.
+#
+# [project_init]
+# output = ["agents-md", "project-json"]
+# max_files = 20000
+# max_bytes = "200MB"
+# max_tokens = 20000          # model tokens for component descriptions, per run
+# timeout = "5m"
+# block_max_tokens = 800      # size of the block in AGENTS.md; set it in the
+#                             # repository, since `--check` compares blocks
+# exclude = ["vendor/"]
+#
+# [repo_map]
+# enabled = true
+# focus = "tool"              # "off" removes the repo_map tool
+# in_prompt = false           # also put an outline in the system prompt
+#                             # (windows of 16k tokens or more)
+# base_max_tokens = 2048
+# include_tests = false
+# max_file_bytes = "1MB"      # larger files are not parsed
+
+# ========================================
 # Tips for Using Local LLMs
 # ========================================
 # 1. Make sure LM Studio is running before starting Crustly

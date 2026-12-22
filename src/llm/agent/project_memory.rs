@@ -37,19 +37,92 @@ pub fn notes_budget(window: u32) -> u32 {
     (window / 8).min(2000)
 }
 
+/// The text of a notes file as the model gets it: without the marker lines
+/// of `/init`'s block, and when the whole does not fit `budget`, with that
+/// block first, since it holds the build and test commands.
+fn arrange(name: &str, text: &str, budget: u32) -> String {
+    let block = crate::project::block::find(name, text).ok().flatten();
+    let without_markers = |text: &str| {
+        let lines: Vec<&str> = text
+            .lines()
+            .filter(|l| !crate::project::block::is_marker_line(l))
+            .collect();
+        lines.join("\n").trim().to_string()
+    };
+    match block {
+        None => text.trim().to_string(),
+        Some(block) if token_count(text) > budget => {
+            let rest = format!(
+                "{}\n{}",
+                text[..block.span.start].trim_end(),
+                &text[block.span.end..]
+            );
+            format!("{}\n\n{}", block.content.trim(), rest.trim())
+                .trim()
+                .to_string()
+        }
+        Some(_) => without_markers(text),
+    }
+}
+
+/// How much of a notes file is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoadedShare {
+    pub percent: u32,
+    /// `/init`'s block does not fit whole.
+    pub block_cut: bool,
+}
+
+/// What of `text`, the future content of `path` in `dir`, would be read
+/// within `max_tokens`, after the files that come before it.
+pub fn loaded_share(dir: &Path, path: &str, text: &str, max_tokens: u32) -> LoadedShare {
+    let mut remaining = max_tokens;
+    for name in NOTE_FILES.iter().take_while(|n| **n != path) {
+        if let Ok(before) = std::fs::read_to_string(dir.join(name)) {
+            let (kept, _) = take_tokens(&arrange(name, &before, remaining), remaining);
+            remaining = remaining.saturating_sub(token_count(&kept));
+        }
+    }
+    if remaining < MIN_FILE_BUDGET {
+        return LoadedShare {
+            percent: 0,
+            block_cut: true,
+        };
+    }
+    let arranged = arrange(path, text, remaining);
+    let (kept, truncated) = take_tokens(&arranged, remaining);
+    let block = crate::project::block::find(path, text).ok().flatten();
+    let percent = if truncated {
+        (kept.len() * 100 / arranged.len().max(1)).min(99) as u32
+    } else {
+        100
+    };
+    LoadedShare {
+        percent,
+        block_cut: truncated && block.is_some_and(|b| !kept.contains(b.content.trim())),
+    }
+}
+
 /// The "Project notes" section for the system prompt, from the notes files
-/// in `dir`, or `None` when there are none.
+/// in `dir`, or `None` when there are none. When `dir` is inside a project,
+/// a file that `dir` does not have is taken from the project's root.
 pub fn load_project_notes(dir: &Path, max_tokens: u32) -> Option<String> {
     let mut sections = Vec::new();
     let mut remaining = max_tokens;
+    let root = repository_root(dir);
     for name in NOTE_FILES {
         if remaining < MIN_FILE_BUDGET {
             break;
         }
-        let Ok(text) = std::fs::read_to_string(dir.join(name)) else {
+        let Some(text) = [Some(dir), root.as_deref()]
+            .into_iter()
+            .flatten()
+            .find_map(|d| std::fs::read_to_string(d.join(name)).ok())
+        else {
             continue;
         };
-        let text = text.trim();
+        let text = arrange(name, &text, remaining);
+        let text = text.as_str();
         if text.is_empty() {
             continue;
         }
@@ -66,8 +139,7 @@ pub fn load_project_notes(dir: &Path, max_tokens: u32) -> Option<String> {
     if sections.is_empty() && !has_progress {
         return None;
     }
-    let mut notes =
-        String::from("## Project notes\n\nFrom files in the working directory. Follow them.");
+    let mut notes = String::from("## Project notes\n\nFrom files in the project. Follow them.");
     for section in sections {
         notes.push_str("\n\n");
         notes.push_str(&section);
@@ -79,6 +151,15 @@ pub fn load_project_notes(dir: &Path, max_tokens: u32) -> Option<String> {
         ));
     }
     Some(notes)
+}
+
+/// The nearest ancestor of `dir` with a `.git`, when it is not `dir`. The
+/// home directory is no project.
+fn repository_root(dir: &Path) -> Option<std::path::PathBuf> {
+    let dir = std::fs::canonicalize(dir).ok()?;
+    let home = dirs::home_dir().and_then(|h| std::fs::canonicalize(h).ok());
+    let root = dir.ancestors().find(|a| a.join(".git").exists())?;
+    (root != dir && Some(root) != home.as_deref()).then(|| root.to_path_buf())
 }
 
 /// The longest prefix of `text`, cut at a line end, that fits `max_tokens`,

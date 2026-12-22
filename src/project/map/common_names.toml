@@ -1,0 +1,60 @@
+# Names so common that an unqualified use says little about the project
+# (docs/project-intelligence.md §8.3). Hand-written. A change here must
+# increment RANKING_VERSION in map/rank.rs.
+
+rust = [
+    "new", "default", "from", "into", "try_from", "try_into", "clone", "to_string", "to_owned",
+    "as_str", "as_ref", "as_mut", "as_bytes", "as_slice", "borrow", "deref", "drop", "fmt", "eq",
+    "cmp", "partial_cmp", "hash", "next", "iter", "iter_mut", "into_iter", "len", "is_empty",
+    "get", "get_mut", "set", "insert", "remove", "push", "pop", "clear", "contains", "extend",
+    "map", "map_err", "and_then", "or_else", "unwrap", "unwrap_or", "expect", "ok", "err", "some",
+    "is_some", "is_none", "is_ok", "is_err", "collect", "filter", "find", "any", "all", "fold",
+    "take", "skip", "join", "split", "trim", "parse", "read", "write", "flush", "close", "open",
+    "lock", "send", "recv", "poll", "start", "stop", "run", "build", "with_context", "context",
+    "display", "path", "name", "id", "kind", "count", "min", "max", "sum", "sort", "exists",
+    "first", "last", "keys", "values", "entry", "replace", "spawn", "init", "update", "load",
+    "Result", "Error", "Option", "Some", "None", "Ok", "Err", "String", "Vec", "Box", "Arc", "Rc",
+    "Self", "Default", "From", "Into", "Display", "Debug", "Iterator", "Path", "PathBuf",
+    "Duration", "Instant", "Value", "Mutex", "RwLock", "HashMap", "BTreeMap", "HashSet", "Context",
+]
+python = [
+    "get", "set", "add", "append", "extend", "insert", "remove", "pop", "clear", "copy", "update",
+    "keys", "values", "items", "join", "split", "strip", "replace", "format", "find", "index",
+    "count", "sort", "sorted", "len", "print", "open", "read", "write", "close", "flush", "seek",
+    "run", "start", "stop", "send", "next", "iter", "map", "filter", "sum", "min", "max", "any",
+    "all", "str", "int", "float", "bool", "list", "dict", "tuple", "type", "range", "super",
+    "isinstance", "getattr", "setattr", "hasattr", "encode", "decode", "load", "dump", "loads",
+    "dumps", "exists", "mkdir", "name", "main", "setup", "init", "Any", "Optional", "List",
+    "Dict", "Union", "Path", "Exception",
+]
+javascript = [
+    "get", "set", "has", "add", "delete", "push", "pop", "shift", "unshift", "slice", "splice",
+    "concat", "join", "split", "trim", "replace", "map", "filter", "reduce", "forEach", "find",
+    "findIndex", "some", "every", "includes", "indexOf", "keys", "values", "entries", "sort",
+    "then", "catch", "finally", "resolve", "reject", "toString", "valueOf", "call", "apply",
+    "bind", "on", "off", "once", "emit", "log", "error", "warn", "info", "debug", "parse",
+    "stringify", "open", "close", "read", "write", "send", "run", "start", "stop", "init",
+    "update", "render", "test", "match", "exec", "next", "clear", "reset", "constructor",
+    "String", "Number", "Boolean", "Array", "Object", "Promise", "Error", "Date", "Map", "Set",
+    "Record", "Partial", "Props", "State",
+]
+java = [
+    "get", "set", "add", "put", "remove", "contains", "containsKey", "size", "isEmpty", "clear",
+    "iterator", "next", "hasNext", "stream", "map", "filter", "collect", "forEach", "of", "equals",
+    "hashCode", "toString", "compareTo", "valueOf", "length", "charAt", "substring", "indexOf",
+    "split", "trim", "replace", "format", "append", "build", "builder", "run", "call", "start",
+    "stop", "close", "open", "read", "write", "flush", "execute", "apply", "accept", "test",
+    "getName", "getId", "setName", "setId", "getValue", "setValue", "getKey", "getClass", "name",
+    "values", "ordinal", "orElse", "orElseThrow", "isPresent", "ifPresent", "main", "init",
+    "String", "Object", "Integer", "Long", "Boolean", "List", "Map", "Set", "Optional", "Exception",
+    "Override", "Collection",
+]
+go = [
+    "New", "Get", "Set", "Add", "Delete", "Remove", "Len", "Less", "Swap", "String", "Error",
+    "Read", "Write", "Close", "Open", "Flush", "Scan", "Next", "Run", "Start", "Stop", "Wait",
+    "Done", "Lock", "Unlock", "RLock", "RUnlock", "Do", "Name", "ID", "Type", "Value", "Values",
+    "Key", "Keys", "Print", "Println", "Printf", "Sprintf", "Errorf", "Fatal", "Fatalf", "Log",
+    "Logf", "Marshal", "Unmarshal", "Encode", "Decode", "Parse", "Format", "Init", "Reset", "Copy",
+    "Context", "Background", "Join", "Split", "Contains", "len", "make", "append", "new", "panic",
+    "main", "init", "error", "string", "int", "bool", "byte",
+]

@@ -271,6 +271,13 @@ pub struct App {
     /// the dialog's "detecting hardware…" host-info row.
     pub llama_cpp_hardware_loading: bool,
 
+    // `/init` and `/map` (see `tui::project`)
+    pub(super) config: Arc<crate::config::Config>,
+    pub(super) init_review: Option<Box<super::project::InitReview>>,
+    pub(super) text_view: super::project::TextView,
+    /// One of them is working in the background.
+    pub(super) project_job: bool,
+
     // `/skills` slash command state
     pub skills_list: Vec<crate::llm::tools::skill::SkillListing>,
     pub skills_selected: usize,
@@ -284,7 +291,7 @@ pub struct App {
     pub working_directory: std::path::PathBuf,
 
     // Services
-    agent_service: Arc<AgentService>,
+    pub(super) agent_service: Arc<AgentService>,
     session_service: SessionService,
     message_service: MessageService,
     plan_service: PlanService,
@@ -466,6 +473,10 @@ impl App {
             model_download_delete_task: None,
             ollama_host: "http://localhost:11434".to_string(),
             memory: None,
+            config: Arc::default(),
+            init_review: None,
+            text_view: Default::default(),
+            project_job: false,
             ollama_config: None,
             provider_switch_models: Vec::new(),
             provider_switch_selected: 0,
@@ -1141,6 +1152,7 @@ impl App {
             TuiEvent::Resize(_, _) | TuiEvent::AgentProcessing => {
                 // These are handled by the render loop
             }
+            TuiEvent::ProjectResult(delivery) => self.project_result(delivery).await?,
             TuiEvent::OllamaModelsListed(models) => {
                 self.model_download_installed = models;
                 self.refresh_model_download_suggestions();
@@ -1487,6 +1499,8 @@ impl App {
             AppMode::ModelDownload => self.handle_model_download_key(event).await?,
             AppMode::ProviderSwitch => self.handle_provider_switch_key(event).await?,
             AppMode::LlamaCppModelPicker => self.handle_llama_cpp_models_key(event).await?,
+            AppMode::ProjectInit => self.handle_project_init_key(event).await?,
+            AppMode::ProjectText => self.handle_project_text_key(event).await?,
             AppMode::Skills => self.handle_skills_key(event).await?,
             AppMode::Mcp => self.handle_mcp_key(event).await?,
             AppMode::Memory => self.handle_memory_key(event).await?,
@@ -1689,7 +1703,7 @@ impl App {
     }
 
     /// Add a note from Crustly itself to the chat, as a system message.
-    fn push_memory_note(&mut self, content: String) {
+    pub(super) fn push_memory_note(&mut self, content: String) {
         self.messages.push(DisplayMessage {
             id: Uuid::new_v4(),
             role: "system".to_string(),
@@ -2100,6 +2114,14 @@ impl App {
         match command {
             "/skills" => {
                 self.open_skills().await?;
+                Ok(true)
+            }
+            "/init" => {
+                self.init_command(trimmed).await?;
+                Ok(true)
+            }
+            "/map" => {
+                self.map_command(trimmed);
                 Ok(true)
             }
             "/remember" => {
@@ -3197,7 +3219,7 @@ impl App {
     }
 
     /// Switch to a different mode
-    async fn switch_mode(&mut self, mode: AppMode) -> Result<()> {
+    pub(super) async fn switch_mode(&mut self, mode: AppMode) -> Result<()> {
         tracing::info!("🔄 Switching mode to: {:?}", mode);
         self.mode = mode;
 
@@ -4918,6 +4940,82 @@ mod tests {
         assert!(app.try_handle_slash_command("/skills").await.unwrap());
 
         assert_eq!(app.mode, AppMode::Skills);
+    }
+
+    /// Events until the background `/init` or `/map` has reported.
+    async fn finish_project_job(app: &mut App) {
+        while app.project_job {
+            let event = tokio::time::timeout(std::time::Duration::from_secs(60), app.next_event())
+                .await
+                .expect("a result")
+                .expect("an event");
+            app.handle_event(event).await.unwrap();
+        }
+    }
+
+    async fn app_in_project(dir: &std::path::Path) -> App {
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("src/lib.rs"), "pub fn entrance() {}\n").unwrap();
+        let mut app = test_app().await;
+        app.mode = AppMode::Chat;
+        app.working_directory = dir.to_path_buf();
+        app
+    }
+
+    #[tokio::test]
+    async fn slash_init_is_reviewed_before_it_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = app_in_project(dir.path()).await;
+        assert!(app
+            .try_handle_slash_command("/init --no-llm")
+            .await
+            .unwrap());
+        finish_project_job(&mut app).await;
+        assert_eq!(app.mode, AppMode::ProjectInit);
+        assert!(!dir.path().join("AGENTS.md").exists());
+
+        // Decline the first command (build), then write.
+        let screen = crate::tui::render::tests::render_to_string(&app, 100, 30);
+        assert!(screen.contains("cargo build"), "{screen}");
+        app.handle_key_event(key(KeyCode::Char(' '))).await.unwrap();
+        app.handle_key_event(key(KeyCode::Char('w'))).await.unwrap();
+        finish_project_job(&mut app).await;
+        assert_eq!(app.mode, AppMode::Chat);
+        let guide = std::fs::read_to_string(dir.path().join("AGENTS.md")).unwrap();
+        assert!(guide.contains("cargo test") && !guide.contains("cargo build"));
+
+        assert!(app
+            .try_handle_slash_command("/init --no-llm")
+            .await
+            .unwrap());
+        finish_project_job(&mut app).await;
+        app.handle_key_event(key(KeyCode::Esc)).await.unwrap();
+        assert_eq!(
+            guide,
+            std::fs::read_to_string(dir.path().join("AGENTS.md")).unwrap()
+        );
+    }
+
+    #[cfg(feature = "repo-map")]
+    #[tokio::test]
+    async fn slash_map_is_shown_and_stays_out_of_the_conversation() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = app_in_project(dir.path()).await;
+        assert!(app.try_handle_slash_command("/map entrance").await.unwrap());
+        finish_project_job(&mut app).await;
+        assert_eq!(app.mode, AppMode::ProjectText);
+        let screen = crate::tui::render::tests::render_to_string(&app, 100, 30);
+        assert!(screen.contains("fn entrance()"), "{screen}");
+        assert!(screen.contains("Focus: entrance"), "{screen}");
+        assert!(app.messages.is_empty());
+        app.handle_key_event(key(KeyCode::Esc)).await.unwrap();
+        assert_eq!(app.mode, AppMode::Chat);
     }
 
     #[tokio::test]

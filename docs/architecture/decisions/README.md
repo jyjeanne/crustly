@@ -41,3 +41,4 @@ with Y because of a version conflict" does.
 | [0006](0006-long-term-memory.md) | Long-term memory: two scopes in SQLite, recall before each request | Accepted |
 | [0007](0007-named-openai-compatible-endpoints.md) | Named OpenAI-compatible endpoints in strict mode (Strata) | Proposed |
 | [0008](0008-unified-api-key-resolution.md) | Unified API key resolution: environment, keyring, config file | Accepted |
+| [0009](0009-project-intelligence.md) | Project profile and repo map, analysed in-process with tree-sitter | Accepted |

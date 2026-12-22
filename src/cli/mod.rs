@@ -2,6 +2,8 @@
 //!
 //! Command-line interface for Crustly using Clap v4.
 
+pub mod project;
+
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::sync::Arc;
@@ -304,6 +306,15 @@ fn configure_agent_loop(
         )
         .with_project_notes(config.memory.project_notes)
         .with_progress_file(config.memory.progress_file)
+        .with_base_map(
+            (config.repo_map.in_prompt && project::map_unavailable(config).is_none()).then(|| {
+                crate::llm::agent::service::BaseMapOptions {
+                    inventory: config.map_inventory(),
+                    max_tokens: u32::try_from(config.repo_map.base_max_tokens).unwrap_or(u32::MAX),
+                    include_tests: config.repo_map.include_tests,
+                }
+            }),
+        )
 }
 
 /// Crustly - High-Performance Terminal AI Assistant
@@ -423,6 +434,13 @@ pub enum Commands {
     OpenaiCompatible {
         #[command(subcommand)]
         operation: OpenAICompatibleCommands,
+    },
+
+    /// Project profile (AGENTS.md, .crustly/project.json) and repo map.
+    /// `crustly init` is something else: it writes the user configuration
+    Project {
+        #[command(subcommand)]
+        operation: project::ProjectCommands,
     },
 }
 
@@ -993,6 +1011,11 @@ pub async fn run() -> Result<std::process::ExitCode> {
         };
     }
 
+    if let Some(Commands::Project { operation }) = cli.command {
+        let code = project::run(&config, cli.model.as_deref(), operation).await;
+        return Ok(std::process::ExitCode::from(code));
+    }
+
     let result: Result<()> = match cli.command {
         None | Some(Commands::Chat { session: _ }) => {
             // Default: Interactive TUI mode
@@ -1021,7 +1044,9 @@ pub async fn run() -> Result<std::process::ExitCode> {
         Some(Commands::OpenaiCompatible { operation }) => {
             cmd_openai_compatible(&config, operation).await
         }
-        Some(Commands::LlamaCpp { .. }) => unreachable!("handled by the early return above"),
+        Some(Commands::LlamaCpp { .. } | Commands::Project { .. }) => {
+            unreachable!("handled by the early returns above")
+        }
     };
     result.map(|()| std::process::ExitCode::SUCCESS)
 }
@@ -2010,6 +2035,7 @@ async fn cmd_db(config: &crate::config::Config, operation: DbCommands) -> Result
 /// that requires network I/O and per-server config - see
 /// `connect_configured_mcp_servers`).
 fn build_tool_registry(
+    config: &crate::config::Config,
     memory: Option<Arc<crate::memory::MemoryStore>>,
 ) -> crate::llm::tools::registry::ToolRegistry {
     use crate::llm::tools::{
@@ -2040,6 +2066,14 @@ fn build_tool_registry(
     // Phase 3: Workflow & integration
     tool_registry.register(Arc::new(TaskTool));
     tool_registry.register(Arc::new(ContextTool));
+    if project::map_unavailable(config).is_none()
+        && config.repo_map.focus != crate::config::MapFocus::Off
+    {
+        tool_registry.register(Arc::new(crate::llm::tools::repo_map::RepoMapTool::new(
+            config.map_inventory(),
+            config.repo_map.include_tests,
+        )));
+    }
     if let Some(store) = memory.clone() {
         tool_registry.register(Arc::new(
             crate::llm::tools::search_memory::SearchMemoryTool::new(store.clone()),
@@ -2227,7 +2261,7 @@ async fn cmd_chat(config: &crate::config::Config, _session_id: Option<String>) -
     // Create tool registry
     tracing::debug!("Setting up tool registry");
     let memory = memory_store(db.pool(), config, &provider);
-    let mut tool_registry = build_tool_registry(memory.clone());
+    let mut tool_registry = build_tool_registry(config, memory.clone());
     let mcp_status = connect_configured_mcp_servers(&mut tool_registry, config).await;
 
     // Create service context
@@ -2251,6 +2285,7 @@ async fn cmd_chat(config: &crate::config::Config, _session_id: Option<String>) -
     let mut app = tui::App::new(agent_service, service_context.clone());
     app.set_ollama_host(ollama_host(config));
     app.set_memory(memory.clone());
+    app.set_config(Arc::new(config.clone()));
     // Hand the [providers.ollama] section to the TUI so the Ctrl+W model
     // switch rebuilds providers with the SAME settings as startup (per-model
     // num_ctx/sampling, keep_alive) instead of a bare unconfigured provider.
@@ -2402,7 +2437,7 @@ async fn cmd_run(
     // Create tool registry (same built-in set as the interactive chat agent
     // - see build_tool_registry's doc comment).
     let memory = memory_store(db.pool(), config, &provider);
-    let mut tool_registry = build_tool_registry(memory.clone());
+    let mut tool_registry = build_tool_registry(config, memory.clone());
 
     // Connect to configured MCP servers, same as cmd_chat - see its
     // comment for why this needs to happen at all (config.mcp.servers was
@@ -3581,7 +3616,7 @@ mod tests {
     fn autoplan_prompts_for_the_registered_code_and_shell_tool_names() {
         use crate::config::PlanExecMode;
 
-        let registry = build_tool_registry(None);
+        let registry = build_tool_registry(&crate::config::Config::default(), None);
         for tool in ["execute_code", "powershell"] {
             assert!(
                 registry.has_tool(tool),
@@ -3627,7 +3662,8 @@ mod tests {
         use crate::llm::agent::budget::ContextBudget;
         use crate::llm::agent::tool_profile::{ToolSelection, CORE_TOOLS};
 
-        let all_tools = build_tool_registry(None).get_tool_definitions();
+        let all_tools =
+            build_tool_registry(&crate::config::Config::default(), None).get_tool_definitions();
         let selection = ToolSelection::resolve(ToolProfile::Core, &[], 8192);
         let core_tools: Vec<_> = all_tools
             .iter()
@@ -4069,10 +4105,12 @@ mod tests {
 
     #[test]
     fn build_tool_registry_registers_every_built_in_tool() {
-        let registry = build_tool_registry(None);
+        let registry = build_tool_registry(&crate::config::Config::default(), None);
 
         // One entry per Phase 1-4 tool registered in build_tool_registry.
-        assert_eq!(registry.count(), 23);
+        let map = usize::from(cfg!(feature = "repo-map"));
+        assert_eq!(registry.count(), 23 + map);
+        assert_eq!(registry.has_tool("repo_map"), map == 1);
         for name in [
             "read_file",
             "write_file",
@@ -4105,7 +4143,7 @@ mod tests {
     #[tokio::test]
     async fn connect_configured_mcp_servers_returns_empty_status_with_no_servers() {
         let config = crate::config::Config::default();
-        let mut registry = build_tool_registry(None);
+        let mut registry = build_tool_registry(&crate::config::Config::default(), None);
 
         let status = connect_configured_mcp_servers(&mut registry, &config).await;
 
@@ -4121,7 +4159,7 @@ mod tests {
             args: vec![],
             expose: crate::config::McpExpose::Always,
         });
-        let mut registry = build_tool_registry(None);
+        let mut registry = build_tool_registry(&crate::config::Config::default(), None);
 
         let status = connect_configured_mcp_servers(&mut registry, &config).await;
 

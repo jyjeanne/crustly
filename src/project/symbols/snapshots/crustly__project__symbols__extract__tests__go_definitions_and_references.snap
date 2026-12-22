@@ -1,0 +1,11 @@
+---
+source: src/project/symbols/extract.rs
+expression: "outline(\"store/store.go\", source)"
+---
+Store | type | public | type Store struct
+Loader | trait | public | type Loader interface
+Loader.Load | method | public | Load(id string) (Item, error)
+ID | type | public | type ID = string
+Open | function | public | func Open(cfg config.Config) (*Store, error)
+Store.Load | method | public | func (s *Store) Load(id string) (Item, error)
+newStore | function | private | func newStore(p string) *Store

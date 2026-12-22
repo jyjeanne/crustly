@@ -10,6 +10,7 @@ pub mod error;
 pub mod middleware;
 pub mod prefix;
 pub mod profiles;
+pub mod project_annotator;
 pub mod project_memory;
 pub mod service;
 pub mod tool_profile;

@@ -118,7 +118,15 @@ urlencoding = "2.1"
 
 # Syntax & Parsing
 syntect = { version = "5.2", default-features = false, features = ["default-fancy"] }
-tree-sitter = "0.27"
+# Repo map symbol extraction (src/project/symbols, ADR 0009). Each grammar is
+# generated C compiled by `cc`: a C compiler is needed, no cmake.
+tree-sitter = { version = "0.27", optional = true }
+tree-sitter-rust = { version = "0.24", optional = true }
+tree-sitter-python = { version = "0.25", optional = true }
+tree-sitter-javascript = { version = "0.25", optional = true }
+tree-sitter-typescript = { version = "0.23", optional = true }
+tree-sitter-java = { version = "0.23", optional = true }
+tree-sitter-go = { version = "0.25", optional = true }
 pulldown-cmark = "0.13"
 
 # LSP
@@ -180,7 +188,19 @@ windows = { version = "0.101", optional = true, features = [
 ] }
 
 [features]
-default = ["gguf-management"]
+default = ["gguf-management", "repo-map"]
+# Repo map: ranked outline of the code from built-in tree-sitter grammars
+# (`crustly project map`, `/map`, the `repo_map` tool). `crustly project init`
+# works without it, with components in path order.
+repo-map = [
+    "dep:tree-sitter",
+    "dep:tree-sitter-rust",
+    "dep:tree-sitter-python",
+    "dep:tree-sitter-javascript",
+    "dep:tree-sitter-typescript",
+    "dep:tree-sitter-java",
+    "dep:tree-sitter-go",
+]
 # Profiling feature enables pprof on Unix only (no-op on Windows)
 profiling = []
 openai = ["async-openai"]

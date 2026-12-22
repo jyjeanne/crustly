@@ -208,7 +208,7 @@ impl Tool for WriteTool {
         let metadata_after = fs::metadata(&path).await.map_err(ToolError::Io)?;
         context
             .file_read_cache
-            .record(&path, FileFingerprint::of(&metadata_after));
+            .record_edit(&path, FileFingerprint::of(&metadata_after));
 
         let message = format!(
             "Successfully wrote {} bytes to {}",

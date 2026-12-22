@@ -5,11 +5,13 @@
 pub mod crabrace;
 pub mod credentials;
 pub mod openai_compatible;
+pub mod project;
 pub mod secrets;
 
 pub use crabrace::CrabraceConfig;
 pub use credentials::{KeyProvenance, KeySource};
 pub use openai_compatible::{OpenAICompatibleConfig, OpenAICompatibleTimeouts};
+pub use project::{MapFocus, ProjectInitConfig, RepoMapConfig};
 pub use secrets::{ProviderSecrets, SecretString};
 
 use anyhow::{Context, Result};
@@ -788,6 +790,18 @@ pub struct Config {
     #[serde(default)]
     pub subagents: SubAgentsConfig,
 
+    /// Project profile (`/init`)
+    #[serde(default)]
+    pub project_init: ProjectInitConfig,
+
+    /// Ranked outline of the code
+    #[serde(default)]
+    pub repo_map: RepoMapConfig,
+
+    /// Keys of the repository's own configuration that were not applied.
+    #[serde(skip)]
+    pub ignored_keys: Vec<String>,
+
     /// Model routing by request complexity
     #[serde(default)]
     pub router: RouterConfig,
@@ -1479,6 +1493,9 @@ impl Default for Config {
             agent: AgentConfig::default(),
             verification: VerificationConfig::default(),
             subagents: SubAgentsConfig::default(),
+            project_init: ProjectInitConfig::default(),
+            repo_map: RepoMapConfig::default(),
+            ignored_keys: Vec::new(),
             router: RouterConfig::default(),
             fallback: FallbackConfig::default(),
         }
@@ -1530,6 +1547,9 @@ impl Config {
             }
         }
 
+        // The layers after this one come with the repository.
+        let trusted = layers.len();
+
         // 2. Project-level config (.crustly/config.toml in cwd or ancestors)
         if let Some(project_config) = Self::project_config_path() {
             tracing::debug!("Loading project config from: {:?}", project_config);
@@ -1543,7 +1563,7 @@ impl Config {
             layers.push(local_config_path);
         }
 
-        let config = Self::from_layers(&layers)?;
+        let config = Self::from_trusted_layers(&layers, trusted)?;
 
         // 4. Apply environment variable overrides
         let config = Self::apply_env_overrides(config)?;
@@ -1609,16 +1629,30 @@ impl Config {
     /// would reset every key the last file leaves out to its default, losing
     /// values set by lower-priority files.
     fn from_layers(paths: &[PathBuf]) -> Result<Self> {
+        Self::from_trusted_layers(paths, paths.len())
+    }
+
+    /// [`Config::from_layers`] where only the first `trusted` files are the
+    /// user's: the others may only tighten `[project_init]` and
+    /// `[repo_map]`.
+    fn from_trusted_layers(paths: &[PathBuf], trusted: usize) -> Result<Self> {
         if paths.is_empty() {
             return Ok(Self::default());
         }
 
         let mut merged = toml::Table::new();
-        for path in paths {
+        let mut ignored_keys = Vec::new();
+        for (index, path) in paths.iter().enumerate() {
             let contents = fs::read_to_string(path)
                 .with_context(|| format!("Failed to read config file: {:?}", path))?;
-            let layer: toml::Table = toml::from_str(&contents)
+            let mut layer: toml::Table = toml::from_str(&contents)
                 .with_context(|| format!("Failed to parse config file: {:?}", path))?;
+            if index >= trusted {
+                for warning in project::keep_stricter(&mut layer, &merged) {
+                    tracing::warn!("{}: {warning}", path.display());
+                    ignored_keys.push(format!("{}: {warning}", path.display()));
+                }
+            }
             merge_toml_tables(&mut merged, layer);
         }
 
@@ -1626,6 +1660,7 @@ impl Config {
             .try_into::<Self>()
             .map(|mut config| {
                 config.memory = config.memory.clone().sanitized();
+                config.ignored_keys = ignored_keys;
                 config
             })
             .with_context(|| format!("Invalid configuration in config files: {:?}", paths))

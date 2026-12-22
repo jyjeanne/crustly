@@ -36,9 +36,12 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+mod base_map;
 mod run;
 mod subagents;
 mod tool_round;
+
+pub use base_map::BaseMapOptions;
 
 /// Prefixed to the answer when a response carried no visible text and its
 /// reasoning was surfaced as a fallback (see `final_text_and_thinking`). Makes
@@ -170,6 +173,7 @@ pub fn is_parallelizable(tool_name: &str) -> bool {
         "read_file"
             | "glob"
             | "grep"
+            | "repo_map"
             | "ls"
             | "web_search"
             | "lsp_hover"
@@ -283,6 +287,10 @@ pub struct AgentService {
     /// Whether project notes (AGENTS.md, CLAUDE.md, `.crustly/memory.md`...)
     /// are added to the system prompt (see `project_memory`).
     project_notes: bool,
+
+    /// The ranked outline of the repository in the system prompt, when it is
+    /// enabled (see `base_map`).
+    base_map: Option<base_map::BaseMap>,
 
     /// Whether requests that edited files or ran several tool rounds are
     /// logged to `.crustly/progress.md` (see `project_memory`).
@@ -648,6 +656,7 @@ impl AgentService {
             verification: false,
             verification_command: None,
             project_notes: false,
+            base_map: None,
             memory: None,
             progress_file: false,
             prefix: Arc::default(),
@@ -858,7 +867,13 @@ impl AgentService {
             Some(core) if selection.is_core_only() => Some(core.as_str()),
             _ => self.default_system_prompt.as_deref(),
         };
-        let prompt = self.with_env(base)?;
+        let mut prompt = self.with_env(base)?;
+        // Before the notes: they can change during a session, the map does
+        // not, and what comes first stays in the provider's cache.
+        if let Some(map) = self.base_map.as_ref().and_then(|m| m.text()) {
+            prompt.push_str("\n\n## Repository map\n\n");
+            prompt.push_str(&map);
+        }
         if !self.project_notes {
             return Some(prompt);
         }
@@ -890,6 +905,12 @@ impl AgentService {
         self
     }
 
+    /// Put a ranked outline of the repository in the system prompt.
+    pub fn with_base_map(mut self, options: Option<BaseMapOptions>) -> Self {
+        self.base_map = options.map(base_map::BaseMap::new);
+        self
+    }
+
     /// Swap the active provider in place, keeping every other setting
     /// (tool registry, approval callback, working directory, cache, etc.)
     /// untouched. Used by the TUI's runtime provider-switch dialog, which
@@ -907,6 +928,11 @@ impl AgentService {
     /// The main provider.
     pub fn provider(&self) -> &dyn Provider {
         self.provider.as_ref()
+    }
+
+    /// The main provider, to use beside this service.
+    pub fn shared_provider(&self) -> Arc<dyn Provider> {
+        self.provider.clone()
     }
 
     /// Get the provider name
@@ -1063,6 +1089,7 @@ impl AgentService {
                         keep
                     );
                     freed_any = true;
+                    self.renew_base_map(context).await;
                     if !self.measure_budget(context, tools).is_tight() {
                         break;
                     }
@@ -1084,6 +1111,21 @@ impl AgentService {
             );
         }
         freed_any
+    }
+
+    /// After a compaction the provider's cache is lost anyway: the one time
+    /// the map in the prompt is brought up to date.
+    async fn renew_base_map(&self, context: &mut AgentContext) {
+        let Some(map) = &self.base_map else {
+            return;
+        };
+        if context.system_prompt.is_none() {
+            return;
+        }
+        let window = context.max_tokens as u32;
+        map.renew(context.session_id, window, &self.working_directory)
+            .await;
+        context.system_prompt = self.system_prompt_for(&self.tool_selection(window), window);
     }
 
     /// The middleware for one request (see `middleware`): limits, loop
@@ -1420,6 +1462,23 @@ impl AgentService {
             tracing::warn!("No tools registered in tool registry!");
         }
 
+        if let Some(map) = &self.base_map {
+            map.prepare(session_id, context_window, &self.working_directory)
+                .await;
+            // The first thing to go when the fixed cost fills the window.
+            let system = self.system_prompt_for(&selection, context_window);
+            let budget = ContextBudget::measure(
+                context_window,
+                system.as_deref(),
+                &tools.defs,
+                0,
+                self.calibration(),
+            );
+            if budget.usage(selection.is_core_only()).overhead_is_tight() {
+                map.drop_text();
+            }
+        }
+
         // Add system prompt if available, with the working directory appended so
         // the model knows where "the current directory" actually is.
         if let Some(system_prompt) = self.system_prompt_for(&selection, context_window) {
@@ -1462,6 +1521,7 @@ impl AgentService {
             .with_working_directory(self.working_directory.clone())
             .with_read_only_mode(read_only_mode)
             .with_file_read_cache(self.file_read_cache.clone())
+            .with_context_window(context_window)
             .with_cancel(cancel.clone());
         if self.allow_sub_agents {
             let launcher = Arc::new(subagents::AgentServiceLauncher::new(
@@ -4684,6 +4744,63 @@ mod tests {
             .unwrap();
         assert_eq!(count, 0, "a refused global save is not stored");
         assert!(store.take_notices().is_empty(), "and not announced");
+    }
+
+    /// The map is frozen: an edit between two messages does not change it,
+    /// so the provider's cache keeps the system prompt.
+    #[cfg(feature = "repo-map")]
+    #[tokio::test]
+    async fn the_base_map_stays_the_same_during_a_session() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(".git")).unwrap();
+        let file = dir.path().join("lib.rs");
+        std::fs::write(&file, "pub fn first_name() {}\n").unwrap();
+        let db = Database::connect_in_memory().await.unwrap();
+        db.run_migrations().await.unwrap();
+        let context = ServiceContext::new(db.pool().clone());
+        let session = SessionService::new(context.clone())
+            .create_session(None)
+            .await
+            .unwrap();
+        let options = BaseMapOptions {
+            inventory: Default::default(),
+            max_tokens: 1024,
+            include_tests: false,
+        };
+        // Filled beforehand: a session waits only half a second for it.
+        crate::project::map::MapService::shared(
+            &std::fs::canonicalize(dir.path()).unwrap(),
+            &options.inventory,
+        )
+        .map(
+            &Default::default(),
+            &crate::project::StopSignal::within(Duration::from_secs(60)),
+        )
+        .await
+        .unwrap();
+
+        for (window, expected) in [(128_000, true), (8_192, false)] {
+            let provider = Arc::new(ScriptedProvider::new(window, vec![]));
+            let agent = AgentService::new(provider.clone(), context.clone())
+                .with_system_prompt("base".to_string())
+                .with_working_directory(dir.path().to_path_buf())
+                .with_base_map(Some(options.clone()));
+            for text in ["one", "two"] {
+                agent
+                    .send_message_with_tools(session.id, text.to_string(), None)
+                    .await
+                    .unwrap();
+                if expected {
+                    std::fs::write(&file, "pub fn second_name() {}\n").unwrap();
+                }
+            }
+            let requests = provider.requests();
+            assert_eq!(requests.len(), 2);
+            let system = requests[0].system.clone().unwrap();
+            assert_eq!(system.contains("first_name"), expected, "{system}");
+            assert_eq!(requests[1].system.as_ref(), Some(&system));
+            std::fs::write(&file, "pub fn first_name() {}\n").unwrap();
+        }
     }
 
     // ── Interrupted replies (Strata spec FR-12, AC-13) ─────────────────────────
