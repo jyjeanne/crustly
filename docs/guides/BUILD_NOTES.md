@@ -4,6 +4,46 @@
 
 ✅ **Sprint 0 Complete** - Project initialization and foundational structure
 
+## Building on Windows
+
+Building Crustly on Windows requires additional tools due to native dependencies:
+
+**Error you might see:**
+```
+error: failed to run custom build command for `aws-lc-sys`
+error: Error calling dlltool 'dlltool.exe': program not found
+```
+
+**Root Cause:**
+The `aws-lc-sys` crate (used by cryptographic libraries) requires CMake and NASM for Windows builds.
+
+**Solutions (choose one):**
+
+**Option 1: Install Build Tools (Recommended for Windows development)**
+1. Install [CMake](https://cmake.org/download/) (Windows x64 Installer)
+   - During installation, choose "Add CMake to the system PATH"
+2. Install [NASM](https://www.nasm.us/)
+   - Download Windows 64-bit installer
+   - Add to PATH: `C:\Program Files\NASM`
+3. Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/)
+   - Select "Desktop development with C++"
+4. Restart terminal and run: `cargo build`
+
+**Option 2: Use WSL2 (Recommended for Linux-like environment)**
+```bash
+# In WSL2 Ubuntu
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+sudo apt-get update
+sudo apt-get install build-essential pkg-config libssl-dev
+git clone https://github.com/jyjeanne/crustly.git
+cd crustly
+cargo build --release
+```
+
+**Option 3: Use a prebuilt binary**
+
+Download it from [Releases](https://github.com/jyjeanne/crustly/releases). It does not include the native Ollama or llama.cpp providers.
+
 ## Known Build Issues
 
 ### Windows: dlltool.exe Not Found
