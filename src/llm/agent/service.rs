@@ -3948,6 +3948,43 @@ mod tests {
         assert_eq!(response.content, "Replaced the three words.");
     }
 
+    /// Regression: the model got "Command exited with code 1" for a failed
+    /// command and none of its output, so it could not see a build's errors.
+    #[tokio::test]
+    async fn the_output_of_a_failed_command_reaches_the_model() {
+        let context = test_context().await;
+        let session = session_for(&context).await;
+        let command = "echo 'expected `;`' >&2; exit 1";
+        let provider = Arc::new(ScriptedProvider::new(
+            128_000,
+            vec![Ok(tool_call(
+                "bash",
+                serde_json::json!({ "command": command }),
+            ))],
+        ));
+        let mut registry = ToolRegistry::new();
+        registry.register(Arc::new(crate::llm::tools::bash::BashTool));
+        AgentService::new(provider.clone(), context)
+            .with_tool_registry(Arc::new(registry))
+            .with_auto_approve_tools(true)
+            .send_message_with_tools(session, "build".to_string(), None)
+            .await
+            .unwrap();
+
+        let requests = provider.requests();
+        let result = requests[1]
+            .messages
+            .iter()
+            .flat_map(|m| &m.content)
+            .find_map(|b| match b {
+                ContentBlock::ToolResult { content, .. } => Some(content.clone()),
+                _ => None,
+            })
+            .unwrap();
+        assert!(result.contains("exited with code 1"), "{result}");
+        assert!(result.contains("expected `;`"), "{result}");
+    }
+
     /// `max_silent_rounds` of a profile reaches the sub-agent's loop: a quiet
     /// one is stopped after 6 rounds by default, and not at all with 0.
     #[tokio::test]
