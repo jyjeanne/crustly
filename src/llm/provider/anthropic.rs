@@ -11,9 +11,11 @@
 //! history, so the blocks are never sent back: the API accepts a history with
 //! all of them left out, but rejects one whose signatures no longer match.
 
+use super::capability::Cap;
 use super::error::{ProviderError, Result};
 use super::r#trait::{Provider, ProviderStream};
 use super::types::*;
+use super::vision::ImageSettings;
 use async_trait::async_trait;
 use futures::stream::StreamExt;
 use reqwest::Client;
@@ -40,6 +42,7 @@ const DEFAULT_POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(90); // Keep con
 pub struct AnthropicProvider {
     api_key: String,
     client: Client,
+    images: ImageSettings,
 }
 
 impl AnthropicProvider {
@@ -52,7 +55,17 @@ impl AnthropicProvider {
             .build()
             .expect("Failed to create HTTP client");
 
-        Self { api_key, client }
+        Self {
+            api_key,
+            client,
+            images: ImageSettings::default(),
+        }
+    }
+
+    /// The user's `vision` and `image_tokens` keys.
+    pub fn with_images(mut self, images: ImageSettings) -> Self {
+        self.images = images;
+        self
     }
 
     /// Build request headers.
@@ -89,10 +102,21 @@ impl AnthropicProvider {
     }
 
     /// Convert our generic request to Anthropic-specific format
-    fn to_anthropic_request(&self, request: LLMRequest) -> AnthropicRequest {
+    fn to_anthropic_request(&self, request: LLMRequest) -> Result<AnthropicRequest> {
+        // Blocks go out as they are: anything but inline data would reach the
+        // API as a block it does not know.
+        let unusable = |b: &ContentBlock| matches!(b, ContentBlock::Image { source } if !matches!(source, ImageSource::Base64 { .. }));
+        if request
+            .messages
+            .iter()
+            .flat_map(|m| &m.content)
+            .any(unusable)
+        {
+            return Err(super::types::unresolved_image());
+        }
         let legacy = is_legacy_model(&request.model);
         let max_tokens = request.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS);
-        AnthropicRequest {
+        Ok(AnthropicRequest {
             messages: without_thinking(request.messages),
             system: request.system,
             max_tokens: if legacy {
@@ -114,7 +138,7 @@ impl AnthropicProvider {
                 }
             }),
             model: request.model,
-        }
+        })
     }
 
     /// Convert Anthropic response to our generic format
@@ -224,7 +248,7 @@ impl Provider for AnthropicProvider {
             request.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS)
         );
 
-        let anthropic_request = self.to_anthropic_request(request);
+        let anthropic_request = self.to_anthropic_request(request)?;
         let retry_config = RetryConfig::default();
 
         // Retry the entire API call with exponential backoff
@@ -281,7 +305,7 @@ impl Provider for AnthropicProvider {
             message_count
         );
 
-        let mut anthropic_request = self.to_anthropic_request(request);
+        let mut anthropic_request = self.to_anthropic_request(request)?;
         anthropic_request.stream = Some(true);
         let retry_config = RetryConfig::default();
 
@@ -320,8 +344,17 @@ impl Provider for AnthropicProvider {
         true
     }
 
-    fn supports_vision(&self) -> bool {
-        true
+    fn vision(&self, model: &str) -> Cap {
+        self.images
+            .vision_or(super::vision::anthropic_vision(model))
+    }
+
+    fn image_tokens(&self, _model: &str) -> Option<u32> {
+        self.images.image_tokens
+    }
+
+    fn endpoint(&self) -> String {
+        ANTHROPIC_API_URL.to_string()
     }
 
     fn name(&self) -> &str {
@@ -696,7 +729,7 @@ mod tests {
 
     fn wire_request(request: LLMRequest) -> serde_json::Value {
         let provider = AnthropicProvider::new("test-key".to_string());
-        serde_json::to_value(provider.to_anthropic_request(request)).unwrap()
+        serde_json::to_value(provider.to_anthropic_request(request).unwrap()).unwrap()
     }
 
     #[test]
@@ -908,6 +941,6 @@ mod tests {
         let provider = AnthropicProvider::new("test-key".to_string());
         assert!(provider.supports_streaming());
         assert!(provider.supports_tools());
-        assert!(provider.supports_vision());
+        assert_eq!(provider.vision(DEFAULT_MODEL), Cap::Declared(true));
     }
 }

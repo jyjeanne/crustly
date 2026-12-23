@@ -321,7 +321,7 @@ every level. `crustly run --auto-approve` skips approvals for one-shot runs.
 |---|---|
 | Setup | [Configuration](docs/guides/CONFIGURATION_GUIDE.md) · [Build notes](docs/guides/BUILD_NOTES.md) · [Debug logs](docs/guides/DEBUG_LOGGING.md) |
 | Models | [Ollama](docs/guides/OLLAMA_GUIDE.md) · [Strata](docs/guides/STRATA_GUIDE.md) · [LM Studio](docs/guides/LM_STUDIO_GUIDE.md) · [llama.cpp](docs/guides/LLAMA_CPP_GUIDE.md) · [Qwen](docs/guides/QWEN_INTEGRATION.md) · [Hardware](docs/guides/REFERENCE_MODELS.md) |
-| Using Crustly | [User guide](docs/guides/README_USER_GUIDE.md) · [Prompting](docs/guides/PROMPT_BEST_PRACTICES.md) · [Plan mode](docs/PLAN_MODE_USER_GUIDE.md) · [Architect / Editor](docs/guides/ARCHITECT_GUIDE.md) · [Undo & commits](docs/guides/GIT_GUIDE.md) · [Skills](docs/guides/SKILLS_GUIDE.md) · [Memory](docs/guides/MEMORY_GUIDE.md) |
+| Using Crustly | [User guide](docs/guides/README_USER_GUIDE.md) · [Prompting](docs/guides/PROMPT_BEST_PRACTICES.md) · [Plan mode](docs/PLAN_MODE_USER_GUIDE.md) · [Architect / Editor](docs/guides/ARCHITECT_GUIDE.md) · [Undo & commits](docs/guides/GIT_GUIDE.md) · [Images](docs/guides/IMAGES_GUIDE.md) · [Skills](docs/guides/SKILLS_GUIDE.md) · [Memory](docs/guides/MEMORY_GUIDE.md) |
 | Project | [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md) |
 
 ## Contributing

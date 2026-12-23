@@ -21,7 +21,7 @@ cargo-machete flags these as unused. It does static text matching only, so it ca
 | `mime` | no | no reference found anywhere - candidate for removal |
 | `parking_lot` | no | no reference found anywhere - candidate for removal |
 | `pin-project` | no | no reference found anywhere - candidate for removal |
-| `ratatui-image` | no | no reference found anywhere - candidate for removal |
+| `ratatui-image` | yes | previews in the attachments view (`src/tui/attachments.rs`) |
 | `shell-words` | no | no reference found anywhere - candidate for removal |
 | `tokio-stream` | no | no reference found anywhere - candidate for removal |
 | `tokio-util` | no | no reference found anywhere - candidate for removal |

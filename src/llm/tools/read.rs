@@ -105,6 +105,14 @@ impl Tool for ReadTool {
             Err(msg) => return Ok(ToolResult::error(msg)),
         };
 
+        if is_image(&path).await {
+            return Ok(ToolResult::error(format!(
+                "{} is an image, which this tool cannot show you. If you need to see it, ask the \
+                 user to attach it with /attach (or `crustly run --image`).",
+                input.path
+            )));
+        }
+
         // Check file size to prevent memory exhaustion
         let metadata = fs::metadata(&path).await.map_err(ToolError::Io)?;
         let file_size = metadata.len();
@@ -241,6 +249,19 @@ impl ReadTool {
     }
 }
 
+/// Whether the content, not the name, is that of an image Crustly attaches.
+async fn is_image(path: &std::path::Path) -> bool {
+    use tokio::io::AsyncReadExt;
+    let mut start = Vec::new();
+    match fs::File::open(path).await {
+        Ok(file) => {
+            let read = file.take(16).read_to_end(&mut start).await;
+            read.is_ok() && crate::attachments::image::is_image(&start)
+        }
+        Err(_) => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,6 +290,23 @@ mod tests {
         assert!(result.success);
         assert!(result.output.contains("Line 1"));
         assert!(result.output.contains("Line 3"));
+    }
+
+    #[tokio::test]
+    async fn an_image_is_named_as_such() {
+        let dir = TempDir::new().unwrap();
+        // The content counts, not the extension.
+        std::fs::write(
+            dir.path().join("shot.txt"),
+            crate::attachments::image::tests::png(2, 2),
+        )
+        .unwrap();
+        let context = ToolExecutionContext::new(Uuid::new_v4())
+            .with_working_directory(dir.path().to_path_buf());
+        let input = serde_json::json!({ "path": "shot.txt" });
+        let result = ReadTool.execute(input, &context).await.unwrap();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("/attach"));
     }
 
     #[tokio::test]

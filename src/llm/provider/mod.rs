@@ -20,6 +20,7 @@ pub use types::*;
 pub mod anthropic;
 pub mod azure;
 pub mod capability;
+mod chat_content;
 pub mod deadline;
 pub mod factory;
 pub mod gemini;
@@ -45,6 +46,8 @@ pub mod runtime_metrics;
 pub mod sse;
 #[cfg(test)]
 mod test_support;
+pub mod vision;
+pub mod vision_probe;
 
 pub use anthropic::AnthropicProvider;
 pub use azure::AzureOpenAIProvider;

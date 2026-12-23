@@ -19,9 +19,11 @@
 //!   Anthropic — `functionResponse.name` must match the `functionCall.name`
 //!   that produced it, so the provider tracks a call-id → name map per request.
 
+use super::capability::Cap;
 use super::error::{ProviderError, Result};
 use super::r#trait::{Provider, ProviderStream};
 use super::types::*;
+use super::vision::ImageSettings;
 use async_trait::async_trait;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -42,6 +44,7 @@ pub struct GeminiProvider {
     base_url: String,
     client: Client,
     custom_default_model: Option<String>,
+    images: ImageSettings,
 }
 
 impl GeminiProvider {
@@ -59,7 +62,14 @@ impl GeminiProvider {
             base_url: DEFAULT_GEMINI_API_URL.to_string(),
             client,
             custom_default_model: None,
+            images: ImageSettings::default(),
         }
+    }
+
+    /// The user's `vision` and `image_tokens` keys.
+    pub fn with_images(mut self, images: ImageSettings) -> Self {
+        self.images = images;
+        self
     }
 
     /// Create with a custom base URL (e.g. a Vertex AI or proxy endpoint that
@@ -111,7 +121,7 @@ impl GeminiProvider {
     }
 
     /// Convert our generic request to Gemini's `generateContent` request shape.
-    fn to_gemini_request(&self, request: &LLMRequest) -> GeminiRequest {
+    fn to_gemini_request(&self, request: &LLMRequest) -> Result<GeminiRequest> {
         let mut contents = Vec::new();
         // Function call id -> name, so a later ToolResult (keyed by id) can be
         // turned into a Gemini `functionResponse` (keyed by name).
@@ -121,10 +131,16 @@ impl GeminiProvider {
             let mut text_parts = Vec::new();
             let mut function_calls = Vec::new();
             let mut function_responses = Vec::new();
+            // The text and images in order, for a message that has images.
+            let mut in_order = Vec::new();
+            let mut has_images = false;
 
             for block in &msg.content {
                 match block {
-                    ContentBlock::Text { text } => text_parts.push(text.clone()),
+                    ContentBlock::Text { text } => {
+                        in_order.push(GeminiPart::text(text.clone()));
+                        text_parts.push(text.clone());
+                    }
                     ContentBlock::ToolUse { id, name, input } => {
                         call_names.insert(id.clone(), name.clone());
                         function_calls.push(GeminiPart {
@@ -154,16 +170,14 @@ impl GeminiProvider {
                     }
                     ContentBlock::Image { source } => match source {
                         ImageSource::Base64 { media_type, data } => {
-                            contents.push(GeminiContent {
-                                role: Some(gemini_role(&msg.role).to_string()),
-                                parts: vec![GeminiPart::default()
-                                    .with_inline_data(media_type.clone(), data.clone())],
-                            });
-                        }
-                        ImageSource::Url { .. } => {
-                            tracing::warn!(
-                                "Gemini requires inline base64 image data; URL images are not supported"
+                            has_images = true;
+                            in_order.push(
+                                GeminiPart::default()
+                                    .with_inline_data(media_type.clone(), data.clone()),
                             );
+                        }
+                        ImageSource::Url { .. } | ImageSource::Attachment(_) => {
+                            return Err(super::types::unresolved_image());
                         }
                     },
                     ContentBlock::Thinking { .. } => {
@@ -193,6 +207,11 @@ impl GeminiProvider {
                 contents.push(GeminiContent {
                     role: Some("user".to_string()),
                     parts,
+                });
+            } else if has_images {
+                contents.push(GeminiContent {
+                    role: Some(gemini_role(&msg.role).to_string()),
+                    parts: in_order,
                 });
             } else if !text_parts.is_empty() {
                 contents.push(GeminiContent {
@@ -258,13 +277,13 @@ impl GeminiProvider {
             seed: request.seed,
         };
 
-        GeminiRequest {
+        Ok(GeminiRequest {
             contents,
             system_instruction,
             tools,
             tool_config,
             generation_config: Some(generation_config),
-        }
+        })
     }
 
     /// Convert a Gemini response into our generic format.
@@ -550,7 +569,7 @@ impl Provider for GeminiProvider {
         use super::retry::{retry_with_backoff, RetryConfig};
 
         let model = request.model.clone();
-        let gemini_request = self.to_gemini_request(&request);
+        let gemini_request = self.to_gemini_request(&request)?;
         let url = self.generate_url(&model);
         let retry_config = RetryConfig::default();
 
@@ -602,7 +621,7 @@ impl Provider for GeminiProvider {
         use super::retry::{retry_with_backoff, RetryConfig};
 
         let model = request.model.clone();
-        let gemini_request = self.to_gemini_request(&request);
+        let gemini_request = self.to_gemini_request(&request)?;
         let url = self.stream_url(&model);
         let retry_config = RetryConfig::default();
 
@@ -646,9 +665,21 @@ impl Provider for GeminiProvider {
         true
     }
 
-    fn supports_vision(&self) -> bool {
-        // Every currently-served Gemini and Gemma model accepts inline image parts.
-        true
+    fn vision(&self, model: &str) -> Cap {
+        let documented = if self.base_url == DEFAULT_GEMINI_API_URL {
+            super::vision::gemini_vision(model)
+        } else {
+            Cap::Unknown
+        };
+        self.images.vision_or(documented)
+    }
+
+    fn image_tokens(&self, _model: &str) -> Option<u32> {
+        self.images.image_tokens
+    }
+
+    fn endpoint(&self) -> String {
+        super::vision::display_endpoint(&self.base_url)
     }
 
     fn name(&self) -> &str {
@@ -957,7 +988,7 @@ mod tests {
             .with_system("You are helpful")
             .with_tools(vec![tool]);
 
-        let gemini_req = provider.to_gemini_request(&request);
+        let gemini_req = provider.to_gemini_request(&request).unwrap();
         assert!(gemini_req.system_instruction.is_some());
         let tools = gemini_req.tools.expect("tools must be set");
         assert_eq!(tools[0].function_declarations[0].name, "read_file");
@@ -987,7 +1018,7 @@ mod tests {
             },
         ];
         let request = LLMRequest::new("gemini-2.5-flash", messages);
-        let gemini_req = provider.to_gemini_request(&request);
+        let gemini_req = provider.to_gemini_request(&request).unwrap();
 
         assert_eq!(gemini_req.contents.len(), 2);
         let function_response = gemini_req.contents[1].parts[0]
@@ -1016,7 +1047,7 @@ mod tests {
             ],
         }];
         let request = LLMRequest::new("gemini-2.5-flash", messages);
-        let gemini_req = provider.to_gemini_request(&request);
+        let gemini_req = provider.to_gemini_request(&request).unwrap();
 
         assert_eq!(gemini_req.contents.len(), 1);
         let parts = &gemini_req.contents[0].parts;
@@ -1096,7 +1127,7 @@ mod tests {
         let provider = GeminiProvider::new("test-key".to_string());
         let request =
             LLMRequest::new("gemini-2.5-pro", vec![Message::user("hi")]).with_thinking(4096);
-        let gemini_req = provider.to_gemini_request(&request);
+        let gemini_req = provider.to_gemini_request(&request).unwrap();
         let tc = gemini_req
             .generation_config
             .unwrap()
@@ -1111,7 +1142,7 @@ mod tests {
         let provider = GeminiProvider::new("test-key".to_string());
         let request = LLMRequest::new("gemini-2.5-flash", vec![Message::user("hi")])
             .with_response_format(serde_json::json!({"type": "json_object"}));
-        let gemini_req = provider.to_gemini_request(&request);
+        let gemini_req = provider.to_gemini_request(&request).unwrap();
         let gen_config = gemini_req.generation_config.unwrap();
         assert_eq!(
             gen_config.response_mime_type.as_deref(),
@@ -1129,7 +1160,7 @@ mod tests {
         });
         let request = LLMRequest::new("gemini-2.5-flash", vec![Message::user("hi")])
             .with_response_format(schema.clone());
-        let gemini_req = provider.to_gemini_request(&request);
+        let gemini_req = provider.to_gemini_request(&request).unwrap();
         let gen_config = gemini_req.generation_config.unwrap();
         assert!(gen_config.response_mime_type.is_none());
         assert_eq!(gen_config.response_schema, Some(schema));
@@ -1148,14 +1179,14 @@ mod tests {
             }],
         }];
         let request = LLMRequest::new("gemini-2.5-flash", messages);
-        let gemini_req = provider.to_gemini_request(&request);
+        let gemini_req = provider.to_gemini_request(&request).unwrap();
         assert_eq!(gemini_req.contents.len(), 1);
         let part = &gemini_req.contents[0].parts[0];
         assert!(part.text.is_none());
     }
 
     #[test]
-    fn test_image_url_source_is_skipped_without_panicking() {
+    fn test_image_url_source_is_refused() {
         let provider = GeminiProvider::new("test-key".to_string());
         let messages = vec![Message {
             role: Role::User,
@@ -1166,8 +1197,7 @@ mod tests {
             }],
         }];
         let request = LLMRequest::new("gemini-2.5-flash", messages);
-        let gemini_req = provider.to_gemini_request(&request);
-        assert!(gemini_req.contents.is_empty());
+        assert!(provider.to_gemini_request(&request).is_err());
     }
 
     #[test]

@@ -13,6 +13,7 @@ pub use message::MessageService;
 pub use plan::PlanService;
 pub use session::SessionService;
 
+use crate::attachments::AttachmentStore;
 use crate::db::Pool;
 use std::sync::Arc;
 
@@ -21,13 +22,33 @@ use std::sync::Arc;
 pub struct ServiceContext {
     /// Database connection pool
     pub pool: Arc<Pool>,
+    /// Where the images attached to messages are stored: next to the
+    /// database file, nowhere for a database in memory.
+    pub attachments: Option<AttachmentStore>,
 }
 
 impl ServiceContext {
     /// Create a new service context
     pub fn new(pool: Pool) -> Self {
         Self {
+            attachments: AttachmentStore::for_pool(&pool),
             pool: Arc::new(pool),
+        }
+    }
+
+    /// Store attached images in `store`.
+    pub fn with_attachments(mut self, store: AttachmentStore) -> Self {
+        self.attachments = Some(store);
+        self
+    }
+
+    /// Delete, in the background, the files of deleted attachment rows.
+    pub fn delete_attachment_files(&self, paths: Vec<String>) {
+        let Some(store) = self.attachments.clone() else {
+            return;
+        };
+        if !paths.is_empty() {
+            tokio::task::spawn_blocking(move || store.delete(&paths));
         }
     }
 

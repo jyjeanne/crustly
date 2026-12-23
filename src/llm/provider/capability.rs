@@ -155,6 +155,8 @@ pub struct ModelCapabilities {
     pub tool_responses: Cap,
     pub parallel_tool_calls: Cap,
     pub system_role: Cap,
+    /// The model reads images.
+    pub vision: Cap,
 }
 
 /// What the server accepts, independent of the model.
@@ -199,6 +201,7 @@ impl Capabilities {
                 tool_responses: detected("supports_tool_responses"),
                 parallel_tool_calls: detected("supports_parallel_tool_calls"),
                 system_role: detected("supports_system_role"),
+                vision: super::vision::vision_from_props(props),
             },
         }
     }
@@ -219,6 +222,7 @@ impl Capabilities {
             &mut m.tool_responses,
             &mut m.parallel_tool_calls,
             &mut m.system_role,
+            &mut m.vision,
         ] {
             reset_unless_declared(cap);
         }
@@ -235,6 +239,7 @@ impl Capabilities {
             m.tool_responses,
             m.parallel_tool_calls,
             m.system_role,
+            m.vision,
         ]
         .iter()
         .any(|c| c.value().is_some())
@@ -244,11 +249,12 @@ impl Capabilities {
     pub fn summary(&self) -> String {
         let m = &self.model;
         format!(
-            "tools {}, tool calls {}, parallel calls {}, system role {}",
+            "tools {}, tool calls {}, parallel calls {}, system role {}, images {}",
             m.tools.label(),
             m.tool_calls.label(),
             m.parallel_tool_calls.label(),
-            m.system_role.label()
+            m.system_role.label(),
+            m.vision.label()
         )
     }
 }
@@ -311,6 +317,7 @@ mod tests {
             "build_info": "b5000-abc",
             "model_path": "/home/someone/models/qwen3-30b-a3b-q4_k_m.gguf",
             "chat_template": "{% for m in messages %}{{ m.content }}{% endfor %}",
+            "modalities": {"vision": true, "audio": false},
             "chat_template_caps": {
                 "supports_tools": true,
                 "supports_parallel_tool_calls": false,
@@ -321,6 +328,7 @@ mod tests {
         assert_eq!(caps.model.tools, Cap::Detected(true));
         assert_eq!(caps.model.parallel_tool_calls, Cap::Detected(false));
         assert_eq!(caps.model.tool_calls, Cap::Unknown);
+        assert_eq!(caps.model.vision, Cap::Detected(true));
         // Not a boolean: unknown, not true.
         assert_eq!(caps.model.system_role, Cap::Unknown);
         assert_eq!(caps.runtime.chat_completions, Cap::Unknown);
@@ -345,7 +353,8 @@ mod tests {
         assert!(!caps.fingerprint.is_known());
         assert_eq!(
             caps.summary(),
-            "tools unknown, tool calls unknown, parallel calls unknown, system role unknown"
+            "tools unknown, tool calls unknown, parallel calls unknown, system role unknown, \
+             images unknown"
         );
     }
 
@@ -355,6 +364,7 @@ mod tests {
         let mut caps = Capabilities::detect_from_props(&props, Some("m"));
         caps.runtime.chat_completions = Cap::Verified(true);
         caps.model.system_role = Cap::Declared(true);
+        caps.model.vision = Cap::Verified(true);
 
         let same = caps.fingerprint.clone();
         assert!(!caps.rebind(same));
@@ -364,6 +374,7 @@ mod tests {
         upgraded.engine_version = Some("b2".to_string());
         assert!(caps.rebind(upgraded));
         assert_eq!(caps.model.tools, Cap::Unknown);
+        assert_eq!(caps.model.vision, Cap::Unknown);
         assert_eq!(caps.runtime.chat_completions, Cap::Unknown);
         assert_eq!(caps.model.system_role, Cap::Declared(true));
     }

@@ -1,9 +1,8 @@
 //! Shared heuristics for guessing model capabilities from their name.
 //!
-//! Local model servers (Ollama, LM Studio, LocalAI, ...) don't expose a
-//! structured "supports vision" flag over their OpenAI-compatible or native
-//! chat APIs, so providers fall back to matching well-known substrings in
-//! the model name/tag (e.g. `llava:13b`, `llama3.2-vision:11b-instruct-fp16`).
+//! A hint only, shown when the user is asked whether a model reads images. It
+//! is wrong both ways (`supervision-coder` contains "vision"), so nothing is
+//! ever decided on it: see `Provider::vision`.
 
 /// Returns `true` if `model_name` looks like a vision-capable model, based on
 /// a case-insensitive substring match against known model families.
@@ -22,7 +21,11 @@ pub fn is_vision_model(model_name: &str) -> bool {
         "phi-3-vision",
         "phi3-vision",
         "idefics",
+        "gemma3",
         "gemma4",
+        "llama4",
+        "pixtral",
+        "-vl",
     ];
     VISION_PATTERNS.iter().any(|p| model_lc.contains(p))
 }

@@ -2,10 +2,15 @@
 //!
 //! Provides business logic for message management operations.
 
-use crate::db::{models::Message, repository::MessageRepository};
+use crate::attachments::{AttachmentRef, PendingAttachment};
+use crate::db::{
+    models::Message,
+    repository::{AttachmentRepository, MessageRepository},
+};
 use crate::services::ServiceContext;
 use anyhow::{Context, Result};
 use chrono::Utc;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 /// Service for managing messages
@@ -20,12 +25,55 @@ impl MessageService {
         Self { context }
     }
 
+    /// The images sent in a session, by message. A stored file that is gone
+    /// marks its reference `missing`.
+    pub async fn images_for_session(
+        &self,
+        session_id: Uuid,
+    ) -> Result<HashMap<Uuid, Vec<AttachmentRef>>> {
+        let rows = AttachmentRepository::new(self.context.pool())
+            .images_of_session(session_id)
+            .await?;
+        let mut images: HashMap<Uuid, Vec<AttachmentRef>> = HashMap::new();
+        for row in &rows {
+            if let Some(mut image) = AttachmentRef::from_row(row, session_id) {
+                image.missing = self
+                    .context
+                    .attachments
+                    .as_ref()
+                    .and_then(|store| store.size_of(session_id, &image))
+                    .is_none();
+                images.entry(row.message_id).or_default().push(image);
+            }
+        }
+        Ok(images)
+    }
+
+    /// The highest attachment number used in a session, 0 for none.
+    pub async fn highest_attachment_number(&self, session_id: Uuid) -> Result<u32> {
+        AttachmentRepository::new(self.context.pool())
+            .highest_number(session_id)
+            .await
+    }
+
     /// Create a new message
     pub async fn create_message(
         &self,
         session_id: Uuid,
         role: String,
         content: String,
+    ) -> Result<Message> {
+        self.create_message_with_attachments(session_id, role, content, &[])
+            .await
+    }
+
+    /// Create a message and the rows of its attachments, all or none.
+    pub async fn create_message_with_attachments(
+        &self,
+        session_id: Uuid,
+        role: String,
+        content: String,
+        attachments: &[PendingAttachment],
     ) -> Result<Message> {
         let repo = MessageRepository::new(self.context.pool());
 
@@ -48,7 +96,8 @@ impl MessageService {
             incomplete: false,
         };
 
-        repo.create(&mut message)
+        let rows: Vec<_> = attachments.iter().map(|a| a.row(message.id)).collect();
+        repo.create_with_attachments(&mut message, &rows)
             .await
             .context("Failed to create message")?;
 
@@ -165,7 +214,8 @@ impl MessageService {
     /// Delete a message
     pub async fn delete_message(&self, id: Uuid) -> Result<()> {
         let repo = MessageRepository::new(self.context.pool());
-        repo.delete(id).await.context("Failed to delete message")?;
+        let files = repo.delete(id).await.context("Failed to delete message")?;
+        self.context.delete_attachment_files(files);
 
         tracing::debug!("Deleted message: {}", id);
         Ok(())
@@ -174,9 +224,11 @@ impl MessageService {
     /// Delete all messages for a session
     pub async fn delete_messages_for_session(&self, session_id: Uuid) -> Result<()> {
         let repo = MessageRepository::new(self.context.pool());
-        repo.delete_by_session(session_id)
+        let files = repo
+            .delete_by_session(session_id)
             .await
             .context("Failed to delete messages for session")?;
+        self.context.delete_attachment_files(files);
 
         tracing::info!("Deleted messages for session {}", session_id);
         Ok(())

@@ -2,16 +2,19 @@
 //!
 //! Core state management for the terminal user interface.
 
+use super::attachments::{ImagesEvent, Outgoing};
+use super::clipboard::{Clipboard, SystemClipboard};
 use super::events::{AppMode, EventHandler, ToolApprovalRequest, ToolApprovalResponse, TuiEvent};
 use super::prompt_analyzer::PromptAnalyzer;
+use crate::attachments::{AttachmentRef, AttachmentStore};
 use crate::config::PlanExecMode;
 use crate::db::models::{Message, Session};
 use crate::llm::agent::authorization::{EditScope, RunAuthority};
 use crate::llm::agent::outcome::{judge, FileSnapshot};
 use crate::llm::agent::proposal::content_hash;
 use crate::llm::agent::service::gate::GateMode;
-use crate::llm::agent::AgentService;
-use crate::llm::agent::RequestOptions;
+use crate::llm::agent::visual::VisualMode;
+use crate::llm::agent::{AgentError, AgentService, RequestOptions};
 use crate::plan::PlanDocument;
 use crate::services::{MessageService, PlanService, ServiceContext, SessionService};
 use anyhow::Result;
@@ -43,6 +46,8 @@ pub struct DisplayMessage {
     /// recoverable from the combined `token_count` stored in the DB - so
     /// this is `None` again after a session reload).
     pub tokens_per_second: Option<f64>,
+    /// The images sent with it.
+    pub attachments: Vec<AttachmentRef>,
 }
 
 /// Shown under an assistant message whose reply was interrupted.
@@ -73,6 +78,7 @@ impl From<Message> for DisplayMessage {
             provider_name: msg.provider_name,
             perf_metrics,
             tokens_per_second: None,
+            attachments: Vec::new(),
         }
     }
 }
@@ -310,7 +316,7 @@ pub struct App {
     // Services
     pub(super) agent_service: Arc<AgentService>,
     session_service: SessionService,
-    message_service: MessageService,
+    pub(super) message_service: MessageService,
     pub(super) plan_service: PlanService,
 
     // Events
@@ -332,10 +338,11 @@ pub struct App {
     /// it runs. A local model can take minutes.
     pub(super) processing_started: Option<std::time::Instant>,
 
-    /// The system clipboard, opened on first use and kept open: opening one
-    /// per copy is slow on Linux, and on X11 and Wayland the copied text
-    /// lives only as long as the handle that set it.
-    clipboard: Option<arboard::Clipboard>,
+    pub(super) clipboard: Arc<dyn Clipboard>,
+
+    /// Where images are stored; `None` with a database in memory.
+    pub(super) attachment_store: Option<AttachmentStore>,
+    pub(super) images: super::attachments::Images,
 
     /// A short confirmation for the status bar ("Copied 12 lines"), and when
     /// it was set. Shown for [`NOTICE_DURATION`].
@@ -368,7 +375,7 @@ pub const NOTICE_DURATION: std::time::Duration = std::time::Duration::from_secs(
 pub const QUIT_CONFIRM_WINDOW: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// `"1 line"`, `"12 lines"`.
-fn plural(count: usize, noun: &str) -> String {
+pub(super) fn plural(count: usize, noun: &str) -> String {
     if count == 1 {
         format!("1 {noun}")
     } else {
@@ -441,7 +448,9 @@ impl App {
             context_usage,
             request_cancel: None,
             processing_started: None,
-            clipboard: None,
+            clipboard: Arc::new(SystemClipboard::default()),
+            attachment_store: context.attachments.clone(),
+            images: Default::default(),
             notice: None,
             quit_armed_at: None,
             message_lines: Default::default(),
@@ -714,7 +723,7 @@ impl App {
         };
         let lines = text.lines().count().max(1);
 
-        match self.clipboard().and_then(|cb| cb.set_text(text)) {
+        match self.clipboard.set_text(text) {
             Ok(()) => self.notify(format!(
                 "Copied the last {what} ({})",
                 plural(lines, "line")
@@ -723,24 +732,25 @@ impl App {
         }
     }
 
-    /// Paste from the system clipboard at the cursor. An explicit fallback
-    /// alongside bracketed paste (`TuiEvent::Paste`) for terminals/
-    /// multiplexers where bracketed paste doesn't work.
-    fn paste_from_clipboard(&mut self) {
-        match self.clipboard().and_then(|cb| cb.get_text()) {
-            Ok(text) => self.paste_text(&text),
+    /// Paste from the system clipboard at the cursor, or attach its image
+    /// when it holds no text. An explicit fallback alongside bracketed paste
+    /// (`TuiEvent::Paste`) for terminals/multiplexers where bracketed paste
+    /// doesn't work.
+    async fn paste_from_clipboard(&mut self) -> Result<()> {
+        match self.clipboard.text() {
+            Ok(Some(text)) => self.paste_text(&text),
+            Ok(None) => {
+                self.paste_image("the clipboard holds neither text nor an image.")
+                    .await?;
+            }
             Err(e) => {
-                self.error_message = Some(format!("Couldn't read clipboard: {e}"));
+                self.error_message = Some(format!(
+                    "Couldn't read clipboard: {e}.{}",
+                    super::clipboard::remote_hint()
+                ));
             }
         }
-    }
-
-    /// The system clipboard, opened on first use.
-    fn clipboard(&mut self) -> std::result::Result<&mut arboard::Clipboard, arboard::Error> {
-        if self.clipboard.is_none() {
-            self.clipboard = Some(arboard::Clipboard::new()?);
-        }
-        Ok(self.clipboard.as_mut().expect("clipboard was just opened"))
+        Ok(())
     }
 
     /// Insert pasted text where it belongs in the current view: at the cursor
@@ -859,6 +869,7 @@ impl App {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            attachments: Vec::new(),
         });
         self.scroll_offset = 0;
     }
@@ -1088,10 +1099,16 @@ impl App {
                     text.chars().count(),
                     text.matches('\\').count()
                 );
-                self.paste_text(&text);
+                if text.is_empty() && self.mode == AppMode::Chat {
+                    // What some terminals send when the clipboard holds only
+                    // an image.
+                    self.paste_image("the clipboard holds no image.").await?;
+                } else {
+                    self.paste_text(&text);
+                }
             }
             TuiEvent::MessageSubmitted(content) => {
-                self.send_message(content).await?;
+                self.send_typed(content.clone(), content).await?;
             }
             TuiEvent::ResponseChunk(session_id, chunk) => {
                 if self.event_belongs_to_current_session(session_id) {
@@ -1104,6 +1121,7 @@ impl App {
                 }
             }
             TuiEvent::ResponseComplete(session_id, response) => {
+                let closing = self.answered(session_id, &response);
                 if self.event_belongs_to_current_session(session_id) {
                     let changed = response.task.as_ref().is_some_and(|task| task.files > 0);
                     // Within a plan, once it is done.
@@ -1112,6 +1130,9 @@ impl App {
                     }
                     self.complete_response(response).await?;
                     self.announce_memory_saves();
+                    if let Some(closing) = closing {
+                        self.say(closing);
+                    }
                 } else {
                     // The request itself has genuinely finished, even
                     // though its result isn't being shown - if we don't
@@ -1127,7 +1148,13 @@ impl App {
                     );
                 }
             }
-            TuiEvent::Error(session_id, error) => {
+            TuiEvent::Error(session_id, mut error) => {
+                // A message with images that failed before it was stored goes
+                // back to where it came from.
+                if let Some(message) = self.unsent(session_id).await {
+                    self.give_back(session_id, message);
+                    error.push_str(" Nothing was sent; your message is back in the input.");
+                }
                 if self.event_belongs_to_current_session(session_id) {
                     self.request_cancel = None;
                     if self.executing_plan {
@@ -1211,6 +1238,7 @@ impl App {
             TuiEvent::ProjectResult(delivery) => self.project_result(delivery).await?,
             TuiEvent::Verify(event) => self.verify_event(event).await?,
             TuiEvent::Architect(session, event) => self.architect_event(session, event).await?,
+            TuiEvent::Images(session, event) => self.images_event(session, event).await?,
             TuiEvent::Git(event) => self.git_event(event).await?,
             TuiEvent::OllamaModelsListed(models) => {
                 self.model_download_installed = models;
@@ -1247,6 +1275,7 @@ impl App {
                     provider_name: None,
                     perf_metrics: None,
                     tokens_per_second: None,
+                    attachments: Vec::new(),
                 };
                 self.messages.push(notification);
                 self.switch_mode(AppMode::Chat).await?;
@@ -1280,6 +1309,7 @@ impl App {
                     provider_name: None,
                     perf_metrics: None,
                     tokens_per_second: None,
+                    attachments: Vec::new(),
                 };
                 self.messages.push(notification);
 
@@ -1332,6 +1362,7 @@ impl App {
                     provider_name: None,
                     perf_metrics: None,
                     tokens_per_second: None,
+                    attachments: Vec::new(),
                 };
                 self.messages.push(notification);
                 self.switch_mode(AppMode::Chat).await?;
@@ -1376,6 +1407,7 @@ impl App {
                     provider_name: None,
                     perf_metrics: None,
                     tokens_per_second: None,
+                    attachments: Vec::new(),
                 };
                 self.messages.push(notification);
 
@@ -1409,6 +1441,7 @@ impl App {
                                 Some(service) => {
                                     service.set_provider(provider);
                                     self.refresh_context_usage();
+                                    self.announce_earlier_images();
                                     self.llama_cpp_active_model_path = Some(model_path.clone());
                                     if let Some(cfg) = self.llama_cpp_config.as_mut() {
                                         cfg.model_path = model_path.clone();
@@ -1453,6 +1486,7 @@ impl App {
                     provider_name: None,
                     perf_metrics: None,
                     tokens_per_second: None,
+                    attachments: Vec::new(),
                 };
                 self.messages.push(notification);
                 self.switch_mode(AppMode::Chat).await?;
@@ -1478,6 +1512,11 @@ impl App {
         if keys::is_quit(&event) {
             self.handle_ctrl_c();
             return Ok(());
+        }
+
+        // A message waits for the answer: nothing else until then.
+        if self.asks_about_vision() {
+            return self.handle_question_key(event).await;
         }
 
         if keys::is_new_session(&event) {
@@ -1569,6 +1608,7 @@ impl App {
             AppMode::Skills => self.handle_skills_key(event).await?,
             AppMode::Mcp => self.handle_mcp_key(event).await?,
             AppMode::Memory => self.handle_memory_key(event).await?,
+            AppMode::Attachments => self.handle_images_key(event).await?,
             AppMode::Help => {
                 let max = self.help_max_scroll.get();
                 if keys::is_cancel(&event) {
@@ -1603,8 +1643,11 @@ impl App {
             self.clear_input();
             self.push_input_history(&content);
             if !self.try_handle_slash_command(&content).await? {
-                self.send_message(content).await?;
+                self.send_typed(content.clone(), content).await?;
             }
+        } else if keys::is_submit(&event) && self.has_images_to_send() {
+            self.clear_input();
+            self.send_typed(String::new(), String::new()).await?;
         } else if keys::is_newline(&event) {
             self.textarea.insert_newline();
         } else if keys::is_cancel(&event) {
@@ -1629,7 +1672,7 @@ impl App {
         } else if keys::is_copy_response(&event) {
             self.copy_last_response_to_clipboard();
         } else if keys::is_paste_clipboard(&event) {
-            self.paste_from_clipboard();
+            self.paste_from_clipboard().await?;
         } else {
             let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
             match event.code {
@@ -1781,6 +1824,7 @@ impl App {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            attachments: Vec::new(),
         });
     }
 
@@ -2201,6 +2245,22 @@ impl App {
                 self.map_command(trimmed);
                 Ok(true)
             }
+            "/attach" => {
+                self.attach_command(&trimmed["/attach".len()..]).await?;
+                Ok(true)
+            }
+            "/detach" => {
+                self.detach_command(trimmed["/detach".len()..].trim());
+                Ok(true)
+            }
+            "/paste" => {
+                self.paste_image("the clipboard holds no image.").await?;
+                Ok(true)
+            }
+            "/visual-debug" => {
+                self.visual_command(trimmed).await?;
+                Ok(true)
+            }
             "/remember" => {
                 let args = trimmed["/remember".len()..].trim();
                 self.remember_command(args).await;
@@ -2256,7 +2316,7 @@ impl App {
                 } else {
                     format!("{prompt}\n\nAdditional arguments: {args}")
                 };
-                self.send_message(message).await?;
+                self.send_typed(trimmed.to_string(), message).await?;
                 Ok(true)
             }
         }
@@ -2451,8 +2511,12 @@ impl App {
             }
         }
 
+        let mut images = self.message_service.images_for_session(session_id).await?;
         self.current_session = Some(session);
         self.messages = messages.into_iter().map(DisplayMessage::from).collect();
+        for message in &mut self.messages {
+            message.attachments = images.remove(&message.id).unwrap_or_default();
+        }
         self.scroll_offset = 0;
         self.sync_processing_state_for_current_session();
         self.announce_open_proposal().await;
@@ -2510,7 +2574,7 @@ impl App {
         Ok(())
     }
 
-    /// Send a message to the agent
+    #[cfg(test)]
     pub(super) async fn send_message(&mut self, content: String) -> Result<()> {
         self.send_message_on(content, RunAuthority::Chat, Default::default())
             .await
@@ -2523,6 +2587,13 @@ impl App {
         authority: RunAuthority,
         step: crate::git::PlanStep,
     ) -> Result<()> {
+        let mut message = Outgoing::text(content, authority);
+        message.step = step;
+        self.send(message).await
+    }
+
+    /// Send a message, with its images if it has any.
+    pub(super) async fn send(&mut self, message: Outgoing) -> Result<()> {
         // Guard against a second concurrent request against the same session:
         // without this, submitting again while a response is still streaming
         // spawns a duplicate `send_message_with_tools_and_mode_streaming` call
@@ -2531,6 +2602,12 @@ impl App {
         if self.is_processing
             && self.processing_session == self.current_session.as_ref().map(|s| s.id)
         {
+            if let Some(session) = self.processing_session {
+                if !message.draft.is_empty() || !message.images.is_empty() {
+                    self.notify("Wait for the reply, or press Esc to cancel it");
+                }
+                self.give_back(session, message);
+            }
             return Ok(());
         }
 
@@ -2544,11 +2621,16 @@ impl App {
             // hint at tools the model can actually call: the core tool
             // profile leaves out `plan` and `web_search`.
             let exposed_tools = self.agent_service.exposed_tool_names();
-            let transformed_content = self
-                .prompt_analyzer
-                .analyze_and_transform_for(&content, |tool| {
-                    exposed_tools.iter().any(|t| t == tool)
-                });
+            let content = message.content.clone();
+            let transformed_content = if message.visual.is_some() {
+                // Its prompt already says which tools to use, if any.
+                content.clone()
+            } else {
+                self.prompt_analyzer
+                    .analyze_and_transform_for(&content, |tool| {
+                        exposed_tools.iter().any(|t| t == tool)
+                    })
+            };
 
             // Log if the prompt was transformed
             if transformed_content != content {
@@ -2557,12 +2639,20 @@ impl App {
 
             let session_id = session.id;
             // Add user message to UI immediately (show original content)
-            self.show_user_message(&content);
+            self.show_user_message(&message.shown);
+            self.track(session_id, &message);
 
             // Send transformed content to agent in background with live streaming.
             let agent_service = self.agent_service.clone();
             let event_sender = self.event_sender();
-            let read_only_mode = self.mode == AppMode::Plan;
+            let visual = message.visual;
+            let read_only = self.mode == AppMode::Plan || visual.is_some_and(VisualMode::read_only);
+            let Outgoing {
+                images: attachments,
+                authority,
+                step,
+                ..
+            } = message;
             let verify = match self.executing_plan {
                 true => self.config.verification.plan_tasks.into(),
                 false => GateMode::Full,
@@ -2588,7 +2678,9 @@ impl App {
                         transformed_content,
                         None,
                         RequestOptions {
-                            read_only: read_only_mode,
+                            read_only,
+                            attachments,
+                            allowed_tools: visual.and_then(VisualMode::allowed_tools),
                             chunk_tx: Some(chunk_tx),
                             cancel,
                             authority,
@@ -2608,6 +2700,10 @@ impl App {
                 match result {
                     Ok(response) => {
                         let _ = event_sender.send(TuiEvent::ResponseComplete(session_id, response));
+                    }
+                    Err(AgentError::Images(refusal)) => {
+                        let event = ImagesEvent::Refused(Box::new(refusal));
+                        let _ = event_sender.send(TuiEvent::Images(session_id, event));
                     }
                     Err(e) => {
                         let _ = event_sender.send(TuiEvent::Error(session_id, e.to_string()));
@@ -2718,6 +2814,7 @@ impl App {
                 .as_ref()
                 .and_then(|pm| pm.tokens_per_second(response.usage.output_tokens)),
             perf_metrics: response.perf_metrics.clone(),
+            attachments: Vec::new(),
         };
         self.messages.push(assistant_msg);
 
@@ -2763,6 +2860,7 @@ impl App {
                     provider_name: None,
                     perf_metrics: None,
                     tokens_per_second: None,
+                    attachments: Vec::new(),
                 };
                 self.messages.push(error_msg);
             } else {
@@ -3429,6 +3527,11 @@ impl App {
                     // Refresh file list
                     self.open_file_picker().await?;
                 } else {
+                    if super::attachments::is_image_path(selected_path) {
+                        let path = selected_path.clone();
+                        self.switch_mode(AppMode::Chat).await?;
+                        return self.attach_file(path).await;
+                    }
                     // Insert file path into input buffer, at the cursor.
                     let path_str = selected_path.to_string_lossy().to_string();
                     self.textarea.insert_str(&path_str);
@@ -3671,6 +3774,7 @@ impl App {
                 Some(service) => {
                     service.set_provider(provider);
                     self.refresh_context_usage();
+                    self.announce_earlier_images();
 
                     // Re-stamp the session: the header and every message bubble
                     // render the model from `session.model`, so without this the
@@ -3695,6 +3799,7 @@ impl App {
                         provider_name: None,
                         perf_metrics: None,
                         tokens_per_second: None,
+                        attachments: Vec::new(),
                     };
                     self.messages.push(notification);
                     self.switch_mode(AppMode::Chat).await?;
@@ -4767,6 +4872,7 @@ mod tests {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            attachments: Vec::new(),
         });
 
         app.handle_chat_key(key_mod(KeyCode::Char('y'), KeyModifiers::CONTROL))
@@ -5446,6 +5552,7 @@ mod tests {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            attachments: Vec::new(),
         });
         app.messages.push(DisplayMessage {
             id: Uuid::new_v4(),
@@ -5459,6 +5566,7 @@ mod tests {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            attachments: Vec::new(),
         });
         app.messages.push(DisplayMessage {
             id: Uuid::new_v4(),
@@ -5472,6 +5580,7 @@ mod tests {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            attachments: Vec::new(),
         });
 
         assert_eq!(app.last_assistant_message().unwrap().content, "second");

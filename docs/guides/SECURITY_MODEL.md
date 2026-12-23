@@ -179,6 +179,21 @@ and code to another machine: the addresses it sets for model servers
 ignored unless they are on this machine (`localhost`, `127.0.0.1`, `::1`) or
 already in your configuration.
 
+### Images
+
+Images go to a remote provider only with `[privacy] allow_images = true` in
+your own configuration; a repository's can only refuse, and its `local = true`
+on an endpoint does not count. In doubt, a destination is remote. A message
+with an image is not passed to the `[fallback]` provider without that key.
+Whether a model reads images never changes this.
+
+What an image says changes no permission: each tool call passes the same gate.
+`/visual-debug analyze`, `diagnose` and `compare` also offer the model no tool
+that writes, runs commands or reaches the network, and refuse any it calls.
+Images are stored under names made of identifiers, and only regular files under
+that directory are read or deleted. The secret scan does not read images. See
+the [guide](IMAGES_GUIDE.md).
+
 ---
 
 ### Checks of a project

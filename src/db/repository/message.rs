@@ -2,7 +2,8 @@
 //!
 //! Database operations for messages.
 
-use crate::db::models::Message;
+use super::attachment::{AttachmentRepository, Doomed};
+use crate::db::models::{Attachment, Message};
 use anyhow::{Context, Result};
 use sqlx::SqlitePool;
 use uuid::Uuid;
@@ -57,6 +58,16 @@ impl MessageRepository {
     /// interleave between the subquery and the insert. `message.sequence` is
     /// overwritten with the value SQLite actually assigned.
     pub async fn create(&self, message: &mut Message) -> Result<()> {
+        self.create_with_attachments(message, &[]).await
+    }
+
+    /// [`Self::create`], with the rows of the message's attachments in the
+    /// same transaction: either all of them exist, or none.
+    pub async fn create_with_attachments(
+        &self,
+        message: &mut Message,
+        attachments: &[Attachment],
+    ) -> Result<()> {
         // Both statements run on ONE explicitly-acquired connection, inside an
         // explicit transaction, for two reasons:
         //
@@ -111,6 +122,10 @@ impl MessageRepository {
             .await
             .context("Failed to read back message sequence")?;
 
+        for attachment in attachments {
+            AttachmentRepository::insert(&mut tx, attachment).await?;
+        }
+
         tx.commit().await.context("Failed to commit message")?;
 
         message.sequence = sequence;
@@ -149,16 +164,16 @@ impl MessageRepository {
         Ok(())
     }
 
-    /// Delete a message
-    pub async fn delete(&self, id: Uuid) -> Result<()> {
-        sqlx::query("DELETE FROM messages WHERE id = ?")
-            .bind(id.to_string())
-            .execute(&self.pool)
+    /// Delete a message. Returns the paths of its attachments, whose files
+    /// the caller deletes.
+    pub async fn delete(&self, id: Uuid) -> Result<Vec<String>> {
+        let paths = AttachmentRepository::new(self.pool.clone())
+            .delete_owners(Doomed::Message(id))
             .await
             .context("Failed to delete message")?;
 
         tracing::debug!("Deleted message: {}", id);
-        Ok(())
+        Ok(paths)
     }
 
     /// List all messages for a session
@@ -190,16 +205,16 @@ impl MessageRepository {
         Ok(message)
     }
 
-    /// Delete all messages in a session
-    pub async fn delete_by_session(&self, session_id: Uuid) -> Result<()> {
-        sqlx::query("DELETE FROM messages WHERE session_id = ?")
-            .bind(session_id.to_string())
-            .execute(&self.pool)
+    /// Delete all messages in a session. Returns the paths of their
+    /// attachments, whose files the caller deletes.
+    pub async fn delete_by_session(&self, session_id: Uuid) -> Result<Vec<String>> {
+        let paths = AttachmentRepository::new(self.pool.clone())
+            .delete_owners(Doomed::MessagesOf(session_id))
             .await
             .context("Failed to delete session messages")?;
 
         tracing::debug!("Deleted all messages for session: {}", session_id);
-        Ok(())
+        Ok(paths)
     }
 }
 

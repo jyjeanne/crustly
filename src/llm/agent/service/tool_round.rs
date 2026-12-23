@@ -180,11 +180,15 @@ impl AgentService {
                 selection.label()
             );
             let available: Vec<&str> = tools.defs.iter().map(|t| t.name.as_str()).collect();
-            let message = format!(
-                "Tool '{}' is not available in this session. Use one of: {}.",
-                name,
-                available.join(", ")
-            );
+            let message = if available.is_empty() {
+                format!("Tool '{name}' is not available: this request has no tools. Answer.")
+            } else {
+                format!(
+                    "Tool '{}' is not available in this session. Use one of: {}.",
+                    name,
+                    available.join(", ")
+                )
+            };
             out.refuse(tool_id, name, input, message);
         }
 

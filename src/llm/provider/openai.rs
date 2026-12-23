@@ -25,6 +25,8 @@
 //! tool-call ids are protocol errors, and `response_format` is not sent with
 //! tools. See `docs/guides/STRATA_GUIDE.md`.
 
+use super::capability::{Cap, Fingerprint};
+use super::chat_content::{MessageContent, MessageParts};
 use super::error::{ProviderError, Result};
 use super::openai_compatible::{
     self as compat, error_message_from_body, error_type_from_body, is_host_check_rejection,
@@ -33,6 +35,7 @@ use super::openai_compatible::{
 use super::r#trait::{Provider, ProviderStream};
 use super::sse::{SseDecoder, SseItem};
 use super::types::*;
+use super::vision::{DetectedModels, ImageSettings, Relay};
 use async_trait::async_trait;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -93,6 +96,9 @@ pub struct OpenAIProvider {
     name: String,
     /// Set for a named OpenAI-compatible instance.
     compat: Option<Arc<CompatState>>,
+    images: ImageSettings,
+    /// What the server said about its models' vision.
+    described: DetectedModels,
 }
 
 impl OpenAIProvider {
@@ -115,6 +121,8 @@ impl OpenAIProvider {
             auth_style: AuthStyle::Bearer,
             name: "openai".to_string(),
             compat: None,
+            images: ImageSettings::default(),
+            described: DetectedModels::default(),
         }
     }
 
@@ -137,6 +145,8 @@ impl OpenAIProvider {
             auth_style: AuthStyle::Bearer,
             name: "openai".to_string(),
             compat: None,
+            images: ImageSettings::default(),
+            described: DetectedModels::default(),
         }
     }
 
@@ -159,6 +169,8 @@ impl OpenAIProvider {
             auth_style: AuthStyle::Bearer,
             name: "openai".to_string(),
             compat: None,
+            images: ImageSettings::default(),
+            described: DetectedModels::default(),
         }
     }
 
@@ -202,7 +214,15 @@ impl OpenAIProvider {
                 local,
                 context: ContextWindow::new(context_window),
             })),
+            images: ImageSettings::default(),
+            described: DetectedModels::default(),
         }
+    }
+
+    /// The user's `vision` and `image_tokens` keys.
+    pub fn with_images(mut self, images: ImageSettings) -> Self {
+        self.images = images;
+        self
     }
 
     /// Whether a tool call the model printed as text is recovered (review
@@ -340,17 +360,16 @@ impl OpenAIProvider {
     }
 
     /// Convert our generic request to OpenAI-specific format
-    fn to_openai_request(&self, request: LLMRequest) -> OpenAIRequest {
+    fn to_openai_request(&self, request: LLMRequest) -> Result<OpenAIRequest> {
         let mut messages = Vec::new();
 
         // Add system message if present
         if let Some(system) = request.system {
-            messages.push(OpenAIMessage {
+            messages.push(OpenAIRequestMessage {
                 role: "system".to_string(),
-                content: Some(system),
+                content: Some(system.into()),
                 tool_calls: None,
                 tool_call_id: None,
-                reasoning_content: None,
             });
         }
 
@@ -366,10 +385,12 @@ impl OpenAIProvider {
             let mut text_parts = Vec::new();
             let mut tool_uses = Vec::new();
             let mut tool_results = Vec::new();
+            let mut parts = MessageParts::default();
 
             for block in msg.content {
                 match block {
                     ContentBlock::Text { text } => {
+                        parts.text(&text);
                         text_parts.push(text);
                     }
                     ContentBlock::ToolUse { id, name, input } => {
@@ -382,10 +403,7 @@ impl OpenAIProvider {
                     } => {
                         tool_results.push((tool_use_id, content));
                     }
-                    ContentBlock::Image { .. } => {
-                        // Skip images for now (OpenAI needs special handling)
-                        tracing::warn!("Image content blocks not yet supported for OpenAI");
-                    }
+                    ContentBlock::Image { source } => parts.image(source)?,
                     ContentBlock::Thinking { .. } => {
                         // Thinking blocks are Anthropic-specific; skip for OpenAI
                     }
@@ -409,55 +427,51 @@ impl OpenAIProvider {
                 let content_str = if text_parts.is_empty() {
                     None
                 } else {
-                    Some(text_parts.join("\n"))
+                    Some(text_parts.join("\n").into())
                 };
 
-                messages.push(OpenAIMessage {
+                messages.push(OpenAIRequestMessage {
                     role: role.to_string(),
                     content: content_str,
                     tool_calls: Some(openai_tool_calls),
                     tool_call_id: None,
-                    reasoning_content: None,
                 });
             }
             // Handle tool result messages
             else if !tool_results.is_empty() {
                 for (tool_use_id, content) in tool_results {
-                    messages.push(OpenAIMessage {
+                    messages.push(OpenAIRequestMessage {
                         role: "tool".to_string(),
-                        content: Some(content),
+                        content: Some(content.into()),
                         tool_calls: None,
                         tool_call_id: Some(tool_use_id),
-                        reasoning_content: None,
                     });
                 }
                 // Text sent with the results (notes saved about the files the
                 // tools used) follows them as a user message; `tool` messages
                 // carry only results.
                 if !text_parts.is_empty() {
-                    messages.push(OpenAIMessage {
+                    messages.push(OpenAIRequestMessage {
                         role: "user".to_string(),
-                        content: Some(text_parts.join("\n")),
+                        content: Some(text_parts.join("\n").into()),
                         tool_calls: None,
                         tool_call_id: None,
-                        reasoning_content: None,
                     });
                 }
             }
             // Handle regular text messages
             else {
-                let content_str = if text_parts.is_empty() {
-                    Some(String::new())
-                } else {
-                    Some(text_parts.join("\n"))
-                };
+                // A list only when there is an image: some servers accept
+                // nothing but a string.
+                let content = parts
+                    .into_content()
+                    .unwrap_or_else(|| text_parts.join("\n").into());
 
-                messages.push(OpenAIMessage {
+                messages.push(OpenAIRequestMessage {
                     role: role.to_string(),
-                    content: content_str,
+                    content: Some(content),
                     tool_calls: None,
                     tool_call_id: None,
-                    reasoning_content: None,
                 });
             }
         }
@@ -501,7 +515,7 @@ impl OpenAIProvider {
             _ => "high".to_string(),
         });
 
-        OpenAIRequest {
+        Ok(OpenAIRequest {
             model: request.model,
             messages,
             temperature: request.temperature,
@@ -517,7 +531,7 @@ impl OpenAIProvider {
             tool_choice,
             reasoning_effort,
             response_format,
-        }
+        })
     }
 
     /// Convert OpenAI response to our generic format
@@ -844,7 +858,7 @@ impl Provider for OpenAIProvider {
         let model = request.model.clone();
         let message_count = request.messages.len();
         let offered = request.tools.clone().unwrap_or_default();
-        let openai_request = self.to_openai_request(request);
+        let openai_request = self.to_openai_request(request)?;
         // A named instance never retries: a generation request may use
         // minutes of compute even when no answer arrives (spec §8.3).
         let retry_config = if self.is_strict() {
@@ -927,7 +941,7 @@ impl Provider for OpenAIProvider {
         } else {
             Vec::new()
         };
-        let mut openai_request = self.to_openai_request(request);
+        let mut openai_request = self.to_openai_request(request)?;
         openai_request.stream = Some(true);
         // Request token usage in the final SSE chunk — required for Ollama to
         // report non-zero counts in streaming mode.
@@ -1036,11 +1050,45 @@ impl Provider for OpenAIProvider {
         true
     }
 
-    fn supports_vision(&self) -> bool {
-        // Detect common vision-capable model names served through Ollama and
-        // other OpenAI-compatible backends. Shared with OllamaProvider so both
-        // stay in sync (see `model_hints::is_vision_model`).
-        super::model_hints::is_vision_model(self.custom_default_model.as_deref().unwrap_or(""))
+    fn vision(&self, model: &str) -> Cap {
+        self.images
+            .vision_or(if self.base_url == DEFAULT_OPENAI_API_URL {
+                super::vision::openai_vision(model)
+            } else {
+                self.described.get(model).vision
+            })
+    }
+
+    async fn describe_model(&self, model: &str) {
+        // OpenAI's own models are documented, and Azure's names are the
+        // user's own: neither has anything to ask.
+        if self.base_url == DEFAULT_OPENAI_API_URL || self.auth_style == AuthStyle::ApiKeyHeader {
+            return;
+        }
+        let Ok(endpoint) = reqwest::Url::parse(&self.base_url) else {
+            return;
+        };
+        let local = self.is_local();
+        let found =
+            super::vision::detect_compatible(&self.client, &endpoint, self.api_key(), model, local)
+                .await;
+        self.described.record(model, found);
+    }
+
+    fn relay(&self, model: &str) -> Relay {
+        self.described.get(model).relay
+    }
+
+    fn fingerprint(&self, model: &str) -> Option<Fingerprint> {
+        self.described.get(model).fingerprint
+    }
+
+    fn image_tokens(&self, _model: &str) -> Option<u32> {
+        self.images.image_tokens
+    }
+
+    fn endpoint(&self) -> String {
+        super::vision::display_endpoint(&self.base_url)
     }
 
     fn name(&self) -> &str {
@@ -1137,7 +1185,7 @@ impl Provider for OpenAIProvider {
 #[derive(Debug, Clone, Serialize)]
 struct OpenAIRequest {
     model: String,
-    messages: Vec<OpenAIMessage>,
+    messages: Vec<OpenAIRequestMessage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     temperature: Option<f32>,
     /// Nucleus sampling (0.0–1.0). Use instead of temperature, not alongside.
@@ -1185,17 +1233,27 @@ struct OpenAIStreamOptions {
     include_usage: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct OpenAIMessage {
+#[derive(Debug, Clone, Serialize)]
+struct OpenAIRequestMessage {
     role: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    content: Option<String>,
+    content: Option<MessageContent>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tool_calls: Option<Vec<OpenAIToolCall>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tool_call_id: Option<String>,
+}
+
+/// A message of a reply.
+#[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
+struct OpenAIMessage {
+    role: String,
+    content: Option<String>,
+    tool_calls: Option<Vec<OpenAIToolCall>>,
+    tool_call_id: Option<String>,
     /// Reasoning trace returned by some models (e.g. DeepSeek-R1 via its own API).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     reasoning_content: Option<String>,
 }
 
@@ -1898,24 +1956,26 @@ mod tests {
     }
 
     #[test]
-    fn test_supports_vision_detection() {
-        let provider_llava =
-            OpenAIProvider::local("http://localhost:11434/v1/chat/completions".to_string())
-                .with_default_model("llava:13b".to_string());
-        assert!(provider_llava.supports_vision());
+    fn vision_is_documented_only_on_openais_own_api() {
+        let own = OpenAIProvider::new("test-key".to_string());
+        assert_eq!(own.vision("gpt-4o"), Cap::Declared(true));
+        assert_eq!(own.vision("gpt-4"), Cap::Unknown);
+        let no = ImageSettings {
+            vision: Some(false),
+            image_tokens: Some(256),
+        };
+        let own = own.with_images(no);
+        assert_eq!(own.vision("gpt-4o"), Cap::Declared(false));
+        assert_eq!(own.image_tokens("gpt-4o"), Some(256));
 
-        let provider_vision =
-            OpenAIProvider::local("http://localhost:11434/v1/chat/completions".to_string())
-                .with_default_model("llama3.2-vision:11b".to_string());
-        assert!(provider_vision.supports_vision());
-
-        let provider_plain =
-            OpenAIProvider::local("http://localhost:11434/v1/chat/completions".to_string())
-                .with_default_model("llama3.2:8b".to_string());
-        assert!(!provider_plain.supports_vision());
-
-        let provider_gpt4 = OpenAIProvider::new("test-key".to_string());
-        assert!(!provider_gpt4.supports_vision()); // no default model set
+        // Elsewhere a name proves nothing, whatever it contains.
+        let url = "http://localhost:11434/v1/chat/completions".to_string();
+        for model in ["gpt-4o", "llava:13b", "supervision-coder"] {
+            assert_eq!(
+                OpenAIProvider::local(url.clone()).vision(model),
+                Cap::Unknown
+            );
+        }
     }
 
     #[test]
@@ -1949,7 +2009,7 @@ mod tests {
             .with_presence_penalty(0.1)
             .with_response_format(serde_json::json!({"type": "json_object"}));
 
-        let openai_req = provider.to_openai_request(req);
+        let openai_req = provider.to_openai_request(req).unwrap();
         assert_eq!(openai_req.top_p, Some(0.8));
         assert_eq!(openai_req.seed, Some(99));
         assert_eq!(openai_req.stop, Some(vec!["STOP".to_string()]));
@@ -1982,16 +2042,15 @@ mod tests {
             }],
         );
 
-        let openai_req = provider.to_openai_request(req);
+        let openai_req = provider.to_openai_request(req).unwrap();
         let n = openai_req.messages.len();
         assert!(n >= 2);
         assert_eq!(openai_req.messages[n - 2].role, "tool");
         assert_eq!(openai_req.messages[n - 1].role, "user");
         assert!(openai_req.messages[n - 1]
             .content
-            .as_deref()
-            .unwrap_or("")
-            .contains("note"));
+            .as_ref()
+            .is_some_and(|content| content.text().contains("note")));
     }
 
     #[test]

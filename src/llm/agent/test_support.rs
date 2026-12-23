@@ -5,6 +5,8 @@ use super::proposal::{CheckedDraft, FileDraft, Origin, ProposalDraft, StepDraft,
 use super::service::gate::{TrustAnswer, TrustCallback};
 use super::service::{ApprovalCallback, ToolApprovalInfo};
 use crate::db::Database;
+use crate::llm::provider::capability::{Cap, Fingerprint};
+use crate::llm::provider::vision::Relay;
 use crate::llm::provider::{
     ContentBlock, ContentDelta, LLMRequest, LLMResponse, MessageDelta, Provider, ProviderStream,
     Role, StopReason, StreamEvent, StreamMessage, TokenUsage,
@@ -27,6 +29,8 @@ pub enum Say {
     Calls(Vec<(&'static str, Value)>),
     /// The provider fails.
     Error,
+    /// The server answers with this status.
+    Status(u16),
     /// The call never returns; only a cancellation ends it.
     Hang,
 }
@@ -37,6 +41,13 @@ pub struct Scripted {
     pub name: &'static str,
     pub model: &'static str,
     pub local: bool,
+    /// What it reports about images.
+    pub vision: Cap,
+    pub relay: Relay,
+    pub endpoint: &'static str,
+    pub fingerprint: Mutex<Option<Fingerprint>>,
+    /// How many times it was asked to describe its model.
+    pub described: std::sync::atomic::AtomicUsize,
     pub window: u32,
     /// Cost of each call.
     pub cost: f64,
@@ -50,6 +61,11 @@ impl Scripted {
             name: "scripted",
             model: "scripted-model",
             local: true,
+            vision: Cap::Unknown,
+            relay: Relay::No,
+            endpoint: "http://localhost:1",
+            fingerprint: Mutex::default(),
+            described: Default::default(),
             window: 128_000,
             cost: 0.0,
             script: Mutex::new(script.into()),
@@ -59,6 +75,16 @@ impl Scripted {
 
     pub fn named(mut self, name: &'static str, model: &'static str) -> Self {
         (self.name, self.model) = (name, model);
+        self
+    }
+
+    pub fn reading_images(mut self, vision: Cap) -> Self {
+        self.vision = vision;
+        self
+    }
+
+    pub fn remote(mut self) -> Self {
+        self.local = false;
         self
     }
 
@@ -123,6 +149,13 @@ impl Provider for Scripted {
                 return Err(crate::llm::provider::ProviderError::InvalidRequest(
                     "scripted failure".to_string(),
                 ))
+            }
+            Some(Say::Status(status)) => {
+                return Err(crate::llm::provider::ProviderError::ApiError {
+                    status,
+                    message: "scripted status".to_string(),
+                    error_type: None,
+                })
             }
             Some(Say::Hang) => std::future::pending().await,
             None => text("done"),
@@ -203,6 +236,27 @@ impl Provider for Scripted {
 
     fn is_local(&self) -> bool {
         self.local
+    }
+
+    fn vision(&self, _model: &str) -> Cap {
+        self.vision
+    }
+
+    async fn describe_model(&self, _model: &str) {
+        self.described
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn relay(&self, _model: &str) -> Relay {
+        self.relay
+    }
+
+    fn endpoint(&self) -> String {
+        self.endpoint.to_string()
+    }
+
+    fn fingerprint(&self, _model: &str) -> Option<Fingerprint> {
+        self.fingerprint.lock().unwrap().clone()
     }
 
     fn default_model(&self) -> &str {

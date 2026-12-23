@@ -4,6 +4,8 @@
 
 pub mod app;
 pub mod architect;
+pub mod attachments;
+pub mod clipboard;
 pub mod error;
 pub mod events;
 pub mod git;
@@ -13,6 +15,7 @@ pub mod project;
 pub mod prompt_analyzer;
 pub mod render;
 pub mod runner;
+mod terminal_images;
 pub mod verify;
 
 // Enhanced rendering modules

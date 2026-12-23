@@ -1525,10 +1525,10 @@ impl Provider for LlamaCppProvider {
         true
     }
 
-    fn supports_vision(&self) -> bool {
+    fn vision(&self, _model: &str) -> super::capability::Cap {
         // Deferred (llama-cpp-2-integration-plan.md §4.9) - not a claim
         // that mtmd/multimodal is unsupportable, just not built yet.
-        false
+        super::capability::Cap::Declared(false)
     }
 
     fn name(&self) -> &str {
