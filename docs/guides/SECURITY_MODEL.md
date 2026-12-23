@@ -102,6 +102,22 @@ line 687) exists specifically because an earlier version wrongly
 hard-denied unlisted-but-safe commands (`mkdir exercice1`), so that even an
 explicit user approval could never make them run.
 
+### Git commands that can lose work
+
+`allow_bash = ["git"]` trusts git, but not with your uncommitted work. Each git
+command is classed: reading runs, writing follows the usual rules, and one that
+can destroy something always asks, whatever the mode, the allowlist or an
+approved plan say. The prompt states what would be lost, and your answer covers
+that one command. What Crustly does not recognise counts as destructive. With
+nobody to answer, it is refused. Forced pushes are refused outright by default.
+
+Commands the agent starts find Crustly first under the name `git`, so
+`sh release.sh` cannot hide a `git reset --hard` either. This is a guard
+against accidents, not a sandbox: a program that calls git by its full path or
+deletes files itself is not stopped. MCP servers run without it; their git
+tools ask by name. Moved branches are reported afterwards, and the checkpoint
+holds the files. See the [git guide](GIT_GUIDE.md).
+
 ### Tool and path denylists
 
 `DenyToolRule` (glob-matched against tool names) and `DenyPathPrefixRule`
@@ -162,6 +178,22 @@ and code to another machine: the addresses it sets for model servers
 (`base_url`, `endpoint`, Ollama's `host`, `[memory.embeddings] base_url`) are
 ignored unless they are on this machine (`localhost`, `127.0.0.1`, `::1`) or
 already in your configuration.
+
+---
+
+### Checks of a project
+
+Crustly runs a project's checks after a change (see the
+[Verification Guide](VERIFICATION_GUIDE.md)). A check starts only if `[security]`
+does not deny it as a `bash` call, and you trusted it: for this project, for this run
+(`--trust-verification`), or by its program in your own `allow_bash`. Trust is
+kept in Crustly's database by a hash of the command and the scripts it points
+to; a repository, a model, an approved plan, `FullAuto` and `--auto-approve`
+cannot give it. Checks do not get the variables that hold provider keys.
+
+**It is not a sandbox.** A trusted `cargo test` runs whatever the project's
+tests and build scripts say, also what the model just wrote, with your rights
+and network access.
 
 ---
 

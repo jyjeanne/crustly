@@ -75,9 +75,8 @@ Reading and searching files, the repo map, documents, skills, long-term memory
 - `git_inspect`: status, branches, changed files, diff, log and one commit. It
   starts no program, so nothing in a repository's Git configuration runs. It
   leaves out the files your `deny_paths` hide.
-- `read_diagnostics`: the result of the last build, test or lint of the session,
-  and whether files changed since. It never runs one: use `/code Run the tests`.
-  Results are kept in memory only.
+- `read_diagnostics`: what the project's [checks](VERIFICATION_GUIDE.md) last
+  found, and whether files changed since. It never runs one: use `/verify`.
 
 There is no shell, not even for `ls` or `cargo test`: a build writes files and
 runs the project's code. If a model tries something else, the call is refused and

@@ -5,7 +5,7 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
-### Unreleased — Ask & Code Modes, Architect / Editor, Project Guide & Repo Map
+### Unreleased — Ask & Code Modes, Verification, Git Undo & Commits, Architect / Editor, Project Guide & Repo Map
 
 #### ⚠️ Before You Upgrade
 - **Plan view and read-only sub-agents have no shell any more.** Commands such as `git status` or `cargo test` used to run there; some that passed the filter could change files. `reviewer` now uses the new `git_inspect` tool. A profile of yours with `read_only = true` that lists `bash` gets a warning and no shell. MCP tools, `http_request` and `plan` are refused there too.
@@ -19,6 +19,31 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **`architect` and `editor` are reserved sub-agent profile names.** A profile you gave one of these names now configures that role.
 - **`deny_paths` also matches other spellings of a denied path**, so it can refuse calls it used to miss.
 - An older Crustly cannot read a plan with the new status `Failed`.
+- **Git commands that can lose work now ask every time**, in `FullAuto`, with `allow_bash = ["git"]` and in an approved plan too, and are refused when nobody can answer (`crustly run`, sub-agents in the background). This covers `reset`, `clean`, `restore`, `rebase`, `commit --amend`, `branch -D`, `push` and others. **Forced pushes are refused**; `[git.safety] forced_push = "ask"` in your user configuration allows them one by one.
+- **`crustly run` and `crustly auto-plan` exit 20 when the project's checks fail and 21 when they are inconclusive**, for example because nobody trusted them. Pass `--trust-verification` to run them in CI, or set `[verification] enabled = false` to keep the old exit codes. Progress and warnings now go to stderr.
+- **`[verification] command` runs without a shell.** A command with `&&`, `|`, `$` or `*` is not used; write it in `.crustly/verification.toml` as `run = ["sh", "-c", "…"]`.
+- **`[verification]` in a repository's own configuration can only lower limits.** Its `command` runs only once you trust it.
+
+#### Git: Checkpoints, Undo & Commits
+
+- **`/git undo` takes back what the last task changed**, and `/git undo <id>` everything since a checkpoint. A file you edited since is never overwritten. Undoing twice redoes.
+- **A checkpoint is taken before a task's first change**, uncommitted and untracked files included. It is a private ref: your branch, index and stash are not touched.
+- **`/git commit` commits Crustly's changes only**, with a message the model writes and you can edit. Files that also hold your edits are left out unless you add them, what you staged stays staged, your hooks run, and lines that look like API keys are refused. `/git revert <commit>` takes such a commit back.
+- `/git`, `/git diff`, `/git checkpoint`, `/git checkpoints`, and `crustly git status|diff|checkpoints|undo|commit` for scripts.
+- The confirmation of a destructive git command says what would be lost. Scripts the agent starts cannot run one in your repository without you.
+
+See the [guide](docs/guides/GIT_GUIDE.md).
+
+#### Verification
+
+- **After a request changed files, Crustly runs the project's checks itself** and writes the verdict under the answer: Verified, Partial, Failed or Inconclusive. Before, it asked the model to do so and believed it.
+- **`.crustly/verification.toml`** lists the checks; `/verify init` proposes one from what `/init` found. Each command asks for your trust once, and again when it or the script behind it changes.
+- **`/verify` and `crustly verify`** run checks on demand; `/verify fix` has the model correct what they report.
+- **`auto_correct = true`** does that after every request, within limits, and flags corrections that weaken tests or rules. Off by default.
+- A plan task whose checks fail stops the plan, and a plan is completed only if its checks do not fail at the end.
+- `crustly run --format json` has a `verification` object.
+
+See the [guide](docs/guides/VERIFICATION_GUIDE.md).
 
 #### Ask and Code
 
@@ -26,7 +51,7 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **`/code <what to do>` implements what was discussed**, with the usual approvals. The answer you agreed on stays in the context, and files are read again from disk.
 - **`/architect --from-chat`** gives the architect a brief of the discussion, which you review with the proposal.
 - `crustly --mode ask`, `crustly run --mode ask "<question>"`, `[agent] default_mode` and `[agent.ask] max_tool_rounds`.
-- New read-only tools in Ask: `git_inspect` reads Git without starting a program, and `read_diagnostics` shows the last build or test result.
+- New read-only tools in Ask: `git_inspect` reads Git without starting a program, and `read_diagnostics` shows what the project's checks last found.
 - `read_only_tools` in `[[mcp.servers]]` names the MCP tools you allow in read-only requests. They ask before each call. This rests on your word: Crustly cannot check what a server does.
 
 See the [guide](docs/guides/ASK_CODE_GUIDE.md).

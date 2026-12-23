@@ -7,7 +7,7 @@ pub mod aliases;
 pub mod cache;
 pub mod error;
 pub mod file_read_cache;
-pub(crate) mod process;
+pub mod git_adapter;
 pub mod registry;
 pub mod sandbox;
 pub mod schema_check;
@@ -55,7 +55,7 @@ pub mod web_fetch;
 pub use error::{Result, ToolError};
 pub use file_read_cache::{FileFingerprint, FileReadCache, ReadGate};
 pub use r#trait::{
-    PathPolicy, SubAgentLauncher, SubAgentReport, SubAgentStatus, SubAgentTask, SubAgentUsage,
-    Tool, ToolCapability, ToolExecutionContext, ToolResult,
+    LastChecks, PathPolicy, SubAgentLauncher, SubAgentReport, SubAgentStatus, SubAgentTask,
+    SubAgentUsage, Tool, ToolCapability, ToolExecutionContext, ToolResult,
 };
 pub use registry::ToolRegistry;

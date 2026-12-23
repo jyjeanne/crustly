@@ -59,6 +59,8 @@ pub struct SubAgentReport {
     pub tools_used: Option<String>,
     /// What it cost, once completed.
     pub usage: Option<SubAgentUsage>,
+    /// What Crustly's checks of its changes found. The parent's own count.
+    pub verification: Option<Box<crate::verification::Report>>,
 }
 
 /// The model behind a sub-agent's answer and what it cost.
@@ -70,6 +72,13 @@ pub struct SubAgentUsage {
     pub output_tokens: u32,
     /// In USD.
     pub cost: f64,
+}
+
+/// What the project's checks last found.
+#[async_trait]
+pub trait LastChecks: Send + Sync + std::fmt::Debug {
+    /// For the model, in at most `max` bytes. Runs nothing.
+    async fn describe(&self, max: usize) -> String;
 }
 
 /// Runs sub-agents for the `agent` tool and keeps track of them.
@@ -160,8 +169,8 @@ pub struct ToolExecutionContext {
     /// input does not name. Set by `ToolRegistry::execute`.
     pub path_policy: PathPolicy,
 
-    /// The last check of the session, for `read_diagnostics`.
-    pub diagnostics: crate::llm::agent::diagnostics::Diagnostics,
+    /// The project's last checks, for `read_diagnostics`.
+    pub diagnostics: Option<Arc<dyn LastChecks>>,
 
     /// Optional spawner used by the Agent tool to launch sub-agent sessions.
     /// `None` in unit tests or when the caller has not wired up a launcher.
@@ -200,7 +209,7 @@ impl ToolExecutionContext {
             read_only_mode: false,
             ask_mode: false,
             path_policy: PathPolicy::default(),
-            diagnostics: Default::default(),
+            diagnostics: None,
             sub_agent_launcher: None,
             file_read_cache: Arc::new(FileReadCache::new()),
             context_window: None,

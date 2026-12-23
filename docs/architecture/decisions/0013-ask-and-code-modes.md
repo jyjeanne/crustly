@@ -1,4 +1,4 @@
-# ADR 0011: Ask and Code modes, and a read-only that holds
+# ADR 0013: Ask and Code modes, and a read-only that holds
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
@@ -20,10 +20,12 @@ let through `git branch -D`, `git diff --output=…` and `cargo test`.
   a tool says otherwise, and capabilities play no part. The check runs twice:
   before anything else in a tool round, and in `ToolRegistry::execute`. No Auto
   Mode, approval, allowlist or setting is consulted before it.
-- **A read-only request has no shell.** The filters are deleted instead of
-  repaired: programs named in a repository's Git configuration make even
+- **A read-only request has no shell.** The filters no longer permit
+  anything: programs named in a repository's Git configuration make even
   `git status` unsafe. `git_inspect` (libgit2, no process) and
-  `read_diagnostics` (the last recorded check) replace it.
+  `read_diagnostics` (the last report of the verification engine, ADR 0011)
+  replace it. The filter of `bash` remains to tell which commands need no
+  checkpoint (ADR 0012).
 - **No network in Ask, and no setting for it.** An MCP tool runs only if the
   user listed it by name, and then asks each time.
 - **Only a typed command starts an implementation.** `/code` changes the mode

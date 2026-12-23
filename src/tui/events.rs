@@ -75,6 +75,12 @@ pub enum TuiEvent {
     /// `/architect` working in the background, for the given session.
     Architect(Uuid, super::architect::ArchitectEvent),
 
+    /// `/git` working in the background.
+    Git(super::git::GitEvent),
+
+    /// The project's checks: progress, a question, a result.
+    Verify(super::verify::VerifyEvent),
+
     /// Progress update for an in-flight Ollama model pull.
     OllamaPullProgress(super::ollama_download::ModelPullProgress),
 
@@ -153,6 +159,9 @@ pub struct ToolApprovalRequest {
     /// there is one: the user can then also stop and revise it (`R`).
     pub outside_proposal: Option<String>,
 
+    /// What the call would destroy
+    pub warning: Option<String>,
+
     /// Channel to send response back
     pub response_tx: mpsc::UnboundedSender<ToolApprovalResponse>,
 
@@ -196,6 +205,8 @@ pub enum AppMode {
     Plan,
     /// Review of an `/architect` proposal
     Proposal,
+    /// Review of `/git undo`, `commit` or `revert`
+    GitReview,
     /// Session list/management
     Sessions,
     /// Help screen
@@ -204,6 +215,8 @@ pub enum AppMode {
     Settings,
     /// Tool approval dialog
     ToolApproval,
+    /// A question about the project's checks
+    Verify,
     /// File picker dialog (triggered by @)
     FilePicker,
     /// Model download dialog (triggered by Ctrl+D) - pick/type an Ollama

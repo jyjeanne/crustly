@@ -1,7 +1,7 @@
 //! Read Diagnostics Tool
 //!
-//! The result of the last check that ran in this session. It never runs one:
-//! in Ask mode the user runs it with `/code`.
+//! What the project's checks last found (docs/verification-engine.md). It
+//! never runs one: the user does, with `/verify`.
 
 use super::error::Result;
 use super::r#trait::{Tool, ToolCapability, ToolExecutionContext, ToolResult};
@@ -20,7 +20,7 @@ impl Tool for ReadDiagnosticsTool {
     }
 
     fn description(&self) -> &str {
-        "The recorded result of the last build, test or lint of this session. Runs nothing."
+        "The recorded result of the project's last checks (build, test, lint). Runs nothing."
     }
 
     fn input_schema(&self) -> Value {
@@ -40,25 +40,12 @@ impl Tool for ReadDiagnosticsTool {
     }
 
     async fn execute(&self, _input: Value, context: &ToolExecutionContext) -> Result<ToolResult> {
-        let Some(last) = context.diagnostics.last.clone() else {
-            let how = match &context.diagnostics.command {
-                Some(command) => format!("The user can run it with: /code Run {command}"),
-                None => {
-                    "No check command is configured or recognised for this project.".to_string()
-                }
-            };
-            return Ok(ToolResult::success(format!(
-                "No check has run in this session. {how}"
-            )));
-        };
         let max = context
             .context_window
             .map_or(MAX_OUTPUT, |tokens| (tokens as usize).min(MAX_OUTPUT));
-        let root = context.working_directory.clone();
-        // Reads the working tree.
-        let text = tokio::task::spawn_blocking(move || last.describe(&root, max))
-            .await
-            .map_err(|e| super::error::ToolError::Execution(e.to_string()))?;
-        Ok(ToolResult::success(text))
+        Ok(ToolResult::success(match &context.diagnostics {
+            Some(checks) => checks.describe(max).await,
+            None => "No check result is available here.".to_string(),
+        }))
     }
 }

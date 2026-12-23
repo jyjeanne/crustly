@@ -198,6 +198,7 @@ impl Tool for PowerShellTool {
             let child = std::process::Command::new(shell)
                 .args(ps_args)
                 .arg(&input.command)
+                .envs(&context.env_vars)
                 .current_dir(&working_dir)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
@@ -207,9 +208,8 @@ impl Tool for PowerShellTool {
                     ToolError::Execution(format!("Failed to spawn background process: {e}"))
                 })?;
 
-            let pid = child.id();
-            // Drop without waiting — the process keeps running independently.
-            drop(child);
+            // The process keeps running independently.
+            let pid = crate::process::leave_running(child);
 
             return Ok(
                 ToolResult::success(format!("Command started in background (PID: {pid})."))
@@ -226,8 +226,9 @@ impl Tool for PowerShellTool {
         command
             .args(ps_args)
             .arg(&input.command)
+            .envs(&context.env_vars)
             .current_dir(&working_dir);
-        let command_future = super::process::output(&mut command);
+        let command_future = crate::process::output(&mut command);
 
         let output = match timeout(Duration::from_secs(timeout_secs), command_future).await {
             Ok(Ok(out)) => out,

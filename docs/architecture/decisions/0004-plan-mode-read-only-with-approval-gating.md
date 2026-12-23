@@ -55,7 +55,7 @@ Decisions D-2 and D-3 of `docs/architect-editor.md`:
 ## Amendment (2026-12-23): what read-only means
 
 The decision above says that write-capable tools are rejected by capability.
-Capabilities no longer decide it (ADR 0011):
+Capabilities no longer decide it (ADR 0013):
 
 - a read-only request (Plan view, read-only sub-agents, the architect, Ask) runs
   a tool only if the tool declares that call read-only; every other one is

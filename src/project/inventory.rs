@@ -35,6 +35,17 @@ const NOT_PROJECT_DIRS: &[&str] = &[
     "thirdparty",
 ];
 
+/// Whether [`scan`] leaves `path` out by its name alone, although it can be
+/// a source file: `internal/build/gc.go`.
+pub fn is_skipped_by_name(path: &str) -> bool {
+    let name = file_name(path);
+    is_generated_name(name)
+        || is_secret_name(name)
+        || parent_dir(path)
+            .split('/')
+            .any(|part| SKIPPED_DIRS.contains(&part))
+}
+
 /// Limits and filters of one inventory.
 #[derive(Debug, Clone)]
 pub struct InventoryOptions {
@@ -146,7 +157,7 @@ pub fn is_secret_name(name: &str) -> bool {
 }
 
 /// Generated and minified files: listed nowhere, never parsed.
-fn is_generated_name(name: &str) -> bool {
+pub(crate) fn is_generated_name(name: &str) -> bool {
     [
         ".min.js",
         ".min.css",

@@ -47,6 +47,16 @@ pub struct TextView {
     max_scroll: Cell<usize>,
 }
 
+impl TextView {
+    pub(super) fn new(title: &str, text: String) -> Self {
+        Self {
+            title: title.to_string(),
+            text,
+            ..Default::default()
+        }
+    }
+}
+
 /// What `/init` or `/map` ended with.
 enum Outcome {
     Text { title: String, text: String },

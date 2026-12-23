@@ -8,7 +8,9 @@
 //!   before they run (loop guards)
 //! - [`RoundMiddleware::after_tools`]: after the tools ran (bookkeeping)
 //! - [`RoundMiddleware::on_final_answer`]: before a reply without tool calls
-//!   is accepted as the answer (verification)
+//!   is accepted as the answer
+//! - [`RoundMiddleware::on_feedback`]: after the project's checks failed and
+//!   the model was told (see `service::gate`)
 //!
 //! Each answers with a [`Decision`]. Every middleware is consulted, so each
 //! keeps its own bookkeeping, and the first answer other than
@@ -17,7 +19,6 @@
 
 use crate::llm::tools::ToolCapability;
 use serde_json::Value;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// What the loop should do next.
@@ -93,6 +94,8 @@ pub trait RoundMiddleware: Send {
     fn on_final_answer(&mut self, _state: &RunState) -> Decision {
         Decision::Continue
     }
+
+    fn on_feedback(&mut self) {}
 }
 
 /// The middlewares of one run, consulted in order.
@@ -141,6 +144,12 @@ impl Pipeline {
 
     pub fn on_final_answer(&mut self, state: &RunState) -> Decision {
         self.first_decision(|m| m.on_final_answer(state))
+    }
+
+    pub fn on_feedback(&mut self) {
+        for middleware in &mut self.middlewares {
+            middleware.on_feedback();
+        }
     }
 }
 
@@ -315,6 +324,12 @@ impl LoopGuard {
 }
 
 impl RoundMiddleware for LoopGuard {
+    /// A correction starts anew: it may well repeat an earlier command.
+    fn on_feedback(&mut self) {
+        self.recent.clear();
+        self.silent = 0;
+    }
+
     fn on_tool_calls(&mut self, state: &RunState) -> Decision {
         // Track the round's calls, arguments included, so `ls(./src)` and
         // `ls(./src/cli)` are different calls.
@@ -500,130 +515,6 @@ const FILE_EDIT_TOOLS: &[&str] = &["write_file", "edit_file", "apply_patch", "no
 /// project files.
 pub(crate) fn is_file_edit(name: &str) -> bool {
     FILE_EDIT_TOOLS.contains(&name)
-}
-
-/// Shell commands that count as checking a change, besides the configured one.
-const KNOWN_CHECK_COMMANDS: &[&str] = &[
-    "cargo check",
-    "cargo build",
-    "cargo test",
-    "cargo clippy",
-    "go build",
-    "go test",
-    "go vet",
-    "tsc",
-    "npm test",
-    "npm run test",
-    "npm run build",
-    "pnpm test",
-    "yarn test",
-    "pytest",
-    "make test",
-    "make check",
-    "mvn test",
-    "gradle test",
-    "dotnet build",
-    "dotnet test",
-];
-
-/// Whether `command` checks the project: `configured`, or a known build or
-/// test command.
-pub(crate) fn is_check_command(command: &str, configured: Option<&str>) -> bool {
-    configured.is_some_and(|c| command.contains(c))
-        || KNOWN_CHECK_COMMANDS.iter().any(|c| command.contains(c))
-}
-
-/// At most this many times per request is the model sent back to verify.
-const MAX_VERIFY_NUDGES: usize = 2;
-
-/// Makes the model check its own edits before it answers.
-///
-/// After a file-editing tool succeeds, a reply without tool calls is not
-/// accepted until a check command (the configured one, or a known build or
-/// test command) has passed through the shell tool. The model runs the
-/// check itself, so it goes through the normal approval gate, and it sees
-/// the errors it has to fix.
-#[derive(Debug)]
-pub struct Verification {
-    command: String,
-    edited: Vec<String>,
-    verified: bool,
-    nudges: usize,
-}
-
-impl Verification {
-    pub fn new(command: impl Into<String>) -> Self {
-        Self {
-            command: command.into(),
-            edited: Vec::new(),
-            verified: true,
-            nudges: 0,
-        }
-    }
-
-    /// The check command for the project in `dir`: `configured` when set,
-    /// otherwise one inferred from the build files present. `None` when
-    /// nothing fits.
-    pub fn detect_command(dir: &Path, configured: Option<&str>) -> Option<String> {
-        if let Some(command) = configured.map(str::trim).filter(|c| !c.is_empty()) {
-            return Some(command.to_string());
-        }
-        if dir.join("Cargo.toml").is_file() {
-            Some("cargo check".to_string())
-        } else if dir.join("go.mod").is_file() {
-            Some("go build ./...".to_string())
-        } else if dir.join("tsconfig.json").is_file() {
-            Some("npx tsc --noEmit".to_string())
-        } else {
-            None
-        }
-    }
-
-    fn is_check(&self, command: &str) -> bool {
-        is_check_command(command, Some(&self.command))
-    }
-}
-
-impl RoundMiddleware for Verification {
-    fn after_tools(&mut self, records: &[ToolCallRecord]) {
-        for record in records.iter().filter(|r| r.success) {
-            if FILE_EDIT_TOOLS.contains(&record.name.as_str()) {
-                let path = ["path", "file_path"]
-                    .iter()
-                    .find_map(|k| record.input.get(*k).and_then(Value::as_str))
-                    .unwrap_or(record.name.as_str());
-                if !self.edited.iter().any(|p| p == path) {
-                    self.edited.push(path.to_string());
-                }
-                self.verified = false;
-            } else if matches!(record.name.as_str(), "bash" | "powershell") {
-                let command = record
-                    .input
-                    .get("command")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                if self.is_check(command) {
-                    self.verified = true;
-                }
-            }
-        }
-    }
-
-    fn on_final_answer(&mut self, _state: &RunState) -> Decision {
-        if self.verified || self.nudges >= MAX_VERIFY_NUDGES {
-            return Decision::Continue;
-        }
-        self.nudges += 1;
-        let shown: Vec<&str> = self.edited.iter().take(5).map(String::as_str).collect();
-        Decision::Nudge {
-            message: format!(
-                "Before you answer: you changed {} but have not checked the result. Run `{}` \
-                 with the bash tool, fix any errors it reports, then give your final answer.",
-                shown.join(", "),
-                self.command
-            ),
-        }
-    }
 }
 
 /// At most this many times per request is the model sent back over a change
@@ -1087,65 +978,21 @@ mod tests {
         ));
     }
 
+    /// AT-34: a correction may repeat what was done before it.
     #[test]
-    fn verification_nudges_after_an_edit_until_a_check_passes() {
-        let mut v = Verification::new("cargo check");
-        // Nothing edited: the answer is accepted.
-        assert_eq!(v.on_final_answer(&state(1, &[], true)), Decision::Continue);
-
-        v.after_tools(&[record("edit_file", json!({"path": "src/lib.rs"}), true)]);
-        match v.on_final_answer(&state(2, &[], true)) {
-            Decision::Nudge { message } => {
-                assert!(message.contains("src/lib.rs"));
-                assert!(message.contains("cargo check"));
-            }
-            other => panic!("expected Nudge, got {other:?}"),
-        }
-
-        // A failing check does not count.
-        v.after_tools(&[record("bash", json!({"command": "cargo check"}), false)]);
-        assert!(matches!(
-            v.on_final_answer(&state(3, &[], true)),
-            Decision::Nudge { .. }
-        ));
-
-        // A passing one does.
-        v.after_tools(&[record("bash", json!({"command": "cargo test --lib"}), true)]);
-        assert_eq!(v.on_final_answer(&state(4, &[], true)), Decision::Continue);
-    }
-
-    #[test]
-    fn verification_gives_up_after_two_nudges() {
-        let mut v = Verification::new("cargo check");
-        v.after_tools(&[record("write_file", json!({"path": "a.rs"}), true)]);
-        assert!(matches!(
-            v.on_final_answer(&state(1, &[], true)),
-            Decision::Nudge { .. }
-        ));
-        assert!(matches!(
-            v.on_final_answer(&state(2, &[], true)),
-            Decision::Nudge { .. }
-        ));
-        assert_eq!(v.on_final_answer(&state(3, &[], true)), Decision::Continue);
-    }
-
-    #[test]
-    fn verification_detects_the_check_command_from_build_files() {
-        let dir = tempfile::tempdir().unwrap();
-        assert_eq!(Verification::detect_command(dir.path(), None), None);
-        assert_eq!(
-            Verification::detect_command(dir.path(), Some("make lint")),
-            Some("make lint".to_string())
-        );
-        std::fs::write(dir.path().join("Cargo.toml"), "[package]").unwrap();
-        assert_eq!(
-            Verification::detect_command(dir.path(), None),
-            Some("cargo check".to_string())
-        );
-        assert_eq!(
-            Verification::detect_command(dir.path(), Some("  ")),
-            Some("cargo check".to_string())
-        );
+    fn a_correction_starts_the_loop_guard_anew() {
+        let rounds = |corrected: bool| {
+            let mut guard = LoopGuard::default();
+            let calls = [call("bash", json!({"command": "make"}), Vec::new())];
+            (1..=20).any(|round| {
+                if corrected {
+                    guard.on_feedback();
+                }
+                guard.on_tool_calls(&state(round, &calls, false)) != Decision::Continue
+            })
+        };
+        assert!(rounds(false));
+        assert!(!rounds(true));
     }
 
     #[test]

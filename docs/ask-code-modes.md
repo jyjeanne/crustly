@@ -356,6 +356,8 @@ It returns the result of the last check that ran in this session. It never runs 
 - **Where:** in memory, one per session, replaced by the next. It is not written to disk, because build output can contain secrets.
 - **Freshness:** the answer says whether the working tree changed since, by comparing the `TreeState` of `audit.rs` taken at that moment. Outside Git it gives the age only.
 - **Nothing recorded:** it says so and names the configured check command, so that the model can suggest `/code Run cargo check`.
+> **As implemented:** the verification engine ([ADR 0011](architecture/decisions/0011-verification-engine.md)) shipped first, so the last rule below applies. The tool reads the engine's last report on the worktree, which the engine stores without known secrets, and it points to `/verify`. A check command the model runs through a shell is not recorded.
+
 - If the verification engine under specification stores structured results, this tool reads those instead of keeping its own.
 
 ### 5.6 MCP tools

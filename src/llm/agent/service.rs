@@ -10,16 +10,17 @@ use super::budget::{
 use super::chat_mode::ChatMode;
 use super::compaction;
 use super::context::{token_count, AgentContext};
-use super::diagnostics::{CheckLog, CheckResult, Diagnostics};
 use super::error::{AgentError, Result};
 #[cfg(test)]
 use super::middleware::tool_call_signature;
 use super::middleware::{
     has_mutating_capability, EditClaimGuard, Limits, LoopGuard, Pipeline, ToolCallRecord,
-    Verification,
 };
 use super::tool_profile::ToolSelection;
-use crate::config::{PlanExecMode, ToolProfile};
+use crate::config::{PlanExecMode, ToolProfile, VerificationConfig};
+use crate::db::repository::VerificationRepository;
+use crate::git::GitService;
+use crate::llm::agent::edit_set::recorder::TaskRecorder;
 use crate::llm::provider::router::ModelRouter;
 use crate::llm::provider::{
     ContentBlock, ContentDelta, LLMRequest, LLMResponse, Message, PerfMetrics, Provider,
@@ -29,6 +30,7 @@ use crate::llm::tools::cache::{ToolResultCache, ToolTtlConfig};
 use crate::llm::tools::{FileReadCache, ToolExecutionContext, ToolRegistry};
 use crate::memory::{MemoryStore, RecallRequest};
 use crate::services::{MessageService, ServiceContext, SessionService};
+use crate::verification::engine::{Scope, Watcher};
 use futures::StreamExt as _;
 use serde_json::Value;
 use std::future::Future;
@@ -40,6 +42,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 mod base_map;
+pub mod gate;
+mod git_gate;
 mod run;
 pub(crate) mod subagents;
 mod tool_round;
@@ -202,6 +206,9 @@ pub struct ToolApprovalInfo {
     /// Why an approved proposal does not cover this call. Only set while one
     /// is applied; the user can then also stop and revise it.
     pub outside_proposal: Option<String>,
+    /// What the call would destroy. Its prompt is the only thing that can
+    /// permit it.
+    pub warning: Option<String>,
 }
 
 /// `[agent.ask] max_tool_rounds` when it is not configured.
@@ -222,6 +229,13 @@ pub struct RequestOptions {
     pub cancel: CancellationToken,
     /// What the request was started for (see `authorization`).
     pub authority: RunAuthority,
+    /// Nobody follows this request (a background sub-agent): it cannot
+    /// confirm the loss of work.
+    pub(crate) background: bool,
+    /// The plan this request carries out, for its checkpoint.
+    pub step: crate::git::PlanStep,
+    /// Records what the request changes; made for it when there is none.
+    pub(crate) recorder: Option<Arc<TaskRecorder>>,
     /// Ends the run after the round in which a tool sets it.
     pub(crate) ended: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// At a limit, offer this tool alone for one last call, instead of
@@ -230,6 +244,10 @@ pub struct RequestOptions {
     /// Wall time and tokens this request may use, instead of the service's
     /// own limits.
     pub(crate) limits: Option<(Option<Duration>, Option<u32>)>,
+    /// Which checks end the request, when verification is on.
+    pub verify: gate::GateMode,
+    /// The request corrects failed checks: the gate that found them.
+    pub(crate) correcting: Option<gate::RunGate>,
 }
 
 impl RequestOptions {
@@ -261,13 +279,6 @@ pub struct AgentService {
 
     /// Maximum tool rounds of an Ask request, below the one above
     ask_rounds: usize,
-
-    /// The last check of each session, for `read_diagnostics`.
-    check_log: Arc<CheckLog>,
-
-    /// The session checks are recorded for when it is not the request's own:
-    /// a sub-agent's belong to the conversation it works for.
-    check_session: Option<Uuid>,
 
     /// Consecutive tool rounds without text before the model must answer;
     /// `None` = no limit
@@ -338,12 +349,11 @@ pub struct AgentService {
     /// Input + output token cap for one request (`[agent] max_request_tokens`).
     max_request_tokens: Option<u32>,
 
-    /// Whether the model must check its file edits before answering
-    /// (`middleware::Verification`).
-    verification: bool,
+    /// Whether and how Crustly checks what a request changed (see `gate`).
+    verification: VerificationSetup,
 
-    /// The check command; inferred from the project's build files when unset.
-    verification_command: Option<String>,
+    /// Made from `verification` when first needed, or the parent's.
+    verifier: std::sync::OnceLock<Arc<gate::Verifier>>,
 
     /// Whether project notes (AGENTS.md, CLAUDE.md, `.crustly/memory.md`...)
     /// are added to the system prompt (see `project_memory`).
@@ -376,6 +386,22 @@ pub struct AgentService {
 
     /// Creates the provider a profile names (`provider`).
     provider_factory: Option<ProviderFactory>,
+
+    /// `[git]`.
+    git_config: crate::config::GitConfig,
+
+    /// Checkpoints and what surrounds them; without it only the policy on
+    /// git operations applies.
+    git: Option<Arc<GitService>>,
+}
+
+/// What the [`gate::Verifier`] of a service is made from.
+struct VerificationSetup {
+    config: VerificationConfig,
+    key_variables: Vec<String>,
+    callback: Option<gate::TrustCallback>,
+    trust_all: bool,
+    watcher: Option<Arc<dyn Watcher>>,
 }
 
 /// Creates a provider from its configuration name (`anthropic`, `ollama`,
@@ -710,8 +736,6 @@ impl AgentService {
             default_system_prompt: None,
             auto_approve_tools: false,
             ask_rounds: DEFAULT_ASK_ROUNDS,
-            check_log: Arc::default(),
-            check_session: None,
             auto_mode: None,
             created_files: Default::default(),
             approval_callback: None,
@@ -727,8 +751,17 @@ impl AgentService {
             token_calibration: std::sync::Mutex::new(1.0),
             max_wall_time: None,
             max_request_tokens: None,
-            verification: false,
-            verification_command: None,
+            verification: VerificationSetup {
+                config: VerificationConfig {
+                    enabled: false,
+                    ..Default::default()
+                },
+                key_variables: Vec::new(),
+                callback: None,
+                trust_all: false,
+                watcher: None,
+            },
+            verifier: std::sync::OnceLock::new(),
             project_notes: false,
             base_map: None,
             memory: None,
@@ -739,19 +772,14 @@ impl AgentService {
             subagents: Arc::new(subagents::SubAgentManager::new(1)),
             profiles: Arc::new(super::profiles::builtin_profiles()),
             provider_factory: None,
+            git_config: crate::config::GitConfig::default(),
+            git: None,
         }
     }
 
     /// Rounds of tool calls per Ask request (`[agent.ask] max_tool_rounds`).
     pub fn with_ask_rounds(mut self, max: usize) -> Self {
         self.ask_rounds = max.max(1);
-        self
-    }
-
-    /// Share `log`, recording checks for `session`.
-    pub(crate) fn with_check_log(mut self, log: Arc<CheckLog>, session: Option<Uuid>) -> Self {
-        self.check_log = log;
-        self.check_session = session;
         self
     }
 
@@ -797,12 +825,111 @@ impl AgentService {
         self
     }
 
-    /// Require the model to check file edits before it answers, with
-    /// `command` or one inferred from the project's build files.
-    pub fn with_verification(mut self, enabled: bool, command: Option<String>) -> Self {
-        self.verification = enabled;
-        self.verification_command = command;
+    /// Check what requests change, by the user's `config`. The checks do
+    /// not get the environment variables `key_variables`.
+    pub fn with_verification(
+        mut self,
+        config: VerificationConfig,
+        key_variables: Vec<String>,
+    ) -> Self {
+        self.verification.config = config;
+        self.verification.key_variables = key_variables;
         self
+    }
+
+    /// Who is asked about checks that are not trusted yet, if anyone. With
+    /// `all`, every check is trusted (`--trust-verification`).
+    pub fn with_check_trust(mut self, callback: Option<gate::TrustCallback>, all: bool) -> Self {
+        self.verification.callback = callback;
+        self.verification.trust_all = all;
+        self
+    }
+
+    /// Who is told of the progress of checks.
+    pub fn with_verification_watcher(mut self, watcher: Arc<dyn Watcher>) -> Self {
+        self.verification.watcher = Some(watcher);
+        self
+    }
+
+    /// Share the parent's verification.
+    fn with_verifier(mut self, verifier: Option<Arc<gate::Verifier>>) -> Self {
+        if let Some(verifier) = verifier {
+            self.verification.config = verifier.config().clone();
+            self.verifier = verifier.into();
+        }
+        self
+    }
+
+    /// The checks of the project in the working directory.
+    pub fn verifier(&self) -> Arc<gate::Verifier> {
+        let make = || {
+            let setup = &self.verification;
+            Arc::new(gate::Verifier::new(gate::VerifierParts {
+                config: setup.config.clone(),
+                working_directory: self.working_directory.clone(),
+                store: VerificationRepository::new(self.context.pool()),
+                registry: self.tool_registry.clone(),
+                callback: setup.callback.clone(),
+                trust_all: setup.trust_all,
+                watcher: setup.watcher.clone(),
+                key_variables: setup.key_variables.clone(),
+                env: self.check_env(),
+            }))
+        };
+        self.verifier.get_or_init(make).clone()
+    }
+
+    fn check_env(&self) -> std::collections::HashMap<String, String> {
+        self.git().map(|git| git.process_env()).unwrap_or_default()
+    }
+
+    /// Run checks because the user asked: `scope`, or the automatic checks
+    /// for `edits`. With `correct`, the model gets the failures in that
+    /// session; its answer comes with the report.
+    pub async fn verify(
+        &self,
+        scope: Scope,
+        edits: Option<std::collections::BTreeSet<String>>,
+        correct: Option<Uuid>,
+        options: RequestOptions,
+    ) -> Result<(crate::verification::Report, Option<AgentResponse>)> {
+        let verifier = self.verifier();
+        let recorder = options.recorder.clone();
+        let gate = gate::RunGate::on_demand(verifier, scope, edits, correct.is_some())
+            .with_recorder(recorder.clone());
+        let result = self.run_checks(gate, correct, options).await;
+        if let Some(recorder) = recorder {
+            recorder.close().await;
+        }
+        result
+    }
+
+    async fn run_checks(
+        &self,
+        mut gate: gate::RunGate,
+        correct: Option<Uuid>,
+        mut options: RequestOptions,
+    ) -> Result<(crate::verification::Report, Option<AgentResponse>)> {
+        let view = gate::ModelView {
+            window: self.default_context_window() as usize,
+            lost_request: None,
+        };
+        let step = gate
+            .check(None, &view, Some(&self.file_read_cache), &options.cancel)
+            .await
+            .map_err(|_| AgentError::Cancelled)?;
+        let (message, session) = match (step, correct) {
+            (gate::Step::Correct(message), Some(session)) => (message, session),
+            (gate::Step::Accept(report), _) => return Ok((*report.unwrap_or_default(), None)),
+            // Without a session, nothing is corrected.
+            (gate::Step::Correct(_), None) => return Ok(Default::default()),
+        };
+        options.correcting = Some(gate);
+        let response = self
+            .send_with_options(session, message, None, options)
+            .await?;
+        let report = response.verification.clone().unwrap_or_default();
+        Ok((*report, Some(response)))
     }
 
     /// Recall long-term memory into each request (docs/improve-memory.md §9.1).
@@ -954,6 +1081,54 @@ impl AgentService {
     pub fn with_approval_callback(mut self, callback: Option<ApprovalCallback>) -> Self {
         self.approval_callback = callback;
         self
+    }
+
+    /// Set `[git]`.
+    pub fn with_git_config(mut self, config: crate::config::GitConfig) -> Self {
+        self.git_config = config;
+        self
+    }
+
+    /// Take checkpoints, and watch what git does in the agent's processes.
+    pub fn with_git(mut self, git: Option<Arc<GitService>>) -> Self {
+        if let Some(git) = &git {
+            self.git_config = git.config().clone();
+        }
+        self.git = git;
+        self
+    }
+
+    pub fn git(&self) -> Option<&Arc<GitService>> {
+        self.git.as_ref()
+    }
+
+    /// Database access, for services built next to this one.
+    pub(crate) fn service_context(&self) -> &ServiceContext {
+        &self.context
+    }
+
+    /// The recorder of a task, when checkpoints are on.
+    pub(crate) fn recorder(
+        &self,
+        session: Uuid,
+        step: crate::git::PlanStep,
+        label: &str,
+    ) -> Option<Arc<TaskRecorder>> {
+        let git = self.git.as_ref()?;
+        git.config()
+            .checkpoints_enabled()
+            .then(|| git.recorder(session, step, label))
+    }
+
+    /// Something else than the agent wrote `paths`: read them again.
+    pub fn files_changed(&self, paths: &[std::path::PathBuf]) {
+        self.file_read_cache.forget(paths);
+        self.tool_cache.invalidate_matching(|tool| {
+            self.tool_registry.get(tool).is_none_or(|t| {
+                t.capabilities()
+                    .contains(&crate::llm::tools::ToolCapability::ReadFiles)
+            })
+        });
     }
 
     /// Set the working directory for tool execution
@@ -1263,8 +1438,7 @@ impl AgentService {
 
     /// The middleware for one request (see `middleware`): limits, loop
     /// guards, a check that an answer claiming a change made one (when the
-    /// request may edit files), and - when enabled, the shell tool is offered
-    /// and the request may change files - verification of edits.
+    /// request may edit files).
     fn round_pipeline(&self, selection: &ToolSelection, options: &RequestOptions) -> Pipeline {
         let read_only = options.is_read_only();
         let ask = options.mode == ChatMode::Ask;
@@ -1295,18 +1469,6 @@ impl AgentService {
             .any(|tool| selection.exposes(tool) && self.tool_registry.has_tool(tool));
         if !read_only && can_edit {
             pipeline = pipeline.with(EditClaimGuard::new());
-        }
-        if self.verification
-            && !read_only
-            && selection.exposes("bash")
-            && self.tool_registry.has_tool("bash")
-        {
-            if let Some(command) = Verification::detect_command(
-                &self.working_directory,
-                self.verification_command.as_deref(),
-            ) {
-                pipeline = pipeline.with(Verification::new(command));
-            }
         }
         pipeline
     }
@@ -1452,7 +1614,9 @@ impl AgentService {
             refusals: None,
             chat_mode: ChatMode::Code,
             tool_log: Vec::new(),
+            task: None,
             stopped: None,
+            verification: None,
         })
     }
 
@@ -1534,46 +1698,7 @@ impl AgentService {
 
     /// Whether edits are to be checked (`[verification] enabled`).
     pub(crate) fn verification_enabled(&self) -> bool {
-        self.verification
-    }
-
-    /// The project's check command: `[verification] command`, or inferred
-    /// from its build files.
-    fn check_command(&self) -> Option<String> {
-        Verification::detect_command(
-            &self.working_directory,
-            self.verification_command.as_deref(),
-        )
-    }
-
-    /// Keep the result of a shell command that checks the project, passed or
-    /// failed, for `read_diagnostics`.
-    async fn record_check(
-        &self,
-        session: Uuid,
-        command: &str,
-        result: &crate::llm::tools::ToolResult,
-    ) {
-        if !super::middleware::is_check_command(command, self.check_command().as_deref()) {
-            return;
-        }
-        let command = command.to_string();
-        let exit_code = result
-            .metadata
-            .get("exit_code")
-            .and_then(|c| c.parse().ok());
-        let output = result.output.clone();
-        let root = self.working_directory.clone();
-        // Hashes the changed files.
-        let check = tokio::task::spawn_blocking(move || {
-            CheckResult::new(&command, exit_code, &output, &root)
-        });
-        match check.await {
-            Ok(check) => self
-                .check_log
-                .record(self.check_session.unwrap_or(session), check),
-            Err(e) => tracing::warn!("Could not record the check result: {e}"),
-        }
+        self.verification.config.enabled
     }
 
     /// One line on what an Ask request refused, when it did.
@@ -1592,49 +1717,12 @@ impl AgentService {
         super::chat_mode::refusal_notice(&refused)
     }
 
-    /// Run one tool as if the model had called it: same policy, same
-    /// approval. Returns its record and what the model would have read.
-    pub(crate) async fn run_tool(
-        &self,
-        session: Uuid,
-        name: &str,
-        input: Value,
-        options: &RequestOptions,
-    ) -> (super::middleware::ToolCallRecord, String) {
-        let selection = self.tool_selection(self.default_context_window());
-        let tools = RequestTools::new(self.exposed_tool_definitions(&selection));
-        let context = ToolExecutionContext::new(session)
-            .with_working_directory(self.working_directory.clone())
-            .with_cancel(options.cancel.clone());
-        let call = (Uuid::new_v4().to_string(), name.to_string(), input.clone());
-        let mut round = self
-            .execute_tool_round(vec![call], &selection, &tools, &context, &mut 0, 1, options)
-            .await;
-        let output = match round.results.pop() {
-            Some(ContentBlock::ToolResult { content, .. }) => content,
-            _ => String::new(),
-        };
-        let record = round
-            .records
-            .pop()
-            .unwrap_or(super::middleware::ToolCallRecord {
-                name: name.to_string(),
-                input,
-                success: false,
-                denied: true,
-            });
-        (record, output)
-    }
-
     /// What a sub-agent of this service inherits from it, for a request that
     /// runs on `authority`.
-    ///
-    /// `session`: the conversation it works for, which its checks are
-    /// recorded for.
     pub(crate) fn child_template(
         &self,
         authority: RunAuthority,
-        session: Uuid,
+        recorder: Option<Arc<TaskRecorder>>,
     ) -> subagents::ChildTemplate {
         subagents::ChildTemplate {
             provider: self.provider.clone(),
@@ -1652,13 +1740,13 @@ impl AgentService {
             auto_approve_tools: self.auto_approve_tools,
             auto_mode: self.auto_mode.clone(),
             authority,
-            verification: self.verification,
-            verification_command: self.verification_command.clone(),
+            verifier: self.verification.config.enabled.then(|| self.verifier()),
             project_notes: self.project_notes,
-            check_log: self.check_log.clone(),
-            check_session: self.check_session.unwrap_or(session),
             profiles: self.profiles.clone(),
             provider_factory: self.provider_factory.clone(),
+            git_config: self.git_config.clone(),
+            git: self.git.clone(),
+            recorder,
         }
     }
 
@@ -1692,7 +1780,7 @@ impl AgentService {
         session_id: Uuid,
         user_message: String,
         model: Option<String>,
-        options: RequestOptions,
+        mut options: RequestOptions,
     ) -> Result<AgentResponse> {
         let read_only_mode = options.is_read_only();
         let mode = options.mode;
@@ -1792,6 +1880,12 @@ impl AgentService {
             .next()
             .unwrap_or_default()
             .to_string();
+        // One checkpoint for the whole request, sub-agents included. It is
+        // taken when the first call that changes something runs.
+        let own_recorder = options.recorder.is_none() && !read_only_mode;
+        if own_recorder {
+            options.recorder = self.recorder(session_id, options.step, &request_line);
+        }
 
         // Auto-inject PDF content when the user message references a .pdf file
         let user_message = crate::llm::pdf_context::augment_message_with_pdf(
@@ -1800,17 +1894,29 @@ impl AgentService {
         )
         .await;
 
+        let request = user_message.clone();
+
         // Add user message. The recall block goes in front of this turn's text
         // in the context only; the database keeps the plain message (D5).
         let block = self
             .memory_block(&context, &user_message, context_window)
             .await;
-        let chat = matches!(options.authority, RunAuthority::Chat);
-        let note = (follows_ask && chat).then(|| super::chat_mode::CODE_NOTE.to_string());
-        let block = match (block, note) {
-            (Some(block), Some(note)) => Some(format!("{block}\n\n{note}")),
-            (block, note) => block.or(note),
+        // Files the user restored: the model would go on as if its edits were
+        // still there (GIT-37).
+        let restored = match &self.git {
+            Some(git) if self.allow_sub_agents => git.take_for_model(),
+            _ => Vec::new(),
         };
+        // A correction of failed checks implements nothing that was agreed.
+        let agreed = follows_ask
+            && options.correcting.is_none()
+            && matches!(options.authority, RunAuthority::Chat);
+        let parts: Vec<String> = block
+            .into_iter()
+            .chain((!restored.is_empty()).then(|| restored.join("\n")))
+            .chain(agreed.then(|| super::chat_mode::CODE_NOTE.to_string()))
+            .collect();
+        let block = (!parts.is_empty()).then(|| parts.join("\n\n"));
         context.add_message(user_turn(block, &user_message));
 
         // Save user message to database
@@ -1841,17 +1947,12 @@ impl AgentService {
             .with_context_window(context_window)
             .with_cancel(cancel.clone());
         if selection.exposes("read_diagnostics") {
-            tool_context.diagnostics = Diagnostics {
-                last: self
-                    .check_log
-                    .last(self.check_session.unwrap_or(session_id)),
-                command: self.check_command(),
-            };
+            tool_context.diagnostics = Some(self.verifier());
         }
         if self.allow_sub_agents {
             let launcher = Arc::new(subagents::AgentServiceLauncher::new(
                 self.subagents.clone(),
-                self.child_template(options.authority.clone(), session_id),
+                self.child_template(options.authority.clone(), options.recorder.clone()),
             ));
             tool_context = tool_context.with_sub_agent_launcher(launcher);
         }
@@ -1860,6 +1961,15 @@ impl AgentService {
         // `run`); the middleware decides when to stop early.
         let pipeline = self.round_pipeline(&selection, &options);
         let partial = PartialReply::default();
+        let gate = match options.correcting.take() {
+            Some(gate) => Some(gate),
+            None if read_only_mode || !self.verification.config.enabled => None,
+            None => {
+                let directory = self.working_directory.clone();
+                let gate = gate::RunGate::new(self.verifier(), options.verify.clone(), directory);
+                Some(gate.with_recorder(options.recorder.clone()))
+            }
+        };
         let outcome = run::AgentRun {
             service: self,
             provider: self.provider.clone(),
@@ -1871,9 +1981,21 @@ impl AgentService {
             options: &options,
             pipeline,
             partial: &partial,
+            gate,
+            request,
         }
         .run()
         .await;
+        let mut task = None;
+        if let Some(recorder) = options.recorder.as_ref().filter(|_| own_recorder) {
+            recorder.close().await;
+            if let Some(checkpoint) = recorder.checkpoint().await {
+                task = Some(super::commit::TaskChanges {
+                    checkpoint: checkpoint.id,
+                    files: recorder.changes().await.len(),
+                });
+            }
+        }
         let outcome = match outcome {
             Ok(outcome) => outcome,
             Err(AgentError::Cancelled) => {
@@ -1895,10 +2017,15 @@ impl AgentService {
         // is shown to the user (they differ only by UI notices).
         let final_text = Self::final_text_and_thinking(response);
         let thinking_text = final_text.thinking;
-        let display = match &outcome.notice {
+        let mut display = match &outcome.notice {
             Some(notice) => format!("{}\n\n{}", final_text.display, notice),
             None => final_text.display,
         };
+        if let Some(git) = self.git.as_ref().filter(|_| own_recorder) {
+            for notice in git.take_notices() {
+                display.push_str(&format!("\n\n_{notice}_"));
+            }
+        }
 
         // Save final assistant response to database (raw text, no UI notice).
         let assistant_db_msg = message_service
@@ -1980,7 +2107,9 @@ impl AgentService {
                 .flatten(),
             chat_mode: mode,
             tool_log: outcome.tool_log,
+            task,
             stopped: outcome.stopped,
+            verification: outcome.verification,
         })
     }
 
@@ -2256,8 +2385,15 @@ pub struct AgentResponse {
     /// Every tool call behind this answer, in order.
     pub tool_log: Vec<ToolCallRecord>,
 
+    /// What the request changed, when it has a checkpoint of its own.
+    pub task: Option<super::commit::TaskChanges>,
+
     /// Why the model was told to stop, when a limit or a loop guard did.
     pub stopped: Option<String>,
+
+    /// What Crustly's own checks of the changes found. `None` when the
+    /// request could change nothing, or verification is off.
+    pub verification: Option<Box<crate::verification::Report>>,
 }
 
 /// Streaming response from the agent
@@ -2279,6 +2415,8 @@ pub struct AgentStreamResponse {
 mod ask_tests;
 #[cfg(test)]
 mod authority_tests;
+#[cfg(test)]
+mod git_tests;
 
 #[cfg(test)]
 mod tests {
@@ -3848,47 +3986,6 @@ mod tests {
         assert_eq!(provider.requests.lock().unwrap().len(), 1);
     }
 
-    /// With verification on, a reply after a file edit is held back until a
-    /// check command has passed.
-    #[tokio::test]
-    async fn verification_sends_the_model_back_to_check_its_edit() {
-        let workdir = tempfile::tempdir().unwrap();
-        std::fs::write(workdir.path().join("Cargo.toml"), "[package]").unwrap();
-        let context = test_context().await;
-        let session = session_for(&context).await;
-        let provider = Arc::new(ScriptedProvider::new(
-            128_000,
-            vec![
-                Ok(tool_call(
-                    "edit_file",
-                    serde_json::json!({"path": "src/lib.rs"}),
-                )),
-                Ok(text_reply("Done, I fixed it.")),
-                Ok(tool_call(
-                    "bash",
-                    serde_json::json!({"command": "cargo check"}),
-                )),
-                Ok(text_reply("Fixed, and cargo check passes.")),
-            ],
-        ));
-        let service = AgentService::new(provider.clone(), context)
-            .with_tool_registry(registry_of(&[("edit_file", false), ("bash", false)]))
-            .with_working_directory(workdir.path().to_path_buf())
-            .with_verification(true, None);
-
-        let response = service
-            .send_message_with_tools(session, "fix the bug".to_string(), None)
-            .await
-            .unwrap();
-
-        assert_eq!(response.content, "Fixed, and cargo check passes.");
-        let requests = provider.requests();
-        assert_eq!(requests.len(), 4);
-        let nudge = last_user_text(&requests[2]);
-        assert!(nudge.contains("cargo check"), "{nudge}");
-        assert!(nudge.contains("src/lib.rs"), "{nudge}");
-    }
-
     /// A reply claiming an edit that never happened is sent back once, as
     /// gemma4:e2b did: read the file, then "has been updated" with no edit.
     #[tokio::test]
@@ -3976,6 +4073,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.content, "Done.");
+        assert!(response.verification.is_none());
         assert_eq!(provider.requests().len(), 2);
     }
 
@@ -4485,7 +4583,7 @@ mod tests {
     fn launcher_for(service: &AgentService) -> subagents::AgentServiceLauncher {
         subagents::AgentServiceLauncher::new(
             service.subagents.clone(),
-            service.child_template(RunAuthority::Chat, Uuid::new_v4()),
+            service.child_template(RunAuthority::Chat, None),
         )
     }
 

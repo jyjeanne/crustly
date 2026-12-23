@@ -12,6 +12,8 @@ const BUILT_IN_COMMANDS: &[&str] = &[
     "/skills",
     "/init",
     "/architect",
+    "/git",
+    "/verify",
     "/map",
     "/remember",
     "/forget",

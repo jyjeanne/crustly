@@ -7,9 +7,10 @@ pub mod architect;
 pub mod authorization;
 pub mod budget;
 pub mod chat_mode;
+pub mod commit;
 pub mod compaction;
 pub mod context;
-pub mod diagnostics;
+pub mod edit_set;
 pub mod error;
 pub mod handoff;
 pub mod middleware;
@@ -23,7 +24,6 @@ pub mod service;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod tool_profile;
-pub(crate) mod tree_state;
 
 // Re-exports
 pub use budget::{ContextBudget, ContextUsage};

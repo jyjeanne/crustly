@@ -561,20 +561,20 @@ async fn an_agreed_solution_is_implemented_and_checked() {
             Say::Text("Yes, only that line."),
             read("a.txt"),
             write("a.txt", "one\nthree\n"),
-            bash("grep -q three a.txt"),
             Say::Text("done"),
         ],
     )
     .await;
     let service = service
         .with_auto_mode(auto_mode(PlanExecMode::FullAuto))
-        .with_verification(true, Some("grep -q three a.txt".to_string()));
+        .with_verification(checking("grep -q three a.txt", false), Vec::new())
+        .with_check_trust(None, true);
     let before = fingerprint(dir.path());
     send(&service, session, "What is wrong?", in_mode(ChatMode::Ask)).await;
     send(&service, session, "Only that?", in_mode(ChatMode::Ask)).await;
     assert_eq!(fingerprint(dir.path()), before);
     let response = send(&service, session, "go ahead", in_mode(ChatMode::Code)).await;
-    assert_eq!(response.content, "done");
+    assert_eq!(response.content, "done\n\n✔ Verified: command");
 
     let repository = git2::Repository::open(dir.path()).unwrap();
     let diff = repository.diff_index_to_workdir(None, None).unwrap();
@@ -586,50 +586,49 @@ async fn an_agreed_solution_is_implemented_and_checked() {
     let text = std::fs::read_to_string(dir.path().join("a.txt")).unwrap();
     assert_eq!(text, "one\nthree\n");
 
-    // AT-35: the check it ran is there for the next question.
+    // AT-35: the check Crustly ran is there for the next question.
     model.say(vec![Say::Call("read_diagnostics", json!({}))]);
     let seen = model.seen().len();
     send(&service, session, "Did it pass?", in_mode(ChatMode::Ask)).await;
     let seen = &model.seen()[seen..];
-    assert!(seen.contains("passed (exit code 0)"), "{seen}");
-    assert!(seen.contains("has not changed since"), "{seen}");
+    assert!(seen.contains("passed, exit code 0"), "{seen}");
+    assert!(seen.contains("have not changed since"), "{seen}");
 }
 
-/// AT-35.
+/// AT-35: Ask reads what the project's checks last found, and runs none.
 #[cfg(unix)]
 #[tokio::test]
 async fn the_last_check_is_remembered_and_dated() {
     let dir = project();
-    let check = "sh check.sh";
     std::fs::write(dir.path().join("check.sh"), "echo BROKEN; exit 3\n").unwrap();
     let diagnose = || Say::Call("read_diagnostics", json!({}));
     let (service, model, session) =
         agent(dir.path(), vec![diagnose(), Say::Text("none yet")]).await;
     let service = service
-        .with_auto_mode(auto_mode(PlanExecMode::FullAuto))
-        .with_verification(true, Some(check.to_string()));
+        .with_verification(checking("sh check.sh", false), Vec::new())
+        .with_check_trust(None, true);
     send(&service, session, "state?", in_mode(ChatMode::Ask)).await;
-    assert!(model.seen().contains("No check has run in this session"));
-    assert!(model.seen().contains("/code Run sh check.sh"));
+    assert!(model.seen().contains("No check result is recorded"));
+    assert!(model.seen().contains("/verify"));
 
-    model.say(vec![bash(check), Say::Text("it fails")]);
-    send(&service, session, "run it", in_mode(ChatMode::Code)).await;
-    std::fs::write(dir.path().join("a.txt"), "changed\n").unwrap();
-    let before = fingerprint(dir.path());
-    let seen = model.seen().len();
-    model.say(vec![diagnose(), Say::Text("ok")]);
-    send(&service, session, "state?", in_mode(ChatMode::Ask)).await;
-    let seen = &model.seen()[seen..];
-    assert!(seen.contains("failed (exit code 3)"), "{seen}");
-    assert!(
-        seen.contains("BROKEN") && seen.contains("CHANGED since (a.txt)"),
-        "{seen}"
-    );
-    assert_eq!(fingerprint(dir.path()), before);
-    // Nothing of it on disk.
-    for file in files(&dir.path().join(".crustly"), &|_| true) {
-        let text = std::fs::read(file).unwrap();
-        assert!(!String::from_utf8_lossy(&text).contains("BROKEN"));
+    // As `/verify` does.
+    let everything = crate::verification::engine::Scope::Full;
+    service
+        .verify(everything, None, None, RequestOptions::default())
+        .await
+        .unwrap();
+    for (edit, expected) in [(false, "have not changed since"), (true, "CHANGED since")] {
+        if edit {
+            std::fs::write(dir.path().join("a.txt"), "changed\n").unwrap();
+        }
+        let before = fingerprint(dir.path());
+        let seen = model.seen().len();
+        model.say(vec![diagnose(), Say::Text("ok")]);
+        send(&service, session, "state?", in_mode(ChatMode::Ask)).await;
+        let seen = &model.seen()[seen..];
+        assert!(seen.contains("failed, exit code 3"), "{seen}");
+        assert!(seen.contains("BROKEN") && seen.contains(expected), "{seen}");
+        assert_eq!(fingerprint(dir.path()), before);
     }
 }
 

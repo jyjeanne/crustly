@@ -43,4 +43,6 @@ with Y because of a version conflict" does.
 | [0008](0008-unified-api-key-resolution.md) | Unified API key resolution: environment, keyring, config file | Accepted |
 | [0009](0009-project-intelligence.md) | Project profile and repo map, analysed in-process with tree-sitter | Accepted |
 | [0010](0010-architect-editor-extends-plan-mode.md) | Architect / Editor extends Plan Mode | Accepted |
-| [0011](0011-ask-and-code-modes.md) | Ask and Code modes, and a read-only that holds | Accepted |
+| [0011](0011-verification-engine.md) | Crustly runs the project's checks and gives the verdict | Accepted |
+| [0012](0012-git-checkpoints.md) | Git checkpoints in private refs, read through libgit2 | Accepted |
+| [0013](0013-ask-and-code-modes.md) | Ask and Code modes, and a read-only that holds | Accepted |

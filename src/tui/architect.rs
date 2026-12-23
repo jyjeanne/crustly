@@ -313,6 +313,11 @@ impl App {
             }
             ArchitectEvent::Applied(report) => {
                 self.say_with_cost(report.to_string(), &report.editor);
+                if report.outcome == Outcome::Completed {
+                    self.offer_commit(session);
+                } else if !report.changed.is_empty() && self.agent_service.git().is_some() {
+                    self.say("`/git undo` takes back what the editor changed.");
+                }
                 if report.outcome == Outcome::Revise {
                     self.ask_for_changes().await?;
                 }
