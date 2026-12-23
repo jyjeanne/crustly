@@ -512,6 +512,36 @@ async fn old_checkpoints_are_removed() {
     assert_eq!(bench.project.visible_state(), before);
 }
 
+/// A process that another thread starts holds a copy of every open file until
+/// it runs its program. A lock that is given up must not wait for that.
+#[cfg(unix)]
+#[test]
+fn a_starting_process_does_not_keep_the_lock() {
+    use std::io::{Read, Write};
+    use std::os::unix::process::CommandExt;
+    let project = Project::new(&[("a", "1\n")]);
+    let repo = Repo::open(project.path()).unwrap();
+    let held = lock_worktree(&repo, false, Duration::ZERO).unwrap();
+    // The process says that it is there, then waits to be told to go on.
+    let (mut there, says) = std::io::pipe().unwrap();
+    let (waits, go) = std::io::pipe().unwrap();
+    let mut command = std::process::Command::new("true");
+    // SAFETY: it only reads and writes pipes, and allocates nothing.
+    unsafe {
+        command.pre_exec(move || {
+            (&says).write_all(&[1])?;
+            (&waits).read_exact(&mut [0])
+        });
+    }
+    let started = std::thread::spawn(move || command.status());
+    there.read_exact(&mut [0]).unwrap();
+    drop(held);
+    let alone = lock_worktree(&repo, true, Duration::ZERO).unwrap();
+    (&go).write_all(&[1]).unwrap();
+    assert!(started.join().unwrap().unwrap().success());
+    assert!(alone.is_some());
+}
+
 /// GIT-23: undo and commit wait for tasks, and tasks for them.
 #[tokio::test]
 async fn a_working_tree_is_locked_while_it_is_written() {

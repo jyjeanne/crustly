@@ -108,7 +108,7 @@ pub struct CheckpointInfo {
 /// Held while something works on the files of a working tree; freed by the
 /// system if the process dies.
 pub struct WorktreeLock {
-    _file: File,
+    file: File,
 }
 
 pub struct GitService {
@@ -355,6 +355,14 @@ impl GitService {
     }
 }
 
+impl Drop for WorktreeLock {
+    /// Closing the file is not enough: a process that another thread is
+    /// starting has a copy, and the lock lasts as long as any copy is open.
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
+}
+
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -382,7 +390,7 @@ pub(crate) fn lock_worktree(
             file.try_lock_shared()
         };
         match result {
-            Ok(()) => return Ok(Some(WorktreeLock { _file: file })),
+            Ok(()) => return Ok(Some(WorktreeLock { file })),
             Err(TryLockError::WouldBlock) if std::time::Instant::now() < until => {
                 std::thread::sleep(Duration::from_millis(50));
             }
@@ -390,7 +398,7 @@ pub(crate) fn lock_worktree(
             // The file system has no locks: go on without.
             Err(TryLockError::Error(e)) if e.kind() == std::io::ErrorKind::Unsupported => {
                 tracing::warn!("{}: {e}", path.display());
-                return Ok(Some(WorktreeLock { _file: file }));
+                return Ok(Some(WorktreeLock { file }));
             }
             Err(TryLockError::Error(e)) => {
                 return Err(e).with_context(|| path.display().to_string())
