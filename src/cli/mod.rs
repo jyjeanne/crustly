@@ -341,6 +341,7 @@ fn configure_agent_loop(
         )
         .with_project_notes(config.memory.project_notes)
         .with_progress_file(config.memory.progress_file)
+        .with_git_config(config.git.clone())
         .with_base_map(
             (config.repo_map.in_prompt && project::map_unavailable(config).is_none()).then(|| {
                 crate::llm::agent::service::BaseMapOptions {
@@ -2245,6 +2246,7 @@ pub(crate) fn build_approval_callback(
                 tool_input: tool_info.tool_input,
                 preview: tool_info.preview,
                 outside_proposal: tool_info.outside_proposal,
+                warning: tool_info.warning,
                 capabilities: tool_info.capabilities,
                 response_tx,
                 requested_at: std::time::Instant::now(),

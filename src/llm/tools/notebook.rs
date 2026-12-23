@@ -57,12 +57,8 @@ struct NotebookInput {
     operation: NotebookOperation,
 
     /// Create backup before editing
-    #[serde(default = "default_true")]
+    #[serde(default)]
     create_backup: bool,
-}
-
-fn default_true() -> bool {
-    true
 }
 
 // Simplified Jupyter notebook structure
@@ -132,8 +128,8 @@ impl Tool for NotebookEditTool {
                 },
                 "create_backup": {
                     "type": "boolean",
-                    "description": "Create backup before editing (default: true)",
-                    "default": true
+                    "description": "Create backup before editing (default: false)",
+                    "default": false
                 }
             },
             "required": ["path", "operation"]
@@ -178,7 +174,7 @@ impl Tool for NotebookEditTool {
         // absolute path), letting a sub-agent overwrite arbitrary .ipynb
         // files anywhere the process can reach.
         if let Err(reason) =
-            crate::llm::tools::sandbox::check_path(&input.path, &context.working_directory)
+            crate::llm::tools::sandbox::check_edit_path(&input.path, &context.working_directory)
         {
             return Ok(ToolResult::error(reason));
         }

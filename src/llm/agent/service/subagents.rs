@@ -64,6 +64,7 @@ pub(crate) struct ChildTemplate {
     pub project_notes: bool,
     pub profiles: Arc<BTreeMap<String, AgentProfile>>,
     pub provider_factory: Option<ProviderFactory>,
+    pub git_config: crate::config::GitConfig,
 }
 
 impl ChildTemplate {
@@ -123,7 +124,8 @@ impl ChildTemplate {
                 self.verification && !read_only,
                 self.verification_command.clone(),
             )
-            .with_project_notes(self.project_notes);
+            .with_project_notes(self.project_notes)
+            .with_git_config(self.git_config.clone());
         if let Some(fallback) = &self.fallback {
             service = service.with_fallback(fallback.clone());
         }
@@ -224,7 +226,7 @@ impl SubAgentManager {
     ) -> SubAgentReport {
         let profile = profile_name(&task);
         self.register(&task, &profile, cancel.clone());
-        execute(self.clone(), template.clone(), task, profile, cancel).await
+        execute(self.clone(), template.clone(), task, profile, cancel, false).await
     }
 
     /// Start `task` in the background.
@@ -241,7 +243,7 @@ impl SubAgentManager {
             let manager = self.clone();
             let template = template.clone();
             async move {
-                execute(manager, template, task, profile, cancel).await;
+                execute(manager, template, task, profile, cancel, true).await;
             }
         });
         if let Some(slot) = self.agents().get_mut(&id) {
@@ -323,6 +325,7 @@ async fn execute(
     task: SubAgentTask,
     profile_name: String,
     cancel: CancellationToken,
+    background: bool,
 ) -> SubAgentReport {
     let mut report = manager.current(task.id).unwrap_or(SubAgentReport {
         id: task.id,
@@ -395,6 +398,7 @@ async fn execute(
                         read_only: task.read_only || profile.read_only,
                         cancel: cancel.clone(),
                         authority: template.authority.clone(),
+                        background,
                         ..Default::default()
                     },
                 )

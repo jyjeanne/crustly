@@ -1922,6 +1922,20 @@ fn render_approval_input_summary(request: &super::events::ToolApprovalRequest) -
     lines
 }
 
+/// What the call would destroy.
+fn render_approval_warning(request: &super::events::ToolApprovalRequest) -> Vec<Line<'_>> {
+    let Some(warning) = &request.warning else {
+        return Vec::new();
+    };
+    let red = Style::default().fg(Color::Red);
+    let mut lines: Vec<Line> = warning
+        .lines()
+        .map(|line| Line::from(Span::styled(line.to_string(), red)))
+        .collect();
+    lines.push(Line::from(""));
+    lines
+}
+
 /// Why an approved proposal does not cover the call, and the way out.
 fn render_approval_outside(request: &super::events::ToolApprovalRequest) -> Vec<Line<'_>> {
     let Some(why) = &request.outside_proposal else {
@@ -1983,9 +1997,11 @@ fn render_approval(f: &mut Frame, app: &App, area: Rect) {
         .as_ref()
         .and_then(|s| s.model.as_deref())
         .unwrap_or("AI");
-    let dialog_area = approval_dialog_area(area, app.show_approval_details);
+    let large = app.show_approval_details || request.warning.is_some();
+    let dialog_area = approval_dialog_area(area, large);
 
     let mut lines = render_approval_header(request, model_name);
+    lines.extend(render_approval_warning(request));
     lines.extend(render_approval_outside(request));
     lines.extend(render_approval_capabilities(request));
     if app.show_approval_details {
@@ -2004,7 +2020,11 @@ fn render_approval(f: &mut Frame, app: &App, area: Rect) {
                 .borders(Borders::ALL)
                 .border_style(Style::default().fg(Color::Red))
                 .title(Span::styled(
-                    " ⚠️  PERMISSION REQUIRED ",
+                    if request.warning.is_some() {
+                        " ⚠️  THIS CAN DESTROY WORK "
+                    } else {
+                        " ⚠️  PERMISSION REQUIRED "
+                    },
                     Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
                 )),
         )
@@ -4216,6 +4236,7 @@ pub(crate) mod tests {
             tool_description: "Writes contents to a file".to_string(),
             preview: None,
             outside_proposal: None,
+            warning: None,
             tool_input,
             capabilities,
             response_tx,

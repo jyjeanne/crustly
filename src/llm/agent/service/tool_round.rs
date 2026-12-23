@@ -4,15 +4,18 @@
 //! Each call goes: exposed by the tool profile? -> arguments plausible for
 //! the schema? -> (read-only calls: cached result, else run concurrently) or
 //! (others, one at a time: plan-evidence gate -> `[security]` policy ->
-//! authorization, see `authorization` -> the user, if it asks -> run). Every
+//! authorization, see `authorization`, and what git loses, see `git_gate` ->
+//! the user, if it asks -> run). Every
 //! call produces exactly one `ToolResult` block, so the reply's tool uses
 //! stay paired with results whatever happens, and one [`ToolCallRecord`] for
 //! the middleware and the tool log.
 
+use super::git_gate::{Answer, ApprovalRequest};
 use super::{
     has_mutating_capability, is_parallelizable, plan_completion_rejection, AgentService,
-    RequestOptions, RequestTools, ToolApprovalInfo,
+    RequestOptions, RequestTools,
 };
+use crate::git::policy::GitClass;
 use crate::llm::agent::authorization::{
     classify, edited_path, gate, ExecutionAuthorization, Gate, Operation, RunAuthority,
 };
@@ -20,6 +23,7 @@ use crate::llm::agent::middleware::ToolCallRecord;
 use crate::llm::agent::tool_profile::ToolSelection;
 use crate::llm::provider::ContentBlock;
 use crate::llm::tools::cache::CacheKey;
+use crate::llm::tools::git_adapter;
 use crate::llm::tools::schema_check::{check_arguments, describe_arguments};
 use crate::llm::tools::{ToolCapability, ToolError, ToolExecutionContext, ToolResult};
 use futures::future::join_all;
@@ -298,6 +302,18 @@ impl AgentService {
                 continue;
             }
 
+            let git = git_adapter::inspect(&name, &input, root);
+            if options.read_only {
+                if let Some(call) = git.as_ref().filter(|c| c.class > GitClass::Read) {
+                    let message = format!(
+                        "Refused: {} changes the repository, and this mode only reads.",
+                        call.display()
+                    );
+                    out.deny(tool_id, name, input, message);
+                    continue;
+                }
+            }
+
             // `requires_approval` is a static property of the tool (bash
             // always returns true); what the request was started for, the
             // Auto Mode and the policy's allowlist decide whether this call
@@ -340,83 +356,52 @@ impl AgentService {
                     }
                 }
             }
-            if decision == Gate::Ask {
-                let outside_proposal = matches!(options.authority, RunAuthority::Proposal(_))
-                    .then(|| outside_proposal(operation).to_string());
-                let Some(approval_callback) = &self.approval_callback else {
-                    tracing::warn!(
-                        "Tool '{}' requires approval but no approval callback configured",
-                        name
-                    );
-                    let message = match outside_proposal {
-                        Some(why) => format!("Refused: {why}, and nobody can be asked."),
-                        None => "Tool requires approval but no approval mechanism configured"
-                            .to_string(),
-                    };
+            // Git operations are judged by what they do, whatever permits
+            // the call to run (docs/git-checkpoints.md §8.1).
+            if git.as_ref().is_some_and(|call| call.only_reads) {
+                decision = Gate::Run;
+                run_context.auto_approve = true;
+            }
+            let request = ApprovalRequest {
+                tool: tool.as_ref(),
+                name: &name,
+                input: &input,
+                outside_proposal: matches!(options.authority, RunAuthority::Proposal(_))
+                    .then(|| outside_proposal(operation).to_string()),
+                cancel: &options.cancel,
+            };
+            let answer = match &git {
+                Some(call) if call.class >= GitClass::Destructive => {
+                    self.confirm_git(call, decision, &request, root, options.background)
+                        .await
+                }
+                _ if decision == Gate::Ask => self.ask(&request, None).await,
+                _ => Answer::NotAsked,
+            };
+            match answer {
+                Answer::NotAsked => {}
+                Answer::Yes => {
+                    tracing::info!("User approved tool '{}'", name);
+                    // The user approved this execution.
+                    run_context.auto_approve = true;
+                }
+                Answer::No(message) => {
                     out.deny(tool_id, name, input, message);
                     continue;
-                };
-
-                let preview = tool.approval_preview(&input).await;
-                let info = ToolApprovalInfo {
-                    tool_name: name.clone(),
-                    tool_description: tool.description().to_string(),
-                    tool_input: input.clone(),
-                    capabilities: tool
-                        .capabilities()
-                        .iter()
-                        .map(|c| format!("{:?}", c))
-                        .collect(),
-                    preview,
-                    outside_proposal,
-                };
-                // Log the inputs: for `bash` the command decides whether the
-                // allowlist trusts it, and without it a prompt here is
-                // impossible to explain.
-                tracing::info!(
-                    "Requesting user approval for tool '{}' with input {}",
-                    name,
-                    crate::llm::tools::registry::preview_input(&input)
-                );
-                let answer = tokio::select! {
-                    answer = approval_callback(info) => answer,
-                    _ = options.cancel.cancelled() => {
-                        // Answer this call and every remaining one so each
-                        // tool use still has its result.
-                        let message = "Not run: the user cancelled the request".to_string();
+                }
+                Answer::Failed(message) => {
+                    out.refuse(tool_id, name, input, message);
+                    continue;
+                }
+                Answer::Cancelled => {
+                    // Answer this call and every remaining one so each tool
+                    // use still has its result.
+                    let message = "Not run: the user cancelled the request".to_string();
+                    out.refuse(tool_id, name, input, message.clone());
+                    for (tool_id, name, input) in sequential.by_ref() {
                         out.refuse(tool_id, name, input, message.clone());
-                        for (tool_id, name, input) in sequential.by_ref() {
-                            out.refuse(tool_id, name, input, message.clone());
-                        }
-                        break;
                     }
-                };
-                match answer {
-                    Ok(true) => {
-                        tracing::info!("User approved tool '{}'", name);
-                        // The user approved this execution.
-                        run_context.auto_approve = true;
-                    }
-                    Ok(false) => {
-                        tracing::warn!("User denied approval for tool '{}'", name);
-                        out.deny(
-                            tool_id,
-                            name,
-                            input,
-                            "User denied permission to execute this tool".to_string(),
-                        );
-                        continue;
-                    }
-                    Err(e) => {
-                        tracing::error!("Approval callback error: {}", e);
-                        out.refuse(
-                            tool_id,
-                            name,
-                            input,
-                            format!("Approval request failed: {}", e),
-                        );
-                        continue;
-                    }
+                    break;
                 }
             }
 

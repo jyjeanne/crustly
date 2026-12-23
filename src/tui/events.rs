@@ -153,6 +153,9 @@ pub struct ToolApprovalRequest {
     /// there is one: the user can then also stop and revise it (`R`).
     pub outside_proposal: Option<String>,
 
+    /// What the call would destroy
+    pub warning: Option<String>,
+
     /// Channel to send response back
     pub response_tx: mpsc::UnboundedSender<ToolApprovalResponse>,
 

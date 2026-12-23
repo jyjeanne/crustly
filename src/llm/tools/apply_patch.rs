@@ -362,9 +362,10 @@ impl Tool for ApplyPatchTool {
         for op in &ops {
             match op {
                 FileOp::Add { path, content } => {
-                    if let Err(reason) =
-                        crate::llm::tools::sandbox::check_path(path, &context.working_directory)
-                    {
+                    if let Err(reason) = crate::llm::tools::sandbox::check_edit_path(
+                        path,
+                        &context.working_directory,
+                    ) {
                         return Ok(ToolResult::error(reason));
                     }
                     let full = match validate_path_safety(path, &context.working_directory) {
@@ -382,9 +383,10 @@ impl Tool for ApplyPatchTool {
                     });
                 }
                 FileOp::Delete { path } => {
-                    if let Err(reason) =
-                        crate::llm::tools::sandbox::check_path(path, &context.working_directory)
-                    {
+                    if let Err(reason) = crate::llm::tools::sandbox::check_edit_path(
+                        path,
+                        &context.working_directory,
+                    ) {
                         return Ok(ToolResult::error(reason));
                     }
                     let full = match validate_file_path(path, &context.working_directory) {
@@ -400,9 +402,10 @@ impl Tool for ApplyPatchTool {
                     move_to,
                     hunks,
                 } => {
-                    if let Err(reason) =
-                        crate::llm::tools::sandbox::check_path(path, &context.working_directory)
-                    {
+                    if let Err(reason) = crate::llm::tools::sandbox::check_edit_path(
+                        path,
+                        &context.working_directory,
+                    ) {
                         return Ok(ToolResult::error(reason));
                     }
                     let full = match validate_file_path(path, &context.working_directory) {
@@ -446,7 +449,7 @@ impl Tool for ApplyPatchTool {
 
                     match move_to {
                         Some(new_path) => {
-                            if let Err(reason) = crate::llm::tools::sandbox::check_path(
+                            if let Err(reason) = crate::llm::tools::sandbox::check_edit_path(
                                 new_path,
                                 &context.working_directory,
                             ) {

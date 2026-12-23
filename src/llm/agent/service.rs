@@ -38,6 +38,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 mod base_map;
+mod git_gate;
 mod run;
 pub(crate) mod subagents;
 mod tool_round;
@@ -200,6 +201,9 @@ pub struct ToolApprovalInfo {
     /// Why an approved proposal does not cover this call. Only set while one
     /// is applied; the user can then also stop and revise it.
     pub outside_proposal: Option<String>,
+    /// What the call would destroy. Its prompt is the only thing that can
+    /// permit it.
+    pub warning: Option<String>,
 }
 
 /// How one request runs, besides its message and model.
@@ -213,6 +217,9 @@ pub struct RequestOptions {
     pub cancel: CancellationToken,
     /// What the request was started for (see `authorization`).
     pub authority: RunAuthority,
+    /// Nobody follows this request (a background sub-agent): it cannot
+    /// confirm the loss of work.
+    pub(crate) background: bool,
     /// Ends the run after the round in which a tool sets it.
     pub(crate) ended: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// At a limit, offer this tool alone for one last call, instead of
@@ -350,6 +357,9 @@ pub struct AgentService {
 
     /// Creates the provider a profile names (`provider`).
     provider_factory: Option<ProviderFactory>,
+
+    /// `[git]`.
+    git_config: crate::config::GitConfig,
 }
 
 /// Creates a provider from its configuration name (`anthropic`, `ollama`,
@@ -710,6 +720,7 @@ impl AgentService {
             subagents: Arc::new(subagents::SubAgentManager::new(1)),
             profiles: Arc::new(super::profiles::builtin_profiles()),
             provider_factory: None,
+            git_config: crate::config::GitConfig::default(),
         }
     }
 
@@ -911,6 +922,12 @@ impl AgentService {
     /// Set the approval callback for interactive tool approval
     pub fn with_approval_callback(mut self, callback: Option<ApprovalCallback>) -> Self {
         self.approval_callback = callback;
+        self
+    }
+
+    /// Set `[git]`.
+    pub fn with_git_config(mut self, config: crate::config::GitConfig) -> Self {
+        self.git_config = config;
         self
     }
 
@@ -1534,6 +1551,7 @@ impl AgentService {
             project_notes: self.project_notes,
             profiles: self.profiles.clone(),
             provider_factory: self.provider_factory.clone(),
+            git_config: self.git_config.clone(),
         }
     }
 
@@ -2096,6 +2114,8 @@ pub struct AgentStreamResponse {
 
 #[cfg(test)]
 mod authority_tests;
+#[cfg(test)]
+mod git_tests;
 
 #[cfg(test)]
 mod tests {
