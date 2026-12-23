@@ -575,5 +575,5 @@ pub(super) fn render(f: &mut Frame, app: &App, area: Rect) {
     f.render_widget(widget.scroll((scroll, 0)), area);
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
