@@ -707,7 +707,7 @@ fn check_attachments(
         .map(|_| ())
         .map_err(|reason| ImageRefusal {
             reason,
-            key: target.key.clone(),
+            key: Box::new(target.key.clone()),
         })
 }
 
@@ -1422,7 +1422,7 @@ impl AgentService {
         }
         let unsent = plan_images(&candidates, target).map_err(|reason| ImageRefusal {
             reason,
-            key: target.key.clone(),
+            key: Box::new(target.key.clone()),
         })?;
         if unsent != context.images.unsent {
             context.images.unsent = unsent;
@@ -1879,7 +1879,7 @@ impl AgentService {
                 (true, AgentError::ImagesTooLarge { tokens, window }, Some(target)) => {
                     return Err(AgentError::Images(ImageRefusal {
                         reason: Refused::WindowTooSmall { tokens, window },
-                        key: target.key.clone(),
+                        key: Box::new(target.key.clone()),
                     }));
                 }
                 (true, error, _) => return Err(error),

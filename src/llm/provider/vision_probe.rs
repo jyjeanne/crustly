@@ -211,4 +211,69 @@ mod tests {
         assert_eq!(decoded.get_pixel(64, 60).0, [255]);
         assert_eq!(decoded.get_pixel(64 + 70, 60).0, [0]);
     }
+
+    /// The proof that images reach a real model, through the request each
+    /// provider builds. Uses your own configuration and keys:
+    ///
+    /// ```bash
+    /// CRUSTLY_TEST_VISION_PROVIDERS=anthropic,ollama,strata \
+    ///   cargo test --features ollama --lib -- --ignored real_models_read_a_picture --nocapture
+    /// ```
+    ///
+    /// `ollama=llava` names another model than the configured one.
+    #[tokio::test]
+    #[ignore = "needs CRUSTLY_TEST_VISION_PROVIDERS and those providers"]
+    async fn real_models_read_a_picture() {
+        use crate::llm::provider::{ContentBlock, ImageSource, LLMRequest, Message, Role};
+
+        let names = std::env::var("CRUSTLY_TEST_VISION_PROVIDERS")
+            .expect("CRUSTLY_TEST_VISION_PROVIDERS names the providers to test");
+        let config = crate::config::Config::load().unwrap();
+        let mut failed = Vec::new();
+        for name in names.split(',').map(str::trim) {
+            let (name, model) = match name.split_once('=') {
+                Some((name, model)) => (name, Some(model.to_string())),
+                None => (name, None),
+            };
+            let provider = crate::llm::provider::factory::create_named_provider(&config, name)
+                .unwrap_or_else(|e| panic!("{name}: {e:#}"));
+            let model = model.unwrap_or_else(|| provider.default_model().to_string());
+            let number = 100 + (uuid::Uuid::new_v4().as_u128() % 900) as u16;
+            let picture = picture_of(number).unwrap();
+            let question = Message {
+                role: Role::User,
+                content: vec![
+                    ContentBlock::Image {
+                        source: ImageSource::Base64 {
+                            media_type: "image/png".to_string(),
+                            data: base64::engine::general_purpose::STANDARD.encode(picture),
+                        },
+                    },
+                    ContentBlock::Text {
+                        text: "Which three-digit number does this image show? Reply with the \
+                               number only."
+                            .to_string(),
+                    },
+                ],
+            };
+            let request = LLMRequest::new(model.clone(), vec![question]).with_max_tokens(1024);
+            let answer = match provider.complete(request).await {
+                Ok(reply) => reply
+                    .content
+                    .iter()
+                    .filter_map(|block| match block {
+                        ContentBlock::Text { text } => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .collect::<String>(),
+                Err(e) => format!("error: {e}"),
+            };
+            let read = says(&answer, number);
+            println!("{name} ({model}): shown {number}, answered {answer:?}, read: {read}");
+            if !read {
+                failed.push(name.to_string());
+            }
+        }
+        assert!(failed.is_empty(), "did not read the picture: {failed:?}");
+    }
 }

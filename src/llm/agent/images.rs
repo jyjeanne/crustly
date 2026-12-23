@@ -335,14 +335,14 @@ pub fn plan_images(
 pub struct ImageRefusal {
     pub reason: Refused,
     /// The model it was for. Its key is what an answer is recorded under.
-    pub key: VisionKey,
+    pub key: Box<VisionKey>,
 }
 
 impl std::fmt::Display for ImageRefusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let VisionKey {
             provider, model, ..
-        } = &self.key;
+        } = &*self.key;
         match self.reason {
             Refused::Private(Destination::Remote(Remote::Relayed)) => write!(
                 f,

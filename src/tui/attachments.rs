@@ -708,7 +708,7 @@ impl App {
         if refusal.reason == Refused::UnknownVision {
             self.images.question = Some(Question {
                 session,
-                key: refusal.key.clone(),
+                key: (*refusal.key).clone(),
                 message,
             });
             return;
@@ -756,7 +756,7 @@ impl App {
             Some(false) => {
                 let refusal = ImageRefusal {
                     reason: Refused::NoVision,
-                    key,
+                    key: Box::new(key),
                 };
                 self.say(refusal_text(&refusal, message.images.len()));
             }
