@@ -517,6 +517,15 @@ const KNOWN_CHECK_COMMANDS: &[&str] = &[
     "dotnet test",
 ];
 
+/// Whether a shell command checks the project: `configured`, or a known build
+/// or test command.
+pub(super) fn is_check_command(command: &str, configured: Option<&str>) -> bool {
+    configured
+        .into_iter()
+        .chain(KNOWN_CHECK_COMMANDS.iter().copied())
+        .any(|check| command.contains(check))
+}
+
 /// At most this many times per request is the model sent back to verify.
 const MAX_VERIFY_NUDGES: usize = 2;
 
@@ -564,8 +573,7 @@ impl Verification {
     }
 
     fn is_check(&self, command: &str) -> bool {
-        command.contains(self.command.as_str())
-            || KNOWN_CHECK_COMMANDS.iter().any(|c| command.contains(c))
+        is_check_command(command, Some(&self.command))
     }
 }
 

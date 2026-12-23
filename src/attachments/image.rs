@@ -66,6 +66,11 @@ fn format_of(bytes: &[u8]) -> Result<ImageFormat, ImageError> {
     }
 }
 
+/// Whether a file that starts with `bytes` is an image of a supported format.
+pub fn is_image(start: &[u8]) -> bool {
+    format_of(start).is_ok()
+}
+
 /// Decode an image whose size was checked first, from its header. Returns
 /// the pixels, how to turn them upright, and whether EXIF data was present.
 fn decode(

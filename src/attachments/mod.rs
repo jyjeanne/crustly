@@ -94,6 +94,10 @@ impl AttachmentRef {
     }
 }
 
+/// Extensions of the files offered as images. What a file is, its content
+/// tells ([`image::normalise`]).
+pub const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif"];
+
 /// An image attached and stored, not sent yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingAttachment {

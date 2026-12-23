@@ -4,6 +4,8 @@
 
 pub mod app;
 pub mod architect;
+pub mod attachments;
+pub mod clipboard;
 pub mod error;
 pub mod events;
 pub mod llama_cpp_download;
@@ -12,6 +14,7 @@ pub mod project;
 pub mod prompt_analyzer;
 pub mod render;
 pub mod runner;
+mod terminal_images;
 
 // Enhanced rendering modules
 pub mod highlight;

@@ -168,6 +168,8 @@ tokio-test = "0.4"
 
 # Platform-specific dependencies
 [target.'cfg(unix)'.dependencies]
+# Asks the terminal how it draws images (src/tui/terminal_images.rs).
+rustix = { version = "1.1", features = ["event", "stdio"] }
 # Profiling (Unix-only - not supported on Windows)
 pprof = { version = "0.15", features = ["flamegraph", "frame-pointer"], optional = true }
 

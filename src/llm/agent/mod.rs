@@ -21,6 +21,7 @@ pub mod service;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod tool_profile;
+pub mod visual;
 
 // Re-exports
 pub use budget::{ContextBudget, ContextUsage};
