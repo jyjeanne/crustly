@@ -44,7 +44,7 @@ cargo bench --bench memory_recall                         # criterion; also `dat
 
 ### One request, end to end
 
-1. The TUI (`src/tui/app.rs` holds state and key handling, `render.rs` draws, `runner.rs` owns the terminal loop) or `crustly run` (`src/cli/mod.rs`, which also builds the services from config) calls `AgentService` (`src/llm/agent/service.rs`).
+1. The TUI (`src/tui/app.rs` holds state and key handling, `render/` draws, one module per zone and per screen, `runner.rs` owns the terminal loop) or `crustly run` (`src/cli/mod.rs`, which also builds the services from config) calls `AgentService` (`src/llm/agent/service.rs`).
 2. `service/run.rs` (`AgentRun`) runs rounds: call the model, consult the `RoundMiddleware` chain (`middleware.rs`: limits, loop guards, verification of the final answer), run the requested tools in `service/tool_round.rs` (approval gate, independent calls in parallel via `join_all`), feed the results back.
 3. Before each call, `budget.rs` measures the fixed cost (system prompt plus tool schemas, tiktoken `cl100k`, calibrated from the provider's counts) against the window; `compaction.rs` frees room in two tiers: elide old tool output, then drop older messages (keeping the last 10) behind a summary and a `CompactionRecord`.
 4. `tool_profile.rs` decides which tool schemas a request carries: `[tools] profile = core | full | auto` (auto is full from 32k-token windows), plus `[[mcp.servers]] expose` per MCP server.

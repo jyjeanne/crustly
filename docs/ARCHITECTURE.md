@@ -196,17 +196,14 @@ src/
 │   ├── mod.rs
 │   ├── app.rs             # App state management
 │   ├── runner.rs          # TUI event loop
-│   ├── render.rs          # Rendering logic
+│   ├── render/            # Rendering, one module per zone and per screen
 │   ├── events.rs          # Event handling
 │   ├── prompt_analyzer.rs # Keyword detection & hints
 │   ├── plan.rs            # Plan document structure
 │   ├── splash.rs          # Splash screen
 │   ├── highlight.rs       # Syntax highlighting
 │   ├── markdown.rs        # Markdown rendering
-│   ├── styles/            # UI styling
-│   ├── components/        # Reusable UI components
-│   ├── pages/             # UI pages
-│   └── utils/             # TUI utilities
+│   └── components/        # Reusable UI components
 │
 ├── events/                # Global event definitions
 │   └── mod.rs
@@ -771,7 +768,7 @@ Utility that strips all `<think>…</think>` blocks from text:
           tag_thinking → thinking, cleaned → visible text
 ```
 
-### TUI rendering (`render.rs`)
+### TUI rendering (`render/chat.rs`)
 
 ```
 DisplayMessage.thinking_text: Option<String>

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Lot 1 implemented, lots 2 to 4 proposed |
+| Status | Lots 1 and 2a implemented, lots 2b to 4 proposed |
 | Version | 5.2 (lot 1 delivered; Ferris in red) |
 | Date | 23 December 2026 |
 | Target project | Crustly 0.6.0, baseline `13ac497b` |
@@ -622,7 +622,7 @@ pub struct ToolOutcome {
 
 ### 8.2 Modules
 
-`render.rs` has 4,327 lines, 1,099 of them tests. A commit that changes no behaviour splits it first:
+`render.rs` had 4,327 lines, 1,099 of them tests at the baseline. Lot 2a split it into `render/` without changing any behaviour. The target:
 
 ```text
 src/tui/
@@ -634,7 +634,7 @@ src/tui/
   render/           one module per zone and per screen
 ```
 
-The empty modules `pages/`, `styles/` and `utils/` are removed. New behaviour goes to the new modules rather than to `app.rs`, which has 6,703 lines.
+The empty modules `pages/`, `styles/` and `utils/` are gone. `theme.rs`, `keymap.rs` and `layout.rs` come with lot 2b. New behaviour goes to the new modules rather than to `app.rs`, which has 6,703 lines.
 
 ### 8.3 Rendering rules
 

@@ -19,11 +19,7 @@ pub mod transcript;
 pub mod highlight;
 pub mod markdown;
 
-// Component modules (to be implemented)
 pub mod components;
-pub mod pages;
-pub mod styles;
-pub mod utils;
 
 // Re-exports
 pub use app::{App, DisplayMessage};
