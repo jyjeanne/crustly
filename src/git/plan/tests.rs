@@ -146,6 +146,43 @@ async fn a_hook_that_hangs_is_stopped() {
     assert_eq!(status, "M  a\n?? n");
 }
 
+/// GIT-5: the lock of another git stays.
+#[tokio::test]
+async fn a_lock_that_is_not_ours_is_left_alone() {
+    let bench = Bench::new(Project::new(&[("a", "1\n")])).await;
+    bench.did(&[("a", Some("2\n")), ("n", Some("n\n"))]).await;
+    let plan = bench.plan().await;
+    let lock = bench.project.path().join(".git/index.lock");
+    std::fs::write(&lock, "theirs").unwrap();
+    let CommitResult::Failed(output) = bench.commit(&plan).await else {
+        panic!()
+    };
+    assert!(output.contains("If no git command is running"), "{output}");
+    assert_eq!(std::fs::read(&lock).unwrap(), b"theirs");
+}
+
+#[tokio::test]
+async fn a_file_named_like_a_secret_is_left_out_unless_selected() {
+    let bench = Bench::new(Project::new(&[("a", "1\n")])).await;
+    bench
+        .did(&[("a", Some("2\n")), ("app/.env", Some("X=1\n"))])
+        .await;
+    let plan = bench.plan().await;
+    assert_eq!(plan.selection().into_iter().collect::<Vec<_>>(), ["a"]);
+    let lines: Vec<_> = plan.files.iter().map(PlannedFile::line).collect();
+    assert!(lines[1].contains("named like a file with secrets"));
+    let plan = bench.git.commit_plan(
+        bench.session,
+        Some(["app/.env".to_string()].into()),
+        Verdict::Verified("x".to_string()),
+    );
+    let plan = plan.await.unwrap().unwrap();
+    let warning = "app/.env is named like a file with secrets".to_string();
+    assert!(plan.warnings(None).contains(&warning));
+    let why = plan.auto_refusal(&message(), &plan.head).unwrap();
+    assert_eq!(why, "app/.env may hold a secret");
+}
+
 /// AT-28, AT-29.
 #[cfg(unix)]
 #[tokio::test]
@@ -333,8 +370,13 @@ async fn names_are_never_options_or_patterns() {
 #[tokio::test]
 async fn converted_line_endings_are_expected() {
     let project = Project::new(&[("a", "1\n"), (".gitattributes", "* text=auto\n")]);
+    // As on Windows: git would check `a` out with other line endings than it
+    // has, and still calls it unchanged.
+    project.git(&["config", "core.eol", "crlf"]);
     let bench = Bench::new(project).await;
     bench.did(&[("a", Some("1\r\n2\r\n"))]).await;
+    let plan = bench.plan().await;
+    assert_eq!(plan.files[0].class, CommitClass::Eligible);
     assert!(bench.committed().await.changed_by_hook.is_empty());
 }
 

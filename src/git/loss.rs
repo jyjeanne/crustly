@@ -136,8 +136,14 @@ impl Loss {
                 }
             }
             "clean" => {
-                let (all, only) = (short('x'), short('X'));
-                self.untracked_files(repository, &paths(&operands), short('d'), all, only)?;
+                let clean = Clean::parse(args);
+                let has = |letter| clean.letters.contains(letter);
+                let paths = paths(&clean.paths);
+                self.untracked_files(repository, &paths, has('d'), has('x'), has('X'))?;
+                if clean.excludes {
+                    self.notes
+                        .push("of these files, those that match -e are kept".to_string());
+                }
             }
             "restore" | "checkout" | "rm" => {
                 let creates = *name == "checkout" && short('B');
@@ -169,7 +175,14 @@ impl Loss {
                 }
             }
             "branch" => {
-                for branch in &operands {
+                // `-M old new` replaces `new`; `old` lives on under that name.
+                let renames =
+                    ['m', 'M', 'c', 'C'].into_iter().any(short) || long("--move") || long("--copy");
+                let branches = match operands.last() {
+                    Some(replaced) if renames => std::slice::from_ref(replaced),
+                    _ => &operands[..],
+                };
+                for branch in branches {
                     let deletes = short('D') || short('d') || long("--delete");
                     self.branch(repository, Some(branch), None)?;
                     if !deletes {
@@ -382,13 +395,56 @@ impl Loss {
                 self.commits
             ));
         }
-        lines.extend(self.notes.iter().cloned());
+        lines.extend(self.notes.iter().take(SHOWN).cloned());
+        if self.notes.len() > SHOWN {
+            lines.push(format!("and {} more", self.notes.len() - SHOWN));
+        }
         if self.unknown {
             lines.push("what is lost could not be computed".to_string());
         } else if lines.is_empty() {
             lines.push("no loss was found".to_string());
         }
         lines.join("\n")
+    }
+}
+
+/// The arguments of `git clean`.
+#[derive(Default)]
+struct Clean<'a> {
+    letters: String,
+    paths: Vec<&'a str>,
+    /// Files that match a pattern stay.
+    excludes: bool,
+}
+
+impl<'a> Clean<'a> {
+    fn parse(args: &[&'a str]) -> Self {
+        let mut clean = Self::default();
+        let mut args = args.iter();
+        while let Some(arg) = args.next() {
+            if *arg == "--" {
+                clean.paths.extend(args.by_ref());
+            } else if let Some(long) = arg.strip_prefix("--") {
+                clean.excludes |= long.starts_with("exclude");
+                if long == "exclude" {
+                    args.next();
+                }
+            } else if let Some(short) = arg.strip_prefix('-') {
+                // What follows `e` is its pattern.
+                let (letters, pattern) = match short.split_once('e') {
+                    Some((letters, pattern)) => (letters, Some(pattern)),
+                    None => (short, None),
+                };
+                clean.letters.push_str(letters);
+                clean.excludes |= pattern.is_some();
+                if pattern == Some("") {
+                    args.next();
+                }
+            } else {
+                clean.paths.push(arg);
+            }
+        }
+        clean
     }
 }
 
@@ -516,6 +572,45 @@ mod tests {
         assert_eq!(names(&loss(&repo, "restore b").modified), ["b"]);
         assert_eq!(names(&loss(&repo, "restore .").modified), ["a", "b"]);
         assert_eq!(names(&loss(&repo, "checkout -f main").modified), ["a", "b"]);
+    }
+
+    #[test]
+    fn a_pattern_to_keep_is_not_a_path() {
+        let repo = Repo::new(&[("a", "one\n")]);
+        repo.write("notes", "1");
+        repo.write("dir/other", "1");
+        for command in [
+            "clean -fd -e build",
+            "clean -fde build",
+            "clean -fd -ebuild",
+            "clean -fd --exclude build",
+            "clean -fd --exclude=build",
+        ] {
+            let lost = loss(&repo, command);
+            assert_eq!(names(&lost.untracked), ["dir/", "notes"], "{command}");
+        }
+        // The letters of a pattern are not options.
+        let lost = loss(&repo, "clean -f -edx -- notes dir");
+        assert_eq!(names(&lost.untracked), ["notes"]);
+    }
+
+    #[test]
+    fn a_forced_rename_loses_the_branch_it_replaces() {
+        let repo = Repo::new(&[("a", "1\n")]);
+        repo.git(&["branch", "feature"]);
+        repo.write("a", "2\n");
+        repo.git(&["commit", "-qam", "only on main"]);
+        let tip = repo.head();
+        repo.git(&["switch", "-q", "feature"]);
+        for command in [
+            "branch -M feature main",
+            "branch -C feature main",
+            "branch -M main",
+        ] {
+            let lost = loss(&repo, command);
+            assert_eq!(lost.commits, 1, "{command}");
+            assert!(lost.tips.contains(&tip), "{command}");
+        }
     }
 
     /// AT-47, first part.

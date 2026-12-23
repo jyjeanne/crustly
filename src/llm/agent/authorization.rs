@@ -164,7 +164,8 @@ pub enum Gate {
 }
 
 /// Called for a tool that needs approval and that `[security]` did not deny.
-/// `trusted`: `allow_bash` vouches for this exact command.
+/// `trusted`: `allow_bash` vouches for this exact command, or it is a git
+/// command that only reads.
 pub fn gate(auth: &ExecutionAuthorization, op: Operation, trusted: bool) -> Gate {
     use {ExecutionAuthorization::*, Operation::*};
     let run = match auth {

@@ -163,7 +163,7 @@ fn not_kept(blob: Option<String>, why: &str) -> Content {
 }
 
 /// The content of a file, stored when `store` is set; a large one is not
-/// read again while its stamp stays.
+/// read again while its stamp stays. One that cannot be read is not kept.
 pub fn read(
     repo: &Repo,
     path: &str,
@@ -177,9 +177,12 @@ pub fn read(
             return Ok(content.clone());
         }
     }
-    let content = repo
-        .content(path, store)
-        .map_err(|e| format!("{path}: {e}"))?;
+    let content = match repo.content(path, store) {
+        Ok(content) => content,
+        // From git: nothing can be stored at all.
+        Err(e) if e.kind() == std::io::ErrorKind::Other => return Err(format!("{path}: {e}")),
+        Err(e) => return Ok(not_kept(None, &format!("cannot be read: {e}"))),
+    };
     if let (Some(stamp), true) = (large, store) {
         cache.insert(path.to_string(), (stamp, content.clone()));
     }

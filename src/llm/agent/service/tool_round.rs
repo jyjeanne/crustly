@@ -333,7 +333,10 @@ impl AgentService {
                     let created = self.created_files.lock().unwrap_or_else(|e| e.into_inner());
                     classify(&name, &input, &options.authority, root, &created)
                 };
-                let trusted = self.tool_registry.is_trusted(&name, &input);
+                // Git operations are judged by what they do
+                // (docs/git-checkpoints.md §8.1).
+                let trusted = self.tool_registry.is_trusted(&name, &input)
+                    || git.as_ref().is_some_and(|call| call.only_reads);
                 decision = gate(&authorization, operation, trusted);
                 tracing::info!(
                     "Authorization: {} - {} is {:?}: {:?}",
@@ -355,12 +358,6 @@ impl AgentService {
                         input["create_backup"] = Value::Bool(false);
                     }
                 }
-            }
-            // Git operations are judged by what they do, whatever permits
-            // the call to run (docs/git-checkpoints.md §8.1).
-            if git.as_ref().is_some_and(|call| call.only_reads) {
-                decision = Gate::Run;
-                run_context.auto_approve = true;
             }
             let request = ApprovalRequest {
                 tool: tool.as_ref(),

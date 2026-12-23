@@ -465,7 +465,7 @@ git commit --only --cleanup=whitespace --file=<message> \
 
 - **GIT-53** Arguments are passed as a list, never through a shell, with `GIT_LITERAL_PATHSPECS=1`, `GIT_TERMINAL_PROMPT=0` and `GIT_EDITOR=true`. Requires git 2.26; without it, checkpoints and undo still work.
 - **GIT-54** Author and committer are the user's configured identity. If none is set, report it; never invent one.
-- **GIT-55** Hooks and signing run as the user configured them, with a time limit of 300 s *(initial)*; then the process group is ended.
+- **GIT-55** Hooks and signing run as the user configured them, with a time limit of 300 s *(initial)*; then the processes are asked to end, so that git removes its own locks, and killed 5 s later. A lock that is still there is reported, never removed (GIT-5).
 - **GIT-56** If the commit fails, the working tree is left alone, intent-to-add entries are removed, and the hook's output is shown after redaction. Crustly does not retry and does not correct by itself.
 - **GIT-57** Afterwards Crustly looks for the commit whose first parent is the old `HEAD`. It may not be the new `HEAD`: a post-commit hook can add its own commit **[tested]**, as Crustly's own `.githooks/post-commit` does.
 - **GIT-58** The commit is compared with the plan. If a hook changed content, the report names the files. The index entries of the committed paths are then set to the new commit: after a hook that reformats and re-adds a file, git leaves them outdated **[tested]**, and the user's next commit would silently undo the formatting.
@@ -512,7 +512,7 @@ flowchart LR
 
 | Class | Operations | Confirmation |
 |---|---|---|
-| **Read** | `status`, `diff`, `log`, `show`, `blame`, `rev-parse`, `ls-files`, `branch --list`, `tag --list`, `remote -v`, without `--output`, `--ext-diff` or `-c` | None. Allowed in Plan Mode |
+| **Read** | `status`, `diff`, `log`, `show`, `blame`, `rev-parse`, `ls-files`, `branch --list`, `tag --list`, `remote -v`, without `--output`, `--ext-diff` or `-c` | None for `git` by itself in the session's repository; the usual rules otherwise (GIT-73). Allowed in Plan Mode |
 | **Write** | `add`, `commit`, `switch <branch>`, `switch -c`, `branch X`, `tag X`, `fetch`, `merge`, `stash push` | The mode's normal rules. FullAuto may run them. `allow_bash` alone does not vouch for them |
 | **Destructive** | Any `reset`; `clean`; `restore`; `checkout` with a path or `-f`; `switch --discard-changes`, `-C`; `rebase`; `commit --amend`; `stash drop`, `clear`, `pop`; `branch -D`, `-f`, `-M`; `tag -d`, `-f`; `rm`; `merge --abort` and its like; `worktree remove`; `reflog expire`; `gc`, `prune`; `update-ref`; `filter-branch`; `config` writes; `remote` changes; `push` | Always |
 | **Forced push** | `push --force`, `--force-with-lease`, `--mirror`, `--delete`, or a refspec starting with `+` or `:` | Blocked by default; see GIT-69 |
@@ -526,6 +526,7 @@ Notes on the table:
 Requirements:
 
 - **GIT-60** Only operations recognised as Read or Write are treated as such. Everything else, including unknown subcommands, unknown options and what cannot be parsed, is **Destructive**. Global options (`-C`, `-c`, `--git-dir`) are read, and aliases are resolved first; an alias starting with `!` is Destructive.
+- **GIT-73** A read runs without asking only if the command is the bare word `git`, alone, in the session's working directory. `./git` or `env rm x git status` runs another program, and `-C`, `--git-dir` or another working directory may reach a repository whose configuration names programs. A variable set in front makes the operation Destructive unless it is known to be inert (`LANG`, `NO_COLOR`): `LD_PRELOAD` loads code.
 - **GIT-64** `crustly git undo`, `commit` and `revert` started from an agent's shell are Destructive, whatever flags they carry. Otherwise the agent could pass `--yes` itself.
 
 #### Two authorizations

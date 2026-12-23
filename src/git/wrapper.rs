@@ -34,7 +34,8 @@ pub fn environment(program: &Path, root: &Path) -> Option<HashMap<String, String
     };
     let path = std::env::var_os("PATH").unwrap_or_default();
     let path = std::env::join_paths(
-        std::iter::once(dir.clone()).chain(std::env::split_paths(&path).filter(|p| *p != dir)),
+        std::iter::once(dir.clone())
+            .chain(std::env::split_paths(&path).filter(|p| !is_stand_in(p))),
     )
     .ok()?;
     Some(HashMap::from([
@@ -44,6 +45,16 @@ pub fn environment(program: &Path, root: &Path) -> Option<HashMap<String, String
             repository.to_string_lossy().into_owned(),
         ),
     ]))
+}
+
+/// Whether `dir` is one that [`link`] makes, for this program or for another
+/// build of it: two that took each other for git would call one another
+/// for ever.
+fn is_stand_in(dir: &Path) -> bool {
+    let name = |path: &Path| path.file_name().and_then(OsStr::to_str).map(String::from);
+    let id = name(dir).and_then(|n| n.strip_prefix("git-").map(String::from));
+    id.is_some_and(|id| id.len() == 12 && id.chars().all(|c| c.is_ascii_hexdigit()))
+        && dir.parent().and_then(name).as_deref() == Some("crustly")
 }
 
 /// A directory that holds `program` under the name `git`.
@@ -199,11 +210,12 @@ fn run_git(args: &[OsString]) -> ExitCode {
     }
 }
 
-/// The first git on the `PATH` that is not this program.
+/// The first git on the `PATH` that is not `crustly`.
 fn real_git() -> Option<PathBuf> {
     let own = std::env::current_exe().and_then(|p| p.canonicalize()).ok();
     let path = std::env::var_os("PATH")?;
     let found = std::env::split_paths(&path)
+        .filter(|dir| !is_stand_in(dir))
         .map(|dir| dir.join(OsStr::new(NAME)))
         .find(|git| is_program(git) && git.canonicalize().ok() != own);
     found
@@ -225,6 +237,19 @@ fn is_program(path: &Path) -> bool {
 mod tests {
     use super::*;
     use crate::git::test_support::Repo as Project;
+
+    #[test]
+    fn the_stand_ins_of_other_builds_are_recognised() {
+        assert!(is_stand_in(Path::new("/c/crustly/git-0123456789ab")));
+        for other in [
+            "/c/crustly/git-core",
+            "/usr/bin",
+            "/c/x/git-0123456789ab",
+            "/",
+        ] {
+            assert!(!is_stand_in(Path::new(other)), "{other}");
+        }
+    }
 
     /// AT-48, AT-49, GIT-70.
     #[test]

@@ -369,6 +369,99 @@ async fn the_steps_of_a_plan_share_a_checkpoint() {
     assert_eq!(bench.show(id, "before", "a"), b"1\n");
 }
 
+/// GIT-35: a commit between two steps of a plan ends what came before it.
+#[tokio::test]
+async fn a_plan_goes_on_from_what_was_committed() {
+    use super::plan::{CommitClass, CommitResult, Verdict};
+    let bench = Bench::new(Project::new(&[("a", "1\n"), ("b", "1\n")])).await;
+    let step = PlanStep {
+        plan_id: Some(Uuid::new_v4()),
+        task_id: None,
+    };
+    let task = bench.git.recorder(bench.session, step, "plan");
+    bench.edit(&task, &[("a", Some("2\n"))]).await;
+    task.close().await;
+    let plan = bench.git.commit_plan(bench.session, None, Verdict::NotRun);
+    let plan = plan.await.unwrap().unwrap();
+    let message = message::Message::typed("feat: x").unwrap();
+    let hash = plan.hash(&message);
+    let done = bench.git.commit(&plan, &message, &hash);
+    assert!(matches!(done.await.unwrap(), CommitResult::Done(_)));
+
+    // The next step is another request; the same recorder may go on too.
+    let next = bench.git.recorder(bench.session, step, "plan");
+    for (task, text) in [(&next, "3\n"), (&task, "4\n")] {
+        bench.edit(task, &[("a", Some(text))]).await;
+        task.close().await;
+        let plan = bench.git.commit_plan(bench.session, None, Verdict::NotRun);
+        let plan = plan.await.unwrap().unwrap();
+        assert_eq!(plan.files[0].class, CommitClass::Eligible);
+    }
+    let id = next.checkpoint().await.unwrap().id;
+    assert_eq!(bench.show(id, "before", "a"), b"2\n");
+    let preview = bench.git.undo_preview(bench.session, None).await;
+    let preview = preview.unwrap().unwrap();
+    let selected = preview.selected(false);
+    bench.git.undo(&preview, &selected, false).await.unwrap();
+    assert_eq!(bench.project.read("a").unwrap(), "2\n");
+}
+
+/// GIT-23: a background sub-agent goes on after its parent's answer.
+#[tokio::test]
+async fn background_work_keeps_the_working_tree_locked() {
+    let bench = Bench::new(Project::new(&[("a", "1\n")])).await;
+    let free = || async { bench.git.lock_alone().await.unwrap().is_some() };
+    // Whoever writes first: the parent, or the sub-agent after it.
+    for parent_writes in [true, false] {
+        let task = bench.task("x");
+        if parent_writes {
+            bench.edit(&task, &[("a", Some("2\n"))]).await;
+            assert!(!free().await);
+        }
+        let (one, two) = (task.in_background(), task.in_background());
+        task.close().await;
+        bench.edit(&task, &[("b", Some("2\n"))]).await;
+        assert!(!free().await);
+        drop(one);
+        assert!(!free().await);
+        drop(two);
+        assert!(free().await);
+    }
+}
+
+/// A file that cannot be read makes a checkpoint partial, no more.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unreadable_file_does_not_stop_the_work() {
+    use std::os::unix::fs::PermissionsExt;
+    let bench = Bench::new(Project::new(&[("a", "1\n")])).await;
+    bench.project.write("locked", "x");
+    let path = bench.abs("locked");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&path).is_ok() {
+        eprintln!("skipped: root reads every file");
+        return;
+    }
+    let task = bench.task("x");
+    bench.edit(&task, &[("a", Some("2\n"))]).await;
+    let notes = bench.shell(&task, "echo 3 > b", None).await;
+    assert!(notes.is_empty(), "{notes:?}");
+    task.close().await;
+    let missing = task.checkpoint().await.unwrap().missing;
+    assert!(
+        missing[0].starts_with("locked (cannot be read"),
+        "{missing:?}"
+    );
+    let recorded = task.changes().await;
+    let paths: Vec<_> = recorded.iter().map(|c| c.change.path.as_str()).collect();
+    assert_eq!(paths, ["a", "b"]);
+    let preview = bench.git.undo_preview(bench.session, None).await;
+    let preview = preview.unwrap().unwrap();
+    let selected = preview.selected(true);
+    bench.git.undo(&preview, &selected, false).await.unwrap();
+    assert_eq!(bench.project.read("a").unwrap(), "1\n");
+}
+
 /// AT-24.
 #[tokio::test]
 async fn old_checkpoints_are_removed() {

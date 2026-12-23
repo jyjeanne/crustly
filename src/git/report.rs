@@ -64,13 +64,16 @@ pub(super) fn net(
     let mut found = Vec::new();
     for (path, rows) in chains {
         let base = committed.get(&path).unwrap_or(&Content::Absent);
+        let is_base = |content: &Content| -> Result<bool> {
+            Ok(content.is(base) || repo.is_stored(head.commit(), &path, content)?)
+        };
         let mut joined: Option<Change> = None;
         let mut outside_scope = false;
         for row in rows.into_iter().filter(|row| row.committed_in.is_none()) {
             outside_scope |= row.outside_scope;
             joined = Some(match joined {
                 // Whatever came before is in the last commit, or undone.
-                Some(earlier) if !row.change.before.is(base) => earlier.then(row.change),
+                Some(earlier) if !is_base(&row.change.before)? => earlier.then(row.change),
                 _ => row.change,
             });
         }
@@ -78,7 +81,7 @@ pub(super) fn net(
             continue;
         };
         found.push(NetChange {
-            was_clean: change.before.is(base),
+            was_clean: is_base(&change.before)?,
             current: repo.content(&path, false)?,
             change,
             outside_scope,

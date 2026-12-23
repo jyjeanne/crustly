@@ -243,10 +243,13 @@ impl SubAgentManager {
         let id = task.id;
         let profile = profile_name(&task);
         self.register(&task, &profile, cancel.clone());
+        // Taken now: the parent may be done before the sub-agent starts.
+        let working = template.recorder.as_ref().map(|r| r.in_background());
         let handle = tokio::spawn({
             let manager = self.clone();
             let template = template.clone();
             async move {
+                let _working = working;
                 execute(manager, template, task, profile, cancel, true).await;
             }
         });

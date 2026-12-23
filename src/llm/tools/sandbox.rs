@@ -459,8 +459,18 @@ pub fn check_edit_path(raw: &str, root: &Path) -> Result<(), String> {
             && (dir.join("commondir").is_file()
                 || (dir.join("objects").is_dir() && dir.join("refs").is_dir()))
     };
-    let inside = path.strip_prefix(resolve_in(".", root)).unwrap_or(&path);
-    if named(inside) || named(Path::new(raw)) || path.ancestors().skip(1).any(is_git_dir) {
+    let root = resolve_in(".", root);
+    let inside = path.strip_prefix(&root).unwrap_or(&path);
+    // Only up to the top of the working tree: a bare repository may hold its
+    // worktrees.
+    let mut within_git_dir = false;
+    for dir in path.ancestors().skip(1).filter(|d| d.starts_with(&root)) {
+        if dir.join(".git").exists() {
+            break;
+        }
+        within_git_dir |= is_git_dir(dir);
+    }
+    if named(inside) || named(Path::new(raw)) || within_git_dir {
         return Err(format!("path '{raw}' is inside a git directory"));
     }
     Ok(())
@@ -891,6 +901,14 @@ mod tests {
         for path in [".gitignore", ".github/x.yml", "src/git/mod.rs", "new/a"] {
             assert_eq!(check_edit_path(path, &root), Ok(()), "{path}");
         }
+        // A worktree inside a bare repository.
+        let worktree = root.join("bare/main");
+        std::fs::create_dir_all(&worktree).unwrap();
+        std::fs::write(worktree.join(".git"), "gitdir: ../worktrees/main").unwrap();
+        assert_eq!(check_edit_path("src/a.rs", &worktree), Ok(()));
+        assert_eq!(check_edit_path("bare/main/src/a.rs", &root), Ok(()));
+        assert!(check_edit_path("bare/main/.git", &root).is_err());
+        assert!(check_edit_path("hooks/x", &root.join("bare")).is_err());
     }
 
     /// The default policy has no opinion, so it must never confer trust - if it

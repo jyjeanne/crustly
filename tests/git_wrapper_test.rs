@@ -62,6 +62,20 @@ fn scripts_cannot_destroy_work_in_the_users_repository() {
     let commit = run("git", &["commit", "-aqm", "second"], users.path(), &env);
     assert!(commit.status.success(), "{commit:?}");
 
+    // Two builds, one started by the other, do not call each other for ever.
+    let build = cache.path().join("crustly-dev");
+    std::fs::copy(program, &build).unwrap();
+    let inner = wrapper::environment(&build, users.path()).unwrap();
+    let dir = |env: &HashMap<String, String>| env["PATH"].split(':').next().unwrap().to_string();
+    let mut both = env.clone();
+    both.insert(
+        "PATH".to_string(),
+        format!("{}:{}", dir(&inner), env["PATH"]),
+    );
+    let version = ["5", "git", "--version"];
+    let done = run("timeout", &version, users.path(), &both);
+    assert!(done.status.success(), "{done:?}");
+
     // Another repository is none of our business.
     let other = project();
     let done = run("sh", &["release.sh"], other.path(), &env);

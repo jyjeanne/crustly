@@ -45,6 +45,37 @@ pub struct TaskRecorder {
     task: std::sync::Mutex<Option<Uuid>>,
     label: String,
     state: Arc<Mutex<State>>,
+    held: std::sync::Mutex<Held>,
+}
+
+/// The lock that keeps undo and commit away while files may be written.
+#[derive(Default)]
+struct Held {
+    lock: Option<WorktreeLock>,
+    /// Background sub-agents that may still write.
+    background: usize,
+    /// The request itself is over.
+    closed: bool,
+}
+
+impl Held {
+    fn release_if_done(&mut self) {
+        if self.closed && self.background == 0 {
+            self.lock = None;
+        }
+    }
+}
+
+/// Held by a background sub-agent as long as it runs: the working tree stays
+/// locked after the request that started it.
+pub struct InBackground(Arc<TaskRecorder>);
+
+impl Drop for InBackground {
+    fn drop(&mut self) {
+        let mut held = lock_std(&self.0.held);
+        held.background -= 1;
+        held.release_if_done();
+    }
 }
 
 #[derive(Default)]
@@ -59,7 +90,6 @@ struct State {
     /// What the `before` ref holds.
     before: BTreeMap<String, Content>,
     cache: Cache,
-    lock: Option<WorktreeLock>,
 }
 
 /// The state just before a call. Recording ends with it: when the call is
@@ -102,7 +132,14 @@ impl TaskRecorder {
             task: std::sync::Mutex::new(step.task_id),
             label: line.chars().take(LABEL_CHARS).collect(),
             state: Arc::default(),
+            held: Default::default(),
         })
+    }
+
+    /// A background sub-agent begins to work on this task.
+    pub fn in_background(self: &Arc<Self>) -> InBackground {
+        lock_std(&self.held).background += 1;
+        InBackground(self.clone())
     }
 
     /// Another task of the plan begins.
@@ -134,10 +171,15 @@ impl TaskRecorder {
         self.state.lock().await.changes.values().cloned().collect()
     }
 
-    /// The task is over. A plan goes on with its next step.
+    /// The task is over, but for what runs in the background. A plan goes on
+    /// with its next step.
     pub async fn close(&self) {
-        let mut state = self.state.lock().await;
-        state.lock = None;
+        let state = self.state.lock().await;
+        {
+            let mut held = lock_std(&self.held);
+            held.closed = true;
+            held.release_if_done();
+        }
         if self.plan_id.is_some() {
             return;
         }
@@ -152,9 +194,11 @@ impl TaskRecorder {
         }
     }
 
-    /// Make sure there is a checkpoint, unless recording is off.
+    /// Make sure there is a checkpoint and the working tree is locked, unless
+    /// recording is off.
     async fn open(&self, mut state: OwnedMutexGuard<State>) -> Result<OwnedMutexGuard<State>> {
-        if state.off || state.checkpoint.is_some() {
+        let locked = lock_std(&self.held).lock.is_some();
+        if state.off || (state.checkpoint.is_some() && locked) {
             return Ok(state);
         }
         let root = self.git.root().to_path_buf();
@@ -171,32 +215,39 @@ impl TaskRecorder {
             }
         };
         let store = self.git.store();
-        let known = match self.plan_id {
-            Some(plan) => store.open_for_plan(plan, &worktree).await?,
-            None => None,
+        // While it was not locked, there may have been a commit.
+        let known = match (state.checkpoint.take(), self.plan_id) {
+            (Some(checkpoint), _) => Some(checkpoint),
+            (None, Some(plan)) => store.open_for_plan(plan, &worktree).await?,
+            (None, None) => None,
         };
-        let is_new = known.is_none();
-        if let Some(checkpoint) = &known {
+        let (session, plan_id, label) = (self.session, self.plan_id, self.label.clone());
+        let (root, limits) = (self.git.root().to_path_buf(), self.git.limits());
+        let started = std::time::Instant::now();
+        let lock = self
+            .git
+            .with_repo(|repo| lock_worktree(repo, false, LOCK_WAIT))
+            .await?
+            .ok_or_else(|| anyhow!("an undo or a commit is running in this working tree"))?;
+        if let Some(checkpoint) = known {
+            state.changes.clear();
             for change in store.changes_of(checkpoint.id).await? {
                 let path = change.change.path.clone();
                 state
                     .before
                     .insert(path.clone(), change.change.before.clone());
-                state.changes.insert(path, change);
+                // What is committed is done with: a later change of the file
+                // starts from there.
+                if change.committed_in.is_none() {
+                    state.changes.insert(path, change);
+                }
             }
+            state.checkpoint = Some(checkpoint);
+            lock_std(&self.held).lock = Some(lock);
+            return Ok(state);
         }
-        let (session, plan_id, label) = (self.session, self.plan_id, self.label.clone());
-        let (root, limits) = (self.git.root().to_path_buf(), self.git.limits());
-        let started = std::time::Instant::now();
         let mut state = tokio::task::spawn_blocking(move || -> Result<_> {
             let repo = Repo::open(&root).map_err(|e| anyhow!(e))?;
-            let lock = lock_worktree(&repo, false, LOCK_WAIT)?
-                .ok_or_else(|| anyhow!("an undo or a commit is running in this working tree"))?;
-            state.lock = Some(lock);
-            if known.is_some() {
-                state.checkpoint = known;
-                return Ok(state);
-            }
             let scope = repo.scope(&root);
             let mut checkpoint =
                 snapshot::take(&repo, session, &label, &scope, limits, &mut state.cache)?;
@@ -205,10 +256,9 @@ impl TaskRecorder {
             Ok(state)
         })
         .await??;
-        if let (true, Some(checkpoint)) = (is_new, state.checkpoint.clone()) {
+        if let Some(checkpoint) = state.checkpoint.clone() {
             if let Err(e) = store.insert(&checkpoint).await {
                 state.checkpoint = None;
-                state.lock = None;
                 let id = checkpoint.id;
                 let removed = self
                     .git
@@ -223,6 +273,7 @@ impl TaskRecorder {
                 checkpoint.missing.len()
             );
         }
+        lock_std(&self.held).lock = Some(lock);
         Ok(state)
     }
 

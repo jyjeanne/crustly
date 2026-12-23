@@ -53,6 +53,7 @@ message, `r` asks for another.
 
 - Files that also hold your edits, or that you staged, are left out unless you
   select them. What you staged besides stays staged.
+- Files named like secrets (`.env`, `*.pem`, ...) are left out in the same way.
 - Your hooks and signing run. If one fails, nothing is committed and nothing
   is changed.
 - If a file, `HEAD`, a hook or the message changed since the review, you see

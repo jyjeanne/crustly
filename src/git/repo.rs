@@ -296,6 +296,33 @@ impl Repo {
         }
     }
 
+    /// Whether git would store `content` at `path` as `commit` holds it: line
+    /// endings may differ from what it checks out, and `git status` says that
+    /// the file is unchanged.
+    pub(super) fn is_stored(
+        &self,
+        commit: Option<&str>,
+        path: &str,
+        content: &Content,
+    ) -> Result<bool, git2::Error> {
+        let Content::File { blob, executable } = content else {
+            return Ok(false);
+        };
+        let tree = self.tree(commit)?;
+        let Some(entry) = tree.and_then(|t| t.get_path(Path::new(path)).ok()) else {
+            return Ok(false);
+        };
+        let mode_differs = cfg!(unix) && *executable != (entry.filemode() == 0o100755);
+        if mode_differs || self.external_filter(path).is_some() {
+            return Ok(false);
+        }
+        let bytes = self.blob(blob)?;
+        let mut writer = self.inner.blob_writer(Some(Path::new(path)))?;
+        std::io::Write::write_all(&mut writer, &bytes)
+            .map_err(|e| git2::Error::from_str(&e.to_string()))?;
+        Ok(writer.commit()? == entry.id())
+    }
+
     /// The same, from a tree.
     pub(super) fn checked_out_tree(
         &self,

@@ -144,7 +144,11 @@ fn harmless_env(name: &str, value: &Word) -> bool {
         | "GIT_ASKPASS" => inert,
         "GIT_TERMINAL_PROMPT" | "GIT_OPTIONAL_LOCKS" | "GIT_LITERAL_PATHSPECS" => true,
         _ if name.starts_with("GIT_AUTHOR_") || name.starts_with("GIT_COMMITTER_") => true,
-        _ => !name.starts_with("GIT_") && !matches!(name, "PATH" | "HOME" | "XDG_CONFIG_HOME"),
+        "LANG" | "LANGUAGE" | "TZ" | "TERM" | "NO_COLOR" | "FORCE_COLOR" | "CLICOLOR"
+        | "CLICOLOR_FORCE" | "COLUMNS" | "LINES" | "CI" => true,
+        // Any other can load code (`LD_PRELOAD`) or lead git elsewhere
+        // (`PATH`, `HOME`).
+        _ => name.starts_with("LC_"),
     }
 }
 

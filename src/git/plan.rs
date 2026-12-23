@@ -3,6 +3,7 @@
 use super::message::{self, FileDiff, Message, MessageInput, Style};
 use super::repo::{HeadState, Repo};
 use super::report::{net, NetChange};
+use super::snapshot::is_secret_name;
 use super::{exec, lock_worktree, GitService, OperationKind, RecordedChange, WorktreeLock};
 use crate::llm::agent::edit_set::{Change, Content, Source};
 use crate::memory::secret_scan::{scan_lines, Certainty};
@@ -90,6 +91,9 @@ pub struct PlannedFile {
     pub is_deleted: bool,
     /// Outside the list of the approved proposal.
     pub outside_scope: bool,
+    /// Its name says that it holds a secret (`.env`): only the user selects
+    /// it.
+    pub secret_name: bool,
     pub secrets: Vec<SecretLine>,
     /// Against `HEAD`; empty for a binary file.
     #[serde(skip)]
@@ -173,6 +177,9 @@ impl CommitPlan {
                 let (path, line, rule) = (&file.path, secret.line, secret.rule);
                 warnings.push(format!("{path}:{line} may hold a secret ({rule})"));
             }
+            if file.secret_name {
+                warnings.push(format!("{} is named like a file with secrets", file.path));
+            }
             if matches!(file.class, CommitClass::Excluded(_)) {
                 warnings.push(format!("{} includes your changes", file.path));
             }
@@ -212,7 +219,7 @@ impl CommitPlan {
             if file.outside_scope {
                 return Some(format!("{path} is outside the approved proposal"));
             }
-            if !file.secrets.is_empty() {
+            if file.secret_name || !file.secrets.is_empty() {
                 return Some(format!("{path} may hold a secret"));
             }
         }
@@ -319,6 +326,9 @@ impl PlannedFile {
             CommitClass::Eligible => {}
             CommitClass::Observed => line.push_str("  changed by a command"),
             CommitClass::Excluded(why) => line.push_str(&format!("  {why}")),
+        }
+        if self.secret_name {
+            line.push_str("  named like a file with secrets");
         }
         if self.outside_scope {
             line.push_str("  outside the approved proposal");
@@ -502,7 +512,6 @@ impl GitService {
                     .await?
             }
         };
-        let had_lock = left_lock.exists();
         let timeout = self.config.commit.hook_timeout();
         let outcome = exec::commit(&top, &paths, &new, &job.message.text(), timeout).await;
         let (success, output) = match outcome {
@@ -515,17 +524,17 @@ impl GitService {
                 let head = repo.head()?;
                 let made = commit_after(repo, head.commit(), from.as_deref())?;
                 let Some(made) = made else {
-                    // Stopped at the time limit, git leaves its lock behind.
-                    if !had_lock && left_lock.exists() && head.commit() == from.as_deref() {
-                        remove_locks(&left_lock);
+                    // Another git may hold it: only the user can tell.
+                    if left_lock.exists() {
+                        return Ok(Err(Some(left_lock)));
                     }
                     forget_intent(repo, &new)?;
-                    return Ok(None);
+                    return Ok(Err(None));
                 };
                 let changed = changed_by_hook(repo, from.as_deref(), &made, &expected)?;
                 let synced = sync_index(repo, head.commit(), &committed);
                 let next = head.commit().filter(|c| *c != made).map(String::from);
-                Ok(Some((made, changed, next, synced.err())))
+                Ok(Ok((made, changed, next, synced.err())))
             })
             .await;
         let found = match found {
@@ -535,14 +544,24 @@ impl GitService {
                 return Err(e.context(output));
             }
         };
-        let Some((commit, changed_by_hook, followed_by, not_synced)) = found else {
-            self.store.end_operation(operation, false, &detail).await?;
-            let output = if output.is_empty() {
-                "git made no commit and gave no reason".to_string()
-            } else {
-                output
-            };
-            return Ok(CommitResult::Failed(output));
+        let (commit, changed_by_hook, followed_by, not_synced) = match found {
+            Ok(made) => made,
+            Err(lock) => {
+                self.store.end_operation(operation, false, &detail).await?;
+                let mut output = if output.is_empty() {
+                    "git made no commit and gave no reason".to_string()
+                } else {
+                    output
+                };
+                if let Some(lock) = lock {
+                    output.push_str(&format!(
+                        "\nThe index is locked by {}. If no git command is running any more, \
+                         delete that file.",
+                        lock.display()
+                    ));
+                }
+                return Ok(CommitResult::Failed(output));
+            }
         };
         detail["commit"] = json!(commit);
         self.store.end_operation(operation, true, &detail).await?;
@@ -614,9 +633,10 @@ fn plan(
             current,
         };
         let class = commit_class(&change, &facts);
+        let secret_name = is_secret_name(&change.path);
         let selected = match &selection {
             Some(selection) => selection.contains(&change.path),
-            None => !matches!(class, CommitClass::Excluded(_)),
+            None => !secret_name && !matches!(class, CommitClass::Excluded(_)),
         };
         if selected {
             requests.extend(sources.get(&change.path).into_iter().flatten());
@@ -630,6 +650,7 @@ fn plan(
             is_new: !repo.is_tracked(&change.path),
             is_deleted: matches!(facts.current, Content::Absent),
             outside_scope,
+            secret_name,
             secrets,
             diff: diff.diff,
             current: facts.current,
@@ -894,18 +915,6 @@ fn edit_index(repo: &Repo, edit: impl Fn(&mut git2::Index) -> Result<bool>) -> R
                 std::thread::sleep(exec::LOCK_PAUSE);
             }
             result => return result.map_err(|e| anyhow!("{}", e.message())),
-        }
-    }
-}
-
-/// Remove the locks of a `git commit` that was killed.
-fn remove_locks(index_lock: &std::path::Path) {
-    let _ = std::fs::remove_file(index_lock);
-    let dir = index_lock.parent().into_iter();
-    for entry in dir.flat_map(std::fs::read_dir).flatten().flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with("next-index-") && name.ends_with(".lock") {
-            let _ = std::fs::remove_file(entry.path());
         }
     }
 }

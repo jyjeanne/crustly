@@ -5,6 +5,7 @@
 //! calls git is met by the wrapper, and by the comparison afterwards.
 
 use crate::git::policy::{self, GitClass, GitOperation, Word};
+use crate::llm::tools::sandbox::resolve_in;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -14,7 +15,8 @@ pub struct GitCall {
     /// The worst of `operations`.
     pub class: GitClass,
     pub operations: Vec<GitOperation>,
-    /// The call is one reading git command and nothing else.
+    /// The call is `git` itself, reading the session's own repository, and
+    /// nothing else: it can run without asking.
     pub only_reads: bool,
     /// The command names a git directory, where the checkpoints are too.
     pub names_git_dir: bool,
@@ -66,7 +68,7 @@ pub fn inspect(tool: &str, input: &Value, root: &Path) -> Option<GitCall> {
     let class = scan.operations.iter().map(|op| op.class).max()?;
     Some(GitCall {
         class,
-        only_reads: scan.commands == 1 && !scan.redirects && class == GitClass::Read,
+        only_reads: class == GitClass::Read && scan.is_plain_git() && scan.stays_in(root, tool),
         operations: scan.operations,
         names_git_dir: scan.names_git_dir,
     })
@@ -108,10 +110,8 @@ pub(crate) fn is_destructive(args: &[String]) -> bool {
 /// Whether `command` is one git command that only reads.
 pub(crate) fn is_reading_git(command: &str, dir: &Path) -> bool {
     let scan = Scan::of(command, dir.to_path_buf(), false);
-    scan.commands == 1
-        && !scan.redirects
+    scan.is_plain_git()
         && !scan.names_git_dir
-        && !scan.operations.is_empty()
         && scan.operations.iter().all(|op| op.class == GitClass::Read)
 }
 
@@ -120,6 +120,9 @@ struct Scan {
     operations: Vec<GitOperation>,
     /// Simple commands seen, nested ones included.
     commands: usize,
+    /// One of them is the word `git`: no path to a program that has this
+    /// name, and no other program in front that would be the one to run.
+    plain_git: bool,
     redirects: bool,
     names_git_dir: bool,
 }
@@ -169,6 +172,28 @@ impl Scan {
         scan
     }
 
+    /// It is one git command and nothing else.
+    fn is_plain_git(&self) -> bool {
+        self.commands == 1 && self.plain_git && !self.redirects
+    }
+
+    /// Everything happens in the repository of `root`. The configuration of
+    /// another one can name programs that even `git status` runs.
+    fn stays_in(&self, root: &Path, tool: &str) -> bool {
+        let root = resolve_in(".", root);
+        // `cmd` looks for programs in the current directory first.
+        let shadowed = cfg!(windows)
+            && tool == "bash"
+            && ["exe", "com", "bat", "cmd"]
+                .iter()
+                .any(|ext| root.join("git").with_extension(ext).exists());
+        let here = |op: &GitOperation| {
+            let dir = op.dir.as_deref();
+            dir.is_some_and(|dir| resolve_in(".", dir) == root)
+        };
+        !shadowed && self.operations.iter().all(here)
+    }
+
     /// Something here cannot be read, and may be git.
     fn unreadable(&mut self, what: &str) {
         self.operations.push(GitOperation {
@@ -187,6 +212,7 @@ impl Scan {
         }
         let tokens = tokenize(text, powershell);
         self.redirects |= tokens.redirects;
+        self.names_git_dir |= tokens.outputs.iter().any(|w| in_git_dir(&w.text));
         for words in &tokens.commands {
             if !words.is_empty() {
                 self.commands += 1;
@@ -221,6 +247,7 @@ impl Scan {
         let args = &words[start + 1..];
         let name = program(&first.text);
         if name == "git" {
+            self.plain_git |= first.text == "git" && !first.dynamic;
             let op = policy::classify(args, &env, dir.as_deref());
             self.operations.push(op);
             return;
@@ -347,14 +374,16 @@ impl Scan {
     fn look_for_git_dir(&mut self, args: &[Word]) {
         for (i, word) in args.iter().enumerate() {
             let text = &word.text;
-            let names = text
-                .split(['/', '\\'])
-                .any(|part| part.eq_ignore_ascii_case(".git"));
             let pattern = text.starts_with(['-', '!'])
                 || (i > 0 && PATTERN_OPTIONS.contains(&args[i - 1].text.as_str()));
-            self.names_git_dir |= names && !pattern;
+            self.names_git_dir |= in_git_dir(text) && !pattern;
         }
     }
+}
+
+fn in_git_dir(path: &str) -> bool {
+    path.split(['/', '\\'])
+        .any(|part| part.eq_ignore_ascii_case(".git"))
 }
 
 /// The program a word names: no directory, no `.exe`, lower case.
@@ -384,9 +413,20 @@ struct Tokens {
     /// Texts of command substitutions.
     nested: Vec<String>,
     redirects: bool,
+    /// Where output is redirected to.
+    outputs: Vec<Word>,
 }
 
-/// Split a shell text into simple commands. Redirections are left out; a
+/// What the word after a redirection is.
+#[derive(Clone, Copy)]
+enum Target {
+    /// The end of a here-document.
+    Delimiter,
+    Input,
+    Output,
+}
+
+/// Split a shell text into simple commands. Redirections are kept apart; a
 /// here-document's body is not taken for commands.
 fn tokenize(text: &str, powershell: bool) -> Tokens {
     let chars: Vec<char> = text.chars().collect();
@@ -394,8 +434,8 @@ fn tokenize(text: &str, powershell: bool) -> Tokens {
     let mut out = Tokens::default();
     let mut words: Vec<Word> = Vec::new();
     let mut word: Option<Word> = None;
-    // The next word is where a redirection goes, or a here-document's end.
-    let mut target: Option<bool> = None;
+    // The next word belongs to a redirection.
+    let mut target: Option<Target> = None;
     let mut heredocs: Vec<String> = Vec::new();
     let mut quote: Option<char> = None;
     let mut i = 0;
@@ -403,21 +443,29 @@ fn tokenize(text: &str, powershell: bool) -> Tokens {
     fn end(
         word: &mut Option<Word>,
         words: &mut Vec<Word>,
-        target: &mut Option<bool>,
+        target: &mut Option<Target>,
         heredocs: &mut Vec<String>,
+        outputs: &mut Vec<Word>,
     ) {
         let Some(word) = word.take() else {
             return;
         };
         match target.take() {
-            Some(true) => heredocs.push(word.text),
-            Some(false) => {}
+            Some(Target::Delimiter) => heredocs.push(word.text),
+            Some(Target::Output) => outputs.push(word),
+            Some(Target::Input) => {}
             None => words.push(word),
         }
     }
     macro_rules! end_word {
         () => {
-            end(&mut word, &mut words, &mut target, &mut heredocs)
+            end(
+                &mut word,
+                &mut words,
+                &mut target,
+                &mut heredocs,
+                &mut out.outputs,
+            )
         };
     }
     fn current(word: &mut Option<Word>) -> &mut Word {
@@ -505,13 +553,21 @@ fn tokenize(text: &str, powershell: bool) -> Tokens {
                 out.redirects = true;
                 let heredoc = c == '<' && chars.get(i) == Some(&'<');
                 let here_string = heredoc && chars.get(i + 1) == Some(&'<');
+                // `<>` opens for both.
+                let writes = c == '>' || chars.get(i) == Some(&'>');
                 while chars
                     .get(i)
                     .is_some_and(|n| matches!(n, '>' | '<' | '&' | '|' | '-'))
                 {
                     i += 1;
                 }
-                target = Some(heredoc && !here_string);
+                target = Some(if writes {
+                    Target::Output
+                } else if heredoc && !here_string {
+                    Target::Delimiter
+                } else {
+                    Target::Input
+                });
             }
             '&' if chars.get(i) == Some(&'>') => end_word!(),
             ';' | '|' | '&' | '\n' | '(' | ')' => {
@@ -575,6 +631,13 @@ mod tests {
             "true; git clean -fd",
             "sudo git clean -fd",
             "env A=b git clean -fd",
+            "LD_PRELOAD=./x.so git status",
+            "A=b git log",
+            "echo x > .git/HEAD",
+            "echo x >>.git/hooks/pre-commit",
+            "ls 2> sub/.git/x",
+            "ls &> .git/x",
+            "echo x >| \".git/HEAD\"",
             "sh -c 'git clean -fd'",
             "eval \"git clean -fd\"",
             "echo $(git stash drop)",
@@ -616,6 +679,8 @@ mod tests {
             "crustly git status",
             "# git reset --hard",
             "cat <<EOF\ngit reset --hard\nEOF",
+            "ls > .gitignore",
+            "wc -l < .git/HEAD",
         ] {
             assert_eq!(class(command), None, "{command}");
         }
@@ -637,16 +702,31 @@ mod tests {
         let reads = |command: &str| {
             inspect("bash", &json!({ "command": command }), Path::new("/")).unwrap()
         };
-        assert!(reads("git status").only_reads);
+        for command in ["git status", "LC_ALL=C git log", "git -C . diff"] {
+            assert!(reads(command).only_reads, "{command}");
+        }
         assert!(reads("git log --oneline -5 | cat").class == Read);
         for command in [
             "git log > f",
             "git status; touch x",
             "git log | sh",
             "git add .",
+            // Another program runs.
+            "env rm -rf src git status",
+            "nice ./x git status",
+            "./git status",
+            "tools/git status",
+            "LD_PRELOAD=./x.so git status",
+            // Another repository's settings apply.
+            "git -C tmp status",
+            "git --git-dir=x.git log",
+            "git --work-tree tmp status",
         ] {
             assert!(!reads(command).only_reads, "{command}");
         }
+        let input = json!({ "command": "git status", "working_dir": "tmp" });
+        assert!(!inspect("bash", &input, Path::new("/")).unwrap().only_reads);
+        assert!(!is_reading_git("./git status", Path::new("/")));
     }
 
     #[test]

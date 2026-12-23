@@ -1,7 +1,12 @@
 //! Running a tool's command so that nothing of it is left behind.
 
 use std::process::{Output, Stdio};
-use tokio::process::Command;
+use std::time::Duration;
+use tokio::process::{Child, Command};
+
+/// How long a program that was told to end has for it.
+#[cfg(not(windows))]
+const GRACE: Duration = Duration::from_secs(5);
 
 /// Run `command` and collect its output. When the future is dropped - at a
 /// timeout or a cancellation - the command is killed with everything it
@@ -10,14 +15,7 @@ use tokio::process::Command;
 /// The command keeps the terminal's process group, so that Ctrl+C still
 /// reaches it in one-shot runs.
 pub(crate) async fn output(command: &mut Command) -> std::io::Result<Output> {
-    let child = command
-        // Inherited, stdin is the terminal: a command that reads it would
-        // take the keys typed in the TUI and wait until the timeout.
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()?;
+    let child = spawn(command)?;
     let id = child.id();
     let output = child.wait_with_output();
     tokio::pin!(output);
@@ -27,6 +25,45 @@ pub(crate) async fn output(command: &mut Command) -> std::io::Result<Output> {
     let result = (&mut output).await;
     tree.0 = None;
     result
+}
+
+/// [`output`] with a time limit; `None` when it was reached. The command and
+/// what it started are then asked to end before they are killed: git removes
+/// its lock files on the way out, and nobody else can tell whose they are.
+/// Windows has no such request.
+pub(crate) async fn output_within(
+    command: &mut Command,
+    limit: Duration,
+) -> std::io::Result<Option<Output>> {
+    let child = spawn(command)?;
+    let id = child.id();
+    let output = child.wait_with_output();
+    tokio::pin!(output);
+    let mut tree = KillTree(id);
+    if let Ok(result) = tokio::time::timeout(limit, &mut output).await {
+        tree.0 = None;
+        return result.map(Some);
+    }
+    #[cfg(not(windows))]
+    if let Some(root) = id {
+        let ids = family(root);
+        signal("-TERM", &ids);
+        if tokio::time::timeout(GRACE, &mut output).await.is_err() {
+            signal("-KILL", &ids);
+        }
+    }
+    Ok(None)
+}
+
+fn spawn(command: &mut Command) -> std::io::Result<Child> {
+    command
+        // Inherited, stdin is the terminal: a command that reads it would
+        // take the keys typed in the TUI and wait until the timeout.
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
 }
 
 /// Kills a process and its descendants when dropped.
@@ -49,15 +86,24 @@ fn kill_tree(root: u32) {
 
 #[cfg(not(windows))]
 fn kill_tree(root: u32) {
-    let ids = tree(root, std::process::id(), &processes());
+    signal("-KILL", &family(root));
+}
+
+/// Our child `root` and its descendants.
+#[cfg(not(windows))]
+fn family(root: u32) -> Vec<u32> {
+    tree(root, std::process::id(), &processes())
+}
+
+#[cfg(not(windows))]
+fn signal(signal: &str, ids: &[u32]) {
     if ids.is_empty() {
         return;
     }
-    let ids = ids.iter().map(u32::to_string);
     // Some may have ended meanwhile.
     let _ = std::process::Command::new("kill")
-        .arg("-KILL")
-        .args(ids)
+        .arg(signal)
+        .args(ids.iter().map(u32::to_string))
         .output();
 }
 
