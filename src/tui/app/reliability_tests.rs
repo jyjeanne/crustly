@@ -46,6 +46,7 @@ fn request(session_id: Uuid, tool: &str, input: Value) -> (ToolApprovalRequest, 
         preview: None,
         diff: None,
         outside_proposal: None,
+        warning: None,
         response_tx,
     };
     (request, answers)
@@ -123,6 +124,8 @@ fn response(content: &str) -> crate::llm::agent::AgentResponse {
         context: None,
         tool_summary: None,
         tool_log: Vec::new(),
+        task: None,
+        verification: None,
         stopped: None,
     }
 }
@@ -379,6 +382,40 @@ async fn at_07_what_does_not_fit_is_read_before_it_is_approved() {
     assert_eq!(answer(&mut answers), Some(true));
 }
 
+/// GIT-66: nothing is allowed before the whole loss was on screen.
+#[tokio::test]
+async fn the_loss_is_shown_in_full() {
+    let mut f = fixture(vec![]).await;
+    *f.app.auto_mode.lock().unwrap() = PlanExecMode::FullAuto;
+    let names: Vec<String> = (0..40).map(|n| format!("ignored/file-{n}.log")).collect();
+    let (mut asked, mut answers) =
+        request(f.session(), "bash", json!({"command": "git clean -fdx"}));
+    asked.warning = Some(format!("These are lost:\n{}\nThe end.", names.join("\n")));
+    f.event(TuiEvent::ToolApprovalRequested(asked)).await;
+    let screen = f.read_card();
+    assert!(screen.contains("This can destroy work"), "{screen}");
+    assert!(screen.contains("These are lost"), "{screen}");
+    assert!(screen.contains("show all"), "{screen}");
+
+    let mut seen = String::new();
+    for _ in 0..20 {
+        let screen = f.read_card();
+        seen.push_str(&screen);
+        if screen.contains("The end.") {
+            break;
+        }
+        assert!(screen.contains("show all"), "{screen}");
+        f.letter('y').await;
+        assert_eq!(answer(&mut answers), None);
+    }
+    for name in &names {
+        assert!(seen.contains(name.as_str()), "{name}");
+    }
+    assert!(f.read_card().contains("allow once"));
+    f.letter('y').await;
+    assert_eq!(answer(&mut answers), Some(true));
+}
+
 #[tokio::test]
 async fn a_request_says_who_asks_and_for_which_session() {
     let mut f = fixture(vec![]).await;
@@ -417,6 +454,7 @@ async fn at_16_full_auto_shows_a_request_that_reaches_the_interface() {
             tool_input: json!({"command": "git push --force"}),
             capabilities: vec![],
             preview: None,
+            warning: None,
             outside_proposal: outside.map(str::to_string),
         }));
         while f.app.approvals.is_empty() {

@@ -170,6 +170,8 @@ fn title(app: &App) -> (String, String) {
         AppMode::Chat => ("Chat", String::new()),
         AppMode::Plan => ("Plan", plan_state(app.current_plan.as_ref())),
         AppMode::Proposal => ("Proposal", plan_state(app.proposed_plan())),
+        AppMode::GitReview => (super::super::git::title(app), String::new()),
+        AppMode::Verify => ("Checks", String::new()),
         AppMode::Sessions if app.session_view.archived => (
             "Sessions › Archives",
             place(app.selected_session_index, app.shown_sessions().len()),

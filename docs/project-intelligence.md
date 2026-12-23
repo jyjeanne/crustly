@@ -868,7 +868,7 @@ These measures reduce the risk; they do not remove it. The nonce-delimited, "unt
 | Files | 20,000 | 5,000 |
 | Bytes read | 200 MB | 200 MB |
 | File size for parsing | 1 MB | none |
-| Parse time per file | 2 s | none |
+| Parse time per file over 8 KB | 2 s | none |
 | Model tokens, total | 20,000 | 200,000 |
 | `/init` duration | 5 min | 10 min |
 

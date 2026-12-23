@@ -7,6 +7,7 @@
 //! guards, limits, verification) live in `middleware`; running the tools of
 //! a round lives in `tool_round`.
 
+use super::gate::{ModelView, Step};
 use super::tool_round::ToolUse;
 use super::{AgentEvent, AgentService, RequestOptions, RequestTools, MAX_OVERFLOW_RETRIES};
 use crate::llm::agent::budget::ContextBudget;
@@ -18,6 +19,7 @@ use crate::llm::provider::{
     ContentBlock, LLMResponse, Message, Provider, ProviderError, Role, StopReason,
 };
 use crate::llm::tools::ToolExecutionContext;
+use crate::verification::Report;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
@@ -44,6 +46,10 @@ pub(super) struct AgentRun<'a> {
     pub pipeline: Pipeline,
     /// The text of the reply in flight, kept when the request is cancelled.
     pub partial: &'a super::PartialReply,
+    /// Checks what the request changes. `None` when it may change nothing.
+    pub gate: Option<super::gate::RunGate>,
+    /// What the user asked, for a correction after compaction.
+    pub request: String,
 }
 
 /// How a request ended.
@@ -67,6 +73,8 @@ pub(super) struct RunOutcome {
     pub tool_rounds: usize,
     /// Why the model was told to stop (a limit or a loop guard), when it was.
     pub stopped: Option<String>,
+    /// The verdict on what the request changed.
+    pub verification: Option<Box<Report>>,
 }
 
 /// What the run has used so far.
@@ -110,7 +118,7 @@ impl AgentRun<'_> {
             if let Decision::Finish { reason, notice } = self.pipeline.before_round(&state) {
                 let response = self.finish(&reason, None, &mut totals).await?;
                 totals.stopped = Some(reason);
-                return Ok(self.outcome(response, notice, totals));
+                return self.end(response, notice, totals, true).await;
             }
 
             // Free context before sending when too little is left for the
@@ -198,7 +206,20 @@ impl AgentRun<'_> {
                     continue;
                 }
                 tracing::debug!("No tool uses found, completing with final response");
-                return Ok(self.outcome(response, None, totals));
+                match self.check(None).await {
+                    Step::Accept(report) => {
+                        return Ok(self.outcome(response, None, totals, report));
+                    }
+                    Step::Correct(message) => {
+                        self.context.add_message(Message {
+                            role: Role::Assistant,
+                            content: response.content.clone(),
+                        });
+                        self.context.add_message(Message::user(message));
+                        self.pipeline.on_feedback();
+                        continue;
+                    }
+                }
             }
 
             let views: Vec<ToolCallView> = tool_uses
@@ -225,9 +246,14 @@ impl AgentRun<'_> {
             if let Decision::Finish { reason, notice } = self.pipeline.on_tool_calls(&state) {
                 let response = self.finish(&reason, Some(response), &mut totals).await?;
                 totals.stopped = Some(reason);
-                return Ok(self.outcome(response, notice, totals));
+                return self.end(response, notice, totals, true).await;
             }
 
+            if let Some(gate) = &mut self.gate {
+                gate.before_tools(&views, &self.options.cancel)
+                    .await
+                    .map_err(|_| AgentError::Cancelled)?;
+            }
             let tool_round = self
                 .service
                 .execute_tool_round(
@@ -249,6 +275,9 @@ impl AgentRun<'_> {
             )
             .await;
             self.pipeline.after_tools(&tool_round.records);
+            if let Some(gate) = &mut self.gate {
+                gate.after_tools(&tool_round.records).await;
+            }
             totals.tool_log.extend(tool_round.records);
 
             self.context.add_message(Message {
@@ -279,7 +308,7 @@ impl AgentRun<'_> {
                         text: "Done.".to_string(),
                     });
                 }
-                return Ok(self.outcome(response, None, totals));
+                return self.end(response, None, totals, false).await;
             }
 
             // Compaction is not triggered here: `make_room` at the top of the
@@ -346,7 +375,57 @@ impl AgentRun<'_> {
         ))
     }
 
-    fn outcome(&self, response: LLMResponse, notice: Option<String>, totals: Totals) -> RunOutcome {
+    /// Check what the request changed (docs/verification-engine.md §4).
+    /// `ended`: why the model cannot correct anything more.
+    /// Cancelling ends the checks only: the answer is complete, and is kept.
+    async fn check(&mut self, ended: Option<&str>) -> Step {
+        let Some(gate) = &mut self.gate else {
+            return Step::Accept(None);
+        };
+        let start: String = self.request.chars().take(200).collect();
+        let has_request = self.context.messages.iter().any(|m| {
+            m.role == Role::User
+                && m.content.iter().any(
+                    |b| matches!(b, ContentBlock::Text { text } if text.contains(start.as_str())),
+                )
+        });
+        let view = ModelView {
+            window: self.context.max_tokens,
+            lost_request: (!has_request).then(|| self.request.clone()),
+        };
+        let cache = self.tool_context.file_read_cache.clone();
+        gate.check(ended, &view, Some(&cache), &self.options.cancel)
+            .await
+            .unwrap_or_else(|_| Step::Accept(Some(Box::new(gate.cancelled()))))
+    }
+
+    /// End a request the model cannot go on with: its changes are checked
+    /// all the same, without correction (VER-2).
+    async fn end(
+        mut self,
+        response: LLMResponse,
+        notice: Option<String>,
+        totals: Totals,
+        at_limit: bool,
+    ) -> Result<RunOutcome> {
+        let ended = match at_limit {
+            true => "the request reached one of its limits",
+            false => "the request ended",
+        };
+        let report = match self.check(Some(ended)).await {
+            Step::Accept(report) => report,
+            Step::Correct(_) => None,
+        };
+        Ok(self.outcome(response, notice, totals, report))
+    }
+
+    fn outcome(
+        &self,
+        response: LLMResponse,
+        notice: Option<String>,
+        totals: Totals,
+        verification: Option<Box<Report>>,
+    ) -> RunOutcome {
         let fallback_notice = totals.fallback_reason.as_ref().map(|reason| {
             format!(
                 "_☁ Answered by the fallback provider {} ({}): {}._",
@@ -355,10 +434,12 @@ impl AgentRun<'_> {
                 reason
             )
         });
-        let notice = match (notice, fallback_notice) {
-            (Some(a), Some(b)) => Some(format!("{a}\n\n{b}")),
-            (a, b) => a.or(b),
-        };
+        let verdict = verification.as_deref().and_then(super::gate::notice);
+        let notices: Vec<String> = [notice, fallback_notice, verdict]
+            .into_iter()
+            .flatten()
+            .collect();
+        let notice = (!notices.is_empty()).then(|| notices.join("\n\n"));
         RunOutcome {
             response,
             input_tokens: totals.input_tokens,
@@ -370,6 +451,7 @@ impl AgentRun<'_> {
             tool_log: totals.tool_log,
             tool_rounds: totals.tool_rounds,
             stopped: totals.stopped,
+            verification,
         }
     }
 

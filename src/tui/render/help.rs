@@ -154,8 +154,12 @@ fn compact(app: &App) -> Vec<Line<'static>> {
     let mut chat = Vec::new();
     for group in [Group::Global, Group::Chat] {
         chat.push(title(app, group));
-        let keys = keys(app, group).into_iter();
-        chat.extend(keys.map(|key| entry(app, key.label, key.help, 13)));
+        // Keys that do the same share a row.
+        let keys = keys(app, group);
+        chat.extend(keys.chunk_by(|a, b| a.help == b.help).map(|same| {
+            let labels: Vec<_> = same.iter().map(|key| key.label).collect();
+            entry(app, &labels.join(" / "), same[0].help, 13)
+        }));
     }
     let right = chat.split_off(chat.len().div_ceil(2));
     let mut right = right.into_iter();
@@ -167,7 +171,7 @@ fn compact(app: &App) -> Vec<Line<'static>> {
             .map(|span| span.patch_style(line.style))
             .collect();
         line.style = Default::default();
-        let gap = 39usize.saturating_sub(line.width());
+        let gap = 41usize.saturating_sub(line.width());
         line.spans.push(Span::raw(" ".repeat(gap)));
         if let Some(right) = right.next() {
             let spans = right.spans.into_iter();
@@ -177,31 +181,36 @@ fn compact(app: &App) -> Vec<Line<'static>> {
         lines.push(line);
     }
     let rest = Group::ALL.into_iter().filter(|group| {
-        // Help has a place at the end of a shorter row.
-        !matches!(group, Group::Global | Group::Chat | Group::Help)
+        !matches!(
+            group,
+            Group::Global | Group::Chat | Group::Help | Group::Checks
+        )
     });
     for group in rest {
-        let mut spans = Vec::new();
-        let mut row = |group: Group| {
+        let row = |group: Group| {
             let title = title(app, group);
-            spans.extend(title.spans.into_iter().map(|s| s.patch_style(title.style)));
-            for key in keys(app, group) {
-                spans.push(Span::styled(format!("  {}", key.label), t.bold(t.text)));
-                spans.push(Span::styled(format!(" {}", key.short), t.muted()));
-            }
+            let title = title
+                .spans
+                .into_iter()
+                .map(move |s| s.patch_style(title.style));
+            let keys = keys(app, group).into_iter().flat_map(|key| {
+                [
+                    Span::styled(format!("  {}", key.label), t.bold(t.text)),
+                    Span::styled(format!(" {}", key.short), t.muted()),
+                ]
+            });
+            title.chain(keys).collect::<Vec<_>>()
         };
-        row(group);
-        if group == Group::Init {
+        let mut spans = row(group);
+        // The shorter rows have room for another group.
+        let also = match group {
+            Group::Models => Some(Group::Help),
+            Group::Init => Some(Group::Checks),
+            _ => None,
+        };
+        if let Some(also) = also {
             spans.push(Span::raw("   "));
-            let mut row = |group: Group| {
-                let title = title(app, group);
-                spans.extend(title.spans.into_iter().map(|s| s.patch_style(title.style)));
-                for key in keys(app, group) {
-                    spans.push(Span::styled(format!("  {}", key.label), t.bold(t.text)));
-                    spans.push(Span::styled(format!(" {}", key.short), t.muted()));
-                }
-            };
-            row(Group::Help);
+            spans.extend(row(also));
         }
         lines.push(Line::from(spans));
     }

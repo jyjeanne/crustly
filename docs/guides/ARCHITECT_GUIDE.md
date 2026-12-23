@@ -61,7 +61,7 @@ does nothing.
 ```bash
 crustly architect "Support several inference providers"   # never edits
 crustly architect show <id> [--format json]
-crustly architect apply <id> [--allow-stale] [--auto-approve]
+crustly architect apply <id> [--allow-stale] [--auto-approve] [--trust-verification]
 ```
 
 Running `apply` is your approval. Nobody can answer a prompt there, so what

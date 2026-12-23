@@ -258,6 +258,7 @@ fn report(description: &str, status: SubAgentStatus) -> SubAgentReport {
         answer: None,
         error: None,
         tools_used: None,
+        verification: None,
         usage: None,
     }
 }
@@ -499,6 +500,7 @@ async fn ask(app: &mut App, tool: &str, input: Value) -> Answers {
         preview: None,
         diff: None,
         outside_proposal: None,
+        warning: None,
         response_tx,
     };
     let event = TuiEvent::ToolApprovalRequested(request);

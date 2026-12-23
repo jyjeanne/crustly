@@ -3,7 +3,9 @@
 //! Command-line interface for Crustly using Clap v4.
 
 pub mod architect;
+pub mod git;
 pub mod project;
+pub mod verify;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -152,17 +154,12 @@ RULES
 
 /// Apply the agent-loop config to an agent service: which tools the model
 /// sees (`[tools]`, with the shorter system prompt for the core set), the
-/// request limits (`[agent]`), edit verification (`[verification]`),
+/// request limits (`[agent]`), checks of changes (`[verification]`),
 /// project memory (`[memory]`), sub-agents (`[subagents]`), model routing
 /// (`[router]`) and the fallback provider (`[fallback]`).
-///
-/// `can_approve_shell` says whether a shell command the model runs can be
-/// approved at all; verification is skipped when it cannot, since the model
-/// would be sent back to run a check that is then refused.
 fn configure_agent(
     service: crate::llm::agent::AgentService,
     config: &crate::config::Config,
-    can_approve_shell: bool,
 ) -> Result<crate::llm::agent::AgentService> {
     let profiles = crate::llm::agent::profiles::resolve_profiles(&config.subagents.profiles);
     if service.provider().is_local() {
@@ -191,7 +188,7 @@ fn configure_agent(
     let provider_config = config.clone();
     // Kept once created: a local model should not be loaded again each time.
     let created = std::sync::Mutex::new(std::collections::HashMap::new());
-    let mut service = configure_agent_loop(service, config, can_approve_shell)
+    let mut service = configure_agent_loop(service, config)
         .with_subagents(config.subagents.max_concurrent, profiles)
         .with_provider_factory(Arc::new(move |name| {
             let mut created = created.lock().unwrap_or_else(|e| e.into_inner());
@@ -204,21 +201,12 @@ fn configure_agent(
         }));
 
     if config.router.enabled {
-        let provider = service.provider_name().to_string();
-        let default = service.provider_model().to_string();
-        let model = |tier: &Option<String>| tier.clone().unwrap_or_else(|| default.clone());
-        service = service.with_model_router(crate::llm::provider::router::ModelRouter::new(
-            &provider,
-            &model(&config.router.fast),
-            &provider,
-            &model(&config.router.balanced),
-            &provider,
-            &model(&config.router.powerful),
-        ));
+        let router = model_router(config, service.provider());
+        service = service.with_model_router(router);
     }
 
     if let Some(name) = &config.fallback.provider {
-        println!("☁  Fallback provider (used only when the main one fails):");
+        eprintln!("☁  Fallback provider (used only when the main one fails):");
         let provider = crate::llm::provider::create_named_provider(config, name)
             .with_context(|| format!("[fallback] provider = \"{name}\""))?;
         if let Some(warning) = local_fallback_warning(service.provider(), provider.as_ref()) {
@@ -303,11 +291,36 @@ fn build_memory_store(
     }
 }
 
+/// `[router]`: every tier is on the provider in use.
+fn model_router(
+    config: &crate::config::Config,
+    provider: &dyn crate::llm::provider::Provider,
+) -> crate::llm::provider::router::ModelRouter {
+    let name = provider.name();
+    let model = |tier: &Option<String>| {
+        tier.clone()
+            .unwrap_or_else(|| provider.default_model().to_string())
+    };
+    crate::llm::provider::router::ModelRouter::new(
+        name,
+        &model(&config.router.fast),
+        name,
+        &model(&config.router.balanced),
+        name,
+        &model(&config.router.powerful),
+    )
+}
+
 fn configure_agent_loop(
     service: crate::llm::agent::AgentService,
     config: &crate::config::Config,
-    can_approve_shell: bool,
 ) -> crate::llm::agent::AgentService {
+    let pool = service.service_context().pool();
+    let root = service.working_directory().to_path_buf();
+    // Under test, the running program is not crustly.
+    let program = std::env::current_exe().ok().filter(|_| !cfg!(test));
+    let git = crate::git::GitService::new(pool, config.git.clone(), root).with_wrapper(program);
+    let git = Arc::new(git);
     service
         .with_core_system_prompt(CORE_SYSTEM_PROMPT.to_string())
         .with_tool_profile(config.tools.profile, config.tools.extra.clone())
@@ -335,12 +348,10 @@ fn configure_agent_loop(
             config.agent.max_wall_time(),
             config.agent.max_request_tokens(),
         )
-        .with_verification(
-            config.verification.enabled && can_approve_shell,
-            config.verification.command.clone(),
-        )
+        .with_verification(config.verification.clone(), config.key_variables())
         .with_project_notes(config.memory.project_notes)
         .with_progress_file(config.memory.progress_file)
+        .with_git(Some(git))
         .with_base_map(
             (config.repo_map.in_prompt && project::map_unavailable(config).is_none()).then(|| {
                 crate::llm::agent::service::BaseMapOptions {
@@ -400,7 +411,16 @@ pub enum Commands {
         /// Output format
         #[arg(short, long, default_value = "text")]
         format: OutputFormat,
+
+        /// Trust the project's checks for this run: they run the project's
+        /// code with your rights. --auto-approve does not include it
+        #[arg(long)]
+        trust_verification: bool,
     },
+
+    /// Run the project's checks. Exits 20 when a required one fails, 21 when
+    /// the result is not conclusive
+    Verify(verify::VerifyArgs),
 
     /// Initialize configuration
     Init {
@@ -444,6 +464,11 @@ pub enum Commands {
     /// Example: crustly architect "Support several inference providers"
     Architect(architect::ArchitectArgs),
 
+    /// See, undo or commit what Crustly changed in this git repository
+    ///
+    /// Exit codes: 0 done, 1 error, 2 refused or conflict, 3 nothing to do
+    Git(git::GitArgs),
+
     /// Run a goal in FullAuto: no approval gates. Despite the name, this is
     /// not the AutoPlan mode, which only allows the edits of an approved plan
     ///
@@ -455,6 +480,10 @@ pub enum Commands {
         /// Maximum number of agent iterations before stopping.
         #[arg(short, long, default_value = "20")]
         max_iterations: u32,
+
+        /// Trust the project's checks for this run
+        #[arg(long)]
+        trust_verification: bool,
     },
 
     /// Manage local Ollama models (native provider, requires the crate's
@@ -1063,6 +1092,44 @@ pub async fn run() -> Result<std::process::ExitCode> {
         return Ok(std::process::ExitCode::from(code));
     }
 
+    if let Some(Commands::Git(args)) = cli.command {
+        let code = git::run(&config, args).await;
+        return Ok(std::process::ExitCode::from(code));
+    }
+
+    if let Some(Commands::Verify(args)) = cli.command {
+        let code = verify::run(&config, args).await;
+        return Ok(std::process::ExitCode::from(code));
+    }
+
+    // Their exit code tells the verdict on the changes (VER-61).
+    let request = match &cli.command {
+        Some(Commands::Run {
+            prompt,
+            auto_approve,
+            format,
+            trust_verification,
+        }) => Some(
+            cmd_run(
+                &config,
+                prompt.clone(),
+                *auto_approve,
+                *format,
+                *trust_verification,
+            )
+            .await,
+        ),
+        Some(Commands::AutoPlan {
+            goal,
+            max_iterations,
+            trust_verification,
+        }) => Some(cmd_autoplan(&config, goal.clone(), *max_iterations, *trust_verification).await),
+        _ => None,
+    };
+    if let Some(code) = request {
+        return code.map(std::process::ExitCode::from);
+    }
+
     let result: Result<()> = match cli.command {
         None | Some(Commands::Chat { session: _ }) => {
             // Default: Interactive TUI mode
@@ -1078,20 +1145,19 @@ pub async fn run() -> Result<std::process::ExitCode> {
         Some(Commands::Memory { operation }) => cmd_memory(&config, operation).await,
         Some(Commands::Logs { operation }) => cmd_logs(operation).await,
         Some(Commands::Keyring { operation }) => cmd_keyring(&config, operation).await,
-        Some(Commands::Run {
-            prompt,
-            auto_approve,
-            format,
-        }) => cmd_run(&config, prompt, auto_approve, format).await,
-        Some(Commands::AutoPlan {
-            goal,
-            max_iterations,
-        }) => cmd_autoplan(&config, goal, max_iterations).await,
         Some(Commands::Ollama { operation }) => cmd_ollama(&config, operation).await,
         Some(Commands::OpenaiCompatible { operation }) => {
             cmd_openai_compatible(&config, operation).await
         }
-        Some(Commands::LlamaCpp { .. } | Commands::Project { .. } | Commands::Architect(_)) => {
+        Some(
+            Commands::LlamaCpp { .. }
+            | Commands::Project { .. }
+            | Commands::Architect(_)
+            | Commands::Git(_)
+            | Commands::Verify(_)
+            | Commands::Run { .. }
+            | Commands::AutoPlan { .. },
+        ) => {
             unreachable!("handled by the early returns above")
         }
     };
@@ -2247,6 +2313,7 @@ pub(crate) fn build_approval_callback(
                 preview: tool_info.preview,
                 diff: None,
                 outside_proposal: tool_info.outside_proposal,
+                warning: tool_info.warning,
                 capabilities: tool_info.capabilities,
                 response_tx,
             };
@@ -2312,7 +2379,6 @@ async fn cmd_chat(config: &crate::config::Config, _session_id: Option<String>) -
             .with_system_prompt(SYSTEM_PROMPT.to_string())
             .with_working_directory(working_directory.clone()),
         config,
-        true,
     ));
 
     // Create TUI app first (so we can get the event sender)
@@ -2352,6 +2418,7 @@ async fn cmd_chat(config: &crate::config::Config, _session_id: Option<String>) -
     app.set_auto_mode_state(auto_mode.clone());
 
     // Create approval callback that sends requests to TUI
+    let sender = event_sender.clone();
     let approval_callback = build_approval_callback(event_sender);
 
     // Install the [security] policy chain (deny_tools/deny_paths/allow_bash).
@@ -2368,9 +2435,10 @@ async fn cmd_chat(config: &crate::config::Config, _session_id: Option<String>) -
             .with_tool_registry(Arc::new(tool_registry))
             .with_approval_callback(Some(approval_callback))
             .with_auto_mode(Some(auto_mode))
+            .with_check_trust(Some(tui::verify::trust_callback(sender.clone())), false)
+            .with_verification_watcher(Arc::new(tui::verify::Progress(sender)))
             .with_working_directory(working_directory),
         config,
-        true,
     )?);
 
     // Update app with the configured agent service (preserve event channels!)
@@ -2407,7 +2475,8 @@ async fn cmd_run(
     prompt: String,
     auto_approve: bool,
     format: OutputFormat,
-) -> Result<()> {
+    trust_verification: bool,
+) -> Result<u8> {
     use crate::{
         db::Database,
         llm::agent::AgentService,
@@ -2461,9 +2530,11 @@ async fn cmd_run(
             .with_memory(memory.clone())
             .with_tool_registry(Arc::new(tool_registry))
             .with_system_prompt(SYSTEM_PROMPT.to_string())
-            .with_auto_approve_tools(auto_approve),
+            .with_auto_approve_tools(auto_approve)
+            // Nobody can be asked.
+            .with_check_trust(None, trust_verification)
+            .with_verification_watcher(Arc::new(verify::Progress)),
         config,
-        auto_approve,
     )?;
 
     // Warn up front when the system prompt and tool schemas leave a local
@@ -2488,14 +2559,52 @@ async fn cmd_run(
     // built with a tool registry, an iteration cap, and an auto-approve flag,
     // none of which `send_message` consults - it would send `tools=0` and the
     // model could never call anything.
-    println!("🤔 Processing...\n");
-    let response = agent_service
-        .send_message_with_tools(session.id, prompt, None)
-        .await?;
+    // Only the result goes to stdout (VER-60).
+    eprintln!("🤔 Processing...\n");
+    if let Some(git) = agent_service.git() {
+        match git.startup().await {
+            Ok(reports) => reports.iter().for_each(|report| eprintln!("⚠️  {report}")),
+            Err(e) => tracing::warn!("Could not look after the checkpoints: {e:#}"),
+        }
+    }
+    let options = crate::llm::agent::service::RequestOptions {
+        cancel: verify::cancel_on_ctrl_c(),
+        ..Default::default()
+    };
+    let response = match agent_service
+        .send_with_options(session.id, prompt, None, options)
+        .await
+    {
+        Ok(response) => response,
+        Err(crate::llm::agent::AgentError::Cancelled) => {
+            eprintln!("Cancelled. Files already changed stay as they are.");
+            return Ok(130);
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let verification = response
+        .verification
+        .clone()
+        .unwrap_or_else(|| crate::verification::Report::not_run("verification is off").into());
+
+    // On stderr, so --format json output stays clean.
+    if let Some(task) = response.task.as_ref().filter(|task| task.files > 0) {
+        let id = crate::git::report::short_id(&task.checkpoint);
+        eprintln!(
+            "↩️  Checkpoint {id}: {} file(s) changed. `crustly git undo {id}` takes them back.",
+            task.files
+        );
+        if config.git.commit.mode == crate::config::CommitMode::Auto {
+            let said = agent_service
+                .after_task(session.id, agent_service.verdict().await)
+                .await;
+            said.iter().for_each(|text| eprintln!("{text}"));
+        }
+    }
 
     // A one-shot run is a whole session: extract at its end, in the foreground,
     // so the saves are made before the process exits (§12.1, session end).
-    if let Some(store) = &memory {
+    if let Some(store) = memory.as_ref().filter(|_| !verification.cancelled) {
         let project =
             crate::memory::project::identify(&std::env::current_dir().unwrap_or_default());
         if let Err(err) = store.extract(session.id, &project, true, false).await {
@@ -2542,6 +2651,7 @@ async fn cmd_run(
                     "tool_count": c.tool_count,
                     "tool_profile": if c.core_tools_only { "core" } else { "full" },
                 })),
+                "verification": verification,
             });
             println!("{}", serde_json::to_string_pretty(&output)?);
         }
@@ -2561,10 +2671,13 @@ async fn cmd_run(
     }
 
     if auto_approve {
-        println!("\n⚠️  Auto-approve mode was enabled");
+        eprintln!("\n⚠️  Auto-approve mode was enabled");
     }
 
-    Ok(())
+    if verification.cancelled {
+        return Ok(130);
+    }
+    Ok(verification.verdict.exit_code())
 }
 
 /// Keyring management commands
@@ -3330,7 +3443,8 @@ async fn cmd_autoplan(
     config: &crate::config::Config,
     goal: String,
     max_iterations: u32,
-) -> Result<()> {
+    trust_verification: bool,
+) -> Result<u8> {
     use crate::plan::PlanModeState;
 
     println!("🤖 Crustly AutoPlan — FullAuto mode");
@@ -3348,7 +3462,7 @@ async fn cmd_autoplan(
     // TODO: wire into AgentService once that layer supports session injection.
     // For now, fall back to the existing `run` path with auto-approve.
     let _ = state; // suppress unused warning until wired
-    cmd_run(config, goal, true, OutputFormat::Text).await
+    cmd_run(config, goal, true, OutputFormat::Text, trust_verification).await
 }
 
 /// Log management commands

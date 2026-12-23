@@ -164,7 +164,8 @@ pub enum Gate {
 }
 
 /// Called for a tool that needs approval and that `[security]` did not deny.
-/// `trusted`: `allow_bash` vouches for this exact command.
+/// `trusted`: `allow_bash` vouches for this exact command, or it is a git
+/// command that only reads.
 pub fn gate(auth: &ExecutionAuthorization, op: Operation, trusted: bool) -> Gate {
     use {ExecutionAuthorization::*, Operation::*};
     let run = match auth {
@@ -195,8 +196,9 @@ pub enum Approving {
 
 /// Which calls of an approved plan or proposal would run in `mode` and which
 /// would ask, in a sentence for the user. It is made of the answers of
-/// [`gate`], so it cannot say anything else. `trusts_some`: `allow_bash` is
-/// not empty.
+/// [`gate`], so it cannot say anything else, but for git: `service::git_gate`
+/// confirms a loss whatever `gate` says. `trusts_some`: `allow_bash` is not
+/// empty.
 pub fn what_asks(approving: Approving, mode: &PlanExecMode, trusts_some: bool) -> String {
     let scope = Arc::new(EditScope {
         files: BTreeMap::new(),
@@ -236,14 +238,38 @@ pub fn what_asks(approving: Approving, mode: &PlanExecMode, trusts_some: bool) -
     };
     let sentence = match (run.is_empty(), ask.is_empty()) {
         (true, _) => "Once approved, every edit and command asks.".to_string(),
-        (_, true) => "Once approved, nothing asks: every edit and command runs.".to_string(),
+        (_, true) => "Once approved, every edit and command runs.".to_string(),
         _ => format!(
             "Once approved, runs without asking: {}. Asks: {}.",
             list(run),
             list(ask)
         ),
     };
-    format!("{sentence}{spared}{unless}")
+    let git = "Destructive git always asks.";
+    format!("{sentence}{spared}{unless} {git}")
+}
+
+/// Who vouches for a check of the project (docs/verification-engine.md §7.1).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CheckTrust {
+    /// The user trusted these exact commands in this project.
+    pub stored: bool,
+    /// The user allowed them for this request, or with
+    /// `--trust-verification`.
+    pub this_run: bool,
+    /// The user's own `allow_bash` covers them.
+    pub allow_bash: bool,
+}
+
+/// Whether Crustly may run a check that `[security]` did not deny. The Auto
+/// Mode, `--auto-approve` and what the request was started for have no say:
+/// approving a change is not trusting a command (VER-34).
+pub fn gate_check(trust: CheckTrust) -> Gate {
+    if trust.stored || trust.this_run || trust.allow_bash {
+        Gate::Run
+    } else {
+        Gate::Ask
+    }
 }
 
 /// What a call of `tool` with `input` does. `created` holds the files this
@@ -351,7 +377,7 @@ const KEYWORDS: &[&str] = &[
 ];
 
 /// Whether `command` is recognised as deleting, renaming or emptying files,
-/// or as discarding work in Git. Best effort: a script or a test can still do
+/// or as a git operation that always asks (`git::policy`). Best effort: a script or a test can still do
 /// so, which is why other commands keep their own rules.
 pub fn is_destructive_command(command: &str) -> bool {
     scan(command, 0)
@@ -497,70 +523,7 @@ fn destroys(words: &[String], depth: usize) -> bool {
             .position(|a| matches!(a.as_str(), "-x" | "-X" | "--exec" | "--exec-batch"))
             .is_some_and(|i| any_suffix(i + 1)),
         "rsync" => args.iter().any(|a| a.starts_with("--del")),
-        "git" => git_destroys(args),
-        _ => false,
-    }
-}
-
-fn git_destroys(args: &[String]) -> bool {
-    // Global options before the subcommand.
-    let mut i = 0;
-    while let Some(arg) = args.get(i) {
-        if !arg.starts_with('-') {
-            break;
-        }
-        let takes_value = matches!(
-            arg.as_str(),
-            "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace" | "--exec-path"
-        );
-        i += if takes_value { 2 } else { 1 };
-    }
-    let Some(subcommand) = args.get(i) else {
-        return false;
-    };
-    let args = &args[i + 1..];
-    let long = |flag: &str| {
-        args.iter()
-            .any(|a| a == flag || a.starts_with(&format!("{flag}=")))
-    };
-    // `-f`, also inside a group such as `-fd`.
-    let short = |flag: char| {
-        args.iter()
-            .any(|a| a.starts_with('-') && !a.starts_with("--") && a.contains(flag))
-    };
-    match subcommand.as_str() {
-        "reset" => long("--hard"),
-        "clean" => !(short('n') || long("--dry-run")),
-        "checkout" => {
-            // With a path or `--force` it discards local changes, and only
-            // Git can tell a path from a branch: `git checkout notes`.
-            let operand = args.iter().any(|a| !a.starts_with('-'));
-            let creates = short('b') || short('B') || long("--orphan");
-            args.iter().any(|a| a == "--" || a == ".")
-                || short('f')
-                || long("--force")
-                || long("--pathspec-from-file")
-                || (operand && !creates)
-        }
-        "switch" => short('f') || long("--force") || long("--discard-changes"),
-        // Unstaging alone changes no file.
-        "restore" => !(short('S') || long("--staged")) || short('W') || long("--worktree"),
-        "push" => {
-            short('f')
-                || short('d')
-                || long("--force")
-                || long("--force-with-lease")
-                || long("--delete")
-                || long("--mirror")
-                || long("--prune")
-                || args
-                    .iter()
-                    .any(|a| a.starts_with('+') || a.starts_with(':'))
-        }
-        "rm" | "mv" => true,
-        "branch" => short('D') || (long("--delete") && long("--force")),
-        "stash" => args.iter().any(|a| a == "drop" || a == "clear"),
-        "worktree" => args.iter().any(|a| a == "remove"),
+        "git" => crate::llm::tools::git_adapter::is_destructive(args),
         _ => false,
     }
 }

@@ -279,15 +279,22 @@ default_model = "qwen2.5-coder-7b-instruct"
 # max_wall_time_secs = 0      # 0 = no limit (try 600 for slow local models)
 # max_request_tokens = 0      # input + output tokens per request; 0 = no limit
 #
-# After editing files the agent must run a check command and see it pass
-# before answering (at most two reminders per request). The command goes
-# through the normal approval prompt.
+# After a request changed files, Crustly runs the project's checks itself and
+# gives a verdict. The checks are in the project's .crustly/verification.toml
+# (/verify init proposes one); each command needs your trust once. See
+# docs/guides/VERIFICATION_GUIDE.md. A repository's own configuration can only
+# lower the max_* values.
 #
 # [verification]
 # enabled = true
-# command = "cargo check"     # default: inferred - cargo check (Cargo.toml),
-#                             # go build ./... (go.mod), npx tsc --noEmit
-#                             # (tsconfig.json); otherwise no check
+# command = "cargo check"     # one check, in place of the project's
+# auto_correct = false        # have the model correct what the checks report
+# max_corrections = 3         # 0-10, per request
+# max_total_secs = 1800       # all checks of one request
+# max_feedback_tokens = 2000  # also at most 1/8 of the context window
+# plan_tasks = "fast"         # after each plan task: "off", "fast" or "full"
+# baseline = "cached"         # "eager": run the checks before the first edit
+#                             # too, to know what failed already
 #
 # [memory]
 # project_notes = true        # add AGENTS.md, CLAUDE.md, CRUSTLY.md and
@@ -399,6 +406,34 @@ default_model = "qwen2.5-coder-7b-instruct"
 # base_max_tokens = 2048
 # include_tests = false
 # max_file_bytes = "1MB"      # larger files are not parsed
+
+# ========================================
+# Git: checkpoints, undo, commits
+# ========================================
+# See docs/guides/GIT_GUIDE.md. A repository's own configuration cannot turn
+# checkpoints off, raise `mode` or allow forced pushes.
+#
+# [git]
+# enabled = true
+#
+# [git.checkpoint]
+# enabled = true
+# max_count = 50              # per working tree
+# max_age_days = 14
+# max_untracked_file = "10MB" # larger untracked files are not in a checkpoint
+# max_total = "200MB"
+#
+# [git.commit]
+# mode = "offer"              # manual: say nothing after a task
+#                             # offer: one line that names /git commit
+#                             # auto: commit when the project's checks passed on
+#                             # the files as they are; otherwise offer
+# include_body = true
+# extra_types = []            # commit types besides feat, fix, ...
+# hook_timeout = "5m"
+#
+# [git.safety]
+# forced_push = "block"       # "ask": confirm each one
 
 # ========================================
 # Tips for Using Local LLMs

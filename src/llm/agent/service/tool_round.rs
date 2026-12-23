@@ -4,16 +4,19 @@
 //! Each call goes: exposed by the tool profile? -> arguments plausible for
 //! the schema? -> (read-only calls: cached result, else run concurrently) or
 //! (others, one at a time: plan-evidence gate -> `[security]` policy ->
-//! authorization, see `authorization` -> the user, if it asks -> run). Every
+//! authorization, see `authorization`, and what git loses, see `git_gate` ->
+//! the user, if it asks -> run). Every
 //! call produces exactly one `ToolResult` block, so the reply's tool uses
 //! stay paired with results whatever happens, and one [`ToolCallRecord`] for
 //! the middleware and the tool log.
 
 use super::events::{CallReport, Listeners, RunningCall};
+use super::git_gate::{writes, Answer as Permission, ApprovalRequest};
 use super::{
-    has_mutating_capability, is_parallelizable, plan_completion_rejection, AgentService,
-    RequestOptions, RequestTools, Requester, ToolApprovalInfo, ToolStatus,
+    has_mutating_capability, is_parallelizable, plan_completion_rejection, AgentEvent,
+    AgentService, RequestOptions, RequestTools, ToolStatus,
 };
+use crate::git::policy::GitClass;
 use crate::llm::agent::authorization::{
     classify, edited_path, gate, ExecutionAuthorization, Gate, Operation, RunAuthority,
 };
@@ -21,6 +24,7 @@ use crate::llm::agent::middleware::ToolCallRecord;
 use crate::llm::agent::tool_profile::ToolSelection;
 use crate::llm::provider::ContentBlock;
 use crate::llm::tools::cache::CacheKey;
+use crate::llm::tools::git_adapter;
 use crate::llm::tools::schema_check::{check_arguments, describe_arguments};
 use crate::llm::tools::{ToolCapability, ToolError, ToolExecutionContext, ToolResult};
 use futures::future::join_all;
@@ -356,6 +360,18 @@ impl AgentService {
                 continue;
             }
 
+            let git = git_adapter::inspect(&name, &input, root);
+            if options.read_only {
+                if let Some(operation) = git.as_ref().filter(|c| c.class > GitClass::Read) {
+                    let message = format!(
+                        "Refused: {} changes the repository, and this mode only reads.",
+                        operation.display()
+                    );
+                    out.push(call, denied(tool_id, name, input, message));
+                    continue;
+                }
+            }
+
             // `requires_approval` is a static property of the tool (bash
             // always returns true); what the request was started for, the
             // Auto Mode and the policy's allowlist decide whether this call
@@ -375,7 +391,10 @@ impl AgentService {
                     let created = self.created_files.lock().unwrap_or_else(|e| e.into_inner());
                     classify(&name, &input, &options.authority, root, &created)
                 };
-                let trusted = self.tool_registry.is_trusted(&name, &input);
+                // Git operations are judged by what they do
+                // (docs/git-checkpoints.md §8.1).
+                let trusted = self.tool_registry.is_trusted(&name, &input)
+                    || git.as_ref().is_some_and(|call| call.only_reads);
                 decision = gate(&authorization, operation, trusted);
                 tracing::info!(
                     "Authorization: {} - {} is {:?}: {:?}",
@@ -398,76 +417,77 @@ impl AgentService {
                     }
                 }
             }
-            if decision == Gate::Ask {
-                let outside_proposal = matches!(options.authority, RunAuthority::Proposal(_))
-                    .then(|| outside_proposal(operation).to_string());
-                let Some(approval_callback) = &self.approval_callback else {
-                    tracing::warn!(
-                        "Tool '{}' requires approval but no approval callback configured",
-                        name
-                    );
-                    let message = match outside_proposal {
-                        Some(why) => format!("Refused: {why}, and nobody can be asked."),
-                        None => "Tool requires approval but no approval mechanism configured"
-                            .to_string(),
-                    };
+            let request = ApprovalRequest {
+                tool: tool.as_ref(),
+                name: &name,
+                input: &input,
+                session: tool_context.session_id,
+                outside_proposal: matches!(options.authority, RunAuthority::Proposal(_))
+                    .then(|| outside_proposal(operation).to_string()),
+                cancel: &options.cancel,
+            };
+            let mut tips = Default::default();
+            let mut loss_accepted = false;
+            let answer = match &git {
+                Some(operation) if operation.class >= GitClass::Destructive => {
+                    let (answer, commits) = self
+                        .confirm_git(operation, decision, &request, root, options.background)
+                        .await;
+                    tips = commits;
+                    loss_accepted = matches!(answer, Permission::Yes);
+                    answer
+                }
+                _ if decision == Gate::Ask => {
+                    let writes = writes(&name, &input, root, git.as_ref(), Default::default());
+                    let warning = self.not_kept_warning(writes.as_ref()).await;
+                    self.ask(&request, warning).await
+                }
+                _ => Permission::NotAsked,
+            };
+            // Permitted: before it runs, keep what it may overwrite.
+            let mut recording = None;
+            let answer = match answer {
+                Permission::NotAsked | Permission::Yes if !options.read_only => {
+                    let writes = writes(&name, &input, root, git.as_ref(), tips);
+                    match self.keep_state(writes, &request, options).await {
+                        Ok(started) => {
+                            recording = started;
+                            answer
+                        }
+                        Err(other) => other,
+                    }
+                }
+                other => other,
+            };
+            match answer {
+                Permission::NotAsked => {}
+                Permission::Yes => {
+                    tracing::info!("User approved tool '{}'", name);
+                    // The user approved this execution.
+                    run_context.auto_approve = true;
+                    call.restart_clock();
+                }
+                Permission::No(message) => {
                     out.push(call, denied(tool_id, name, input, message));
                     continue;
-                };
+                }
+                Permission::Failed(message) => {
+                    out.push(call, refused(tool_id, name, input, message));
+                    continue;
+                }
+                Permission::Cancelled => {
+                    // The remaining ones are answered the same way, so each
+                    // tool use still has its result.
+                    out.push(call, cancelled(tool_id, name, input));
+                    continue;
+                }
+            }
 
-                let preview = tool.approval_preview(&input).await;
-                let info = ToolApprovalInfo {
-                    requester: Requester {
-                        session_id: tool_context.session_id,
-                        agent: None,
-                    },
-                    tool_name: name.clone(),
-                    tool_description: tool.description().to_string(),
-                    tool_input: input.clone(),
-                    capabilities: tool
-                        .capabilities()
-                        .iter()
-                        .map(|c| format!("{:?}", c))
-                        .collect(),
-                    preview,
-                    outside_proposal,
-                };
-                // Log the inputs: for `bash` the command decides whether the
-                // allowlist trusts it, and without it a prompt here is
-                // impossible to explain.
-                tracing::info!(
-                    "Requesting user approval for tool '{}' with input {}",
-                    name,
-                    crate::llm::tools::registry::preview_input(&input)
-                );
-                let answer = tokio::select! {
-                    answer = approval_callback(info) => answer,
-                    _ = options.cancel.cancelled() => {
-                        // The remaining ones are answered the same way, so
-                        // each tool use still has its result.
-                        out.push(call, cancelled(tool_id, name, input));
-                        continue;
-                    }
-                };
-                match answer {
-                    Ok(true) => {
-                        tracing::info!("User approved tool '{}'", name);
-                        // The user approved this execution.
-                        run_context.auto_approve = true;
-                        call.restart_clock();
-                    }
-                    Ok(false) => {
-                        tracing::warn!("User denied approval for tool '{}'", name);
-                        let message = "User denied permission to execute this tool".to_string();
-                        out.push(call, denied(tool_id, name, input, message));
-                        continue;
-                    }
-                    Err(e) => {
-                        tracing::error!("Approval callback error: {}", e);
-                        let message = format!("Approval request failed: {e}");
-                        out.push(call, refused(tool_id, name, input, message));
-                        continue;
-                    }
+            // A command the user accepted the loss of runs the real git; any
+            // other finds our own first (GIT-71).
+            if let Some(service) = self.git.as_ref().filter(|_| !loss_accepted) {
+                if matches!(name.as_str(), "bash" | "powershell" | "execute_code") {
+                    run_context.env_vars.extend(service.process_env());
                 }
             }
 
@@ -496,11 +516,42 @@ impl AgentService {
                     *mutating_evidence = 0;
                 }
             }
+            let running = outcome.as_ref().ok().and_then(|result| {
+                result.metadata.get("background")?;
+                crate::process::ended(result.metadata.get("pid")?.parse().ok()?)
+            });
+            let notes = match (recording, running) {
+                (Some(recording), Some(ended)) => {
+                    recording.finish_after(ended);
+                    vec![
+                        "This command goes on in the background. What it changes in the first \
+                          minute, while Crustly runs, is recorded; `/git undo` does not know what \
+                          it changes later."
+                            .to_string(),
+                    ]
+                }
+                (Some(recording), None) => recording.finish().await,
+                (None, _) => Vec::new(),
+            };
             let mut answer = completed(tool_id, name, input, outcome, Some(&schema));
             if !answer.record.success && options.cancel.is_cancelled() {
                 answer.report = CallReport::new(ToolStatus::Cancelled);
             }
+            for note in &notes {
+                tracing::warn!("{note}");
+                if let ContentBlock::ToolResult { content, .. } = &mut answer.block {
+                    content.push_str(&format!("\n\n[Crustly] {note} Tell the user."));
+                }
+                if let Some(git) = &self.git {
+                    git.notify(format!("⚠️ {note}"));
+                }
+            }
             out.push(call, answer);
+            if let Some(events) = &options.events {
+                for note in notes {
+                    let _ = events.send(AgentEvent::Text(format!("\n\n! {note}\n\n")));
+                }
+            }
         }
 
         // A mutating tool (write_file, edit_file, bash, …) may have changed

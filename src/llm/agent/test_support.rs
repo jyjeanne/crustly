@@ -2,6 +2,7 @@
 
 use super::proposal::{ApprovedProposal, ValidatedProposal};
 use super::proposal::{CheckedDraft, FileDraft, Origin, ProposalDraft, StepDraft, Validation};
+use super::service::gate::{TrustAnswer, TrustCallback};
 use super::service::{ApprovalCallback, ToolApprovalInfo};
 use crate::db::Database;
 use crate::llm::provider::{
@@ -280,6 +281,41 @@ pub fn user(answer: bool) -> (ApprovalCallback, Asked) {
             .unwrap()
             .push(format!("{}: {what}", info.tool_name));
         Box::pin(async move { Ok(answer) })
+    });
+    (callback, asked)
+}
+
+/// Give the project at `root` one check, a shell script named `check`.
+pub fn script_check(root: &Path, script: &str) {
+    let script = toml::Value::String(script.to_string());
+    let text = format!(
+        "version = 1\n[[check]]\nid = \"check\"\nkind = \"lint\"\nauto = true\n\
+         run = [\"sh\", \"-c\", {script}]\n"
+    );
+    std::fs::create_dir_all(root.join(".crustly")).unwrap();
+    std::fs::write(root.join(".crustly/verification.toml"), text).unwrap();
+}
+
+/// Verification with one check, `command`, and correction as asked.
+pub fn checking(command: &str, auto_correct: bool) -> crate::config::VerificationConfig {
+    crate::config::VerificationConfig {
+        command: Some(command.to_string()),
+        auto_correct,
+        ..Default::default()
+    }
+}
+
+/// What was asked about: the commands of each prompt.
+pub type Questions = Arc<Mutex<Vec<Vec<String>>>>;
+
+/// A user who answers `answer` when asked whether to trust checks.
+pub fn trusting(answer: TrustAnswer) -> (TrustCallback, Questions) {
+    let asked = Questions::default();
+    let log = asked.clone();
+    let callback: TrustCallback = Arc::new(move |request| {
+        let commands = request.checks.iter().map(|c| c.command()).collect();
+        log.lock().unwrap().push(commands);
+        Box::pin(async move { answer })
     });
     (callback, asked)
 }

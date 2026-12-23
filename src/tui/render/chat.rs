@@ -171,7 +171,9 @@ pub(super) fn render_chat(f: &mut Frame, app: &App, area: Rect) {
     let t = &app.theme;
     let live = app.live_reply.as_ref().filter(|reply| !reply.is_blank());
     let plan = pending_plan(app);
-    if app.messages.is_empty() && !app.is_processing && live.is_none() && plan.is_none() {
+    let checks = app.verify_progress();
+    let nothing = live.is_none() && plan.is_none() && checks.is_empty();
+    if app.messages.is_empty() && !app.is_processing && nothing {
         render_welcome(f, app, area);
         return;
     }
@@ -198,6 +200,10 @@ pub(super) fn render_chat(f: &mut Frame, app: &App, area: Rect) {
     if let Some(lines) = plan {
         let rendered = Rendered::new(lines, 0, width, t.fg(t.warning));
         entries.push((Uuid::nil(), rendered));
+    }
+    if !checks.is_empty() {
+        let rendered = Rendered::new(checks, 0, width, t.fg(t.accent_soft));
+        entries.push((Uuid::max(), rendered));
     }
 
     let view = ChatView::new(entries, area.height as usize, app.scroll);

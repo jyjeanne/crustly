@@ -17,6 +17,10 @@ use tree_sitter::{Node, ParseOptions, Parser};
 /// A safety net; the file size limit is what normally excludes a file.
 const PARSE_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// A file up to this size, in bytes, has no time limit: it cannot take long,
+/// unless the machine is busy, and must not be left out for that.
+const SMALL_FILE: usize = 8 * 1024;
+
 pub fn extract(path: &str, language: Language, text: &str) -> Result<FileSymbols, ExtractError> {
     let grammar = match language {
         Language::Rust => tree_sitter_rust::LANGUAGE,
@@ -32,9 +36,10 @@ pub fn extract(path: &str, language: Language, text: &str) -> Result<FileSymbols
     parser
         .set_language(&grammar.into())
         .map_err(|_| ExtractError::Failed)?;
-    let deadline = Instant::now() + PARSE_TIMEOUT;
+    let deadline = (text.len() > SMALL_FILE).then(|| Instant::now() + PARSE_TIMEOUT);
+    let late = || deadline.is_some_and(|deadline| Instant::now() > deadline);
     let mut check = |_: &tree_sitter::ParseState| {
-        if Instant::now() > deadline {
+        if late() {
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())
@@ -68,7 +73,7 @@ pub fn extract(path: &str, language: Language, text: &str) -> Result<FileSymbols
         },
     )];
     while let Some((node, scope)) = stack.pop() {
-        if Instant::now() > deadline {
+        if late() {
             return Err(ExtractError::Timeout);
         }
         let Some(inner) = walk.visit(node, &scope) else {

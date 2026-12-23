@@ -651,6 +651,8 @@ A resumed step may find its change half applied. The editor's message for that s
 
 ## 9. Verification and report
 
+> Since the verification engine ([specification](verification-engine.md), ADR 0011), the checks are the project's, each needs the user's trust instead of a `bash` approval, and the engine replaces `Verification::detect_command`.
+
 The command is `[verification] command`, or the one inferred today (`cargo check`, `go build ./...`, `npx tsc --noEmit`). **Crustly runs it itself** after the last step, through the `bash` tool and its normal approval. It does not rely on the editor to say it passed. The per-run reminder middleware is off for the editor, to avoid running checks twice.
 
 Acceptance criteria are shown as an unticked checklist. Crustly never marks one as met.

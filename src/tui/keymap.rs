@@ -16,6 +16,8 @@ pub enum Group {
     List,
     Sessions,
     Review,
+    Git,
+    Checks,
     Memories,
     Models,
     Init,
@@ -23,13 +25,15 @@ pub enum Group {
 }
 
 impl Group {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Global,
         Self::Chat,
         Self::Permission,
         Self::List,
         Self::Sessions,
         Self::Review,
+        Self::Git,
+        Self::Checks,
         Self::Memories,
         Self::Models,
         Self::Init,
@@ -44,6 +48,8 @@ impl Group {
             Self::List => "Lists",
             Self::Sessions => "Sessions",
             Self::Review => "Review",
+            Self::Git => "/git",
+            Self::Checks => "/verify",
             Self::Memories => "Memories",
             Self::Models => "Models",
             Self::Init => "/init",
@@ -56,6 +62,8 @@ impl Group {
         match mode {
             AppMode::Sessions => Some(Self::Sessions),
             AppMode::Plan | AppMode::Proposal => Some(Self::Review),
+            AppMode::GitReview => Some(Self::Git),
+            AppMode::Verify => Some(Self::Checks),
             AppMode::Memory => Some(Self::Memories),
             AppMode::ModelDownload | AppMode::ProviderSwitch | AppMode::LlamaCppModelPicker => {
                 Some(Self::Models)
@@ -132,7 +140,7 @@ keys! {
     PULL = key(Chat, "Ctrl+D", "download", "Download a model");
     GGUF = key(Chat, "Ctrl+G", ".gguf", "Local .gguf models");
     CLEAR = key(Chat, "Ctrl+K", "clear", "Twice: clear the session");
-    INTERRUPT = key(Chat, "Esc", "interrupt", "Stop the answer, or clear");
+    INTERRUPT = key(Chat, "Esc", "interrupt", "Stop the answer, clear");
 
     ALLOW = key(Permission, "y, a", "allow", "Allow once");
     DENY = key(Permission, "n, d, Esc", "deny", "Deny");
@@ -156,6 +164,17 @@ keys! {
     // Without the Kitty protocol Ctrl+I arrives as Tab.
     CHANGE = key(Review, "e, Ctrl+I, Tab", "change", "Ask for changes");
     GO_ON = key(Review, "g", "go on", "Go on with changed files");
+
+    SELECT_FILE = key(Git, "Space", "select", "Select a file or not");
+    SHOW_DIFF = key(Git, "d", "diff", "Show the diff");
+    EDIT_MESSAGE = key(Git, "e", "edit", "Edit the commit message");
+    OTHER_MESSAGE = key(Git, "r", "another", "Another message");
+    CONFIRM_COMMIT = key(Git, "y", "commit", "Commit a breaking change");
+    UNDO_PART = key(Git, "p", "in part", "Undo the selected files only");
+
+    RUN_ONCE = key(Checks, "y", "once", "Run once, or write the file");
+    TRUST = key(Checks, "t", "trust", "Trust in this project");
+    NOT_NOW = key(Checks, "n", "no", "Not now");
 
     ACCEPT = key(Memories, "a", "approve", "Approve");
     REFUSE = key(Memories, "r", "reject", "Reject");
@@ -260,6 +279,8 @@ pub enum Action {
     Sessions,
     Plan,
     Architect,
+    Git,
+    Verify,
     Init,
     Map,
     Model,
@@ -316,6 +337,18 @@ pub const COMMANDS: &[Command] = &[
         "[request]",
         "Design a change, then apply it",
         Action::Architect,
+    ),
+    command(
+        "/git",
+        "[command]",
+        "See, undo or commit Crustly's work",
+        Action::Git,
+    ),
+    command(
+        "/verify",
+        "[command]",
+        "Run, fix or trust the checks",
+        Action::Verify,
     ),
     command(
         "/init",

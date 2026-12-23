@@ -395,12 +395,14 @@ pub struct App {
 | `Splash` | Startup screen | Wait 3s or press any key |
 | `Chat` | Main conversation | Send messages, use tools |
 | `Plan` | Plan review (read-only) | Approve/Reject/Revise plans |
+| `GitReview` | Review of `/git undo`, `commit` or `revert` | Select files, confirm |
+| `Verify` | A question about the project's checks | Run once, trust, decline |
 | `Sessions` | Session management | Switch/Create sessions |
 | `FilePicker` | File selection | Browse and select files |
 | `Help` | Help screen | View keyboard shortcuts |
 | `Settings` | Configuration | Modify settings |
 
-Permission requests are not a mode: they wait in a queue (`tui/approvals.rs`) whose first one is shown over any screen (ADR 0011).
+Permission requests are not a mode: they wait in a queue (`tui/approvals.rs`) whose first one is shown over any screen (ADR 0013).
 
 **Keyboard Shortcuts** (the whole table is `tui/keymap.rs`, from which the help and the status bar are made):
 

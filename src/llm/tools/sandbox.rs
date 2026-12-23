@@ -277,6 +277,12 @@ impl PermissionPolicy for BashCommandAllowlist {
         }
 
         let program = cmd.split_whitespace().next().unwrap_or("");
+        // Trusting `git` trusts what reads: the list says which programs may
+        // run, not that the user accepts to lose or publish work.
+        let git = crate::llm::tools::git_adapter::inspect(tool_name, inputs, Path::new("."));
+        if git.is_some_and(|call| call.class > crate::git::policy::GitClass::Read) {
+            return PolicyDecision::Allow;
+        }
         if self.allowed_programs.iter().any(|p| p == program) {
             // Vouched for: the program is on the user's allowlist and the
             // command carries no active shell operator, so it cannot smuggle in
@@ -431,6 +437,43 @@ pub fn check_path(raw: &str, root: &Path) -> Result<(), String> {
             Ok(())
         }
     }
+}
+
+/// [`check_path`] for a tool that writes: what is inside a git directory is
+/// refused too. A hook or a setting written there would run with the user's
+/// next git command.
+pub fn check_edit_path(raw: &str, root: &Path) -> Result<(), String> {
+    check_path(raw, root)?;
+    let path = resolve_in(raw, root);
+    let named = |path: &Path| {
+        path.components().any(|part| {
+            let name = part.as_os_str().to_string_lossy();
+            // Windows drops trailing dots and spaces, and has short names.
+            let name = name.trim_end_matches(['.', ' ']);
+            name.eq_ignore_ascii_case(".git") || name.eq_ignore_ascii_case("git~1")
+        })
+    };
+    // A linked worktree's, or a separate git directory, has any name.
+    let is_git_dir = |dir: &Path| {
+        dir.join("HEAD").is_file()
+            && (dir.join("commondir").is_file()
+                || (dir.join("objects").is_dir() && dir.join("refs").is_dir()))
+    };
+    let root = resolve_in(".", root);
+    let inside = path.strip_prefix(&root).unwrap_or(&path);
+    // Only up to the top of the working tree: a bare repository may hold its
+    // worktrees.
+    let mut within_git_dir = false;
+    for dir in path.ancestors().skip(1).filter(|d| d.starts_with(&root)) {
+        if dir.join(".git").exists() {
+            break;
+        }
+        within_git_dir |= is_git_dir(dir);
+    }
+    if named(inside) || named(Path::new(raw)) || within_git_dir {
+        return Err(format!("path '{raw}' is inside a git directory"));
+    }
+    Ok(())
 }
 
 /// The absolute path `raw` names under `root`, with symlinks resolved in the
@@ -788,13 +831,13 @@ mod tests {
             allowed_programs: vec!["git".to_string(), "rg".to_string()],
         };
         for cmd in [
-            "git commit -m \"fix; bug\"",
+            "git log --grep \"fix; bug\"",
             "rg \"TODO|FIXME\" src/",
             "git log --grep=\"a>b\"",
-            "git commit -m 'all of ; | & > < are literal here'",
+            "git log --grep 'all of ; | & > < are literal here'",
             // single quotes make even substitution literal
-            "git commit -m 'price is $(high)'",
-            "git commit -m fix\\;bug",
+            "git log --grep 'price is $(high)'",
+            "git log --grep fix\\;bug",
         ] {
             assert_eq!(
                 rule.evaluate("bash", &serde_json::json!({ "command": cmd })),
@@ -803,6 +846,69 @@ mod tests {
                 cmd
             );
         }
+    }
+
+    /// P1: a trusted `git` is trusted to read.
+    #[test]
+    fn bash_allowlist_does_not_vouch_for_git_writes() {
+        let rule = BashCommandAllowlist {
+            allowed_programs: vec!["git".to_string(), "env".to_string()],
+        };
+        for cmd in [
+            "git reset --hard",
+            "git push --force",
+            "git clean -fdx",
+            "git stash drop",
+            "git commit -m x",
+            "env git stash drop",
+        ] {
+            assert_eq!(
+                rule.evaluate("bash", &serde_json::json!({ "command": cmd })),
+                PolicyDecision::Allow,
+                "{cmd}"
+            );
+        }
+    }
+
+    /// AT-3.
+    #[test]
+    fn edits_stay_out_of_git_directories() {
+        let (_tmp, root) = make_root();
+        for dir in [".git/hooks", "linked", "bare/objects", "bare/refs", "src"] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        std::fs::write(root.join("linked/HEAD"), "").unwrap();
+        std::fs::write(root.join("linked/commondir"), "").unwrap();
+        std::fs::write(root.join("bare/HEAD"), "").unwrap();
+        for path in [
+            ".git/hooks/pre-commit",
+            ".git",
+            "sub/.git/config",
+            ".GIT/config",
+            "src/../.git/config",
+            "linked/hooks/x",
+            "bare/hooks/x",
+        ] {
+            assert!(check_edit_path(path, &root).is_err(), "{path}");
+            let absolute = root.join(path);
+            assert!(check_edit_path(absolute.to_str().unwrap(), &root).is_err());
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join(".git"), root.join("src/link")).unwrap();
+            assert!(check_edit_path("src/link/hooks/x", &root).is_err());
+        }
+        for path in [".gitignore", ".github/x.yml", "src/git/mod.rs", "new/a"] {
+            assert_eq!(check_edit_path(path, &root), Ok(()), "{path}");
+        }
+        // A worktree inside a bare repository.
+        let worktree = root.join("bare/main");
+        std::fs::create_dir_all(&worktree).unwrap();
+        std::fs::write(worktree.join(".git"), "gitdir: ../worktrees/main").unwrap();
+        assert_eq!(check_edit_path("src/a.rs", &worktree), Ok(()));
+        assert_eq!(check_edit_path("bare/main/src/a.rs", &root), Ok(()));
+        assert!(check_edit_path("bare/main/.git", &root).is_err());
+        assert!(check_edit_path("hooks/x", &root.join("bare")).is_err());
     }
 
     /// The default policy has no opinion, so it must never confer trust - if it

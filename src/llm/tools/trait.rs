@@ -60,6 +60,8 @@ pub struct SubAgentReport {
     pub tools_used: Option<String>,
     /// What it cost, once completed.
     pub usage: Option<SubAgentUsage>,
+    /// What Crustly's checks of its changes found. The parent's own count.
+    pub verification: Option<Box<crate::verification::Report>>,
 }
 
 /// The model behind a sub-agent's answer and what it cost.

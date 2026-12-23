@@ -116,6 +116,8 @@ fn render_screen(f: &mut Frame, app: &App, area: Rect) {
         AppMode::Chat => {}
         AppMode::Plan => plan::render_plan(f, app, area),
         AppMode::Proposal => super::architect::render_proposal(f, app, area),
+        AppMode::GitReview => super::git::render_git(f, app, area),
+        AppMode::Verify => super::verify::render(f, app, area),
         AppMode::Sessions => sessions::render_sessions(f, app, area),
         AppMode::Help => help::render_help(f, app, area),
         AppMode::Settings => settings::render_settings(f, app, area),

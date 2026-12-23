@@ -7,6 +7,7 @@ pub(crate) mod approvals;
 pub mod architect;
 pub mod error;
 pub mod events;
+pub mod git;
 pub mod llama_cpp_download;
 pub mod ollama_download;
 pub mod project;
@@ -14,6 +15,7 @@ pub mod prompt_analyzer;
 pub mod render;
 pub mod runner;
 pub mod transcript;
+pub mod verify;
 
 // Enhanced rendering modules
 pub mod highlight;

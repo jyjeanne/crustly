@@ -1,4 +1,4 @@
-# ADR 0011: Approval requests are a queue shown over any screen, not a mode
+# ADR 0013: Approval requests are a queue shown over any screen, not a mode
 
 - **Status:** Accepted
 - **Date:** 2026-12-23

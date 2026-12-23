@@ -182,6 +182,13 @@ run without asking until the plan ends; anything else asks. If the review says
 
 ---
 
+Git commands that can lose work (`git reset`, `git clean`, `git push`, ...) ask
+on their own, in every mode. Approving a plan that names one is not enough. See
+the [git guide](guides/GIT_GUIDE.md).
+
+A plan has one checkpoint, taken before its first change: `/git undo` takes the
+whole plan back.
+
 ## What Happens When You Approve
 
 When you press **y**:

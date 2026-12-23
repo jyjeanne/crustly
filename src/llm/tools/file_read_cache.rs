@@ -93,6 +93,12 @@ impl FileReadCache {
 
     /// Every path seen, and whether this session edited it. The repo map
     /// ranks around them.
+    /// Forget files that something else than the agent changed.
+    pub fn forget(&self, paths: &[PathBuf]) {
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        entries.retain(|path, _| !paths.contains(path));
+    }
+
     pub fn paths(&self) -> Vec<(PathBuf, bool)> {
         let edited = self.edited.lock().unwrap_or_else(|e| e.into_inner());
         let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());

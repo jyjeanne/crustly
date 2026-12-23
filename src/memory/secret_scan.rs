@@ -8,7 +8,25 @@
 use regex::Regex;
 use std::sync::LazyLock;
 
-/// (rule name, pattern). Order does not matter: the first match wins.
+/// How much a match says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Certainty {
+    /// Ordinary code matches too: `let token = parse(input)?;`.
+    Possible,
+    /// The format of a key.
+    Certain,
+}
+
+/// A line that matches a rule. It never holds the text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finding {
+    /// From 1.
+    pub line: usize,
+    pub rule: &'static str,
+    pub certainty: Certainty,
+}
+
+/// (rule name, pattern), key formats first. The first match wins.
 const RULES: &[(&str, &str)] = &[
     ("private key block", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     ("AWS access key", r"AKIA[0-9A-Z]{16}"),
@@ -35,6 +53,19 @@ const RULES: &[(&str, &str)] = &[
         r"(?i)authorization:\s*(bearer|basic)\s+\S+",
     ),
     ("cookie header", r"(?i)\bcookie:\s*\S{8,}"),
+];
+
+/// The rules that recognise a key by its format.
+const KEY_FORMATS: &[&str] = &[
+    "private key block",
+    "AWS access key",
+    "GitHub token",
+    "GitHub fine-grained token",
+    "Anthropic API key",
+    "OpenAI-style API key",
+    "Slack token",
+    "Google API key",
+    "JSON Web Token",
 ];
 
 /// A run of characters that can make up a key, checked by entropy below.
@@ -70,6 +101,27 @@ pub fn scan(text: &str) -> Option<&'static str> {
     None
 }
 
+/// The lines of `text` that match a rule, at most one finding for each. For
+/// source code, where [`scan`] would refuse whole files.
+pub fn scan_lines(text: &str) -> Vec<Finding> {
+    text.lines()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let rule = scan(line)?;
+            let certainty = if KEY_FORMATS.contains(&rule) {
+                Certainty::Certain
+            } else {
+                Certainty::Possible
+            };
+            Some(Finding {
+                line: index + 1,
+                rule,
+                certainty,
+            })
+        })
+        .collect()
+}
+
 /// Bits per character of `s`, over the characters it contains.
 fn shannon_entropy(s: &str) -> f64 {
     let mut counts = [0usize; 256];
@@ -99,6 +151,31 @@ mod tests {
     /// Build a fake secret at runtime so no key-shaped literal is in the source.
     fn fake(parts: &[&str]) -> String {
         parts.concat()
+    }
+
+    /// AT-4.
+    #[test]
+    fn code_is_possible_and_a_key_is_certain() {
+        let key = fake(&["x = AKIA", "ABCDEFGHIJKLMNOP"]);
+        let text = format!(
+            "fn main() {{\n    let token = parse_token(input)?;\n    pub token: String,\n{key}\n}}"
+        );
+        let found: Vec<_> = scan_lines(&text)
+            .into_iter()
+            .map(|f| (f.line, f.rule, f.certainty))
+            .collect();
+        let assignment = "password or key assignment";
+        assert_eq!(
+            found,
+            [
+                (2, assignment, Certainty::Possible),
+                (3, assignment, Certainty::Possible),
+                (4, "AWS access key", Certainty::Certain),
+            ]
+        );
+        assert!(KEY_FORMATS
+            .iter()
+            .all(|name| RULES.iter().any(|(rule, _)| rule == name)));
     }
 
     #[test]

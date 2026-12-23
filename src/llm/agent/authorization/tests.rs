@@ -267,6 +267,8 @@ fn destructive_commands_are_recognised() {
         "git rm a.rs",
         "git branch -D x",
         "git stash drop",
+        "git push origin main",
+        "git reset HEAD a.rs",
         "Remove-Item -Recurse a",
         "remove-item a",
         "del a",
@@ -292,10 +294,6 @@ fn destructive_commands_are_recognised() {
         "git checkout",
         "git switch main",
         "git clean -nfd",
-        "git restore --staged a.rs",
-        "git push origin main",
-        "git push -u origin main",
-        "git reset HEAD a.rs",
         "git branch -a",
         "git stash",
         "git commit -m 'rm the old code'",
@@ -327,7 +325,8 @@ fn the_sentence_agrees_with_the_gate() {
         for mode in [Interactive, AutoPlan, FullAuto] {
             let auth = Auth::resolve(&authority, &mode);
             let says = what_asks(approving, &mode, false);
-            assert!(!says.to_lowercase().contains("git"), "{says}");
+            // Without a doubt: `git_gate` asks in every mode.
+            assert!(says.ends_with("Destructive git always asks."));
             let asks: Vec<_> = operations
                 .iter()
                 .map(|(op, _)| gate(&auth, *op, false) == Gate::Ask)
@@ -335,7 +334,7 @@ fn the_sentence_agrees_with_the_gate() {
             if asks.iter().all(|asks| *asks) {
                 assert!(says.contains("every edit and command asks"), "{says}");
             } else if !asks.contains(&true) {
-                assert!(says.contains("nothing asks"), "{says}");
+                assert!(says.contains("every edit and command runs"), "{says}");
             } else {
                 let (run, ask) = says.split_once("Asks: ").unwrap();
                 for ((_, name), asks) in operations.iter().zip(asks) {

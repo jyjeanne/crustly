@@ -4,17 +4,21 @@
 
 pub mod compaction;
 pub mod file;
+pub mod git;
 pub mod memory;
 pub mod message;
 pub mod plan;
 pub mod session;
+pub mod verification;
 
 pub use compaction::CompactionRecordRepository;
 pub use file::FileRepository;
+pub use git::GitRepository;
 pub use memory::MemoryRepository;
 pub use message::MessageRepository;
 pub use plan::{PlanRepository, PlanTaskRepository};
 pub use session::{SessionListOptions, SessionRepository};
+pub use verification::VerificationRepository;
 
 use anyhow::Result;
 

@@ -83,6 +83,7 @@ fn screen_keys(app: &App) -> Vec<Hint> {
         AppMode::ProjectInit => [WRITE, BACK, TOGGLE, EDIT].map(hint).to_vec(),
         // Its actions are on the screen.
         AppMode::Plan | AppMode::Proposal => vec![hint(BACK), ("↑↓", "move")],
+        AppMode::GitReview | AppMode::Verify => vec![hint(BACK), ("PgDn", "scroll")],
         AppMode::ProjectText | AppMode::ModelInfo | AppMode::Settings => vec![hint(BACK)],
     };
     if app.mode != AppMode::Help {

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Lots 1 to 3 implemented, lot 4 proposed |
-| Version | 5.4 (lot 3 delivered) |
+| Version | 5.5 (lot 3 delivered, merged with the verification engine and Git checkpoints) |
 | Date | 23 December 2026 |
 | Target project | Crustly 0.6.0, baseline `13ac497b` |
 | Supersedes | "Refonte de l'interface TUI — Crustly (v4)", a PDF written against `e662ae5` |
@@ -330,6 +330,8 @@ What asks, for a tool that requires approval and that `[security]` did not deny 
 | `AutoPlan` | Everything | All but the planned edits | All but the planned edits | Yellow |
 | `FullAuto` | Nothing | Nothing | Unplanned edits and destructive operations | Red |
 
+A git command that can destroy work asks on top of this, in every cell.
+
 - A command listed in `security.allow_bash` does not ask, except a destructive one under a proposal.
 - `FullAuto` does not ask before a destructive command such as `rm`, in chat and in plans. This is intended and stays (Q-1).
 - The refusals of `[security]` apply in every mode.
@@ -337,12 +339,13 @@ What asks, for a tool that requires approval and that `[security]` did not deny 
 
 A single function next to `gate` returns the sentence shown on the Plan and Proposal screens. The interface holds no copy of the rule. **[Decision]**
 
-**Destructive git commands: decided, not built yet.** The Git checkpoint specification v1.2 (23 December 2026, not in this repository at the baseline) requires a separate, explicit confirmation for each of them: in every mode including `FullAuto`, with `allow_bash`, and inside an approved plan. For git it takes precedence over the Architect / Editor specification of 22 December. **[Decision]**
+**Destructive git commands.** The [Git checkpoint specification](git-checkpoints.md) requires a separate, explicit confirmation for each of them: in every mode including `FullAuto`, with `allow_bash`, and inside an approved plan. For git it takes precedence over the Architect / Editor specification of 22 December. **[Decision]**
 
-- The rule belongs to the dedicated git policy layer. Neither `gate` nor the TUI implements it.
+- The rule belongs to the dedicated git policy layer (`src/git/policy.rs`, asked by `service/git_gate.rs`). Neither `gate` nor the TUI implements it.
 - With nobody to answer (`--auto-approve`), the command is refused.
-- It ships with the Git work, not with this redesign. Until then the table above is the whole truth, and no text of the interface promises this confirmation. When it ships, the function that returns the sentence takes the git layer into account.
-- This redesign prepares for it: the approval card appears whenever a request arrives and never tests the mode, so it already works in `FullAuto` (AT-16).
+- The sentence of the Plan and Proposal screens says so.
+- The approval card appears whenever a request arrives and never tests the mode, so it works in `FullAuto` (AT-16).
+- What would be lost comes first on the card, in `danger`. `y` allows nothing before the end of it was on screen, in the card or in the details (GIT-66).
 
 ## 7. Screens
 
@@ -361,6 +364,8 @@ A single function next to `gate` returns the sentence shown on the Plan and Prop
 | `Skills` | §7.11 | `/skills` |
 | `Mcp` | §7.12 | `/mcp` |
 | `ProjectInit`, `ProjectText` | §7.13 | `/init`, `/map` |
+| `GitReview` | Files, message and diff of an undo, a commit or a revert ([spec](git-checkpoints.md)) | `/git` |
+| `Verify` | Trust in the project's checks ([spec](verification-engine.md)) | Automatic, or `/verify` |
 | `Settings` | §7.14 | `/settings` |
 
 ### 7.1 Common template
@@ -761,7 +766,7 @@ D-17 is only fully solved in lot 4. In lot 1, `Esc` during a download asks for c
 - [x] AT-24 No literal `Color::` in `src/tui/render/`.
 - [x] AT-25 The contrast test of §9 passes for both themes.
 - [x] AT-26 The key table and the help match: no key or command is missing.
-- [x] AT-27 For each mode and authority, the sentence of §6.4 agrees with the result of `gate`, and promises no git confirmation while the git policy layer does not exist.
+- [x] AT-27 For each mode and authority, the sentence of §6.4 agrees with the result of `gate`, and says that git commands that can destroy work always ask.
 - [x] AT-28 On a proposal whose files changed, `y` approves nothing and `g` goes on.
 - [x] AT-29 The activity row shows the mood that matches its text, takes no row of the transcript, and clears 2 seconds after the end of a reply.
 

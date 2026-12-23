@@ -10,7 +10,7 @@ expression: at_every_size(&app)
  Once approved, runs without asking:
  edits to these files. Asks: other
  edits, destructive operations, other
- commands.
+ commands. Destructive git always asks.
  y approve   n reject   e change
  AutoPlan            Esc back   ↑↓ move
 ── 60×16
@@ -24,10 +24,10 @@ expression: at_every_size(&app)
    - Older files may parse differently.
 
  Tasks
-   ○ 1. Parse the comma
 
  Once approved, runs without asking: edits to these files.
  Asks: other edits, destructive operations, other commands.
+ Destructive git always asks.
  y approve and run   n reject   e ask for changes
  AutoPlan  Shift+Tab mode      Esc back   ↑↓ move   F1 help
 ── 80×24
@@ -46,7 +46,7 @@ expression: at_every_size(&app)
    ○ 2. Test it
 
  Once approved, runs without asking: edits to these files. Asks: other edits,
- destructive operations, other commands.
+ destructive operations, other commands. Destructive git always asks.
  y approve and run   n reject   e ask for changes
 
 
@@ -71,7 +71,7 @@ expression: at_every_size(&app)
    ○ 2. Test it
 
  Once approved, runs without asking: edits to these files. Asks: other edits, destructive operations, other
- commands.
+ commands. Destructive git always asks.
  y approve and run   n reject   e ask for changes
 
 
@@ -102,7 +102,7 @@ expression: at_every_size(&app)
    ○ 2. Test it
 
  Once approved, runs without asking: edits to these files. Asks: other edits, destructive operations, other
- commands.
+ commands. Destructive git always asks.
  y approve and run   n reject   e ask for changes
 
 
@@ -132,9 +132,9 @@ expression: at_every_size(&app)
    ○ 1. Parse the comma
    ○ 2. Test it
 
- Once approved, runs without asking: edits to these files. Asks: other edits, destructive operations, other commands.
+ Once approved, runs without asking: edits to these files. Asks: other edits, destructive operations, other commands. Destructive git
+ always asks.
  y approve and run   n reject   e ask for changes
-
 
 
 

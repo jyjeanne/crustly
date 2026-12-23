@@ -29,6 +29,7 @@ fn state(app: &App) -> Option<(Mood, String)> {
     }
     if app.is_processing {
         let what = match app.live_reply.as_ref().map(LiveReply::doing) {
+            _ if app.checking() => "checking the project".to_string(),
             Some(Doing::Writing) => "writing".to_string(),
             Some(Doing::Running(tool)) => format!("running {}", visible(tool)),
             Some(Doing::Thinking) | None => "thinking".to_string(),

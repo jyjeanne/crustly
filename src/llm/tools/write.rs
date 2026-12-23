@@ -99,7 +99,7 @@ impl Tool for WriteTool {
 
         // Enforce project boundary (T056)
         if let Err(reason) =
-            crate::llm::tools::sandbox::check_path(&input.path, &context.working_directory)
+            crate::llm::tools::sandbox::check_edit_path(&input.path, &context.working_directory)
         {
             return Ok(ToolResult::error(reason));
         }

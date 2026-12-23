@@ -1,5 +1,5 @@
 //! Approval requests: a queue whose first request is shown in the dock, over
-//! whatever screen is open (docs/tui-redesign.md §6, ADR 0011).
+//! whatever screen is open (docs/tui-redesign.md §6, ADR 0013).
 //!
 //! It is not an [`AppMode`]: a change of screen can neither hide a request
 //! nor be undone by its answer. Whether a call asks at all is decided in
@@ -257,6 +257,10 @@ impl App {
             Some('y' | 'a') => match self.approvals.shown.get() {
                 Shown::All => self.answer_approval(true, None),
                 // Not what the user has not seen.
+                Shown::Part if details => {
+                    let max = self.approvals.max_scroll.get();
+                    self.approvals.scroll = (self.approvals.scroll + 5).min(max);
+                }
                 Shown::Part => self.approvals.details = true,
                 Shown::Nothing => {}
             },
@@ -482,6 +486,12 @@ fn plain(rows: Vec<String>, color: Color) -> Vec<Line<'static>> {
         .collect()
 }
 
+/// What the call would destroy.
+fn loss(t: &Theme, request: &ToolApprovalRequest, width: usize) -> Vec<Line<'static>> {
+    let warning = request.warning.as_deref();
+    plain(warning.map_or(Vec::new(), |w| wrap(w, width)), t.danger)
+}
+
 /// Why the call asks and what it will do, when that is known.
 fn reasons(t: &Theme, request: &ToolApprovalRequest, width: usize) -> Vec<Line<'static>> {
     let mut rows = Vec::new();
@@ -557,7 +567,9 @@ fn card(
     let title = Line::from(vec![Span::styled(tool, bold), Span::styled(by, gray)]);
 
     let (subject, mut said) = subject(request);
-    let mut body = plain(wrap(&subject, width), t.text);
+    // What would be lost comes first: the rest may not fit.
+    let mut body = loss(t, request, width);
+    body.extend(plain(wrap(&subject, width), t.text));
     body.extend(reasons(t, request, width));
 
     // The tool and the keys always have their rows.
@@ -648,9 +660,13 @@ pub(super) fn render_card(f: &mut Frame, app: &App, area: Rect) {
     };
     let width = area.width.saturating_sub(4) as usize;
     let (rows, missing) = card(app, request, width, area.height.saturating_sub(2) as usize);
+    let title = match request.warning {
+        Some(_) => "This can destroy work",
+        None => "Permission",
+    };
     let title = match app.approvals.waiting.len() {
-        1 => "Permission".to_string(),
-        waiting => format!("Permission 1/{waiting}"),
+        1 => title.to_string(),
+        waiting => format!("{title} 1/{waiting}"),
     };
     let mut block = frame(app, &title);
     if missing > 0 {
@@ -676,6 +692,20 @@ pub(super) fn render_details(f: &mut Frame, app: &App, area: Rect) {
         ),
         t.text_muted,
     );
+    let loss = loss(t, request, width);
+    if !loss.is_empty() {
+        rows.push(Line::from(""));
+        rows.push(Line::from(Span::styled(
+            "This can destroy work",
+            t.bold(t.danger),
+        )));
+        rows.extend(loss);
+    }
+    // Nothing is allowed before the end of the loss was on screen.
+    let must_see = match request.warning {
+        Some(_) => rows.len(),
+        None => 0,
+    };
     let mut section = |title: &str, text: Vec<Line<'static>>| {
         rows.push(Line::from(""));
         rows.push(Line::from(Span::styled(visible(title), t.fg(t.accent))));
@@ -718,8 +748,11 @@ pub(super) fn render_details(f: &mut Frame, app: &App, area: Rect) {
     };
     let max = rows.len().saturating_sub(text.height as usize);
     app.approvals.max_scroll.set(max);
-    app.approvals.shown.set(Shown::All);
     let from = app.approvals.scroll.min(max);
+    let part = from + (text.height as usize) < must_see;
+    app.approvals
+        .shown
+        .set(if part { Shown::Part } else { Shown::All });
     let shown: Vec<_> = rows
         .into_iter()
         .skip(from)
@@ -731,7 +764,7 @@ pub(super) fn render_details(f: &mut Frame, app: &App, area: Rect) {
         height: 1.min(inner.height),
         ..inner
     };
-    f.render_widget(Paragraph::new(actions(app, request, false, width)), last);
+    f.render_widget(Paragraph::new(actions(app, request, part, width)), last);
 }
 
 /// The terminal cannot show the request: it can only be denied.
