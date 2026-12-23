@@ -5,7 +5,7 @@ use crustly::config::GitConfig;
 use crustly::git::{GitService, PlanStep};
 use crustly::llm::agent::edit_set::recorder::Writes;
 use crustly::services::{ServiceContext, SessionService};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Arc;
 
@@ -22,8 +22,14 @@ impl Bench {
             .env("HOME", self.home.path())
             .env("XDG_CONFIG_HOME", self.home.path())
             .env("XDG_CACHE_HOME", self.home.path())
+            // The configuration file has another place on each system.
+            .env("CRUSTLY_DB_PATH", self.database())
             .output()
             .unwrap()
+    }
+
+    fn database(&self) -> PathBuf {
+        self.home.path().join("crustly.db")
     }
 
     fn git(&self, args: &[&str]) -> String {
@@ -56,18 +62,15 @@ async fn bench() -> (Bench, ServiceContext) {
         home: tempfile::tempdir().unwrap(),
         project: tempfile::tempdir().unwrap(),
     };
-    let database = bench.home.path().join("crustly.db");
-    let config = bench.home.path().join("crustly");
-    std::fs::create_dir_all(&config).unwrap();
-    let text = format!("[database]\npath = \"{}\"\n", database.display());
-    std::fs::write(config.join("config.toml"), text).unwrap();
     bench.git(&["init", "-q", "-b", "main"]);
     bench.git(&["config", "user.name", "T"]);
     bench.git(&["config", "user.email", "t@example.com"]);
     std::fs::write(bench.project.path().join("a"), "1\n").unwrap();
     bench.git(&["add", "-A"]);
     bench.git(&["commit", "-qm", "first"]);
-    let db = crustly::db::Database::connect(&database).await.unwrap();
+    let db = crustly::db::Database::connect(bench.database())
+        .await
+        .unwrap();
     db.run_migrations().await.unwrap();
     (bench, ServiceContext::new(db.pool().clone()))
 }
