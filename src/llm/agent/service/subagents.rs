@@ -65,6 +65,9 @@ pub(crate) struct ChildTemplate {
     pub profiles: Arc<BTreeMap<String, AgentProfile>>,
     pub provider_factory: Option<ProviderFactory>,
     pub git_config: crate::config::GitConfig,
+    pub git: Option<Arc<crate::git::GitService>>,
+    /// The parent's: a sub-agent's changes belong to its task (GIT-18).
+    pub recorder: Option<Arc<crate::llm::agent::edit_set::recorder::TaskRecorder>>,
 }
 
 impl ChildTemplate {
@@ -125,7 +128,8 @@ impl ChildTemplate {
                 self.verification_command.clone(),
             )
             .with_project_notes(self.project_notes)
-            .with_git_config(self.git_config.clone());
+            .with_git_config(self.git_config.clone())
+            .with_git(self.git.clone());
         if let Some(fallback) = &self.fallback {
             service = service.with_fallback(fallback.clone());
         }
@@ -399,6 +403,7 @@ async fn execute(
                         cancel: cancel.clone(),
                         authority: template.authority.clone(),
                         background,
+                        recorder: template.recorder.clone(),
                         ..Default::default()
                     },
                 )

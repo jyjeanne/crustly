@@ -348,8 +348,8 @@ fn parse(args: &[Word], syntax: &Syntax) -> Option<Parsed> {
             parsed.options.push(format!("--{name}"));
             continue;
         }
-        let mut letters = text[1..].char_indices();
-        while let Some((at, letter)) = letters.next() {
+        let letters = text[1..].char_indices();
+        for (at, letter) in letters {
             if syntax.short_values.contains(letter) {
                 parsed.options.push(format!("-{letter}"));
                 let attached = at + letter.len_utf8() < text.len() - 1;
@@ -491,6 +491,12 @@ fn of_subcommand(name: &str, args: &[Word], dir: Option<&Path>) -> Option<GitCla
         }
         "submodule" => when(first == "status" && reads_only(tail, &["--cached", "--recursive"])),
         "config" => when(config_reads(args)),
+        "var" | "help" => Read,
+        "symbolic-ref" => when(
+            args.iter().filter(|w| !w.text.starts_with('-')).count() == 1
+                && reads_only(args, &["-q", "--quiet", "--short"]),
+        ),
+        "hash-object" => when(reads_only(args, &["--stdin", "--no-filters", "-t"])),
         "clean" => when(clean_is_dry(args)),
         "add" => write_if(args, &ADD, |_| true),
         "commit" => write_if(args, &COMMIT, |_| true),

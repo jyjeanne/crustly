@@ -179,7 +179,8 @@ impl Tool for CodeExecTool {
 
         // Prepare command
         let mut cmd = Command::new(interpreter);
-        cmd.current_dir(&context.working_directory);
+        cmd.current_dir(&context.working_directory)
+            .envs(&context.env_vars);
 
         // Add extra args (like rustc --out-dir)
         for arg in extra_args {

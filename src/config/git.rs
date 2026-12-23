@@ -201,7 +201,7 @@ fn each_key(
             }
         };
         table.retain(|key, value| {
-            if !keys.iter().any(|k| *k == key) {
+            if !keys.contains(&key) {
                 return true;
             }
             match visit(section, key, value) {

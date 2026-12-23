@@ -1,0 +1,65 @@
+//! `crustly` in the place of git, in processes the agent starts
+//! (docs/git-checkpoints.md §8.1, AT-48, AT-49).
+#![cfg(unix)]
+
+use crustly::git::wrapper;
+use std::collections::HashMap;
+use std::path::Path;
+use std::process::{Command, Output};
+
+fn run(program: &str, args: &[&str], dir: &Path, env: &HashMap<String, String>) -> Output {
+    Command::new(program)
+        .args(args)
+        .current_dir(dir)
+        .envs(env)
+        .output()
+        .unwrap()
+}
+
+fn project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a"), "1\n").unwrap();
+    std::fs::write(dir.path().join("release.sh"), "git reset -q --hard\n").unwrap();
+    let setup = "git init -q -b main && git config user.name T && git config user.email t@e.com \
+                 && git add -A && git commit -qm first && echo user > a";
+    let done = run("sh", &["-c", setup], dir.path(), &HashMap::new());
+    assert!(done.status.success(), "{done:?}");
+    dir
+}
+
+#[test]
+fn scripts_cannot_destroy_work_in_the_users_repository() {
+    let cache = tempfile::tempdir().unwrap();
+    // The only test of this file, so nothing else reads it meanwhile.
+    std::env::set_var("XDG_CACHE_HOME", cache.path());
+    std::env::set_var("HOME", cache.path());
+    let users = project();
+    let program = Path::new(env!("CARGO_BIN_EXE_crustly"));
+    let env = wrapper::environment(program, users.path()).unwrap();
+    let text = |dir: &Path| std::fs::read_to_string(dir.join("a")).unwrap();
+
+    let refused = run("sh", &["release.sh"], users.path(), &env);
+    assert_eq!(refused.status.code(), Some(126), "{refused:?}");
+    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(said.contains("refused `git reset -q --hard`"), "{said}");
+    assert_eq!(text(users.path()), "user\n");
+    let python = "import subprocess,sys; sys.exit(subprocess.call(['git','clean','-fdx']))";
+    if Command::new("python3").arg("--version").output().is_ok() {
+        let refused = run("python3", &["-c", python], users.path(), &env);
+        assert_eq!(refused.status.code(), Some(126));
+    }
+
+    // The rest is git as ever: output, input, exit code.
+    let log = run("git", &["log", "--format=%s"], users.path(), &env);
+    assert_eq!(log.stdout, b"first\n");
+    let failed = run("git", &["rev-parse", "--verify", "-q", "nope"], users.path(), &env);
+    assert_eq!(failed.status.code(), Some(1));
+    let commit = run("git", &["commit", "-aqm", "second"], users.path(), &env);
+    assert!(commit.status.success(), "{commit:?}");
+
+    // Another repository is none of our business.
+    let other = project();
+    let done = run("sh", &["release.sh"], other.path(), &env);
+    assert!(done.status.success(), "{done:?}");
+    assert_eq!(text(other.path()), "1\n");
+}

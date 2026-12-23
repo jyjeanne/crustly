@@ -353,6 +353,7 @@ impl Tool for BashTool {
         command
             .arg(shell_arg)
             .arg(&input.command)
+            .envs(&context.env_vars)
             .current_dir(&working_dir);
         let command_future = super::process::output(&mut command);
 

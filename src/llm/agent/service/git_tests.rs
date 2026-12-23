@@ -19,6 +19,7 @@ struct Setup {
     read_only: bool,
     background: bool,
     config: crate::config::GitConfig,
+    checkpoints: bool,
 }
 
 impl Default for Setup {
@@ -30,6 +31,7 @@ impl Default for Setup {
             read_only: false,
             background: false,
             config: Default::default(),
+            checkpoints: false,
         }
     }
 }
@@ -39,17 +41,22 @@ struct Ran {
     asked: Vec<(String, Option<String>)>,
     response: AgentResponse,
     model: Arc<Scripted>,
+    git: Arc<GitService>,
 }
 
 /// Run `commands` one after the other with `allow_bash = ["git"]`.
 async fn run(repo: &Repo, setup: Setup, commands: &[&str]) -> Ran {
+    say(repo, setup, commands.iter().map(|c| bash(c)).collect()).await
+}
+
+async fn say(repo: &Repo, setup: Setup, script: Vec<Say>) -> Ran {
     let context = context().await;
     let session = session(&context).await;
     let mut registry = tools();
     registry.set_policy(Arc::new(BashCommandAllowlist {
         allowed_programs: vec!["git".to_string()],
     }));
-    let model = Arc::new(Scripted::new(commands.iter().map(|c| bash(c)).collect()));
+    let model = Arc::new(Scripted::new(script));
     let asked = Arc::new(Mutex::new(Vec::new()));
     let callback = setup.reply.map(|reply| -> ApprovalCallback {
         let (reply, asked) = (Mutex::new(reply), asked.clone());
@@ -63,12 +70,16 @@ async fn run(repo: &Repo, setup: Setup, commands: &[&str]) -> Ran {
             Box::pin(async move { Ok(answer) })
         })
     });
+    let root = repo.path().to_path_buf();
+    let git = GitService::new(context.pool(), setup.config.clone(), root);
+    let git = Arc::new(git);
     let service = AgentService::new(model.clone(), context)
         .with_tool_registry(Arc::new(registry))
         .with_working_directory(repo.path().to_path_buf())
         .with_auto_mode(Some(Arc::new(Mutex::new(setup.mode))))
         .with_max_silent_rounds(None)
         .with_git_config(setup.config)
+        .with_git(setup.checkpoints.then(|| git.clone()))
         .with_approval_callback(callback);
     let options = RequestOptions {
         authority: setup.authority,
@@ -85,6 +96,7 @@ async fn run(repo: &Repo, setup: Setup, commands: &[&str]) -> Ran {
         asked,
         response,
         model,
+        git,
     }
 }
 
@@ -293,4 +305,98 @@ async fn an_approval_covers_one_run_of_one_state() {
     assert!(ran.asked[1].1.as_ref().unwrap().contains("changed while"));
     assert!(ran.response.tool_log[0].denied);
     assert_eq!(repo.read("a.txt").as_deref(), Some("two\n"));
+}
+
+/// AT-9, and one checkpoint for all the calls of a request.
+#[tokio::test]
+async fn only_a_request_that_changes_something_takes_a_checkpoint() {
+    let repo = Repo::new(&[("a.txt", "one\n")]);
+    let setup = || Setup {
+        checkpoints: true,
+        ..Default::default()
+    };
+    let reads = vec![read("a.txt"), bash("git status"), bash("ls -la")];
+    let ran = say(&repo, setup(), reads).await;
+    assert!(ran.git.checkpoints().await.unwrap().is_empty());
+    assert!(!repo.path().join(".git/refs/crustly").exists());
+
+    let writes = vec![
+        read("a.txt"),
+        write("a.txt", "two\n"),
+        bash("echo three > b.txt"),
+    ];
+    let ran = say(&repo, setup(), writes).await;
+    let checkpoints = ran.git.checkpoints().await.unwrap();
+    assert_eq!(checkpoints.len(), 1);
+    assert_eq!(checkpoints[0].files, 2);
+    assert_eq!(checkpoints[0].checkpoint.label, "go");
+}
+
+/// AT-11.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_failed_checkpoint_asks_or_refuses() {
+    for reply in [None, Some(false), Some(true)] {
+        let repo = Repo::new(&[("a.txt", "one\n")]);
+        // A file where the refs should go.
+        repo.write(".git/refs/crustly", "");
+        let setup = Setup {
+            checkpoints: true,
+            reply: reply.map(|answer| -> Reply { Box::new(move |_| answer) }),
+            ..Default::default()
+        };
+        let script = vec![write("b.txt", "1\n"), write("c.txt", "1\n")];
+        let ran = say(&repo, setup, script).await;
+        let written = reply == Some(true);
+        assert_eq!(repo.read("b.txt").is_some(), written);
+        assert_eq!(repo.read("c.txt").is_some(), written);
+        // Once accepted, it is for the whole task.
+        let prompts = match reply {
+            None => 0,
+            Some(false) => 2,
+            Some(true) => 1,
+        };
+        assert_eq!(ran.asked.len(), prompts);
+        assert!(ran.asked.iter().all(|(_, w)| w.as_ref().unwrap().contains("no way back")));
+    }
+}
+
+/// AT-47.
+#[tokio::test]
+async fn a_deleted_branch_can_be_recovered() {
+    let repo = Repo::new(&[("a.txt", "one\n")]);
+    repo.git(&["switch", "-qc", "topic"]);
+    for n in ["1", "2", "3"] {
+        repo.git(&["commit", "-qm", n, "--allow-empty"]);
+    }
+    let tip = repo.head();
+    repo.git(&["switch", "-q", "main"]);
+    let setup = Setup {
+        checkpoints: true,
+        ..Default::default()
+    };
+    let ran = run(&repo, setup, &["git branch -D topic"]).await;
+    let warning = ran.asked[0].1.as_ref().unwrap();
+    assert!(warning.contains("3 commit(s)"), "{warning}");
+    assert!(warning.contains("A checkpoint is taken first"), "{warning}");
+    assert!(!repo.git(&["branch"]).contains("topic"));
+    repo.git(&["reflog", "expire", "--expire=now", "--all"]);
+    repo.git(&["gc", "-q", "--prune=now"]);
+    repo.git(&["branch", "topic", &tip]);
+}
+
+/// GIT-67: the checkpoint taken before a permitted loss brings files back.
+#[tokio::test]
+async fn an_approved_reset_leaves_the_users_work_recorded() {
+    let repo = Repo::new(&[("a.txt", "one\n")]);
+    repo.write("a.txt", "mine\n");
+    let setup = Setup {
+        checkpoints: true,
+        ..Default::default()
+    };
+    let ran = run(&repo, setup, &["git reset --hard"]).await;
+    assert_eq!(repo.read("a.txt").unwrap(), "one\n");
+    let id = ran.git.checkpoints().await.unwrap()[0].checkpoint.id;
+    let kept = repo.git(&["show", &format!("refs/crustly/{id}/before:a.txt")]);
+    assert_eq!(kept, "mine");
 }

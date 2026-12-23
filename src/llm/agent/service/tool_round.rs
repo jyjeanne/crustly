@@ -10,7 +10,7 @@
 //! stay paired with results whatever happens, and one [`ToolCallRecord`] for
 //! the middleware and the tool log.
 
-use super::git_gate::{Answer, ApprovalRequest};
+use super::git_gate::{writes, Answer, ApprovalRequest};
 use super::{
     has_mutating_capability, is_parallelizable, plan_completion_rejection, AgentService,
     RequestOptions, RequestTools,
@@ -370,13 +370,38 @@ impl AgentService {
                     .then(|| outside_proposal(operation).to_string()),
                 cancel: &options.cancel,
             };
+            let mut tips = Default::default();
+            let mut loss_accepted = false;
             let answer = match &git {
                 Some(call) if call.class >= GitClass::Destructive => {
-                    self.confirm_git(call, decision, &request, root, options.background)
-                        .await
+                    let (answer, commits) = self
+                        .confirm_git(call, decision, &request, root, options.background)
+                        .await;
+                    tips = commits;
+                    loss_accepted = matches!(answer, Answer::Yes);
+                    answer
                 }
-                _ if decision == Gate::Ask => self.ask(&request, None).await,
+                _ if decision == Gate::Ask => {
+                    let writes = writes(&name, &input, root, git.as_ref(), Default::default());
+                    let warning = self.not_kept_warning(writes.as_ref()).await;
+                    self.ask(&request, warning).await
+                }
                 _ => Answer::NotAsked,
+            };
+            // Permitted: before it runs, keep what it may overwrite.
+            let mut recording = None;
+            let answer = match answer {
+                Answer::NotAsked | Answer::Yes if !options.read_only => {
+                    let writes = writes(&name, &input, root, git.as_ref(), tips);
+                    match self.keep_state(writes, &request, options).await {
+                        Ok(started) => {
+                            recording = started;
+                            answer
+                        }
+                        Err(other) => other,
+                    }
+                }
+                other => other,
             };
             match answer {
                 Answer::NotAsked => {}
@@ -405,6 +430,14 @@ impl AgentService {
                 }
             }
 
+            // A command the user accepted the loss of runs the real git; any
+            // other finds our own first (GIT-71).
+            if let Some(service) = self.git.as_ref().filter(|_| !loss_accepted) {
+                if matches!(name.as_str(), "bash" | "powershell" | "execute_code") {
+                    run_context.env_vars.extend(service.process_env());
+                }
+            }
+
             let is_mutating = has_mutating_capability(&tool.capabilities());
             mutating_tool_ran |= is_mutating;
             let completes_plan_task = name == "plan"
@@ -430,7 +463,24 @@ impl AgentService {
                     *mutating_evidence = 0;
                 }
             }
-            out.push(completed(tool_id, name, input, outcome, Some(&schema)));
+            let notes = match recording {
+                Some(recording) => recording.finish().await,
+                None => Vec::new(),
+            };
+            let (mut block, record) = completed(tool_id, name, input, outcome, Some(&schema));
+            for note in notes {
+                tracing::warn!("{note}");
+                if let ContentBlock::ToolResult { content, .. } = &mut block {
+                    content.push_str(&format!("\n\n[Crustly] {note} Tell the user."));
+                }
+                if let Some(tx) = &options.chunk_tx {
+                    let _ = tx.send(format!("\n\n⚠️ {note}\n\n"));
+                }
+                if let Some(git) = &self.git {
+                    git.notify(format!("⚠️ {note}"));
+                }
+            }
+            out.push((block, record));
         }
 
         // A mutating tool (write_file, edit_file, bash, …) may have changed

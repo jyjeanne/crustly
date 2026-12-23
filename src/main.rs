@@ -1,9 +1,21 @@
 use anyhow::Result;
 use clap::Parser;
 use crustly::{cli, logging};
+use std::process::ExitCode;
 
-#[tokio::main]
-async fn main() -> Result<std::process::ExitCode> {
+fn main() -> Result<ExitCode> {
+    // In the processes the agent starts, `git` is this program: it judges the
+    // operation and hands over to the real git (docs/git-checkpoints.md §8.1).
+    if let Some(code) = crustly::git::wrapper::stand_in() {
+        return Ok(code);
+    }
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(run())
+}
+
+async fn run() -> Result<ExitCode> {
     // Parse CLI arguments first to check for debug flag
     let cli_args = cli::Cli::parse();
 

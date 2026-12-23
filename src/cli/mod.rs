@@ -308,6 +308,12 @@ fn configure_agent_loop(
     config: &crate::config::Config,
     can_approve_shell: bool,
 ) -> crate::llm::agent::AgentService {
+    let pool = service.service_context().pool();
+    let root = service.working_directory().to_path_buf();
+    // Under test, the running program is not crustly.
+    let program = std::env::current_exe().ok().filter(|_| !cfg!(test));
+    let git = crate::git::GitService::new(pool, config.git.clone(), root).with_wrapper(program);
+    let git = Arc::new(git);
     service
         .with_core_system_prompt(CORE_SYSTEM_PROMPT.to_string())
         .with_tool_profile(config.tools.profile, config.tools.extra.clone())
@@ -341,7 +347,7 @@ fn configure_agent_loop(
         )
         .with_project_notes(config.memory.project_notes)
         .with_progress_file(config.memory.progress_file)
-        .with_git_config(config.git.clone())
+        .with_git(Some(git))
         .with_base_map(
             (config.repo_map.in_prompt && project::map_unavailable(config).is_none()).then(|| {
                 crate::llm::agent::service::BaseMapOptions {

@@ -290,6 +290,7 @@ impl Tool for PowerShellTool {
             let child = std::process::Command::new(shell)
                 .args(ps_args)
                 .arg(&input.command)
+                .envs(&context.env_vars)
                 .current_dir(&working_dir)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
@@ -318,6 +319,7 @@ impl Tool for PowerShellTool {
         command
             .args(ps_args)
             .arg(&input.command)
+            .envs(&context.env_vars)
             .current_dir(&working_dir);
         let command_future = super::process::output(&mut command);
 

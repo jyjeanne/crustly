@@ -309,7 +309,7 @@ impl Workflow {
         control: &Control,
     ) -> Result<Proposed> {
         let root = self.agent.working_directory().to_path_buf();
-        let mut template = self.agent.child_template(RunAuthority::Chat);
+        let mut template = self.agent.child_template(RunAuthority::Chat, None);
         let mut profile = self.profile(&template, ARCHITECT_PROFILE)?;
         for tool in keep_reading_tools(&template, &mut profile) {
             control.say(format!(
@@ -549,7 +549,13 @@ impl Workflow {
         authority: RunAuthority,
         control: &Control,
     ) -> Result<(Role, ChildTemplate)> {
-        let mut template = self.agent.child_template(authority);
+        // One checkpoint for the whole proposal, in the user's session.
+        let step = crate::git::PlanStep {
+            plan_id: Some(plan.id),
+            task_id: None,
+        };
+        let recorder = self.agent.recorder(plan.session_id, step, &plan.title);
+        let mut template = self.agent.child_template(authority, recorder);
         // Crustly runs the check itself, after the last step.
         template.verification = false;
         let mut profile = self.profile(&template, EDITOR_PROFILE)?;
@@ -931,6 +937,7 @@ impl ApplyRun<'_> {
         let options = RequestOptions {
             cancel: self.control.cancel.clone(),
             authority: self.authority.clone(),
+            recorder: self.template.recorder.clone(),
             ..Default::default()
         };
         self.role.ask(self.session, message, options).await
@@ -1062,6 +1069,7 @@ impl ApplyRun<'_> {
         let options = RequestOptions {
             cancel: self.control.cancel.clone(),
             authority: self.authority.clone(),
+            recorder: self.template.recorder.clone(),
             ..Default::default()
         };
         let profile = AgentProfile {

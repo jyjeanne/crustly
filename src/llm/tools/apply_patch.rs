@@ -87,6 +87,21 @@ const DELETE_PREFIX: &str = "*** Delete File: ";
 const UPDATE_PREFIX: &str = "*** Update File: ";
 const MOVE_PREFIX: &str = "*** Move to: ";
 
+/// Every path a patch writes, moves or deletes.
+pub(crate) fn touched_paths(patch: &str) -> Vec<String> {
+    let mut paths = Vec::new();
+    for op in parse_patch(patch).unwrap_or_default() {
+        match op {
+            FileOp::Add { path, .. } | FileOp::Delete { path } => paths.push(path),
+            FileOp::Update { path, move_to, .. } => {
+                paths.push(path);
+                paths.extend(move_to);
+            }
+        }
+    }
+    paths
+}
+
 /// Parse a full `*** Begin Patch` ... `*** End Patch` script into a list of
 /// file operations, in the order they appear.
 fn parse_patch(text: &str) -> std::result::Result<Vec<FileOp>, String> {
