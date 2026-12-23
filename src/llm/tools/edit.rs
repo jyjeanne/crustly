@@ -71,12 +71,8 @@ struct EditInput {
     operation: EditOperation,
 
     /// Create backup before editing
-    #[serde(default = "default_true")]
+    #[serde(default)]
     create_backup: bool,
-}
-
-fn default_true() -> bool {
-    true
 }
 
 /// Normalize model-provided input into the shape `EditInput` expects.
@@ -183,8 +179,8 @@ impl Tool for EditTool {
                 },
                 "create_backup": {
                     "type": "boolean",
-                    "description": "Create backup file before editing (default: true)",
-                    "default": true
+                    "description": "Create backup file before editing (default: false)",
+                    "default": false
                 }
             },
             "required": ["path"]
@@ -223,7 +219,7 @@ impl Tool for EditTool {
 
         // Enforce project boundary (T056)
         if let Err(reason) =
-            crate::llm::tools::sandbox::check_path(&input.path, &context.working_directory)
+            crate::llm::tools::sandbox::check_edit_path(&input.path, &context.working_directory)
         {
             return Ok(ToolResult::error(reason));
         }

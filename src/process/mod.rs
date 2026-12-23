@@ -9,11 +9,14 @@
 //! Both read the two streams at the same time and keep a bounded part of
 //! each: the start and the end.
 
+use std::collections::BTreeMap;
+use std::future::Future;
 use std::process::{ExitStatus, Output, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::{Child, Command};
+use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
 /// Kept of each stream: this much of its start...
@@ -122,6 +125,66 @@ pub(crate) async fn output(command: &mut Command) -> std::io::Result<Output> {
     })
 }
 
+/// How long a program that was told to end has for it.
+#[cfg(not(windows))]
+const GRACE: Duration = Duration::from_secs(5);
+
+/// [`output`] with a time limit; `None` when it was reached. The command and
+/// what it started are then asked to end before they are killed: git removes
+/// its lock files on the way out, and nobody else can tell whose they are.
+/// Windows has no such request.
+pub(crate) async fn output_within(
+    command: &mut Command,
+    limit: Duration,
+) -> std::io::Result<Option<Output>> {
+    let child = piped(command).spawn()?;
+    let id = child.id();
+    let output = child.wait_with_output();
+    tokio::pin!(output);
+    let mut tree = KillTree::new(id, false);
+    if let Ok(result) = tokio::time::timeout(limit, &mut output).await {
+        tree.disarm();
+        return result.map(Some);
+    }
+    #[cfg(not(windows))]
+    if let Some(root) = id {
+        let ids: Vec<String> = family(root).iter().map(u32::to_string).collect();
+        signal("-TERM", &ids);
+        if tokio::time::timeout(GRACE, &mut output).await.is_err() {
+            signal("-KILL", &ids);
+        }
+    }
+    Ok(None)
+}
+
+/// Programs left running on purpose, by process id.
+static BACKGROUND: Mutex<BTreeMap<u32, oneshot::Receiver<()>>> = Mutex::new(BTreeMap::new());
+
+/// Let `child` run on its own. [`ended`] tells when it is over.
+pub(crate) fn leave_running(mut child: std::process::Child) -> u32 {
+    let (over, ended) = oneshot::channel();
+    let id = child.id();
+    BACKGROUND
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(id, ended);
+    std::thread::spawn(move || {
+        let _ = child.wait();
+        let _ = over.send(());
+    });
+    id
+}
+
+/// Resolves when the program that [`leave_running`] gave this id for ends.
+/// Can be asked for once.
+pub(crate) fn ended(id: u32) -> Option<impl Future<Output = ()> + Send + 'static> {
+    let mut running = BACKGROUND.lock().unwrap_or_else(|e| e.into_inner());
+    let ended = running.remove(&id)?;
+    Some(async move {
+        let _ = ended.await;
+    })
+}
+
 /// Why a command run by [`run`] is over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum End {
@@ -218,20 +281,28 @@ fn kill_tree(root: u32, _group: bool) {
 
 #[cfg(not(windows))]
 fn kill_tree(root: u32, group: bool) {
-    let mut ids: Vec<String> = tree(root, std::process::id(), &processes())
-        .iter()
-        .map(u32::to_string)
-        .collect();
+    let mut ids: Vec<String> = family(root).iter().map(u32::to_string).collect();
     if group {
         // The group outlives its leader while a member is left.
         ids.push(format!("-{root}"));
     }
+    signal("-KILL", &ids);
+}
+
+/// Our child `root` and its descendants.
+#[cfg(not(windows))]
+fn family(root: u32) -> Vec<u32> {
+    tree(root, std::process::id(), &processes())
+}
+
+#[cfg(not(windows))]
+fn signal(signal: &str, ids: &[String]) {
     if ids.is_empty() {
         return;
     }
     // Some may have ended meanwhile.
     let _ = std::process::Command::new("kill")
-        .args(["-KILL", "--"])
+        .args([signal, "--"])
         .args(ids)
         .output();
 }

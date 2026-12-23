@@ -18,6 +18,8 @@ use super::middleware::{
 use super::tool_profile::ToolSelection;
 use crate::config::{PlanExecMode, ToolProfile, VerificationConfig};
 use crate::db::repository::VerificationRepository;
+use crate::git::GitService;
+use crate::llm::agent::edit_set::recorder::TaskRecorder;
 use crate::llm::provider::router::ModelRouter;
 use crate::llm::provider::{
     ContentBlock, ContentDelta, LLMRequest, LLMResponse, Message, PerfMetrics, Provider,
@@ -40,6 +42,7 @@ use uuid::Uuid;
 
 mod base_map;
 pub mod gate;
+mod git_gate;
 mod run;
 pub(crate) mod subagents;
 mod tool_round;
@@ -202,6 +205,9 @@ pub struct ToolApprovalInfo {
     /// Why an approved proposal does not cover this call. Only set while one
     /// is applied; the user can then also stop and revise it.
     pub outside_proposal: Option<String>,
+    /// What the call would destroy. Its prompt is the only thing that can
+    /// permit it.
+    pub warning: Option<String>,
 }
 
 /// How one request runs, besides its message and model.
@@ -215,6 +221,13 @@ pub struct RequestOptions {
     pub cancel: CancellationToken,
     /// What the request was started for (see `authorization`).
     pub authority: RunAuthority,
+    /// Nobody follows this request (a background sub-agent): it cannot
+    /// confirm the loss of work.
+    pub(crate) background: bool,
+    /// The plan this request carries out, for its checkpoint.
+    pub step: crate::git::PlanStep,
+    /// Records what the request changes; made for it when there is none.
+    pub(crate) recorder: Option<Arc<TaskRecorder>>,
     /// Ends the run after the round in which a tool sets it.
     pub(crate) ended: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// At a limit, offer this tool alone for one last call, instead of
@@ -355,6 +368,13 @@ pub struct AgentService {
 
     /// Creates the provider a profile names (`provider`).
     provider_factory: Option<ProviderFactory>,
+
+    /// `[git]`.
+    git_config: crate::config::GitConfig,
+
+    /// Checkpoints and what surrounds them; without it only the policy on
+    /// git operations applies.
+    git: Option<Arc<GitService>>,
 }
 
 /// What the [`gate::Verifier`] of a service is made from.
@@ -733,6 +753,8 @@ impl AgentService {
             subagents: Arc::new(subagents::SubAgentManager::new(1)),
             profiles: Arc::new(super::profiles::builtin_profiles()),
             provider_factory: None,
+            git_config: crate::config::GitConfig::default(),
+            git: None,
         }
     }
 
@@ -826,9 +848,14 @@ impl AgentService {
                 trust_all: setup.trust_all,
                 watcher: setup.watcher.clone(),
                 key_variables: setup.key_variables.clone(),
+                env: self.check_env(),
             }))
         };
         self.verifier.get_or_init(make).clone()
+    }
+
+    fn check_env(&self) -> std::collections::HashMap<String, String> {
+        self.git().map(|git| git.process_env()).unwrap_or_default()
     }
 
     /// Run checks because the user asked: `scope`, or the automatic checks
@@ -839,10 +866,25 @@ impl AgentService {
         scope: Scope,
         edits: Option<std::collections::BTreeSet<String>>,
         correct: Option<Uuid>,
-        mut options: RequestOptions,
+        options: RequestOptions,
     ) -> Result<(crate::verification::Report, Option<AgentResponse>)> {
         let verifier = self.verifier();
-        let mut gate = gate::RunGate::on_demand(verifier, scope, edits, correct.is_some());
+        let recorder = options.recorder.clone();
+        let gate = gate::RunGate::on_demand(verifier, scope, edits, correct.is_some())
+            .with_recorder(recorder.clone());
+        let result = self.run_checks(gate, correct, options).await;
+        if let Some(recorder) = recorder {
+            recorder.close().await;
+        }
+        result
+    }
+
+    async fn run_checks(
+        &self,
+        mut gate: gate::RunGate,
+        correct: Option<Uuid>,
+        mut options: RequestOptions,
+    ) -> Result<(crate::verification::Report, Option<AgentResponse>)> {
         let view = gate::ModelView {
             window: self.default_context_window() as usize,
             lost_request: None,
@@ -1014,6 +1056,54 @@ impl AgentService {
     pub fn with_approval_callback(mut self, callback: Option<ApprovalCallback>) -> Self {
         self.approval_callback = callback;
         self
+    }
+
+    /// Set `[git]`.
+    pub fn with_git_config(mut self, config: crate::config::GitConfig) -> Self {
+        self.git_config = config;
+        self
+    }
+
+    /// Take checkpoints, and watch what git does in the agent's processes.
+    pub fn with_git(mut self, git: Option<Arc<GitService>>) -> Self {
+        if let Some(git) = &git {
+            self.git_config = git.config().clone();
+        }
+        self.git = git;
+        self
+    }
+
+    pub fn git(&self) -> Option<&Arc<GitService>> {
+        self.git.as_ref()
+    }
+
+    /// Database access, for services built next to this one.
+    pub(crate) fn service_context(&self) -> &ServiceContext {
+        &self.context
+    }
+
+    /// The recorder of a task, when checkpoints are on.
+    pub(crate) fn recorder(
+        &self,
+        session: Uuid,
+        step: crate::git::PlanStep,
+        label: &str,
+    ) -> Option<Arc<TaskRecorder>> {
+        let git = self.git.as_ref()?;
+        git.config()
+            .checkpoints_enabled()
+            .then(|| git.recorder(session, step, label))
+    }
+
+    /// Something else than the agent wrote `paths`: read them again.
+    pub fn files_changed(&self, paths: &[std::path::PathBuf]) {
+        self.file_read_cache.forget(paths);
+        self.tool_cache.invalidate_matching(|tool| {
+            self.tool_registry.get(tool).is_none_or(|t| {
+                t.capabilities()
+                    .contains(&crate::llm::tools::ToolCapability::ReadFiles)
+            })
+        });
     }
 
     /// Set the working directory for tool execution
@@ -1480,6 +1570,7 @@ impl AgentService {
             context: Some(budget.usage(false)),
             tool_summary: None,
             tool_log: Vec::new(),
+            task: None,
             stopped: None,
             verification: None,
         })
@@ -1568,7 +1659,11 @@ impl AgentService {
 
     /// What a sub-agent of this service inherits from it, for a request that
     /// runs on `authority`.
-    pub(crate) fn child_template(&self, authority: RunAuthority) -> subagents::ChildTemplate {
+    pub(crate) fn child_template(
+        &self,
+        authority: RunAuthority,
+        recorder: Option<Arc<TaskRecorder>>,
+    ) -> subagents::ChildTemplate {
         subagents::ChildTemplate {
             provider: self.provider.clone(),
             fallback: self.fallback.clone(),
@@ -1589,6 +1684,9 @@ impl AgentService {
             project_notes: self.project_notes,
             profiles: self.profiles.clone(),
             provider_factory: self.provider_factory.clone(),
+            git_config: self.git_config.clone(),
+            git: self.git.clone(),
+            recorder,
         }
     }
 
@@ -1702,6 +1800,12 @@ impl AgentService {
             .next()
             .unwrap_or_default()
             .to_string();
+        // One checkpoint for the whole request, sub-agents included. It is
+        // taken when the first call that changes something runs.
+        let own_recorder = options.recorder.is_none() && !read_only_mode;
+        if own_recorder {
+            options.recorder = self.recorder(session_id, options.step, &request_line);
+        }
 
         // Auto-inject PDF content when the user message references a .pdf file
         let user_message = crate::llm::pdf_context::augment_message_with_pdf(
@@ -1717,6 +1821,17 @@ impl AgentService {
         let block = self
             .memory_block(&context, &user_message, context_window)
             .await;
+        // Files the user restored: the model would go on as if its edits were
+        // still there (GIT-37).
+        let restored = match &self.git {
+            Some(git) if self.allow_sub_agents => git.take_for_model(),
+            _ => Vec::new(),
+        };
+        let block = match (block, restored.is_empty()) {
+            (block, true) => block,
+            (None, false) => Some(restored.join("\n")),
+            (Some(block), false) => Some(format!("{block}\n\n{}", restored.join("\n"))),
+        };
         context.add_message(user_turn(block, &user_message));
 
         // Save user message to database
@@ -1741,7 +1856,7 @@ impl AgentService {
         if self.allow_sub_agents {
             let launcher = Arc::new(subagents::AgentServiceLauncher::new(
                 self.subagents.clone(),
-                self.child_template(options.authority.clone()),
+                self.child_template(options.authority.clone(), options.recorder.clone()),
             ));
             tool_context = tool_context.with_sub_agent_launcher(launcher);
         }
@@ -1753,11 +1868,11 @@ impl AgentService {
         let gate = match options.correcting.take() {
             Some(gate) => Some(gate),
             None if read_only_mode || !self.verification.config.enabled => None,
-            None => Some(gate::RunGate::new(
-                self.verifier(),
-                options.verify.clone(),
-                self.working_directory.clone(),
-            )),
+            None => {
+                let directory = self.working_directory.clone();
+                let gate = gate::RunGate::new(self.verifier(), options.verify.clone(), directory);
+                Some(gate.with_recorder(options.recorder.clone()))
+            }
         };
         let outcome = run::AgentRun {
             service: self,
@@ -1775,6 +1890,16 @@ impl AgentService {
         }
         .run()
         .await;
+        let mut task = None;
+        if let Some(recorder) = options.recorder.as_ref().filter(|_| own_recorder) {
+            recorder.close().await;
+            if let Some(checkpoint) = recorder.checkpoint().await {
+                task = Some(super::commit::TaskChanges {
+                    checkpoint: checkpoint.id,
+                    files: recorder.changes().await.len(),
+                });
+            }
+        }
         let outcome = match outcome {
             Ok(outcome) => outcome,
             Err(AgentError::Cancelled) => {
@@ -1795,10 +1920,15 @@ impl AgentService {
         // is shown to the user (they differ only by UI notices).
         let final_text = Self::final_text_and_thinking(response);
         let thinking_text = final_text.thinking;
-        let display = match &outcome.notice {
+        let mut display = match &outcome.notice {
             Some(notice) => format!("{}\n\n{}", final_text.display, notice),
             None => final_text.display,
         };
+        if let Some(git) = self.git.as_ref().filter(|_| own_recorder) {
+            for notice in git.take_notices() {
+                display.push_str(&format!("\n\n_{notice}_"));
+            }
+        }
 
         // Save final assistant response to database (raw text, no UI notice).
         let assistant_db_msg = message_service
@@ -1875,6 +2005,7 @@ impl AgentService {
                 .map(|b| b.usage(selection.is_core_only())),
             tool_summary,
             tool_log: outcome.tool_log,
+            task,
             stopped: outcome.stopped,
             verification: outcome.verification,
         })
@@ -2144,6 +2275,9 @@ pub struct AgentResponse {
     /// Every tool call behind this answer, in order.
     pub tool_log: Vec<ToolCallRecord>,
 
+    /// What the request changed, when it has a checkpoint of its own.
+    pub task: Option<super::commit::TaskChanges>,
+
     /// Why the model was told to stop, when a limit or a loop guard did.
     pub stopped: Option<String>,
 
@@ -2169,6 +2303,8 @@ pub struct AgentStreamResponse {
 
 #[cfg(test)]
 mod authority_tests;
+#[cfg(test)]
+mod git_tests;
 
 #[cfg(test)]
 mod tests {
@@ -4325,7 +4461,7 @@ mod tests {
     fn launcher_for(service: &AgentService) -> subagents::AgentServiceLauncher {
         subagents::AgentServiceLauncher::new(
             service.subagents.clone(),
-            service.child_template(RunAuthority::Chat),
+            service.child_template(RunAuthority::Chat, None),
         )
     }
 

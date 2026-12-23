@@ -11,7 +11,7 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Paragraph, Wrap},
+    widgets::{Block, Borders, Clear, Paragraph, Wrap},
     Frame,
 };
 use std::cell::RefCell;
@@ -78,6 +78,7 @@ pub fn render(f: &mut Frame, app: &App) {
         }
         AppMode::Verify => super::verify::render(f, app, chunks[1]),
         AppMode::Proposal => super::architect::render_proposal(f, app, chunks[1]),
+        AppMode::GitReview => super::git::render_git(f, app, chunks[1]),
         AppMode::ProjectInit => super::project::render_init(f, app, chunks[1]),
         AppMode::ProjectText => super::project::render_text(f, app, chunks[1]),
         AppMode::Skills => {
@@ -1267,6 +1268,11 @@ fn help_chat_mode(app: &App) -> Vec<Line<'static>> {
             Color::Green,
         ),
         help_row(
+            "  /git         ",
+            "Crustly's changes; also /git diff, undo, commit, revert, checkpoints",
+            Color::Green,
+        ),
+        help_row(
             "  /verify      ",
             "Run the project's checks; also fix, status, trust, init",
             Color::Green,
@@ -1747,12 +1753,12 @@ fn render_settings(f: &mut Frame, _app: &App, area: Rect) {
 /// Render the tool approval dialog
 /// Centers the approval dialog within `area`, sized to fit the extra JSON
 /// detail lines when `show_details` is on.
-fn approval_dialog_area(area: Rect, show_details: bool) -> Rect {
+fn approval_dialog_area(area: Rect, height: u16) -> Rect {
     let dialog_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Min(0),
-            Constraint::Length(if show_details { 30 } else { 20 }),
+            Constraint::Length(height),
             Constraint::Min(0),
         ])
         .split(area);
@@ -1929,6 +1935,20 @@ fn render_approval_input_summary(request: &super::events::ToolApprovalRequest) -
     lines
 }
 
+/// What the call would destroy.
+fn render_approval_warning(request: &super::events::ToolApprovalRequest) -> Vec<Line<'_>> {
+    let Some(warning) = &request.warning else {
+        return Vec::new();
+    };
+    let red = Style::default().fg(Color::Red);
+    let mut lines: Vec<Line> = warning
+        .lines()
+        .map(|line| Line::from(Span::styled(line.to_string(), red)))
+        .collect();
+    lines.push(Line::from(""));
+    lines
+}
+
 /// Why an approved proposal does not cover the call, and the way out.
 fn render_approval_outside(request: &super::events::ToolApprovalRequest) -> Vec<Line<'_>> {
     let Some(why) = &request.outside_proposal else {
@@ -1990,9 +2010,10 @@ fn render_approval(f: &mut Frame, app: &App, area: Rect) {
         .as_ref()
         .and_then(|s| s.model.as_deref())
         .unwrap_or("AI");
-    let dialog_area = approval_dialog_area(area, app.show_approval_details);
-
     let mut lines = render_approval_header(request, model_name);
+    let above = lines.len();
+    lines.extend(render_approval_warning(request));
+    let warning = lines[above..].to_vec();
     lines.extend(render_approval_outside(request));
     lines.extend(render_approval_capabilities(request));
     if app.show_approval_details {
@@ -2002,22 +2023,62 @@ fn render_approval(f: &mut Frame, app: &App, area: Rect) {
         lines.extend(render_approval_preview(request));
         lines.extend(render_approval_input_summary(request));
     }
-    lines.push(Line::from(""));
-    lines.push(render_approval_actions());
 
-    let dialog = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Red))
-                .title(Span::styled(
-                    " ⚠️  PERMISSION REQUIRED ",
-                    Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-                )),
-        )
-        .alignment(Alignment::Left);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::Red))
+        .title(Span::styled(
+            if request.warning.is_some() {
+                " ⚠️  THIS CAN DESTROY WORK "
+            } else {
+                " ⚠️  PERMISSION REQUIRED "
+            },
+            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+        ));
+    let rows = |lines: &[Line], width: u16| -> u16 {
+        let text = Paragraph::new(lines.to_vec()).wrap(Wrap { trim: false });
+        text.line_count(width).try_into().unwrap_or(u16::MAX)
+    };
 
-    f.render_widget(dialog, dialog_area);
+    // Borders, an empty line and the keys.
+    const AROUND: u16 = 4;
+    let width = approval_dialog_area(area, area.height)
+        .width
+        .saturating_sub(2);
+    let mut height = if app.show_approval_details { 30 } else { 20 };
+    if !warning.is_empty() {
+        height = height.max(rows(&lines, width).saturating_add(AROUND));
+    }
+    let dialog_area = approval_dialog_area(area, height.min(area.height));
+    let inner = block.inner(dialog_area);
+    f.render_widget(block, dialog_area);
+
+    // The keys keep their row, whatever there is to say above them.
+    let [body, _, keys] = Layout::vertical([
+        Constraint::Min(0),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(inner);
+    f.render_widget(Paragraph::new(render_approval_actions()), keys);
+
+    // When not all of it fits, what would be lost comes first.
+    if !warning.is_empty() && rows(&lines, width) > body.height {
+        lines.splice(above..above + warning.len(), []);
+        lines.splice(0..0, warning.iter().cloned());
+    }
+    f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), body);
+    if rows(&warning, width) > body.height && body.height > 0 {
+        let last = Rect {
+            y: body.bottom() - 1,
+            height: 1,
+            ..body
+        };
+        let more = "... more is lost than fits here: enlarge the terminal, or deny [D]";
+        let style = Style::default().fg(Color::Black).bg(Color::Red);
+        f.render_widget(Clear, last);
+        f.render_widget(Paragraph::new(more).style(style), last);
+    }
 }
 
 /// Render the file picker
@@ -3168,6 +3229,7 @@ fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
         AppMode::Chat => "CHAT",
         AppMode::Plan => "PLAN",
         AppMode::Proposal => "PROPOSAL",
+        AppMode::GitReview => "GIT",
         AppMode::Sessions => "SESSIONS",
         AppMode::Help => "HELP",
         AppMode::Settings => "SETTINGS",
@@ -4224,6 +4286,7 @@ pub(crate) mod tests {
             tool_description: "Writes contents to a file".to_string(),
             preview: None,
             outside_proposal: None,
+            warning: None,
             tool_input,
             capabilities,
             response_tx,
@@ -4248,6 +4311,42 @@ pub(crate) mod tests {
         assert!(screen.contains("path"));
         // Compact view never shows the raw JSON block.
         assert!(!screen.contains("Tool Input (JSON)"));
+    }
+
+    /// GIT-66: the whole loss is on the screen, and the keys with it.
+    #[tokio::test]
+    async fn the_loss_is_shown_in_full() {
+        let mut app = test_app().await;
+        app.mode = AppMode::ToolApproval;
+        let mut request = test_approval_request(
+            serde_json::json!({"command": "git clean -fdx"}),
+            vec!["ExecuteShell".to_string()],
+        );
+        request.tool_description = "Runs a command. ".repeat(12);
+        let names: Vec<String> = (0..8)
+            .map(|n| format!("some/ignored/file-{n}.log"))
+            .collect();
+        request.warning = Some(format!(
+            "git clean -fdx\n12 ignored file(s) are deleted, and no checkpoint can bring them \
+             back: {} and 4 more\nThe last line.",
+            names.join(", ")
+        ));
+        app.pending_approval = Some(request);
+        for (width, height) in [(120, 60), (100, 24), (60, 24)] {
+            let screen = render_to_string(&app, width, height);
+            for name in &names {
+                assert!(
+                    screen.contains(name.as_str()),
+                    "{width}x{height}: {name}\n{screen}"
+                );
+            }
+            assert!(screen.contains("The last line."), "{screen}");
+            assert!(screen.contains("pprove"), "{screen}");
+            assert!(!screen.contains("enlarge the terminal"), "{screen}");
+        }
+        let screen = render_to_string(&app, 60, 12);
+        assert!(screen.contains("enlarge the terminal"), "{screen}");
+        assert!(screen.contains("pprove"), "{screen}");
     }
 
     #[tokio::test]

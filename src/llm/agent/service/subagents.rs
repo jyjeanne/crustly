@@ -65,6 +65,10 @@ pub(crate) struct ChildTemplate {
     pub project_notes: bool,
     pub profiles: Arc<BTreeMap<String, AgentProfile>>,
     pub provider_factory: Option<ProviderFactory>,
+    pub git_config: crate::config::GitConfig,
+    pub git: Option<Arc<crate::git::GitService>>,
+    /// The parent's: a sub-agent's changes belong to its task (GIT-18).
+    pub recorder: Option<Arc<crate::llm::agent::edit_set::recorder::TaskRecorder>>,
 }
 
 impl ChildTemplate {
@@ -121,7 +125,9 @@ impl ChildTemplate {
                     .map(|callback| labelled(callback, &task.description)),
             )
             .with_verifier(self.verifier.clone().filter(|_| !read_only))
-            .with_project_notes(self.project_notes);
+            .with_project_notes(self.project_notes)
+            .with_git_config(self.git_config.clone())
+            .with_git(self.git.clone());
         if let Some(fallback) = &self.fallback {
             service = service.with_fallback(fallback.clone());
         }
@@ -223,7 +229,7 @@ impl SubAgentManager {
     ) -> SubAgentReport {
         let profile = profile_name(&task);
         self.register(&task, &profile, cancel.clone());
-        execute(self.clone(), template.clone(), task, profile, cancel).await
+        execute(self.clone(), template.clone(), task, profile, cancel, false).await
     }
 
     /// Start `task` in the background.
@@ -236,11 +242,14 @@ impl SubAgentManager {
         let id = task.id;
         let profile = profile_name(&task);
         self.register(&task, &profile, cancel.clone());
+        // Taken now: the parent may be done before the sub-agent starts.
+        let working = template.recorder.as_ref().map(|r| r.in_background());
         let handle = tokio::spawn({
             let manager = self.clone();
             let template = template.clone();
             async move {
-                execute(manager, template, task, profile, cancel).await;
+                let _working = working;
+                execute(manager, template, task, profile, cancel, true).await;
             }
         });
         if let Some(slot) = self.agents().get_mut(&id) {
@@ -322,6 +331,7 @@ async fn execute(
     task: SubAgentTask,
     profile_name: String,
     cancel: CancellationToken,
+    background: bool,
 ) -> SubAgentReport {
     let mut report = manager.current(task.id).unwrap_or(SubAgentReport {
         id: task.id,
@@ -402,6 +412,8 @@ async fn execute(
                         verify: GateMode::Fast,
                         cancel: cancel.clone(),
                         authority: template.authority.clone(),
+                        background,
+                        recorder: template.recorder.clone(),
                         ..Default::default()
                     },
                 )

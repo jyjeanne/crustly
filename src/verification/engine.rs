@@ -159,6 +159,7 @@ type Baseline = HashMap<(String, String), BTreeMap<String, u32>>;
 pub struct Engine {
     states: Arc<StateCache>,
     secrets: Secrets,
+    env: HashMap<String, String>,
     /// The failures of a check on a source state, by the hashes of both.
     baseline: Mutex<Baseline>,
     turn: tokio::sync::Mutex<()>,
@@ -169,9 +170,16 @@ impl Engine {
         Self {
             states: Arc::new(StateCache::new(root, InventoryOptions::default())),
             secrets,
+            env: HashMap::new(),
             baseline: Mutex::default(),
             turn: tokio::sync::Mutex::default(),
         }
+    }
+
+    /// Variables that every check gets.
+    pub fn with_env(mut self, env: HashMap<String, String>) -> Self {
+        self.env = env;
+        self
     }
 
     pub fn root(&self) -> &Path {
@@ -492,7 +500,7 @@ impl Engine {
         for name in self.secrets.names() {
             command.env_remove(name);
         }
-        command.envs(&check.env);
+        command.envs(&self.env).envs(&check.env);
         let own = Duration::from_secs(check.timeout_secs);
         let left = end.saturating_duration_since(Instant::now());
         let started = SystemTime::now();

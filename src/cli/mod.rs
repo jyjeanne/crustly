@@ -3,6 +3,7 @@
 //! Command-line interface for Crustly using Clap v4.
 
 pub mod architect;
+pub mod git;
 pub mod project;
 pub mod verify;
 
@@ -200,17 +201,8 @@ fn configure_agent(
         }));
 
     if config.router.enabled {
-        let provider = service.provider_name().to_string();
-        let default = service.provider_model().to_string();
-        let model = |tier: &Option<String>| tier.clone().unwrap_or_else(|| default.clone());
-        service = service.with_model_router(crate::llm::provider::router::ModelRouter::new(
-            &provider,
-            &model(&config.router.fast),
-            &provider,
-            &model(&config.router.balanced),
-            &provider,
-            &model(&config.router.powerful),
-        ));
+        let router = model_router(config, service.provider());
+        service = service.with_model_router(router);
     }
 
     if let Some(name) = &config.fallback.provider {
@@ -299,10 +291,36 @@ fn build_memory_store(
     }
 }
 
+/// `[router]`: every tier is on the provider in use.
+fn model_router(
+    config: &crate::config::Config,
+    provider: &dyn crate::llm::provider::Provider,
+) -> crate::llm::provider::router::ModelRouter {
+    let name = provider.name();
+    let model = |tier: &Option<String>| {
+        tier.clone()
+            .unwrap_or_else(|| provider.default_model().to_string())
+    };
+    crate::llm::provider::router::ModelRouter::new(
+        name,
+        &model(&config.router.fast),
+        name,
+        &model(&config.router.balanced),
+        name,
+        &model(&config.router.powerful),
+    )
+}
+
 fn configure_agent_loop(
     service: crate::llm::agent::AgentService,
     config: &crate::config::Config,
 ) -> crate::llm::agent::AgentService {
+    let pool = service.service_context().pool();
+    let root = service.working_directory().to_path_buf();
+    // Under test, the running program is not crustly.
+    let program = std::env::current_exe().ok().filter(|_| !cfg!(test));
+    let git = crate::git::GitService::new(pool, config.git.clone(), root).with_wrapper(program);
+    let git = Arc::new(git);
     service
         .with_core_system_prompt(CORE_SYSTEM_PROMPT.to_string())
         .with_tool_profile(config.tools.profile, config.tools.extra.clone())
@@ -333,6 +351,7 @@ fn configure_agent_loop(
         .with_verification(config.verification.clone(), config.key_variables())
         .with_project_notes(config.memory.project_notes)
         .with_progress_file(config.memory.progress_file)
+        .with_git(Some(git))
         .with_base_map(
             (config.repo_map.in_prompt && project::map_unavailable(config).is_none()).then(|| {
                 crate::llm::agent::service::BaseMapOptions {
@@ -444,6 +463,11 @@ pub enum Commands {
     ///
     /// Example: crustly architect "Support several inference providers"
     Architect(architect::ArchitectArgs),
+
+    /// See, undo or commit what Crustly changed in this git repository
+    ///
+    /// Exit codes: 0 done, 1 error, 2 refused or conflict, 3 nothing to do
+    Git(git::GitArgs),
 
     /// Run a goal in FullAuto: no approval gates. Despite the name, this is
     /// not the AutoPlan mode, which only allows the edits of an approved plan
@@ -1068,6 +1092,11 @@ pub async fn run() -> Result<std::process::ExitCode> {
         return Ok(std::process::ExitCode::from(code));
     }
 
+    if let Some(Commands::Git(args)) = cli.command {
+        let code = git::run(&config, args).await;
+        return Ok(std::process::ExitCode::from(code));
+    }
+
     if let Some(Commands::Verify(args)) = cli.command {
         let code = verify::run(&config, args).await;
         return Ok(std::process::ExitCode::from(code));
@@ -1124,6 +1153,7 @@ pub async fn run() -> Result<std::process::ExitCode> {
             Commands::LlamaCpp { .. }
             | Commands::Project { .. }
             | Commands::Architect(_)
+            | Commands::Git(_)
             | Commands::Verify(_)
             | Commands::Run { .. }
             | Commands::AutoPlan { .. },
@@ -2281,6 +2311,7 @@ pub(crate) fn build_approval_callback(
                 tool_input: tool_info.tool_input,
                 preview: tool_info.preview,
                 outside_proposal: tool_info.outside_proposal,
+                warning: tool_info.warning,
                 capabilities: tool_info.capabilities,
                 response_tx,
                 requested_at: std::time::Instant::now(),
@@ -2529,6 +2560,12 @@ async fn cmd_run(
     // model could never call anything.
     // Only the result goes to stdout (VER-60).
     eprintln!("🤔 Processing...\n");
+    if let Some(git) = agent_service.git() {
+        match git.startup().await {
+            Ok(reports) => reports.iter().for_each(|report| eprintln!("⚠️  {report}")),
+            Err(e) => tracing::warn!("Could not look after the checkpoints: {e:#}"),
+        }
+    }
     let options = crate::llm::agent::service::RequestOptions {
         cancel: verify::cancel_on_ctrl_c(),
         ..Default::default()
@@ -2548,6 +2585,21 @@ async fn cmd_run(
         .verification
         .clone()
         .unwrap_or_else(|| crate::verification::Report::not_run("verification is off").into());
+
+    // On stderr, so --format json output stays clean.
+    if let Some(task) = response.task.as_ref().filter(|task| task.files > 0) {
+        let id = crate::git::report::short_id(&task.checkpoint);
+        eprintln!(
+            "↩️  Checkpoint {id}: {} file(s) changed. `crustly git undo {id}` takes them back.",
+            task.files
+        );
+        if config.git.commit.mode == crate::config::CommitMode::Auto {
+            let said = agent_service
+                .after_task(session.id, agent_service.verdict().await)
+                .await;
+            said.iter().for_each(|text| eprintln!("{text}"));
+        }
+    }
 
     // A one-shot run is a whole session: extract at its end, in the foreground,
     // so the saves are made before the process exits (§12.1, session end).
