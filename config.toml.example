@@ -428,6 +428,34 @@ default_model = "qwen2.5-coder-7b-instruct"
 # max_file_bytes = "1MB"      # larger files are not parsed
 
 # ========================================
+# Git: checkpoints, undo, commits
+# ========================================
+# See docs/guides/GIT_GUIDE.md. A repository's own configuration cannot turn
+# checkpoints off, raise `mode` or allow forced pushes.
+#
+# [git]
+# enabled = true
+#
+# [git.checkpoint]
+# enabled = true
+# max_count = 50              # per working tree
+# max_age_days = 14
+# max_untracked_file = "10MB" # larger untracked files are not in a checkpoint
+# max_total = "200MB"
+#
+# [git.commit]
+# mode = "offer"              # manual: say nothing after a task
+#                             # offer: one line that names /git commit
+#                             # auto: commit when the project's checks passed on
+#                             # the files as they are; otherwise offer
+# include_body = true
+# extra_types = []            # commit types besides feat, fix, ...
+# hook_timeout = "5m"
+#
+# [git.safety]
+# forced_push = "block"       # "ask": confirm each one
+
+# ========================================
 # Tips for Using Local LLMs
 # ========================================
 # 1. Make sure LM Studio is running before starting Crustly

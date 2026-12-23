@@ -4,12 +4,14 @@
 
 pub mod crabrace;
 pub mod credentials;
+pub mod git;
 pub mod openai_compatible;
 pub mod project;
 pub mod secrets;
 
 pub use crabrace::CrabraceConfig;
 pub use credentials::{KeyProvenance, KeySource};
+pub use git::{CommitMode, ForcedPush, GitConfig};
 pub use openai_compatible::{OpenAICompatibleConfig, OpenAICompatibleTimeouts};
 pub use project::{MapFocus, ProjectInitConfig, RepoMapConfig};
 pub use secrets::{ProviderSecrets, SecretString};
@@ -930,6 +932,10 @@ pub struct Config {
     #[serde(default)]
     pub repo_map: RepoMapConfig,
 
+    /// Checkpoints, undo and commits
+    #[serde(default)]
+    pub git: GitConfig,
+
     /// Keys of the repository's own configuration that were not applied.
     #[serde(skip)]
     pub ignored_keys: Vec<String>,
@@ -1713,6 +1719,7 @@ impl Default for Config {
             subagents: SubAgentsConfig::default(),
             project_init: ProjectInitConfig::default(),
             repo_map: RepoMapConfig::default(),
+            git: GitConfig::default(),
             architect: ArchitectConfig::default(),
             ignored_keys: Vec::new(),
             router: RouterConfig::default(),
@@ -1876,6 +1883,10 @@ impl Config {
                 }
             }
             merge_toml_tables(&mut merged, layer);
+        }
+        for warning in git::sanitize(&mut merged) {
+            tracing::warn!("{warning}");
+            ignored_keys.push(warning);
         }
 
         merged

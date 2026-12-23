@@ -59,6 +59,8 @@ pub(super) struct Outgoing {
     made: HashSet<Uuid>,
     pub visual: Option<VisualMode>,
     pub authority: RunAuthority,
+    /// The plan it carries out.
+    pub step: crate::git::PlanStep,
 }
 
 impl Outgoing {
@@ -72,6 +74,7 @@ impl Outgoing {
             made: HashSet::new(),
             visual: None,
             authority,
+            step: Default::default(),
         }
     }
 }

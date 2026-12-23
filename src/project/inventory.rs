@@ -157,7 +157,7 @@ pub fn is_secret_name(name: &str) -> bool {
 }
 
 /// Generated and minified files: listed nowhere, never parsed.
-fn is_generated_name(name: &str) -> bool {
+pub(crate) fn is_generated_name(name: &str) -> bool {
     [
         ".min.js",
         ".min.css",

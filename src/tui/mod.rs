@@ -8,6 +8,7 @@ pub mod attachments;
 pub mod clipboard;
 pub mod error;
 pub mod events;
+pub mod git;
 pub mod llama_cpp_download;
 pub mod ollama_download;
 pub mod project;

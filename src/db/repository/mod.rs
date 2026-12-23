@@ -5,6 +5,7 @@
 pub mod attachment;
 pub mod compaction;
 pub mod file;
+pub mod git;
 pub mod memory;
 pub mod message;
 pub mod plan;
@@ -14,6 +15,7 @@ pub mod verification;
 pub use attachment::{AttachmentRepository, Doomed};
 pub use compaction::CompactionRecordRepository;
 pub use file::FileRepository;
+pub use git::GitRepository;
 pub use memory::MemoryRepository;
 pub use message::MessageRepository;
 pub use plan::{PlanRepository, PlanTaskRepository};

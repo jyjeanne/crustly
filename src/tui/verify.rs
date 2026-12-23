@@ -258,10 +258,18 @@ impl App {
         self.verify.running = Running::default();
 
         let agent = self.agent_service.clone();
+        // What a formatter or the model then changes is part of the plan.
+        let step = crate::git::PlanStep {
+            plan_id: plan,
+            task_id: None,
+        };
+        let writes = fix || plan.is_some();
+        let recorder = writes.then(|| agent.recorder(session, step, "checks"));
         self.in_background(async move {
             let options = RequestOptions {
                 cancel,
                 authority,
+                recorder: recorder.flatten(),
                 ..Default::default()
             };
             let result = agent
@@ -365,6 +373,9 @@ impl App {
         self.current_plan = Some(plan.clone());
         self.save_plan().await?;
         self.say(text);
+        if let Some(session) = self.current_session.as_ref().filter(|_| completed) {
+            self.offer_commit(session.id);
+        }
         Ok(())
     }
 
@@ -397,6 +408,9 @@ impl App {
                     Ok((_, Some(response))) if here => {
                         // The verdict is under the answer.
                         self.complete_response(response.clone()).await?;
+                        if done.plan.is_none() {
+                            self.offer_commit(session);
+                        }
                     }
                     Ok((report, _)) if here && done.plan.is_none() => self.say(report.to_string()),
                     Err(error) if here && done.plan.is_none() => {

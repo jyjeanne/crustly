@@ -1,5 +1,5 @@
 //! Images attached to messages: checked, normalised, and copied once into
-//! Crustly's own storage (ADR 0012).
+//! Crustly's own storage (ADR 0013).
 //!
 //! Everything else in Crustly holds an [`AttachmentRef`]. The bytes are read
 //! back only for a model call, by `llm::agent::images`.

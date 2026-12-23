@@ -1,7 +1,7 @@
 //! Images through the real binary, against a scripted HTTP server: what
 //! `crustly run --image` sends, what it refuses, and the image test of
 //! `openai-compatible doctor`. Names start with the acceptance test they
-//! cover (docs/adr, ADR 0012).
+//! cover (docs/adr, ADR 0013).
 
 use base64::Engine as _;
 use serde_json::{json, Value};

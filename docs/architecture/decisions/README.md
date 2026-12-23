@@ -44,4 +44,5 @@ with Y because of a version conflict" does.
 | [0009](0009-project-intelligence.md) | Project profile and repo map, analysed in-process with tree-sitter | Accepted |
 | [0010](0010-architect-editor-extends-plan-mode.md) | Architect / Editor extends Plan Mode | Accepted |
 | [0011](0011-verification-engine.md) | Crustly runs the project's checks and gives the verdict | Accepted |
-| [0012](0012-images-are-stored-attachments.md) | Images are stored attachments, resolved per request | Accepted |
+| [0012](0012-git-checkpoints.md) | Git checkpoints in private refs, read through libgit2 | Accepted |
+| [0013](0013-images-are-stored-attachments.md) | Images are stored attachments, resolved per request | Accepted |

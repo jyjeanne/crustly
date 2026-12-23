@@ -292,6 +292,8 @@ pub struct App {
     pub(super) config: Arc<crate::config::Config>,
     /// The `/architect` proposal under review (see `tui::architect`).
     pub(super) proposal: Option<super::architect::ProposalView>,
+    /// The undo, commit or revert under review (see `tui::git`).
+    pub(super) git_review: Option<super::git::GitReview>,
     /// Set to have the editor stopped for a revision, not cancelled.
     pub(super) architect_revise: Arc<std::sync::atomic::AtomicBool>,
     pub(super) init_review: Option<Box<super::project::InitReview>>,
@@ -503,6 +505,7 @@ impl App {
             config: Arc::default(),
             proposal: None,
             architect_revise: Arc::default(),
+            git_review: None,
             init_review: None,
             text_view: Default::default(),
             project_job: false,
@@ -839,6 +842,7 @@ impl App {
 
         // Load sessions list
         self.load_sessions().await?;
+        self.start_git();
 
         // Printed at startup too, but the TUI covers that.
         if !self.config.ignored_keys.is_empty() {
@@ -1119,6 +1123,11 @@ impl App {
             TuiEvent::ResponseComplete(session_id, response) => {
                 let closing = self.answered(session_id, &response);
                 if self.event_belongs_to_current_session(session_id) {
+                    let changed = response.task.as_ref().is_some_and(|task| task.files > 0);
+                    // Within a plan, once it is done.
+                    if changed && !self.executing_plan {
+                        self.offer_commit(session_id);
+                    }
                     self.complete_response(response).await?;
                     self.announce_memory_saves();
                     if let Some(closing) = closing {
@@ -1230,6 +1239,7 @@ impl App {
             TuiEvent::Verify(event) => self.verify_event(event).await?,
             TuiEvent::Architect(session, event) => self.architect_event(session, event).await?,
             TuiEvent::Images(session, event) => self.images_event(session, event).await?,
+            TuiEvent::Git(event) => self.git_event(event).await?,
             TuiEvent::OllamaModelsListed(models) => {
                 self.model_download_installed = models;
                 self.refresh_model_download_suggestions();
@@ -1585,6 +1595,7 @@ impl App {
             AppMode::Chat => self.handle_chat_key(event).await?,
             AppMode::Plan => self.handle_plan_key(event).await?,
             AppMode::Proposal => self.handle_proposal_key(event).await?,
+            AppMode::GitReview => self.handle_git_key(event).await?,
             AppMode::Sessions => self.handle_sessions_key(event).await?,
             AppMode::ToolApproval => self.handle_approval_key(event).await?,
             AppMode::Verify => self.handle_verify_key(event).await?,
@@ -2222,6 +2233,10 @@ impl App {
                 self.architect_command(trimmed).await?;
                 Ok(true)
             }
+            "/git" => {
+                self.git_command(trimmed).await?;
+                Ok(true)
+            }
             "/verify" => {
                 self.verify_command(trimmed).await?;
                 Ok(true)
@@ -2560,13 +2575,21 @@ impl App {
     }
 
     #[cfg(test)]
-    async fn send_message(&mut self, content: String) -> Result<()> {
-        self.send_message_on(content, RunAuthority::Chat).await
+    pub(super) async fn send_message(&mut self, content: String) -> Result<()> {
+        self.send_message_on(content, RunAuthority::Chat, Default::default())
+            .await
     }
 
     /// Send a message for a request that runs on `authority`.
-    async fn send_message_on(&mut self, content: String, authority: RunAuthority) -> Result<()> {
-        self.send(Outgoing::text(content, authority)).await
+    async fn send_message_on(
+        &mut self,
+        content: String,
+        authority: RunAuthority,
+        step: crate::git::PlanStep,
+    ) -> Result<()> {
+        let mut message = Outgoing::text(content, authority);
+        message.step = step;
+        self.send(message).await
     }
 
     /// Send a message, with its images if it has any.
@@ -2627,6 +2650,7 @@ impl App {
             let Outgoing {
                 images: attachments,
                 authority,
+                step,
                 ..
             } = message;
             let verify = match self.executing_plan {
@@ -2660,6 +2684,7 @@ impl App {
                             chunk_tx: Some(chunk_tx),
                             cancel,
                             authority,
+                            step,
                             verify,
                             ..Default::default()
                         },
@@ -3209,7 +3234,11 @@ impl App {
             Some(scope) => RunAuthority::Plan(scope.clone()),
             None => RunAuthority::Chat,
         };
-        self.send_message_on(message, authority).await?;
+        let step = crate::git::PlanStep {
+            plan_id: Some(plan_id),
+            task_id: Some(task.id),
+        };
+        self.send_message_on(message, authority, step).await?;
 
         Ok(())
     }
@@ -6147,6 +6176,7 @@ mod tests {
             context: None,
             tool_summary: None,
             tool_log: Vec::new(),
+            task: None,
             stopped: None,
             verification: None,
         };

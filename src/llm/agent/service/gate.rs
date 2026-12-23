@@ -10,6 +10,7 @@ use crate::config::{BaselineMode, PlanTaskChecks, VerificationConfig};
 use crate::db::repository::VerificationRepository;
 use crate::llm::agent::authorization::{gate_check, CheckTrust, Gate};
 use crate::llm::agent::context::token_count;
+use crate::llm::agent::edit_set::recorder::{Recording, TaskRecorder, Writes};
 use crate::llm::agent::middleware::{has_mutating_capability, ToolCallRecord, ToolCallView};
 use crate::llm::tools::file_read_cache::FileFingerprint;
 use crate::llm::tools::sandbox::resolve_in;
@@ -24,7 +25,7 @@ use crate::verification::flags::Before;
 use crate::verification::output::Secrets;
 use crate::verification::{Check, Checks, Engine, Outcome, Report, Verdict};
 use async_trait::async_trait;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -143,6 +144,8 @@ pub struct VerifierParts {
     pub watcher: Option<Arc<dyn Watcher>>,
     /// Names of variables with keys, kept from the checks.
     pub key_variables: Vec<String>,
+    /// Variables the checks get: they find Crustly's `git` first (GIT-70).
+    pub env: HashMap<String, String>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -159,7 +162,7 @@ impl Verifier {
         Self {
             project: project::identify(&root).id,
             worktree: project::id_for_root(&root),
-            engine: Engine::new(root, Secrets::from_env(parts.key_variables)),
+            engine: Engine::new(root, Secrets::from_env(parts.key_variables)).with_env(parts.env),
             config: parts.config,
             store: parts.store,
             registry: parts.registry,
@@ -286,6 +289,14 @@ impl Verifier {
         }
         let text = self.store.last_report(&self.worktree).await.ok()??;
         serde_json::from_str(&text).ok()
+    }
+
+    /// The last report, if it is about the files as they are now.
+    pub async fn current_report(&self) -> Option<Report> {
+        let report = self.last_report().await?;
+        let changed = report.changed.iter().cloned().collect();
+        let known = !report.source_state.is_empty();
+        (known && self.engine.state(&changed).await.id() == report.source_state).then_some(report)
     }
 
     async fn keep(&self, report: &Report) {
@@ -461,6 +472,9 @@ pub(crate) struct RunGate {
     refused: bool,
     runs: u32,
     spent: Duration,
+    /// Records what a check's `fix` writes, so that it can be undone and
+    /// committed with the rest.
+    recorder: Option<Arc<TaskRecorder>>,
 }
 
 /// Tools that name the one file they write.
@@ -489,8 +503,14 @@ impl RunGate {
             refused: false,
             runs: 0,
             spent: Duration::ZERO,
+            recorder: None,
             verifier,
         }
+    }
+
+    pub fn with_recorder(mut self, recorder: Option<Arc<TaskRecorder>>) -> Self {
+        self.recorder = recorder;
+        self
     }
 
     /// For checks the user asked for. With `edits`, for those files (the end
@@ -743,7 +763,12 @@ impl RunGate {
             return Ok(Step::Accept(Some(Box::new(report))));
         }
 
-        let pass = self.run(&selected, self.fix, cancel).await?;
+        let (recording, fix) = self.record(&selected).await;
+        let pass = self.run(&selected, fix, cancel).await;
+        if let Some(recording) = recording {
+            report.notes.extend(recording.finish().await);
+        }
+        let pass = pass?;
         self.runs += 1;
         self.spent += pass.duration;
         self.note_written(&pass, read_cache);
@@ -848,6 +873,32 @@ impl RunGate {
         verifier.keep(&report).await;
         tracing::info!(verdict = ?report.verdict, "Verification: {}", report.reason);
         Ok(Step::Accept(Some(Box::new(report))))
+    }
+
+    /// Keep the files that the checks may write, and whether they may.
+    async fn record(&self, checks: &[Check]) -> (Option<Recording>, Fix) {
+        let formats = self.fix != Fix::Never && checks.iter().any(|check| check.fix.is_some());
+        let others = checks.iter().any(|check| !check.writes.is_empty());
+        let Some(recorder) = self.recorder.as_ref().filter(|_| formats || others) else {
+            return (None, self.fix);
+        };
+        let root = self.verifier.root();
+        let writes = if others || self.on_demand.is_some() {
+            Writes::Anything {
+                git: None,
+                tips: BTreeSet::new(),
+            }
+        } else {
+            // A formatter only writes files of the request (VER-28).
+            Writes::Files(self.edits.iter().map(|path| root.join(path)).collect())
+        };
+        match recorder.begin(writes, None).await {
+            Ok(recording) => (recording, self.fix),
+            Err(e) => {
+                tracing::warn!("Nothing is formatted, it could not be undone: {e:#}");
+                (None, Fix::Never)
+            }
+        }
     }
 
     /// What a formatter wrote is the request's work, and known to it

@@ -76,6 +76,11 @@ impl Setup {
                 .windowed(self.window)
                 .costing(0.01),
         );
+        let git = crate::git::GitService::new(
+            context.pool(),
+            Default::default(),
+            dir.path().to_path_buf(),
+        );
         let (callback, asked) = user(self.answer.unwrap_or_default());
         let (trust, _) = test_support::trusting(match self.answer {
             Some(true) => TrustAnswer::Once,
@@ -97,6 +102,7 @@ impl Setup {
             .with_working_directory(dir.path().to_path_buf())
             .with_auto_mode(Some(Arc::new(Mutex::new(self.mode))))
             .with_approval_callback(self.answer.map(|_| callback))
+            .with_git(Some(Arc::new(git)))
             .with_verification(checks, Vec::new())
             .with_check_trust(self.answer.map(|_| trust), false)
             .with_subagents(1, resolve_profiles(&profiles))
@@ -528,6 +534,53 @@ async fn changes_outside_the_proposal_are_listed() {
         .apply(vec![read("a.txt"), write("a.txt", "x\n"), Say::Text("k")])
         .await;
     assert!(report.outside.is_none());
+}
+
+/// AT-41 and AT-42 of docs/git-checkpoints.md.
+#[cfg(unix)]
+#[tokio::test]
+async fn one_undo_takes_back_the_edit_and_its_correction() {
+    use crate::git::plan::{CommitClass, Verdict};
+    let mut setup = Setup::new(vec![edit_a()]);
+    setup.check = Some("grep -q fixed a.txt");
+    let f = setup.build().await;
+    let report = f
+        .apply(vec![
+            read("a.txt"),
+            write("a.txt", "x\n"),
+            // The user of this test allows what the proposal does not name.
+            write("new.txt", "y\n"),
+            Say::Text("k"),
+            read("a.txt"),
+            write("a.txt", "fixed\n"),
+            Say::Text("k"),
+        ])
+        .await;
+    assert_eq!(report.outcome, Outcome::Completed, "{report}");
+    let git = f.workflow.agent.git().unwrap().clone();
+    let checkpoints = git.checkpoints().await.unwrap();
+    assert_eq!(checkpoints.len(), 1);
+    assert_eq!(checkpoints[0].files, 2);
+
+    let verdict = Verdict::Verified("grep".to_string());
+    let plan = git.commit_plan(f.session, None, verdict).await.unwrap();
+    let plan = plan.unwrap();
+    let marks: Vec<_> = plan
+        .files
+        .iter()
+        .map(|f| (f.class, f.outside_scope))
+        .collect();
+    let eligible = CommitClass::Eligible;
+    assert_eq!(marks, [(eligible, false), (eligible, true)]);
+    let message = crate::git::message::fallback(&[]);
+    let why = plan.auto_refusal(&message, &plan.head).unwrap();
+    assert!(why.contains("new.txt is outside the approved proposal"));
+
+    let preview = git.undo_preview(f.session, None).await.unwrap().unwrap();
+    let selected = preview.selected(false);
+    git.undo(&preview, &selected, false).await.unwrap();
+    assert_eq!(f.text("a.txt"), "one\ntwo\n");
+    assert!(!f.dir.path().join("new.txt").exists());
 }
 
 /// AT-17.

@@ -20,6 +20,7 @@ mod report;
 pub use report::{review_text, ChangedFile, Outcome, Report};
 
 use super::authorization::{EditScope, RunAuthority};
+use super::edit_set::recorder::TaskRecorder;
 use super::middleware::is_file_edit;
 use super::outcome::{judge, FileSnapshot};
 use super::profiles::{AgentProfile, ARCHITECT_PROFILE, EDITOR_PROFILE, SUBMIT_TOOL};
@@ -304,7 +305,7 @@ impl Workflow {
         control: &Control,
     ) -> Result<Proposed> {
         let root = self.agent.working_directory().to_path_buf();
-        let mut template = self.agent.child_template(RunAuthority::Chat);
+        let mut template = self.agent.child_template(RunAuthority::Chat, None);
         let mut profile = self.profile(&template, ARCHITECT_PROFILE)?;
         for tool in keep_reading_tools(&template, &mut profile) {
             control.say(format!(
@@ -515,7 +516,7 @@ impl Workflow {
 
     /// Refuse a proposal the editor's model could not be sent.
     async fn check_fit(&self, plan: &PlanDocument) -> Result<()> {
-        let role = self
+        let (role, _) = self
             .editor(plan, RunAuthority::Chat, &Control::default())
             .await?;
         let largest = plan
@@ -543,22 +544,30 @@ impl Workflow {
         plan: &PlanDocument,
         authority: RunAuthority,
         control: &Control,
-    ) -> Result<Role> {
-        let mut template = self.agent.child_template(authority);
+    ) -> Result<(Role, Option<Arc<TaskRecorder>>)> {
+        // One checkpoint for the whole proposal, in the user's session.
+        let step = crate::git::PlanStep {
+            plan_id: Some(plan.id),
+            task_id: None,
+        };
+        let recorder = self.agent.recorder(plan.session_id, step, &plan.title);
+        let mut template = self.agent.child_template(authority, recorder.clone());
         // The checks run after the last step.
         template.verifier = None;
         let mut profile = self.profile(&template, EDITOR_PROFILE)?;
         // In the system prompt, so that no compaction drops it.
         profile.instructions.push_str("\n\n");
         profile.instructions.push_str(&brief(plan));
-        self.role(
-            &template,
-            EDITOR_PROFILE,
-            &profile,
-            ModelTier::Balanced,
-            control,
-        )
-        .await
+        let role = self
+            .role(
+                &template,
+                EDITOR_PROFILE,
+                &profile,
+                ModelTier::Balanced,
+                control,
+            )
+            .await?;
+        Ok((role, recorder))
     }
 
     /// Apply an approved proposal: its steps in order, then the check. An
@@ -570,7 +579,7 @@ impl Workflow {
         let scope = Arc::new(EditScope::of_proposal(&approval.proposal, &root));
         let authority = RunAuthority::Proposal(scope);
         let history = History::read(&self.plans, &plan).await?;
-        let role = self.editor(&plan, authority.clone(), control).await?;
+        let (role, recorder) = self.editor(&plan, authority.clone(), control).await?;
         role.service.seed_created_files(
             plan.tasks
                 .iter()
@@ -591,6 +600,7 @@ impl Workflow {
         let mut gate = self.agent.verification_enabled().then(|| {
             RunGate::new(self.agent.verifier(), GateMode::Full, root.clone())
                 .with_corrections(u32::try_from(self.max_fix_rounds).unwrap_or(u32::MAX))
+                .with_recorder(recorder.clone())
         });
         // What fails when the editor goes on, its earlier steps can have
         // broken: that is no starting point.
@@ -631,6 +641,7 @@ impl Workflow {
             authority,
             denied: Vec::new(),
             gate,
+            recorder,
             check: None,
         };
         let ended = run.execute().await;
@@ -853,6 +864,7 @@ struct ApplyRun<'a> {
     denied: Vec<String>,
     /// `None` when verification is off.
     gate: Option<RunGate>,
+    recorder: Option<Arc<TaskRecorder>>,
     check: Option<crate::verification::Report>,
 }
 
@@ -892,6 +904,9 @@ impl ApplyRun<'_> {
             }
         };
         self.set(index, TaskStatus::InProgress, None).await?;
+        if let Some(recorder) = &self.recorder {
+            recorder.set_task(task.id);
+        }
         let message = step_message(&self.plan, task, again.is_some());
         let answer = self.ask(message).await;
         let failure = match answer {
@@ -951,6 +966,7 @@ impl ApplyRun<'_> {
         let options = RequestOptions {
             cancel: self.control.cancel.clone(),
             authority: self.authority.clone(),
+            recorder: self.recorder.clone(),
             ..Default::default()
         };
         if let Some(gate) = &mut self.gate {
@@ -1076,6 +1092,9 @@ impl ApplyRun<'_> {
         }
         let report = self.report(outcome, failure);
         self.workflow.plans.update(&self.plan).await?;
+        if let Some(recorder) = &self.recorder {
+            recorder.close().await;
+        }
         let mut detail = serde_json::to_value(&report).unwrap_or_default();
         if let Some(detail) = detail.as_object_mut() {
             // Free text, and already in the proposal.

@@ -1,8 +1,9 @@
-# ADR 0012: Images are stored attachments, resolved per request
+# ADR 0013: Images are stored attachments, resolved per request
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
 - **Related:** `docs/guides/IMAGES_GUIDE.md`, ADR 0007, ADR 0010.
+- **Note:** the comment in its migration, which must not change, says ADR 0012.
 
 ## Context
 

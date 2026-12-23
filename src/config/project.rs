@@ -332,6 +332,7 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
 
     keep_local_addresses(layer, base, &mut warnings);
     keep_images_private(layer, &mut warnings);
+    warnings.extend(super::git::keep_stricter(layer, base));
 
     if let Some(Value::Table(plan_mode)) = layer.get_mut("plan_mode") {
         if let Some(mode) = plan_mode.get("mode") {

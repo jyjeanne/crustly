@@ -7,6 +7,7 @@ pub mod aliases;
 pub mod cache;
 pub mod error;
 pub mod file_read_cache;
+pub mod git_adapter;
 pub mod registry;
 pub mod sandbox;
 pub mod schema_check;

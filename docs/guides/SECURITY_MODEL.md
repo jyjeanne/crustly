@@ -102,6 +102,22 @@ line 687) exists specifically because an earlier version wrongly
 hard-denied unlisted-but-safe commands (`mkdir exercice1`), so that even an
 explicit user approval could never make them run.
 
+### Git commands that can lose work
+
+`allow_bash = ["git"]` trusts git, but not with your uncommitted work. Each git
+command is classed: reading runs, writing follows the usual rules, and one that
+can destroy something always asks, whatever the mode, the allowlist or an
+approved plan say. The prompt states what would be lost, and your answer covers
+that one command. What Crustly does not recognise counts as destructive. With
+nobody to answer, it is refused. Forced pushes are refused outright by default.
+
+Commands the agent starts find Crustly first under the name `git`, so
+`sh release.sh` cannot hide a `git reset --hard` either. This is a guard
+against accidents, not a sandbox: a program that calls git by its full path or
+deletes files itself is not stopped. MCP servers run without it; their git
+tools ask by name. Moved branches are reported afterwards, and the checkpoint
+holds the files. See the [git guide](GIT_GUIDE.md).
+
 ### Tool and path denylists
 
 `DenyToolRule` (glob-matched against tool names) and `DenyPathPrefixRule`

@@ -106,22 +106,36 @@ pub(super) async fn run(config: &Config, args: VerifyArgs) -> u8 {
     }
 }
 
-async fn execute(config: &Config, args: VerifyArgs) -> Result<u8> {
-    let db = crate::db::Database::connect(&config.database.path).await?;
-    db.run_migrations().await?;
+/// The checks of the project in the current directory, without a model.
+pub(super) fn verifier(
+    config: &Config,
+    db: &crate::db::Database,
+    trust_all: bool,
+) -> Result<Arc<Verifier>> {
     let mut tools = crate::llm::tools::ToolRegistry::new();
     tools.register(Arc::new(crate::llm::tools::bash::BashTool));
     tools.set_policy(config.security.to_policy().into());
-    let verifier = Arc::new(Verifier::new(VerifierParts {
+    let directory = std::env::current_dir()?;
+    let env = std::env::current_exe()
+        .ok()
+        .and_then(|program| crate::git::wrapper::environment(&program, &directory));
+    Ok(Arc::new(Verifier::new(VerifierParts {
         config: config.verification.clone(),
-        working_directory: std::env::current_dir()?,
+        working_directory: directory,
         store: crate::db::repository::VerificationRepository::new(db.pool().clone()),
         registry: Arc::new(tools),
         callback: None,
-        trust_all: args.trust_verification,
+        trust_all,
         watcher: Some(Arc::new(Progress)),
         key_variables: config.key_variables(),
-    }));
+        env: env.unwrap_or_default(),
+    })))
+}
+
+async fn execute(config: &Config, args: VerifyArgs) -> Result<u8> {
+    let db = crate::db::Database::connect(&config.database.path).await?;
+    db.run_migrations().await?;
+    let verifier = verifier(config, &db, args.trust_verification)?;
     match args.operation {
         None => check(verifier, args.names, args.json).await,
         Some(VerifyCommands::Status { json }) => {
