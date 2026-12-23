@@ -24,6 +24,7 @@ use crate::llm::agent::tool_profile::ToolSelection;
 use crate::llm::provider::ContentBlock;
 use crate::llm::tools::cache::CacheKey;
 use crate::llm::tools::git_adapter;
+use crate::llm::tools::process;
 use crate::llm::tools::schema_check::{check_arguments, describe_arguments};
 use crate::llm::tools::{ToolCapability, ToolError, ToolExecutionContext, ToolResult};
 use futures::future::join_all;
@@ -460,9 +461,22 @@ impl AgentService {
                     *mutating_evidence = 0;
                 }
             }
-            let notes = match recording {
-                Some(recording) => recording.finish().await,
-                None => Vec::new(),
+            let running = outcome.as_ref().ok().and_then(|result| {
+                result.metadata.get("background")?;
+                process::ended(result.metadata.get("pid")?.parse().ok()?)
+            });
+            let notes = match (recording, running) {
+                (Some(recording), Some(ended)) => {
+                    recording.finish_after(ended);
+                    vec![
+                        "This command goes on in the background. What it changes in the first \
+                          minute, while Crustly runs, is recorded; `/git undo` does not know what \
+                          it changes later."
+                            .to_string(),
+                    ]
+                }
+                (Some(recording), None) => recording.finish().await,
+                (None, _) => Vec::new(),
             };
             let (mut block, record) = completed(tool_id, name, input, outcome, Some(&schema));
             for note in notes {

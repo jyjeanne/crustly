@@ -471,7 +471,7 @@ impl GitService {
         self.make_commit(lock, job).await
     }
 
-    pub(super) async fn lock_alone(&self) -> Result<Option<WorktreeLock>> {
+    pub(crate) async fn lock_alone(&self) -> Result<Option<WorktreeLock>> {
         self.with_repo(|repo| lock_worktree(repo, true, Duration::from_millis(500)))
             .await
     }

@@ -53,6 +53,8 @@ async fn say(repo: &Repo, setup: Setup, script: Vec<Say>) -> Ran {
     let context = context().await;
     let session = session(&context).await;
     let mut registry = tools();
+    #[cfg(unix)]
+    registry.register(Arc::new(Later));
     registry.set_policy(Arc::new(BashCommandAllowlist {
         allowed_programs: vec!["git".to_string()],
     }));
@@ -330,6 +332,103 @@ async fn only_a_request_that_changes_something_takes_a_checkpoint() {
     assert_eq!(checkpoints.len(), 1);
     assert_eq!(checkpoints[0].files, 2);
     assert_eq!(checkpoints[0].checkpoint.label, "go");
+}
+
+/// Another repository's commits cannot be pinned here, and need not be.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_loss_in_another_repository_does_not_stop_the_recording() {
+    let repo = Repo::new(&[("a.txt", "one\n"), (".gitignore", "dep\n")]);
+    let make =
+        "git init -q dep && cd dep && git config user.name T && git config user.email t@e.com \
+                && git commit -qm 1 --allow-empty && git commit -qm 2 --allow-empty";
+    let made = std::process::Command::new("sh")
+        .args(["-c", make])
+        .current_dir(repo.path())
+        .status();
+    assert!(made.unwrap().success());
+    let setup = Setup {
+        checkpoints: true,
+        ..Default::default()
+    };
+    let script = vec![
+        bash("cd dep && git reset --hard HEAD~1"),
+        write("b.txt", "1\n"),
+    ];
+    let ran = say(&repo, setup, script).await;
+    assert_eq!(ran.asked.len(), 1, "{:?}", ran.asked);
+    assert_eq!(ran.git.checkpoints().await.unwrap()[0].files, 1);
+}
+
+/// Stands for `powershell` with `run_in_background`.
+#[cfg(unix)]
+struct Later;
+
+#[cfg(unix)]
+#[async_trait::async_trait]
+impl crate::llm::tools::Tool for Later {
+    fn name(&self) -> &str {
+        "powershell"
+    }
+    fn description(&self) -> &str {
+        "Runs a command"
+    }
+    fn input_schema(&self) -> serde_json::Value {
+        serde_json::json!({ "type": "object", "properties": { "command": { "type": "string" } } })
+    }
+    fn capabilities(&self) -> Vec<crate::llm::tools::ToolCapability> {
+        vec![crate::llm::tools::ToolCapability::ExecuteShell]
+    }
+    async fn execute(
+        &self,
+        input: serde_json::Value,
+        context: &crate::llm::tools::ToolExecutionContext,
+    ) -> crate::llm::tools::error::Result<crate::llm::tools::ToolResult> {
+        let child = std::process::Command::new("sh")
+            .args(["-c", input["command"].as_str().unwrap()])
+            .current_dir(&context.working_directory)
+            .spawn()
+            .unwrap();
+        let id = crate::llm::tools::process::leave_running(child);
+        Ok(
+            crate::llm::tools::ToolResult::success("started".to_string())
+                .with_metadata("background".to_string(), "true".to_string())
+                .with_metadata("pid".to_string(), id.to_string()),
+        )
+    }
+}
+
+/// What a command in the background writes is recorded, and nothing is
+/// undone or committed meanwhile.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_command_in_the_background_is_followed() {
+    let repo = Repo::new(&[("a.txt", "one\n")]);
+    let setup = Setup {
+        checkpoints: true,
+        ..Default::default()
+    };
+    // It ends when the test says so.
+    let command = "while ! test -e .git/go; do sleep 0.02; done; echo two > a.txt";
+    let script = vec![Say::Call(
+        "powershell",
+        serde_json::json!({ "command": command }),
+    )];
+    let ran = say(&repo, setup, script).await;
+    let shown = &ran.response.content;
+    assert!(shown.contains("in the background"), "{shown}");
+    assert!(ran.git.lock_alone().await.unwrap().is_none());
+    repo.write(".git/go", "");
+    let mut free = None;
+    for _ in 0..200 {
+        free = ran.git.lock_alone().await.unwrap();
+        if free.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(free.is_some());
+    assert_eq!(ran.git.checkpoints().await.unwrap()[0].files, 1);
 }
 
 /// AT-11.

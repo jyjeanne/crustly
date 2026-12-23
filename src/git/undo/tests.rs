@@ -270,6 +270,104 @@ async fn discarded_work_of_the_user_comes_back() {
     assert_eq!(bench.text("new").unwrap(), "user\n");
 }
 
+/// The user edits a file between two calls of a task, and a command then
+/// throws that away.
+#[cfg(unix)]
+#[tokio::test]
+async fn edits_made_during_a_task_come_back() {
+    use crate::git::policy::GitClass;
+    let bench = Bench::new(Project::new(&[("a", "1\n")])).await;
+    let step = PlanStep {
+        plan_id: Some(Uuid::new_v4()),
+        task_id: None,
+    };
+    let task = bench.git.recorder(bench.session, step, "t");
+    bench.edit(&task, &[("a", Some("crustly\n"))]).await;
+    for text in ["crustly\nfirst\n", "crustly\nsecond\n"] {
+        bench.project.write("a", text);
+        let asked = Some(GitClass::Destructive);
+        bench.shell(&task, "git checkout -q -- a", asked).await;
+        task.close().await;
+        assert_eq!(bench.text("a").unwrap(), "1\n");
+        let preview = bench.preview(None).await;
+        assert!(preview.items[0].yours);
+        assert!(preview.to_string().contains("to your edits"));
+        assert!(preview.selected(false).is_empty());
+        let id = task.checkpoint().await.unwrap().id;
+        assert_eq!(bench.show(id, "edits", "a"), text.as_bytes());
+    }
+    // Both are reachable, whatever git cleans up.
+    let id = task.checkpoint().await.unwrap().id;
+    let log = format!("refs/crustly/{id}/edits");
+    let shown = bench.project.git(&["log", "-p", "--format=", &log]);
+    assert!(shown.contains("+first") && shown.contains("+second"));
+    let preview = bench.preview(None).await;
+    let all = preview.selected(true);
+    bench.git.undo(&preview, &all, false).await.unwrap();
+    assert_eq!(bench.text("a").unwrap(), "crustly\nsecond\n");
+
+    // Without permission, the user hears of it at once.
+    let task = bench.task("t");
+    bench.edit(&task, &[("a", Some("crustly\n"))]).await;
+    bench.project.write("a", "mine\n");
+    let notes = bench.shell(&task, "git checkout -q -- a", None).await;
+    assert!(notes[0].contains("discarded"), "{notes:?}");
+}
+
+/// GIT-35: going back over a commit stops at what it holds.
+#[tokio::test]
+async fn undo_does_not_go_back_past_a_commit() {
+    use crate::git::plan::{CommitResult, Verdict};
+    // Committed with `/git commit`, or by the user.
+    for ours in [true, false] {
+        let bench = Bench::new(Project::new(&[("a", "1\n")])).await;
+        let first = bench.did(&[("a", Some("2\n"))]).await;
+        if ours {
+            let plan = bench.git.commit_plan(bench.session, None, Verdict::NotRun);
+            let plan = plan.await.unwrap().unwrap();
+            let message = crate::git::message::Message::typed("feat: x").unwrap();
+            let hash = plan.hash(&message);
+            let done = bench.git.commit(&plan, &message, &hash).await.unwrap();
+            assert!(matches!(done, CommitResult::Done(_)));
+        } else {
+            bench.project.git(&["commit", "-qam", "x"]);
+        }
+        bench.did(&[("a", Some("3\n"))]).await;
+        assert_eq!(bench.preview(Some(first)).await.committed, ["a"]);
+        bench.undo(Some(first), false).await;
+        assert_eq!(bench.text("a").unwrap(), "2\n");
+    }
+}
+
+/// A plan that goes on after part of it was undone starts afresh.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_plan_goes_on_after_a_partial_undo() {
+    use crate::git::plan::{CommitClass, Verdict};
+    let bench = Bench::new(Project::new(&[("a", "1\n"), ("lock", "1\n")])).await;
+    let step = PlanStep {
+        plan_id: Some(Uuid::new_v4()),
+        task_id: None,
+    };
+    let recorder = || bench.git.recorder(bench.session, step, "plan");
+    let task = recorder();
+    bench.edit(&task, &[("a", Some("2\n"))]).await;
+    bench.shell(&task, "echo 2 > lock", None).await;
+    task.close().await;
+    let report = bench.undo(None, false).await;
+    assert_eq!(report.restored, ["a"]);
+
+    let task = recorder();
+    bench.edit(&task, &[("a", Some("3\n"))]).await;
+    task.close().await;
+    let plan = bench.git.commit_plan(bench.session, None, Verdict::NotRun);
+    let plan = plan.await.unwrap().unwrap();
+    assert_eq!(plan.files[0].path, "a");
+    assert_eq!(plan.files[0].class, CommitClass::Eligible);
+    bench.undo(None, false).await;
+    assert_eq!(bench.text("a").unwrap(), "1\n");
+}
+
 /// AT-39, GIT-23, GIT-24.
 #[tokio::test]
 async fn sessions_and_working_trees_are_apart() {
@@ -370,6 +468,7 @@ proptest! {
                 after: content(value),
                 source: Source::Tool,
                 broken: false,
+                discarded: None,
             };
             let left = change.as_ref().map(|c| c.after.clone());
             overwrote_user |= users && left.is_some_and(|l| l != content(file));

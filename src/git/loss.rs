@@ -55,7 +55,8 @@ impl Loss {
             let known = repository
                 .and_then(|mut repository| loss.add(operation, &mut repository).ok())
                 .unwrap_or(false);
-            if !known {
+            // `"$B"` names nothing that could be looked up.
+            if !known || operation.dynamic {
                 loss.unknown = true;
             }
         }
@@ -106,11 +107,16 @@ impl Loss {
             .copied()
             .collect();
         let dir = operation.dir.as_deref().unwrap_or(Path::new("."));
-        let paths = |operands: &[&str]| -> Vec<String> {
-            operands
+        // One that cannot be translated may mean any file.
+        let mut vague = false;
+        let mut paths = |operands: &[&str]| -> Vec<String> {
+            let found = operands
                 .iter()
-                .filter_map(|path| in_repository(repository, dir, path))
-                .collect()
+                .map(|path| in_repository(repository, dir, path));
+            found.collect::<Option<_>>().unwrap_or_else(|| {
+                vague = true;
+                vec![".".to_string()]
+            })
         };
         match *name {
             "reset" => {
@@ -121,6 +127,9 @@ impl Loss {
                     .map(|c| c.id());
                 if long("--hard") || long("--merge") || long("--keep") {
                     self.changes(repository, &[])?;
+                    if target.is_none() && !operands.is_empty() {
+                        return Ok(false);
+                    }
                 } else {
                     let named = if target.is_some() {
                         &operands[1..]
@@ -184,9 +193,12 @@ impl Loss {
                 };
                 for branch in branches {
                     let deletes = short('D') || short('d') || long("--delete");
-                    self.branch(repository, Some(branch), None)?;
+                    let found = self.branch(repository, Some(branch), None)?;
                     if !deletes {
                         break;
+                    }
+                    if !found {
+                        return Ok(false);
                     }
                 }
             }
@@ -199,6 +211,8 @@ impl Loss {
                             self.moves(repository, &name, commit.id(), None)?;
                         }
                         self.notes.push(format!("the tag {tag}"));
+                    } else if short('d') || long("--delete") {
+                        return Ok(false);
                     }
                 }
             }
@@ -219,6 +233,9 @@ impl Loss {
                         .filter(|(index, ..)| Some(*index) == number)
                         .collect(),
                 };
+                if lost.is_empty() && verb != "clear" {
+                    return Ok(false);
+                }
                 for (index, message, id) in lost {
                     self.tips.insert(id.to_string());
                     self.notes.push(format!("stash@{{{index}}}: {message}"));
@@ -249,6 +266,10 @@ impl Loss {
                 );
             }
             _ => return Ok(false),
+        }
+        if vague {
+            self.notes
+                .push("a path could not be read, so this is all it may concern".to_string());
         }
         Ok(true)
     }
@@ -291,8 +312,8 @@ impl Loss {
         only_ignored: bool,
     ) -> Result<(), git2::Error> {
         for (path, status) in statuses(repository, paths, true)? {
-            // Without `-d`, untracked directories stay.
-            if path.ends_with('/') && !directories {
+            // Without `-d`, untracked directories stay, unless a path is given.
+            if path.ends_with('/') && !directories && paths.is_empty() {
                 continue;
             }
             if status.contains(Status::IGNORED) {
@@ -306,21 +327,22 @@ impl Loss {
         Ok(())
     }
 
+    /// The branch goes from where it is. False when there is none.
     fn branch(
         &mut self,
         repository: &Repository,
         name: Option<&str>,
         to: Option<Oid>,
-    ) -> Result<(), git2::Error> {
+    ) -> Result<bool, git2::Error> {
         let Some(branch) = name.and_then(|n| repository.find_branch(n, BranchType::Local).ok())
         else {
-            return Ok(());
+            return Ok(false);
         };
         if let Some(tip) = branch.get().target() {
             let name = branch.get().name()?.to_string();
             self.moves(repository, &name, tip, to)?;
         }
-        Ok(())
+        Ok(true)
     }
 
     /// `reference` leaves `tip`: count the commits only it contains.
@@ -590,8 +612,38 @@ mod tests {
             assert_eq!(names(&lost.untracked), ["dir/", "notes"], "{command}");
         }
         // The letters of a pattern are not options.
-        let lost = loss(&repo, "clean -f -edx -- notes dir");
+        let lost = loss(&repo, "clean -f -ed");
         assert_eq!(names(&lost.untracked), ["notes"]);
+        // A directory that is named goes without `-d`.
+        let lost = loss(&repo, "clean -f -edx -- notes dir");
+        assert_eq!(names(&lost.untracked), ["dir/", "notes"]);
+    }
+
+    #[test]
+    fn what_cannot_be_read_is_not_called_harmless() {
+        let repo = Repo::new(&[("a", "1\n"), ("b", "1\n")]);
+        repo.write("a", "2\n");
+        repo.write("b", "2\n");
+        let both = loss(&repo, "checkout -- a :/");
+        assert_eq!(names(&both.modified), ["a", "b"]);
+        repo.git(&["branch", "x"]);
+        for command in [
+            "branch -D nope",
+            "tag -d nope",
+            "reset --hard nope",
+            "stash drop",
+        ] {
+            let lost = loss(&repo, command);
+            assert!(lost.unknown && !lost.tips.is_empty(), "{command}");
+        }
+        assert!(!loss(&repo, "branch -M x new").unknown);
+        let word = |text: &str| crate::git::policy::Word {
+            dynamic: text.starts_with('$'),
+            ..crate::git::policy::Word::plain(text)
+        };
+        let args = ["branch", "-D", "$B"].map(word);
+        let op = crate::git::policy::classify(&args, &[], Some(repo.path()));
+        assert!(Loss::assess(&[op], repo.path()).unknown);
     }
 
     #[test]

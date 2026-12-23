@@ -263,7 +263,14 @@ pub(super) fn entry(path: &str, mode: u32, blob: &str) -> Result<IndexEntry, git
     })
 }
 
-/// Keep `tips` reachable (GIT-67).
+/// The commit of `refs/crustly/<id>/<name>`.
+pub fn tip(repo: &Repo, id: Uuid, name: &str) -> Option<String> {
+    let reference = repo.inner.find_reference(&format!("{PREFIX}{id}/{name}"));
+    Some(reference.ok()?.target()?.to_string())
+}
+
+/// Keep `tips` reachable (GIT-67). Those of another repository cannot be kept
+/// in this one.
 pub fn pin<'a>(
     repo: &Repo,
     id: Uuid,
@@ -274,8 +281,9 @@ pub fn pin<'a>(
     for reference in repo.inner.references_glob(&format!("{prefix}*"))? {
         known.extend(reference?.target().map(|t| t.to_string()));
     }
+    let objects = repo.inner.odb()?;
     for tip in tips {
-        if known.contains(tip) {
+        if known.contains(tip) || !objects.exists(Oid::from_str(tip)?) {
             continue;
         }
         let name = format!("{prefix}{}", known.len());

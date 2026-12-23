@@ -300,9 +300,8 @@ impl Tool for PowerShellTool {
                     ToolError::Execution(format!("Failed to spawn background process: {e}"))
                 })?;
 
-            let pid = child.id();
-            // Drop without waiting — the process keeps running independently.
-            drop(child);
+            // The process keeps running independently.
+            let pid = super::process::leave_running(child);
 
             return Ok(
                 ToolResult::success(format!("Command started in background (PID: {pid})."))

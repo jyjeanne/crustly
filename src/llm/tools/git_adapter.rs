@@ -51,6 +51,7 @@ pub fn inspect(tool: &str, input: &Value, root: &Path) -> Option<GitCall> {
                     class,
                     args: vec![tool.to_string()],
                     dir: None,
+                    dynamic: false,
                 }],
                 only_reads: false,
                 names_git_dir: false,
@@ -63,6 +64,7 @@ pub fn inspect(tool: &str, input: &Value, root: &Path) -> Option<GitCall> {
             class: GitClass::Destructive,
             args: vec!["(names the .git directory)".to_string()],
             dir: None,
+            dynamic: false,
         });
     }
     let class = scan.operations.iter().map(|op| op.class).max()?;
@@ -191,7 +193,11 @@ impl Scan {
             let dir = op.dir.as_deref();
             dir.is_some_and(|dir| resolve_in(".", dir) == root)
         };
-        !shadowed && self.operations.iter().all(here)
+        !shadowed
+            && self
+                .operations
+                .iter()
+                .all(|op| here(op) && reads_within(op, &root))
     }
 
     /// Something here cannot be read, and may be git.
@@ -200,6 +206,7 @@ impl Scan {
             class: GitClass::Destructive,
             args: vec![what.to_string()],
             dir: None,
+            dynamic: true,
         });
     }
 
@@ -284,6 +291,7 @@ impl Scan {
                         class: GitClass::Destructive,
                         args: words,
                         dir: dir.clone(),
+                        dynamic: false,
                     });
                 }
             }
@@ -379,6 +387,28 @@ impl Scan {
             self.names_git_dir |= in_git_dir(text) && !pattern;
         }
     }
+}
+
+/// Whether a reading operation shows nothing but the repository. `git diff`
+/// and others read any file they are given, and `git config` the user's own
+/// settings; `ls-remote` contacts a server.
+fn reads_within(op: &GitOperation, root: &Path) -> bool {
+    let outside = |text: &str| {
+        text.starts_with('~')
+            || text.split(['/', '\\']).any(|part| part == "..")
+            || !resolve_in(text, root).starts_with(root)
+    };
+    !op.dynamic
+        && !matches!(op.subcommand(), "config" | "ls-remote")
+        && op.args.iter().skip(1).all(|arg| {
+            let (name, value) = arg.split_once('=').unwrap_or((arg, ""));
+            // `-f../x`: the value of a short option.
+            let hidden = arg.starts_with('-') && !arg.starts_with("--") && arg.contains('/');
+            !matches!(name, "--no-index" | "--contents")
+                && !hidden
+                && !outside(arg)
+                && !outside(value)
+        })
 }
 
 fn in_git_dir(path: &str) -> bool {
@@ -699,10 +729,17 @@ mod tests {
 
     #[test]
     fn only_a_single_reading_command_reads() {
-        let reads = |command: &str| {
-            inspect("bash", &json!({ "command": command }), Path::new("/")).unwrap()
-        };
-        for command in ["git status", "LC_ALL=C git log", "git -C . diff"] {
+        let root = tempfile::tempdir().unwrap();
+        let reads =
+            |command: &str| inspect("bash", &json!({ "command": command }), root.path()).unwrap();
+        for command in [
+            "git status",
+            "LC_ALL=C git log",
+            "git -C . diff",
+            "git diff main..topic -- src/a.rs",
+            "git log --format=%H HEAD~3.. --grep=x",
+            "git show HEAD:src/a.rs",
+        ] {
             assert!(reads(command).only_reads, "{command}");
         }
         assert!(reads("git log --oneline -5 | cat").class == Read);
@@ -721,11 +758,23 @@ mod tests {
             "git -C tmp status",
             "git --git-dir=x.git log",
             "git --work-tree tmp status",
+            // Files outside the repository, or a server.
+            "git diff --no-index a b",
+            "git diff /dev/null /etc/passwd",
+            "git diff a ../b",
+            "git diff -- ~/.ssh/id_rsa",
+            "git diff -- \"$HOME/x\"",
+            "git blame --contents=/etc/passwd a",
+            "git blame --contents /etc/passwd a",
+            "git blame --ignore-revs-file=/etc/passwd a",
+            "git grep -f/etc/passwd",
+            "git config --list",
+            "git ls-remote https://example.com/x",
         ] {
             assert!(!reads(command).only_reads, "{command}");
         }
         let input = json!({ "command": "git status", "working_dir": "tmp" });
-        assert!(!inspect("bash", &input, Path::new("/")).unwrap().only_reads);
+        assert!(!inspect("bash", &input, root.path()).unwrap().only_reads);
         assert!(!is_reading_git("./git status", Path::new("/")));
     }
 

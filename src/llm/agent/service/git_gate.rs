@@ -300,8 +300,14 @@ fn refusal(call: &GitCall, forced_push_allowed: bool) -> String {
     } else {
         "it can destroy work, and nobody can be asked to confirm it"
     };
+    let filled_in = call.class == GitClass::ForcedPush && call.operations.iter().any(|o| o.dynamic);
+    let hint = if filled_in {
+        " What the shell fills in may force the push: write the branch out."
+    } else {
+        ""
+    };
     format!(
-        "Refused: `{what}`: {why}. Do not look for another way to do the same. \
+        "Refused: `{what}`: {why}.{hint} Do not look for another way to do the same. \
          Tell the user which command to run themselves, if it is needed."
     )
 }

@@ -88,7 +88,7 @@ impl Bench {
         task.checkpoint().await.unwrap().id
     }
 
-    fn show(&self, id: Uuid, name: &str, path: &str) -> Vec<u8> {
+    pub fn show(&self, id: Uuid, name: &str, path: &str) -> Vec<u8> {
         let output = std::process::Command::new("git")
             .args(["show", &format!("refs/crustly/{id}/{name}:{path}")])
             .current_dir(self.project.path())

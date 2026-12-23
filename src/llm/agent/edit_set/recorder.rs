@@ -12,6 +12,7 @@ use crate::git::{
 use crate::llm::agent::authorization::EditScope;
 use anyhow::{anyhow, Result};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,6 +22,9 @@ use uuid::Uuid;
 /// How long a task waits for an undo or a commit to end.
 const LOCK_WAIT: Duration = Duration::from_secs(3);
 const LABEL_CHARS: usize = 80;
+/// How long a command in the background is followed. It may be a server that
+/// never ends, and must not keep the user from committing.
+const BACKGROUND_LIMIT: Duration = Duration::from_secs(60);
 
 /// What a call may write.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,6 +93,9 @@ struct State {
     clock: u64,
     /// What the `before` ref holds.
     before: BTreeMap<String, Content>,
+    /// What the user wrote over recorded changes, as last kept in the `edits`
+    /// ref.
+    edits: BTreeMap<String, Content>,
     cache: Cache,
 }
 
@@ -217,10 +224,12 @@ impl TaskRecorder {
         let store = self.git.store();
         // While it was not locked, there may have been a commit.
         let known = match (state.checkpoint.take(), self.plan_id) {
-            (Some(checkpoint), _) => Some(checkpoint),
-            (None, Some(plan)) => store.open_for_plan(plan, &worktree).await?,
-            (None, None) => None,
+            // An undo closes a plan's checkpoint.
+            (_, Some(plan)) => store.open_for_plan(plan, &worktree).await?,
+            (checkpoint, None) => checkpoint,
         };
+        state.changes.clear();
+        state.before.clear();
         let (session, plan_id, label) = (self.session, self.plan_id, self.label.clone());
         let (root, limits) = (self.git.root().to_path_buf(), self.git.limits());
         let started = std::time::Instant::now();
@@ -230,7 +239,6 @@ impl TaskRecorder {
             .await?
             .ok_or_else(|| anyhow!("an undo or a commit is running in this working tree"))?;
         if let Some(checkpoint) = known {
-            state.changes.clear();
             for change in store.changes_of(checkpoint.id).await? {
                 let path = change.change.path.clone();
                 state
@@ -433,6 +441,22 @@ impl Recording {
     }
 }
 
+impl Recording {
+    /// The call left a command running: its changes are recorded when it
+    /// `ended`, or after [`BACKGROUND_LIMIT`]. Undo and commit wait as long.
+    pub fn finish_after(self, ended: impl Future<Output = ()> + Send + 'static) {
+        let working = self.recorder.in_background();
+        tokio::spawn(async move {
+            let _ = tokio::time::timeout(BACKGROUND_LIMIT, ended).await;
+            let git = self.recorder.git.clone();
+            for note in self.finish().await {
+                git.notify(format!("⚠️ {note}"));
+            }
+            drop(working);
+        });
+    }
+}
+
 impl Drop for Recording {
     fn drop(&mut self) {
         // The call was cancelled midway: what it wrote is ours all the same.
@@ -450,7 +474,8 @@ impl Drop for Recording {
 }
 
 /// Put contents in the `before` ref. A path that has a recorded change keeps
-/// the first one: it is what undo restores.
+/// the first one: it is what undo restores. What the user made of the file
+/// since goes to the `edits` ref.
 fn keep(
     repo: &Repo,
     state: &mut State,
@@ -459,12 +484,27 @@ fn keep(
     contents: Vec<(String, Content)>,
 ) -> Result<()> {
     let mut any = false;
+    let mut edits = BTreeMap::new();
     for (path, content) in contents {
-        if state.changes.contains_key(&path) || state.before.get(&path) == Some(&content) {
+        let has_bytes = matches!(content, Content::File { .. } | Content::Link { .. });
+        if let Some(recorded) = state.changes.get(&path) {
+            let edited = has_bytes && !recorded.change.after.is(&content);
+            if edited && state.edits.get(&path) != Some(&content) {
+                edits.insert(path, content);
+            }
             continue;
         }
-        any |= matches!(content, Content::File { .. } | Content::Link { .. });
+        if state.before.get(&path) == Some(&content) {
+            continue;
+        }
+        any |= has_bytes;
         state.before.insert(path, content);
+    }
+    if !edits.is_empty() {
+        // On top of the ones before, which stay reachable.
+        let earlier = snapshot::tip(repo, id, "edits");
+        snapshot::write(repo, id, session, "edits", earlier.as_deref(), &edits)?;
+        state.edits.extend(edits);
     }
     if any {
         snapshot::write(repo, id, session, "before", None, &state.before)?;
@@ -483,6 +523,7 @@ fn written(repo: &Repo, files: Vec<(String, Content)>) -> Result<Vec<Change>> {
                 after,
                 source: Source::Tool,
                 broken: false,
+                discarded: None,
             });
         }
     }
@@ -571,7 +612,8 @@ fn observed(
             };
         }
         // Another agent of this task wrote it meanwhile, and recorded that.
-        if state.versions.get(&path).is_some_and(|v| *v > seen.clock) {
+        let meanwhile = state.versions.get(&path).is_some_and(|v| *v > seen.clock);
+        if meanwhile {
             if let Some(recorded) = state.changes.get(&path) {
                 before = recorded.change.after.clone();
             }
@@ -579,7 +621,11 @@ fn observed(
         if before.is(&after) {
             continue;
         }
-        let users = captured.is_some() && !state.changes.contains_key(&path);
+        let users = !meanwhile
+            && captured.is_some_and(|file| {
+                let recorded = state.changes.get(&path);
+                recorded.is_none_or(|r| !r.change.after.is(&file.content))
+            });
         if users && (after == Content::Absent || !dirty.contains_key(&path)) {
             lost.push(path.clone());
         }
@@ -589,6 +635,7 @@ fn observed(
             after,
             source: Source::Shell,
             broken: false,
+            discarded: None,
         });
     }
     if !lost.is_empty() && git < Some(GitClass::Destructive) {

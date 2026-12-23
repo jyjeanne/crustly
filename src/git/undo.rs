@@ -50,6 +50,8 @@ pub struct UndoItem {
     pub step: UndoStep,
     /// Seen after a command, so it may be the user's: not selected.
     pub observed: bool,
+    /// It brings back what the user had written before a command changed it.
+    pub yours: bool,
     /// What the file held at the preview.
     #[serde(skip)]
     current: Content,
@@ -57,8 +59,12 @@ pub struct UndoItem {
 
 impl UndoItem {
     pub fn can_be_undone(&self) -> bool {
-        matches!(self.step, UndoStep::Write(_) | UndoStep::Delete)
+        step_is_possible(&self.step)
     }
+}
+
+fn step_is_possible(step: &UndoStep) -> bool {
+    matches!(step, UndoStep::Write(_) | UndoStep::Delete)
 }
 
 /// What an undo would do.
@@ -108,6 +114,8 @@ impl UndoItem {
         let mut line = format!("{kind:<8} {}", shown(std::slice::from_ref(&self.path)));
         if let UndoStep::Conflict(why) = self.step {
             line.push_str(&format!("  ({why})"));
+        } else if self.yours {
+            line.push_str("  (to your edits, which a command changed)");
         } else if self.observed {
             line.push_str("  (changed while a command ran: it may be yours)");
         }
@@ -335,6 +343,12 @@ impl GitService {
                 self.store.set_status(*id, CheckpointStatus::Undone).await?;
             }
         }
+        // Started again, a plan must not go on from changes that are undone.
+        if !written.changes.is_empty() {
+            for id in &preview.checkpoints {
+                self.store.close_if_open(*id).await?;
+            }
+        }
         report.restored = written.changes.into_iter().map(|c| c.change.path).collect();
         report.files = written.files;
         report.not_restored.extend(written.failed);
@@ -493,7 +507,21 @@ fn steps(
         .map_err(|e| anyhow!(e))?;
     let mut items = Vec::new();
     let mut committed = Vec::new();
-    for (path, rows) in chains {
+    for (path, mut rows) in chains {
+        // Changes after a commit start from what it holds (GIT-35).
+        let (in_commit, held) = (is_committed.get(&path), was_committed.get(&path));
+        let from_commit = |row: &RecordedChange| {
+            in_commit.is_some_and(|now| {
+                row.change.before.is(now) && held.is_none_or(|then| !then.is(now))
+            })
+        };
+        let last = (1..rows.len())
+            .rev()
+            .find(|&i| rows[i - 1].committed_in.is_some() || from_commit(&rows[i]));
+        if let Some(at) = last {
+            committed.push(path.clone());
+            rows.drain(..at);
+        }
         let marked = rows.last().is_some_and(|row| row.committed_in.is_some());
         let Some(change) = rows.into_iter().map(|row| row.change).reduce(Change::then) else {
             continue;
@@ -504,10 +532,26 @@ fn steps(
             |commit: &BTreeMap<String, Content>| commit.get(&path).is_some_and(|c| c.is(&current));
         let in_head = current.is(&change.after) && holds(&is_committed) && !holds(&was_committed);
         if (marked || in_head) && !current.is(&change.before) {
-            committed.push(path);
+            if last.is_none() {
+                committed.push(path);
+            }
             continue;
         }
-        let step = undo_step(&change, &current);
+        let mut step = undo_step(&change, &current);
+        let mut yours = false;
+        if let Some(edits) = change.discarded.as_ref().filter(|edits| {
+            !step_is_possible(&step) && current.is(&change.after) && !current.is(edits)
+        }) {
+            let wanted = Change {
+                before: edits.clone(),
+                broken: false,
+                ..change.clone()
+            };
+            let back = undo_step(&wanted, &current);
+            if step_is_possible(&back) {
+                (step, yours) = (back, true);
+            }
+        }
         if step == UndoStep::Nothing {
             continue;
         }
@@ -515,6 +559,7 @@ fn steps(
             path,
             step,
             observed: change.source == Source::Shell,
+            yours,
             current,
         });
     }
@@ -568,6 +613,7 @@ fn write_all(repo: &Repo, root: &Path, checkpoint: Uuid, jobs: Vec<(Job, Content
                 after: job.to,
                 source: Source::Tool,
                 broken: false,
+                discarded: None,
             },
             outside_scope: false,
             plan_task_id: None,

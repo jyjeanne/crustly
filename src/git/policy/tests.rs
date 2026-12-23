@@ -46,6 +46,9 @@ fn reading_operations() {
         "clean -n",
         "clean -nfd",
         "grep -n foo",
+        "ls-remote",
+        "ls-remote -h -t https://example.com/x.git",
+        "--no-replace-objects ls-remote --sort=-v:refname origin 'v*'",
         "--no-pager log",
         "-C sub status",
         "--version",
@@ -161,6 +164,8 @@ fn destructive_operations() {
         "fetch origin +main:main",
         "fetch --prune",
         "fetch --upload-pack=./evil x",
+        "ls-remote --upload-pack=./evil x",
+        "ls-remote ext::./evil",
         // Unknown subcommand, unknown option.
         "frobnicate",
         "status --frobnicate",
@@ -190,6 +195,25 @@ fn forced_pushes() {
         assert_eq!(class(command), ForcedPush, "{command}");
     }
     assert_eq!(class("push -o force origin main"), Destructive);
+    // `"$REF"` may be `+main`; `"HEAD:$REF"` may not.
+    let filled_in = |text: &str| Word {
+        dynamic: true,
+        ..Word::plain(text)
+    };
+    let push = |word: Word| {
+        classify(
+            &["push", "origin"]
+                .map(Word::plain)
+                .into_iter()
+                .chain([word])
+                .collect::<Vec<_>>(),
+            &[],
+            None,
+        )
+    };
+    assert_eq!(push(filled_in("$REF")).class, ForcedPush);
+    assert_eq!(push(filled_in("--$X")).class, ForcedPush);
+    assert_eq!(push(filled_in("HEAD:$REF")).class, Destructive);
 }
 
 fn repository() -> (tempfile::TempDir, git2::Repository) {

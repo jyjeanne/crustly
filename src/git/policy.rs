@@ -45,6 +45,8 @@ pub struct GitOperation {
     pub args: Vec<String>,
     /// Where it runs, `None` when that is not known.
     pub dir: Option<PathBuf>,
+    /// The shell fills in some of `args`: what is meant is not known.
+    pub dynamic: bool,
 }
 
 impl GitOperation {
@@ -160,6 +162,7 @@ fn classify_with(args: &[Word], dir: Option<&Path>, depth: usize) -> GitOperatio
         class: GitClass::Destructive,
         args: args.iter().map(|w| w.text.clone()).collect(),
         dir,
+        dynamic: args.iter().any(|w| w.dynamic),
     };
     while let Some(arg) = args.get(i) {
         if !arg.text.starts_with('-') && !arg.dynamic {
@@ -185,6 +188,7 @@ fn classify_with(args: &[Word], dir: Option<&Path>, depth: usize) -> GitOperatio
                     class: floor,
                     args: vec![name.to_string()],
                     dir,
+                    dynamic: false,
                 }
             }
             "-C" => {
@@ -217,6 +221,7 @@ fn classify_with(args: &[Word], dir: Option<&Path>, depth: usize) -> GitOperatio
             class: floor,
             args: Vec::new(),
             dir,
+            dynamic: false,
         };
     };
     let rest = &args[i + 1..];
@@ -244,6 +249,7 @@ fn classify_with(args: &[Word], dir: Option<&Path>, depth: usize) -> GitOperatio
         class: class.max(floor),
         args: args[i..].iter().map(|w| w.text.clone()).collect(),
         dir,
+        dynamic: args[i..].iter().any(|w| w.dynamic),
     }
 }
 
@@ -496,6 +502,30 @@ fn of_subcommand(name: &str, args: &[Word], dir: Option<&Path>) -> Option<GitCla
         "submodule" => when(first == "status" && reads_only(tail, &["--cached", "--recursive"])),
         "config" => when(config_reads(args)),
         "var" | "help" => Read,
+        // Without `--upload-pack`, and without a helper (`ext::...`): they
+        // run programs.
+        "ls-remote" => {
+            const OPTIONS: &[&str] = &[
+                "-h",
+                "--heads",
+                "-b",
+                "--branches",
+                "-t",
+                "--tags",
+                "--refs",
+                "-q",
+                "--quiet",
+                "--exit-code",
+                "--get-url",
+                "--symref",
+                "--",
+            ];
+            let mut words = args.iter();
+            when(words.all(|w| {
+                reads_only(std::slice::from_ref(w), OPTIONS) && !w.text.contains("::")
+                    || !w.dynamic && w.text.starts_with("--sort=")
+            }))
+        }
         "symbolic-ref" => when(
             args.iter().filter(|w| !w.text.starts_with('-')).count() == 1
                 && reads_only(args, &["-q", "--quiet", "--short"]),
@@ -934,7 +964,8 @@ fn push(args: &[Word]) -> GitClass {
     let forced = words.any(|(i, word)| {
         let text = word.text.as_str();
         let option = end.is_none_or(|end| i < end);
-        if word.splits {
+        // `"$REF"` may hold `+main`, or an option.
+        if word.splits || (word.dynamic && text.starts_with(['$', '-', '+', ':'])) {
             return true;
         }
         if option && text.starts_with("--") {

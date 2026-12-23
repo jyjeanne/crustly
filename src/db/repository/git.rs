@@ -67,6 +67,10 @@ fn change(row: &SqliteRow) -> Result<RecordedChange> {
                 _ => Source::Shell,
             },
             broken: row.try_get("broken")?,
+            discarded: row
+                .try_get::<Option<String>, _>("discarded_state")?
+                .map(|text| serde_json::from_str(&text))
+                .transpose()?,
         },
         outside_scope: row.try_get("outside_scope")?,
         plan_task_id: id("plan_task_id")?,
@@ -116,21 +120,38 @@ impl GitRepository {
         Ok(())
     }
 
+    /// Close a checkpoint that a plan still has open.
+    pub async fn close_if_open(&self, id: Uuid) -> Result<()> {
+        let run = || {
+            sqlx::query(
+                "UPDATE git_checkpoints SET status = 'closed' WHERE id = ? AND status = 'open'",
+            )
+            .bind(id.to_string())
+            .execute(&self.pool)
+        };
+        retry_db_sqlx(run, &DbRetryConfig::default()).await?;
+        Ok(())
+    }
+
     /// Store changes as they are now, replacing what was known of the paths.
     pub async fn save_changes(&self, changes: &[RecordedChange]) -> Result<()> {
         for recorded in changes {
             let change = &recorded.change;
             let before = serde_json::to_string(&change.before)?;
             let after = serde_json::to_string(&change.after)?;
+            let discarded = change.discarded.as_ref().map(serde_json::to_string);
+            let discarded = discarded.transpose()?;
             let run = || {
                 sqlx::query(
                     "INSERT INTO git_changes (checkpoint_id, path, before_state, after_state, \
-                     source, broken, outside_scope, plan_task_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
+                     source, broken, outside_scope, plan_task_id, discarded_state) \
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) \
                      ON CONFLICT (checkpoint_id, path) DO UPDATE SET \
                      before_state = excluded.before_state, after_state = excluded.after_state, \
                      source = excluded.source, broken = excluded.broken, \
                      outside_scope = excluded.outside_scope, \
-                     plan_task_id = excluded.plan_task_id, committed_in = NULL",
+                     plan_task_id = excluded.plan_task_id, \
+                     discarded_state = excluded.discarded_state, committed_in = NULL",
                 )
                 .bind(recorded.checkpoint.to_string())
                 .bind(&change.path)
@@ -143,6 +164,7 @@ impl GitRepository {
                 .bind(change.broken)
                 .bind(recorded.outside_scope)
                 .bind(recorded.plan_task_id.map(|id| id.to_string()))
+                .bind(&discarded)
                 .execute(&self.pool)
             };
             retry_db_sqlx(run, &DbRetryConfig::default())

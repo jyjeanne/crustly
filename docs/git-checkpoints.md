@@ -348,6 +348,8 @@ A file the user had already modified is restored **to the user's modified versio
 - **GIT-35** Changes already committed are not undone; the user is offered `/git revert`.
 - **GIT-36** Paths pass the same boundary and symbolic-link checks as the edit tools. A parent directory that has become a link is a conflict.
 - **GIT-37** After an undo, the file-read cache and tool cache for these paths are cleared, and the next request tells the model which files were restored. Otherwise it goes on as if its edits were still there.
+- **GIT-74** If the user edits a file between two calls of a task and a command then changes it, their version is kept in `refs/crustly/<id>/edits`, and undo offers it, not selected. An undo closes the checkpoint of a plan: the next step takes a new one.
+- **GIT-75** A command started in the background is followed until it ends, for 60 s at most *(initial)*. Undo and commit wait as long. The user is told that later changes are not recorded.
 - **GIT-38** Directories left empty are not removed.
 
 ### 6.3 After a failed verification
@@ -515,7 +517,7 @@ flowchart LR
 | **Read** | `status`, `diff`, `log`, `show`, `blame`, `rev-parse`, `ls-files`, `branch --list`, `tag --list`, `remote -v`, without `--output`, `--ext-diff` or `-c` | None for `git` by itself in the session's repository; the usual rules otherwise (GIT-73). Allowed in Plan Mode |
 | **Write** | `add`, `commit`, `switch <branch>`, `switch -c`, `branch X`, `tag X`, `fetch`, `merge`, `stash push` | The mode's normal rules. FullAuto may run them. `allow_bash` alone does not vouch for them |
 | **Destructive** | Any `reset`; `clean`; `restore`; `checkout` with a path or `-f`; `switch --discard-changes`, `-C`; `rebase`; `commit --amend`; `stash drop`, `clear`, `pop`; `branch -D`, `-f`, `-M`; `tag -d`, `-f`; `rm`; `merge --abort` and its like; `worktree remove`; `reflog expire`; `gc`, `prune`; `update-ref`; `filter-branch`; `config` writes; `remote` changes; `push` | Always |
-| **Forced push** | `push --force`, `--force-with-lease`, `--mirror`, `--delete`, or a refspec starting with `+` or `:` | Blocked by default; see GIT-69 |
+| **Forced push** | `push --force`, `--force-with-lease`, `--mirror`, `--delete`, or a refspec starting with `+`, `:` or a variable | Blocked by default; see GIT-69 |
 
 Notes on the table:
 
@@ -526,7 +528,7 @@ Notes on the table:
 Requirements:
 
 - **GIT-60** Only operations recognised as Read or Write are treated as such. Everything else, including unknown subcommands, unknown options and what cannot be parsed, is **Destructive**. Global options (`-C`, `-c`, `--git-dir`) are read, and aliases are resolved first; an alias starting with `!` is Destructive.
-- **GIT-73** A read runs without asking only if the command is the bare word `git`, alone, in the session's working directory. `./git` or `env rm x git status` runs another program, and `-C`, `--git-dir` or another working directory may reach a repository whose configuration names programs. A variable set in front makes the operation Destructive unless it is known to be inert (`LANG`, `NO_COLOR`): `LD_PRELOAD` loads code.
+- **GIT-73** A read runs without asking only if the command is the bare word `git`, alone, in the session's working directory. `./git` or `env rm x git status` runs another program, and `-C`, `--git-dir` or another working directory may reach a repository whose configuration names programs. A variable set in front makes the operation Destructive unless it is known to be inert (`LANG`, `NO_COLOR`): `LD_PRELOAD` loads code. A read that names a file outside the working directory also asks, as do `--no-index`, `--contents`, `config` and `ls-remote`: `git diff /dev/null <file>` shows any file, and a server sees what it is asked.
 - **GIT-64** `crustly git undo`, `commit` and `revert` started from an agent's shell are Destructive, whatever flags they carry. Otherwise the agent could pass `--yes` itself.
 
 #### Two authorizations
@@ -595,7 +597,7 @@ pub fn git_gate(
 ```
 
 - **GIT-65** An approval covers one run of one operation. It expires if `HEAD`, the arguments or what would be lost changes. "Always allow" is not offered.
-- **GIT-66** The prompt states the loss, computed with `git2`: files with uncommitted changes, untracked files to delete, commits no branch would contain. It also states what the checkpoint cannot bring back, such as ignored files deleted by `clean -x`. If the loss cannot be computed, it says so.
+- **GIT-66** The prompt states the loss, computed with `git2`: files with uncommitted changes, untracked files to delete, commits no branch would contain. It also states what the checkpoint cannot bring back, such as ignored files deleted by `clean -x`. If the loss cannot be computed, for example because the shell fills in a name, it says so.
 - **GIT-67** After approval and before running, Crustly takes a checkpoint and pins every branch or tag tip concerned at `refs/crustly/<id>/tips/<n>`. A branch deleted with `-D` can then be recovered, even after `git gc` **[tested]**. If this fails, ask again, saying that there will be no way back.
 - **GIT-68** With nobody to answer (headless, scheduled, background sub-agent), the operation is refused and the model is told not to look for another way.
 - **GIT-69** Forced pushes are refused. The user's own configuration may set `forced_push = "ask"`; each one then needs its confirmation.
@@ -860,5 +862,5 @@ Consequences: the command guard became a policy layer with a wrapper for indirec
 - **MCP servers run without the wrapper.** They live as long as the session, so an operation the user approved would be blocked too. Their git tools are matched by name (GIT-72), and references are compared after each call (GIT-61).
 - **Tool names.** `code_exec` and `notebook` are `execute_code` and `notebook_edit` in the code.
 - **A process killed during a call** leaves the content from before in the `before` ref, but no row: `/git undo` does not know that call.
-- **Two columns were added** to the tables of §5.6: `git_changes.outside_scope` and `git_operations.worktree`.
+- **Columns were added** to the tables of §5.6: `git_changes.outside_scope`, `git_changes.discarded_state` and `git_operations.worktree`.
 - **Added on the command line:** `crustly git undo --observed`, `crustly git commit --message` and `--session`.

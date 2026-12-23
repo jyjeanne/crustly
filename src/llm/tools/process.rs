@@ -1,8 +1,12 @@
 //! Running a tool's command so that nothing of it is left behind.
 
+use std::collections::BTreeMap;
+use std::future::Future;
 use std::process::{Output, Stdio};
+use std::sync::Mutex;
 use std::time::Duration;
 use tokio::process::{Child, Command};
+use tokio::sync::oneshot;
 
 /// How long a program that was told to end has for it.
 #[cfg(not(windows))]
@@ -53,6 +57,34 @@ pub(crate) async fn output_within(
         }
     }
     Ok(None)
+}
+
+/// Programs left running on purpose, by process id.
+static BACKGROUND: Mutex<BTreeMap<u32, oneshot::Receiver<()>>> = Mutex::new(BTreeMap::new());
+
+/// Let `child` run on its own. [`ended`] tells when it is over.
+pub(crate) fn leave_running(mut child: std::process::Child) -> u32 {
+    let (over, ended) = oneshot::channel();
+    let id = child.id();
+    BACKGROUND
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(id, ended);
+    std::thread::spawn(move || {
+        let _ = child.wait();
+        let _ = over.send(());
+    });
+    id
+}
+
+/// Resolves when the program that [`leave_running`] gave this id for ends.
+/// Can be asked for once.
+pub(crate) fn ended(id: u32) -> Option<impl Future<Output = ()> + Send + 'static> {
+    let mut running = BACKGROUND.lock().unwrap_or_else(|e| e.into_inner());
+    let ended = running.remove(&id)?;
+    Some(async move {
+        let _ = ended.await;
+    })
 }
 
 fn spawn(command: &mut Command) -> std::io::Result<Child> {

@@ -35,10 +35,15 @@ if it still holds what Crustly left in it:
   restores the others.
 - **It changed while a command ran:** it may be yours, so it is not selected.
   Select it with Space (`--observed`).
+- **You edited it during the task, and a command then changed it:** undo offers
+  your version, not selected either.
 - **It is committed by now:** use `/git revert`.
 
 Undo changes files only, not your branch or index. Undoing twice redoes. The
 model is told, and reads the files again before it edits them.
+
+A command the agent leaves running in the background is followed for one minute
+at most; what it changes later is not recorded.
 
 Not in a checkpoint: untracked files over 10 MB, untracked files named like
 secrets (`.env`, `*.pem`, ...), ignored files and submodules.
@@ -71,7 +76,8 @@ verdict on a task yet, so it only offers and says why.
 A git command that can lose work asks every time, in every mode, and the prompt
 says what would be lost. A checkpoint is taken first, and a deleted branch can
 be recovered from it: `git branch <name> refs/crustly/<id>/tips/<n>`. When
-nobody can answer, it is refused. Forced pushes are refused; to be asked
+nobody can answer, it is refused. Forced pushes are refused, and so is a
+push whose target the shell fills in (`git push origin "$REF"`); to be asked
 instead, set `[git.safety] forced_push = "ask"` in your user configuration.
 
 Scripts cannot run such a command in your repository either: they find Crustly

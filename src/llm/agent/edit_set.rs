@@ -69,6 +69,9 @@ pub struct Change {
     pub source: Source,
     /// The user edited between two Crustly writes.
     pub broken: bool,
+    /// What the file held after such an edit, when a command then changed it.
+    #[serde(skip)]
+    pub discarded: Option<Content>,
 }
 
 impl Change {
@@ -78,8 +81,11 @@ impl Change {
             (Source::Tool, Source::Tool) => Source::Tool,
             _ => Source::Shell,
         };
+        let edited = !self.after.is(&next.before);
+        let discarded = (edited && next.source == Source::Shell).then_some(next.before);
         Change {
-            broken: self.broken || next.broken || !self.after.is(&next.before),
+            broken: self.broken || next.broken || edited,
+            discarded: next.discarded.or(discarded).or(self.discarded),
             path: self.path,
             before: self.before,
             after: next.after,
@@ -106,6 +112,7 @@ mod tests {
             after,
             source,
             broken: false,
+            discarded: None,
         }
     }
 
