@@ -55,8 +55,16 @@ impl Fixture {
         assert!(self.app.try_handle_slash_command(text).await.unwrap());
     }
 
+    /// Answer after a look at the question.
     async fn press(&mut self, c: char) {
-        let key = KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+        if let Some(dialog) = &mut self.app.verify.dialog {
+            dialog.quiet_since -= TYPING;
+        }
+        self.key(c, KeyModifiers::NONE).await;
+    }
+
+    async fn key(&mut self, c: char, modifiers: KeyModifiers) {
+        let key = KeyEvent::new(KeyCode::Char(c), modifiers);
         self.app.handle_verify_key(key).await.unwrap();
     }
 
@@ -162,6 +170,34 @@ async fn questions_wait_for_each_other() {
     assert!(f.screen().contains("PROPOSED"));
     f.press('n').await;
     assert_eq!(f.app.mode, AppMode::Chat);
+    f.settle().await;
+    assert!(f.last().contains("Verified"), "{}", f.last());
+}
+
+/// A question neither covers a text being typed nor takes its letters.
+#[tokio::test]
+async fn typing_answers_nothing() {
+    let mut f = fixture("true", vec![]).await;
+    f.app.textarea.insert_str("then");
+    f.command("/verify").await;
+    while f.app.verify.dialog.is_none() {
+        f.next().await;
+    }
+    assert_eq!(f.app.mode, AppMode::Chat);
+    assert!(f.screen().contains("A question about the checks waits"));
+    f.app.textarea = Default::default();
+    f.app.verify_tick();
+    assert_eq!(f.app.mode, AppMode::Verify);
+    // The rest of a sentence, fast.
+    for c in "then commit".chars() {
+        f.key(c, KeyModifiers::NONE).await;
+    }
+    f.app.verify.dialog.as_mut().unwrap().quiet_since -= TYPING;
+    for c in ['t', 'y', 'n'] {
+        f.key(c, KeyModifiers::ALT).await;
+    }
+    assert!(f.app.verify.dialog.is_some());
+    f.press('t').await;
     f.settle().await;
     assert!(f.last().contains("Verified"), "{}", f.last());
 }

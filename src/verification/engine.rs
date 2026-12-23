@@ -12,7 +12,7 @@ use crate::process::{self, End, Finished};
 use crate::project::inventory::InventoryOptions;
 use crate::project::write;
 use async_trait::async_trait;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -152,7 +152,7 @@ pub struct Pass {
     pub duration: Duration,
 }
 
-type Baseline = HashMap<(String, String), BTreeSet<String>>;
+type Baseline = HashMap<(String, String), BTreeMap<String, u32>>;
 
 /// The checks of one worktree. Kept for the session: it remembers contents
 /// and results.
@@ -596,7 +596,7 @@ impl Engine {
         if baseline.len() >= 500 {
             baseline.clear();
         }
-        baseline.insert(key, result.fingerprints());
+        baseline.insert(key, result.occurrences());
     }
 
     /// Whether the result of every check on `state` is known.
@@ -620,15 +620,21 @@ impl Engine {
                 .cloned()
         });
         if let Some(known) = known {
-            result.origin = match result.fingerprints().is_subset(&known) {
+            // The same problem once more is a new one.
+            let origin = |fingerprint: &String, count: u32| match known
+                .get(fingerprint)
+                .is_some_and(|known| count <= *known)
+            {
+                true => Origin::PreExisting,
+                false => Origin::New,
+            };
+            let old = |(f, n): (&String, &u32)| origin(f, *n) == Origin::PreExisting;
+            result.origin = match result.occurrences().iter().all(old) {
                 true => Origin::PreExisting,
                 false => Origin::New,
             };
             for diagnostic in &mut result.diagnostics {
-                diagnostic.origin = match known.contains(&diagnostic.fingerprint) {
-                    true => Origin::PreExisting,
-                    false => Origin::New,
-                };
+                diagnostic.origin = origin(&diagnostic.fingerprint, diagnostic.count);
             }
         } else if check.parser == Parser::FileList {
             // A file this request did not touch was like that before.
@@ -912,6 +918,31 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(pass.results[0].origin, Origin::PreExisting);
+    }
+
+    /// The same message once more, in the same file.
+    #[tokio::test]
+    async fn one_more_of_an_old_failure_is_new() {
+        let project = Project::new(&[("a.ts", "bad\n")]);
+        let script = "n=0; while read l; do n=$((n+1)); case $l in bad) \
+                      echo \"a.ts($n,1): error TS1: wrong\";; esac; done < [a].ts*; exit 1";
+        let mut check = sh("tsc", Kind::Typecheck, script);
+        check.run[2] = check.run[2].replace("[a].ts*", "$(ls [a].*)");
+        check.parser = Parser::Tsc;
+        let checks = [check];
+        let start = project.engine.state(&BTreeSet::new()).await;
+        project.run(&checks, &[]).await.unwrap();
+        let path = project.dir.path().join("a.ts");
+        for (text, origin) in [
+            ("ok\nbad\n", Origin::PreExisting),
+            ("bad\nok\nbad\n", Origin::New),
+        ] {
+            std::fs::write(&path, text).unwrap();
+            let pass = project.run_since(&checks, &["a.ts"], Some(&start));
+            let result = pass.await.unwrap().results.remove(0);
+            assert_eq!(result.diagnostics.len(), 1, "{}", result.output);
+            assert_eq!(result.diagnostics[0].origin, origin, "{text}");
+        }
     }
 
     /// AT-20 and AT-21.

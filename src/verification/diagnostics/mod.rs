@@ -11,6 +11,7 @@ use super::output::{plain, Secrets};
 use crate::project::sha256_hex;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -52,6 +53,9 @@ pub struct Diagnostic {
     /// How many times it was reported, at different places.
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub count: u32,
+    /// The other lines.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<u32>,
 }
 
 fn one() -> u32 {
@@ -211,6 +215,7 @@ pub fn parse(
     };
     let clean = |text: String| secrets.redact(&plain(&text)).trim().to_string();
     let mut all: Vec<Diagnostic> = Vec::new();
+    let mut places = HashSet::new();
     for found in found {
         let file = found.file.as_deref().and_then(|f| place.relative(f));
         let code = found.code.map(clean);
@@ -230,12 +235,19 @@ pub fn parse(
             suggestion: found.suggestion.map(clean),
             origin: Origin::Unknown,
             count: 1,
+            also: Vec::new(),
         };
+        // A library and its tests report the same place twice.
+        let place = (diagnostic.line, diagnostic.column);
+        if !places.insert((diagnostic.fingerprint.clone(), place)) {
+            continue;
+        }
         let same = |d: &&mut Diagnostic| d.fingerprint == diagnostic.fingerprint;
         match all.iter_mut().find(same) {
-            // A library and its tests report the same place twice.
-            Some(known) if (known.line, known.column) == (diagnostic.line, diagnostic.column) => {}
-            Some(known) => known.count += 1,
+            Some(known) => {
+                known.count += 1;
+                known.also.extend(diagnostic.line);
+            }
             None => all.push(diagnostic),
         }
     }

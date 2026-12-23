@@ -238,7 +238,7 @@ pub(crate) fn render_status(status: &Status, json: bool) -> Result<String> {
     for (command, why) in &status.unusable {
         text.push_str(&format!("  Not used: {command}: {why}\n"));
     }
-    Ok(text)
+    Ok(crate::verification::output::plain(&text))
 }
 
 /// What `verify restore` did.

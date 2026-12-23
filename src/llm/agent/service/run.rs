@@ -201,7 +201,7 @@ impl AgentRun<'_> {
                     continue;
                 }
                 tracing::debug!("No tool uses found, completing with final response");
-                match self.check(None).await? {
+                match self.check(None).await {
                     Step::Accept(report) => {
                         return Ok(self.outcome(response, None, totals, report));
                     }
@@ -372,9 +372,10 @@ impl AgentRun<'_> {
 
     /// Check what the request changed (docs/verification-engine.md §4).
     /// `ended`: why the model cannot correct anything more.
-    async fn check(&mut self, ended: Option<&str>) -> Result<Step> {
+    /// Cancelling ends the checks only: the answer is complete, and is kept.
+    async fn check(&mut self, ended: Option<&str>) -> Step {
         let Some(gate) = &mut self.gate else {
-            return Ok(Step::Accept(None));
+            return Step::Accept(None);
         };
         let start: String = self.request.chars().take(200).collect();
         let has_request = self.context.messages.iter().any(|m| {
@@ -390,7 +391,7 @@ impl AgentRun<'_> {
         let cache = self.tool_context.file_read_cache.clone();
         gate.check(ended, &view, Some(&cache), &self.options.cancel)
             .await
-            .map_err(|_| AgentError::Cancelled)
+            .unwrap_or_else(|_| Step::Accept(Some(Box::new(gate.cancelled()))))
     }
 
     /// End a request the model cannot go on with: its changes are checked
@@ -406,7 +407,7 @@ impl AgentRun<'_> {
             true => "the request reached one of its limits",
             false => "the request ended",
         };
-        let report = match self.check(Some(ended)).await? {
+        let report = match self.check(Some(ended)).await {
             Step::Accept(report) => report,
             Step::Correct(_) => None,
         };

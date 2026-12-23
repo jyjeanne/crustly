@@ -41,7 +41,7 @@ checks only in projects you trust.
 | `/verify trust`, `trust withdraw` | `crustly verify trust [--withdraw]` | Trust the checks here, or none any more |
 | `/verify init` | `crustly verify init [--yes]` | Propose `verification.toml` |
 | `/verify accept` | | Accept changes flagged for review |
-| `/verify restore` | `crustly verify restore` | Put back what a formatter changed outside the request |
+| `/verify restore` | `crustly verify restore` | Put back what a formatter changed outside the request. A file changed since is left alone, and its earlier content stays in `.crustly/cache/` |
 
 Without a terminal nobody can be asked: `crustly run`, `auto-plan`, `verify` and
 `architect apply` run trusted checks only. `--trust-verification` trusts them
@@ -106,7 +106,11 @@ that were there before, are not corrected.
 
 A correction that deletes or ignores a test, silences a rule or changes a
 check's configuration is flagged. The verdict is then at best Inconclusive until you have
-looked at it: `/verify accept`.
+looked at it: `/verify accept`. The same holds when a correction leaves no check
+that can run.
+
+Cancelling while the checks run ends the checks: the answer is kept, with the
+verdict Inconclusive. `crustly run` then exits 130.
 
 ## Settings
 

@@ -3,6 +3,7 @@
 
 use super::check::{self, Check, Kind};
 use super::diagnostics::Parser;
+use super::output::plain;
 use crate::project::profile::Profile;
 use crate::project::{dangerous, text_filter};
 use serde::Deserialize;
@@ -46,7 +47,7 @@ impl Checks {
             Ok(text) => {
                 match parse(&text) {
                     Ok(all) => checks.all = all,
-                    Err(error) => checks.error = Some(error),
+                    Err(error) => checks.error = Some(plain(&error)),
                 }
                 return checks;
             }
@@ -113,7 +114,10 @@ impl Checks {
         });
         match checked {
             Ok(check) => self.all.push(check),
-            Err(why) => self.unusable.push((format!("{id} (`{command}`)"), why)),
+            // Shown in a terminal, and nobody trusted it.
+            Err(why) => self
+                .unusable
+                .push((one_line(&format!("{id} (`{command}`)")), one_line(&why))),
         }
     }
 }
@@ -147,6 +151,11 @@ pub(super) fn profile_commands(root: &Path) -> Vec<(String, Kind, String, String
             Some((finding.name().to_string(), kind, run, cwd))
         })
         .collect()
+}
+
+/// `text` of the repository, to show.
+pub(super) fn one_line(text: &str) -> String {
+    plain(text).replace('\n', "⏎")
 }
 
 /// `text` with only the characters an id may have.
@@ -526,6 +535,19 @@ parser = "file-list"
             checks.add(root, "x", Kind::Lint, ok, ".", "test");
         }
         assert_eq!(checks.all.len(), 3);
+    }
+
+    #[test]
+    fn an_unusable_command_has_no_terminal_sequence() {
+        let mut checks = Checks::default();
+        let command = "x\u{1b}[2K\r\n | y";
+        checks.add(Path::new("."), "lint", Kind::Lint, command, ".", "test");
+        checks.add(Path::new("."), "b", Kind::Lint, "x", "../\u{1b}[2J", "test");
+        for (command, why) in &checks.unusable {
+            assert!(!command.contains(char::is_control), "{command:?}");
+            assert!(!why.contains(char::is_control), "{why:?}");
+        }
+        assert_eq!(checks.unusable.len(), 2);
     }
 
     #[test]

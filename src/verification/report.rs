@@ -2,8 +2,9 @@
 
 use super::check::{Check, Kind};
 use super::diagnostics::{fingerprint, Diagnostic, Origin, Severity};
+use super::output::plain;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 /// How one check ended. Its exit code decides between the first two.
@@ -90,7 +91,7 @@ impl CheckResult {
 
     pub fn because(check: &Check, outcome: Outcome, why: impl Into<String>) -> Self {
         Self {
-            output: why.into(),
+            output: plain(&why.into()),
             ..Self::new(check, outcome)
         }
     }
@@ -108,6 +109,18 @@ impl CheckResult {
             .collect();
         if self.is_unexplained() {
             all.insert(fingerprint(&self.check_id, None, None, &self.output));
+        }
+        all
+    }
+
+    /// How often each of its failures occurs.
+    pub fn occurrences(&self) -> BTreeMap<String, u32> {
+        let mut all: BTreeMap<String, u32> =
+            self.fingerprints().into_iter().map(|f| (f, 1)).collect();
+        for diagnostic in &self.diagnostics {
+            if let Some(count) = all.get_mut(&diagnostic.fingerprint) {
+                *count = diagnostic.count;
+            }
         }
         all
     }
@@ -212,6 +225,9 @@ pub struct Report {
     /// What no check can settle: files changed while they ran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open: Option<String>,
+    /// The user stopped the checks.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cancelled: bool,
     /// Files changed by the request.
     #[serde(default)]
     pub changed: Vec<String>,
@@ -233,6 +249,7 @@ impl Default for Report {
             accepted_flags: Vec::new(),
             notes: Vec::new(),
             open: None,
+            cancelled: false,
             changed: Vec::new(),
         }
     }
@@ -361,6 +378,17 @@ impl fmt::Display for Diagnostic {
 /// The verdict and its details, as shown under an answer.
 impl fmt::Display for Report {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // It names commands and files of the repository: no terminal
+        // sequence gets through.
+        let mut text = String::new();
+        self.write(&mut text)?;
+        f.write_str(&plain(&text))
+    }
+}
+
+impl Report {
+    fn write(&self, f: &mut String) -> fmt::Result {
+        use fmt::Write as _;
         const SHOWN: usize = 5;
         write!(f, "{}", self.headline())?;
         for result in self.results.iter().filter(|r| r.outcome != Outcome::Passed) {
@@ -473,6 +501,7 @@ mod tests {
             fingerprint: "w".into(),
             origin: Origin::Unknown,
             count: 1,
+            also: Vec::new(),
         });
         let edits = BTreeSet::from(["build.rs".to_string()]);
         assert!(result.is_attributable(Some(&edits)));

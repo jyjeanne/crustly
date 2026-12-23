@@ -439,6 +439,45 @@ async fn a_correction_outside_the_proposal_asks() {
     assert_eq!(report.outcome, Outcome::Completed, "{report}");
 }
 
+/// A file changed outside the proposal is the editor's work too: it selects
+/// the checks, and its failures are corrected.
+#[cfg(unix)]
+#[tokio::test]
+async fn files_outside_the_proposal_are_checked() {
+    let tools = [write("web.txt", "bad\n"), bash("echo bad > web.txt")];
+    for tool in tools {
+        let mut setup = Setup::new(vec![edit_a()]);
+        // Not a configured command: the project's file, replaced below.
+        setup.check = Some("sh: true");
+        let f = setup.build().await;
+        let check = |id: &str, file: &str, script: &str| {
+            format!(
+                "[[check]]\nid = \"{id}\"\nkind = \"lint\"\nfiles = [\"{file}\"]\n\
+                 run = [\"sh\", \"-c\", \"{script}\"]\n"
+            )
+        };
+        let text = format!(
+            "version = 1\n{}{}",
+            check("a", "a.txt", "true"),
+            check("web", "web.txt", "grep -q good web*.txt")
+        );
+        std::fs::write(f.dir.path().join(".crustly/verification.toml"), text).unwrap();
+        let report = f
+            .apply(vec![
+                read("a.txt"),
+                write("a.txt", "x\n"),
+                tool,
+                Say::Text("k"),
+                Say::Text("cannot"),
+            ])
+            .await;
+        assert_eq!(report.outcome, Outcome::Failed, "{report}");
+        let checks = report.check.unwrap();
+        assert_eq!(checks.results.len(), 2, "{checks}");
+        assert_eq!(checks.corrections, 1, "{checks}");
+    }
+}
+
 /// A check that could not run is never "passed".
 #[tokio::test]
 async fn a_check_that_cannot_run_is_reported_as_not_verified() {

@@ -2551,7 +2551,7 @@ async fn cmd_run(
 
     // A one-shot run is a whole session: extract at its end, in the foreground,
     // so the saves are made before the process exits (§12.1, session end).
-    if let Some(store) = &memory {
+    if let Some(store) = memory.as_ref().filter(|_| !verification.cancelled) {
         let project =
             crate::memory::project::identify(&std::env::current_dir().unwrap_or_default());
         if let Err(err) = store.extract(session.id, &project, true, false).await {
@@ -2621,6 +2621,9 @@ async fn cmd_run(
         eprintln!("\n⚠️  Auto-approve mode was enabled");
     }
 
+    if verification.cancelled {
+        return Ok(130);
+    }
     Ok(verification.verdict.exit_code())
 }
 

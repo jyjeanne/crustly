@@ -241,7 +241,12 @@ impl Feedback<'_> {
             }
         }
         if d.count > 1 {
-            text.push_str(&format!(" ({} times)", d.count));
+            let lines: Vec<String> = d.also.iter().take(5).map(u32::to_string).collect();
+            let also = match lines.is_empty() {
+                true => String::new(),
+                false => format!(", also line {}", lines.join(", ")),
+            };
+            text.push_str(&format!(" ({} times{also})", d.count));
         }
         if let Some(n) = self
             .reported
@@ -365,6 +370,7 @@ mod tests {
             fingerprint: fingerprint("clippy", Some("E0308"), Some(file), message),
             origin: Origin::New,
             count: 1,
+            also: Vec::new(),
         }
     }
 

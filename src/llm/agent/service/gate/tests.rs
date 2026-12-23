@@ -7,7 +7,6 @@ use crate::llm::agent::service::{AgentResponse, AgentService, RequestOptions};
 use crate::llm::agent::test_support::{
     self, bash, read, script_check, trusting, write, Questions, Say, Scripted,
 };
-use crate::llm::agent::AgentError;
 use crate::services::ServiceContext;
 use std::time::Instant;
 use uuid::Uuid;
@@ -307,8 +306,17 @@ async fn a_request_stops_during_a_check() {
     };
     let request = agent.send_with_options(f.session, "go".to_string(), None, options);
     let (result, ()) = tokio::join!(request, stop);
-    assert!(matches!(result, Err(AgentError::Cancelled)));
     let since = lock(&stopped).unwrap().elapsed();
+    // The model was done: its answer and what it changed are kept.
+    let response = result.unwrap();
+    assert!(response.content.starts_with("ok"), "{}", response.content);
+    let report = response.verification.unwrap();
+    assert!(report.cancelled);
+    assert_eq!(report.verdict, Verdict::Inconclusive, "{report}");
+    assert_eq!(report.changed, ["a.txt"]);
+    let messages = crate::services::MessageService::new(f.context.clone());
+    let stored = messages.list_messages_for_session(f.session).await.unwrap();
+    assert_eq!(stored.last().unwrap().content, "ok");
     assert!(since < Duration::from_secs(2), "{since:?}");
 }
 
@@ -450,4 +458,25 @@ async fn an_unanswered_question_is_no_refusal() {
         assert_eq!(report.verdict, Verdict::Inconclusive, "{report}");
     }
     assert_eq!(asked.lock().unwrap().len(), 2);
+}
+
+/// VER-51: a correction that leaves no check to run does not hide the failure.
+#[tokio::test]
+async fn a_correction_cannot_remove_the_checks() {
+    for config in ["version = ", "version = 1\n"] {
+        let mut script = edit("bad\n");
+        script.extend([
+            read(".crustly/verification.toml"),
+            write(".crustly/verification.toml", config),
+            Say::Text("Fixed."),
+        ]);
+        let f = fixture(NEEDS_GOOD, script).await;
+        let report = f.report().await;
+        assert_eq!(report.verdict, Verdict::Inconclusive, "{report}");
+        assert_eq!(
+            report.review_flags,
+            ["check-config: .crustly/verification.toml"]
+        );
+        assert_eq!(report.corrections, 1);
+    }
 }
