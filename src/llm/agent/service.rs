@@ -8,8 +8,12 @@ use super::budget::{
     calibration_from, tool_schema_tokens, ContextBudget, ContextUsage, DEFAULT_CONTEXT_WINDOW,
 };
 use super::compaction;
-use super::context::{token_count, AgentContext};
+use super::context::{token_count, with_images, AgentContext};
 use super::error::{AgentError, Result};
+use super::images::{
+    image_destination, plan_images, references, resolve_images, write_notes, Candidate, ImageCost,
+    ImageRefusal, ImageTarget, Refused, VisionAnswers, VisionKey,
+};
 #[cfg(test)]
 use super::middleware::tool_call_signature;
 use super::middleware::{
@@ -17,6 +21,7 @@ use super::middleware::{
     Verification,
 };
 use super::tool_profile::ToolSelection;
+use crate::attachments::{AttachmentRef, PendingAttachment};
 use crate::config::{PlanExecMode, ToolProfile};
 use crate::llm::provider::router::ModelRouter;
 use crate::llm::provider::{
@@ -206,6 +211,11 @@ pub struct ToolApprovalInfo {
 #[derive(Default)]
 pub struct RequestOptions {
     pub read_only: bool,
+    /// Images that go with the message, already stored.
+    pub attachments: Vec<PendingAttachment>,
+    /// The only tools this request may use, among those it would have. Any
+    /// other call is refused.
+    pub allowed_tools: Option<Vec<String>>,
     /// Receives the text of the answer as it is streamed.
     pub chunk_tx: Option<mpsc::UnboundedSender<String>>,
     /// Ends the request with [`AgentError::Cancelled`] at the next model
@@ -350,6 +360,12 @@ pub struct AgentService {
 
     /// Creates the provider a profile names (`provider`).
     provider_factory: Option<ProviderFactory>,
+
+    /// `[privacy] allow_images`: images may go to remote providers.
+    allow_images: bool,
+
+    /// What the user said about models nobody knows to read images.
+    vision_answers: VisionAnswers,
 }
 
 /// Creates a provider from its configuration name (`anthropic`, `ollama`,
@@ -656,20 +672,43 @@ async fn drain_stream_to_response(
 
 /// The user message as it goes into the context: the recall block, when there
 /// is one, as its own text block in front of the user's text. The block is for
-/// this request only and is never stored (docs/improve-memory.md D5).
-fn user_turn(block: Option<String>, text: &str) -> Message {
-    match block {
-        Some(block) => Message {
-            role: Role::User,
-            content: vec![
-                ContentBlock::Text { text: block },
-                ContentBlock::Text {
-                    text: text.to_string(),
-                },
-            ],
-        },
-        None => Message::user(text.to_string()),
+/// this request only and is never stored (docs/improve-memory.md D5). Images
+/// come first, as in the turns rebuilt from the database.
+fn user_turn(block: Option<String>, images: Vec<AttachmentRef>, text: &str) -> Message {
+    let mut content = with_images(images, text.to_string());
+    if let Some(text) = block {
+        let at = content
+            .iter()
+            .position(|b| matches!(b, ContentBlock::Text { .. }))
+            .unwrap_or(content.len());
+        content.insert(at, ContentBlock::Text { text });
     }
+    Message {
+        role: Role::User,
+        content,
+    }
+}
+
+/// Whether the images of a new message may be sent.
+fn check_attachments(
+    attachments: &[PendingAttachment],
+    target: &ImageTarget,
+) -> std::result::Result<(), ImageRefusal> {
+    let candidates: Vec<Candidate> = attachments
+        .iter()
+        .map(|a| Candidate {
+            image: &a.reference,
+            bytes: Some(a.size_bytes),
+            current: true,
+            dropped: false,
+        })
+        .collect();
+    plan_images(&candidates, target)
+        .map(|_| ())
+        .map_err(|reason| ImageRefusal {
+            reason,
+            key: target.key.clone(),
+        })
 }
 
 impl AgentService {
@@ -710,7 +749,16 @@ impl AgentService {
             subagents: Arc::new(subagents::SubAgentManager::new(1)),
             profiles: Arc::new(super::profiles::builtin_profiles()),
             provider_factory: None,
+            allow_images: false,
+            vision_answers: VisionAnswers::default(),
         }
+    }
+
+    /// Set `[privacy] allow_images`: whether images may be sent to remote
+    /// providers (default: no).
+    pub fn with_images_allowed(mut self, allow: bool) -> Self {
+        self.allow_images = allow;
+        self
     }
 
     /// Let profiles run on another provider than the active one
@@ -785,7 +833,8 @@ impl AgentService {
         // Extraction runs in the background (§12.1). Before compaction would
         // drop messages (context at 80% of the window), it runs even below the
         // every-N count, so nothing is lost when the old turns are removed.
-        let near_compaction = context.token_count * 10 >= window as usize * 8;
+        let used = context.token_count + context.image_tokens() as usize;
+        let near_compaction = used * 10 >= window as usize * 8;
         store.trigger(context.session_id, project.clone(), false, near_compaction);
         let user_texts = |m: &Message| -> Option<String> {
             m.content.iter().find_map(|b| match b {
@@ -1088,7 +1137,9 @@ impl AgentService {
     /// request. Skipped when the provider served part of the prompt from its
     /// cache: its input count then leaves the cached tokens out.
     fn record_calibration(&self, response: &LLMResponse, budget: &ContextBudget) {
-        if response.cache_metrics.is_some() {
+        // Images are estimated from their size, not counted as text: a wrong
+        // guess about one would inflate every later text estimate.
+        if response.cache_metrics.is_some() || budget.image_tokens > 0 {
             return;
         }
         if let Some(factor) =
@@ -1116,6 +1167,7 @@ impl AgentService {
             context.token_count,
             self.calibration(),
         )
+        .with_images(context.image_tokens())
     }
 
     /// Free context until the answer has room, cheapest step first, and
@@ -1149,7 +1201,19 @@ impl AgentService {
             }
         }
 
-        // Step 2: summarize and drop older messages. The compaction record
+        // Step 2: replace images of earlier messages by notes, oldest first.
+        // After an overflow the estimate was wrong: replace them all.
+        while (level > 0 || self.measure_budget(context, tools).is_tight())
+            && compaction::drop_oldest_image(context)
+        {
+            tracing::info!("Left an earlier image out to free context");
+            freed_any = true;
+        }
+        if level == 0 && !self.measure_budget(context, tools).is_tight() {
+            return true;
+        }
+
+        // Step 3: summarize and drop older messages. The compaction record
         // goes to the session database, which every service already holds.
         let pool: &sqlx::SqlitePool = &self.context.pool;
         let keeps: &[usize] = match level {
@@ -1283,7 +1347,8 @@ impl AgentService {
         }
     }
 
-    /// Build the provider request for the current context.
+    /// Build the provider request for the current context. Its images are
+    /// references: [`Self::load_images`] comes before it is sent.
     fn build_request(
         &self,
         model_name: &str,
@@ -1291,8 +1356,10 @@ impl AgentService {
         tools: &RequestTools,
         max_tokens: u32,
     ) -> LLMRequest {
-        let mut request = LLMRequest::new(model_name.to_string(), context.messages.clone())
-            .with_max_tokens(max_tokens);
+        let mut messages = context.messages.clone();
+        write_notes(&mut messages, &context.images);
+        let mut request =
+            LLMRequest::new(model_name.to_string(), messages).with_max_tokens(max_tokens);
         if let Some(system) = context.effective_system_prompt() {
             request = request.with_system(system);
         }
@@ -1301,6 +1368,112 @@ impl AgentService {
         }
         self.prefix.observe(&request);
         request
+    }
+
+    /// Put the bytes of its images into a request about to be sent.
+    async fn load_images(&self, request: &mut LLMRequest, session: Uuid) {
+        resolve_images(request, self.context.attachments.as_ref(), session).await;
+    }
+
+    /// What is known about sending images to `model`, after asking its server
+    /// when the images could go there.
+    async fn image_target(
+        &self,
+        session: Uuid,
+        provider: &dyn Provider,
+        model: &str,
+        fallback: bool,
+    ) -> ImageTarget {
+        // No request to a provider that may not have the images anyway.
+        let excluded = !self.allow_images && (fallback || !provider.is_local());
+        if !excluded {
+            provider.describe_model(model).await;
+        }
+        let key = VisionKey::new(session, provider, model);
+        ImageTarget {
+            destination: image_destination(provider, model),
+            allow_images: self.allow_images,
+            vision: provider.vision(model),
+            answer: self.vision_answers.get(&key),
+            fallback,
+            key,
+        }
+    }
+
+    /// Decide which images of `context` its next request carries (see
+    /// [`plan_images`]) and count them.
+    fn plan_context_images(
+        &self,
+        context: &mut AgentContext,
+        target: &ImageTarget,
+    ) -> std::result::Result<(), ImageRefusal> {
+        let session = context.session_id;
+        let store = self.context.attachments.as_ref();
+        let candidates: Vec<Candidate> = references(&context.messages)
+            .map(|image| Candidate {
+                image,
+                bytes: store.and_then(|store| store.size_of(session, image)),
+                current: context.images.current.contains(&image.id),
+                dropped: context.images.dropped.contains(&image.id),
+            })
+            .collect();
+        if candidates.is_empty() {
+            return Ok(());
+        }
+        let unsent = plan_images(&candidates, target).map_err(|reason| ImageRefusal {
+            reason,
+            key: target.key.clone(),
+        })?;
+        if unsent != context.images.unsent {
+            context.images.unsent = unsent;
+            context.recount_tokens();
+        }
+        Ok(())
+    }
+
+    /// The user's answer about a model nobody knows to read images. It holds
+    /// for the session, provider, address and model of `key`.
+    pub fn answer_vision(&self, key: VisionKey, reads_images: bool) {
+        self.vision_answers.record(key, reads_images);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn vision_key_for_test(
+        &self,
+        provider: &dyn Provider,
+        session: Uuid,
+    ) -> (VisionKey, Option<bool>) {
+        let key = VisionKey::new(session, provider, provider.default_model());
+        let answer = self.vision_answers.get(&key);
+        (key, answer)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn calibration_for_test(&self) -> f64 {
+        self.calibration()
+    }
+
+    /// How many images already in a session the active model will be sent
+    /// with the next message, and how many it will not. Asks a local server
+    /// about its model.
+    pub async fn earlier_images(&self, session_id: Uuid) -> Result<(usize, usize)> {
+        let stored = MessageService::new(self.context.clone())
+            .images_for_session(session_id)
+            .await
+            .map_err(|e| AgentError::Database(e.to_string()))?;
+        let count = stored.values().flatten().filter(|i| !i.missing).count();
+        if count == 0 {
+            return Ok((0, 0));
+        }
+        let provider = self.provider.as_ref();
+        let target = self
+            .image_target(session_id, provider, provider.default_model(), false)
+            .await;
+        let sent = match target.accepts_images() {
+            true => count.min(super::images::MAX_IMAGES_PER_REQUEST),
+            false => 0,
+        };
+        Ok((sent, count - sent))
     }
 
     /// How the requests sent so far kept or broke the prompt prefix a local
@@ -1586,11 +1759,18 @@ impl AgentService {
             .await
             .map_err(|e| AgentError::Database(e.to_string()))?;
 
+        let stored_images = message_service
+            .images_for_session(session_id)
+            .await
+            .map_err(|e| AgentError::Database(e.to_string()))?;
+        let has_images = !options.attachments.is_empty() || !stored_images.is_empty();
+
         // Resolve the model first, so the context window and tool profile
         // below are those of the model that will answer. An explicit model
         // (a sub-agent profile) wins; otherwise the router, when enabled,
         // picks the tier's model from the request's wording (T046).
-        let model_name = match (model, &self.model_router) {
+        let routed = model.is_none() && self.model_router.is_some();
+        let mut model_name = match (model, &self.model_router) {
             (Some(model), _) => model,
             (None, Some(router)) => {
                 let tier =
@@ -1601,19 +1781,56 @@ impl AgentService {
             }
             (None, None) => self.provider.default_model().to_string(),
         };
+
+        // Whether the images may go to that model is settled before anything
+        // is stored or sent, so that the user can change their mind.
+        let mut image_target = None;
+        if has_images {
+            let provider = self.provider.as_ref();
+            let mut target = self
+                .image_target(session_id, provider, &model_name, false)
+                .await;
+            if routed && !target.accepts_images() && target.key.model != provider.default_model() {
+                // The router chose by wording. A model that reads images wins.
+                let default = provider.default_model();
+                let other = self
+                    .image_target(session_id, provider, default, false)
+                    .await;
+                if other.accepts_images() {
+                    tracing::info!("{model_name} does not read images: {default} answers");
+                    model_name = default.to_string();
+                    target = other;
+                }
+            }
+            check_attachments(&options.attachments, &target).map_err(AgentError::Images)?;
+            image_target = Some(target);
+        }
         let context_window = self
             .provider
             .context_window(&model_name)
             .unwrap_or(DEFAULT_CONTEXT_WINDOW);
 
-        let mut context =
-            AgentContext::from_db_messages(session_id, db_messages, context_window as usize);
+        let mut context = AgentContext::from_db_messages(
+            session_id,
+            db_messages,
+            stored_images,
+            context_window as usize,
+        );
+        context.images.cost = ImageCost::of(self.provider.as_ref(), &model_name);
 
         // Which tools the model sees on this window, counted once: the
         // schemas ride along with every round of the loop.
-        let selection = self.tool_selection(context_window);
+        let mut selection = self.tool_selection(context_window);
+        if let Some(allowed) = &options.allowed_tools {
+            let allowed: Vec<String> = allowed
+                .iter()
+                .filter(|tool| selection.exposes(tool))
+                .cloned()
+                .collect();
+            selection = ToolSelection::only(&allowed);
+        }
         let tools = RequestTools::new(self.exposed_tool_definitions(&selection));
-        if tools.defs.is_empty() {
+        if tools.defs.is_empty() && options.allowed_tools.is_none() {
             tracing::warn!("No tools registered in tool registry!");
         }
 
@@ -1640,6 +1857,36 @@ impl AgentService {
             context.system_prompt = Some(system_prompt);
         }
 
+        // Images are never dropped from the message being answered: refuse
+        // it now when they cannot fit, unless a fallback may have the room.
+        let cost = context.images.cost;
+        let image_tokens = options
+            .attachments
+            .iter()
+            .map(|a| cost.tokens(&a.reference))
+            .fold(0, u32::saturating_add);
+        if image_tokens > 0 && !self.fallback.as_ref().is_some_and(|f| f.on_overflow) {
+            let budget = ContextBudget::from_counts(
+                context_window,
+                context.system_prompt.as_deref().map_or(0, token_count),
+                tools.tokens,
+                tools.defs.len() as u32,
+                token_count(&user_message) as usize,
+                self.calibration(),
+            )
+            .with_images(image_tokens);
+            match (budget.is_full(), budget.overflow_error(), &image_target) {
+                (true, AgentError::ImagesTooLarge { tokens, window }, Some(target)) => {
+                    return Err(AgentError::Images(ImageRefusal {
+                        reason: Refused::WindowTooSmall { tokens, window },
+                        key: target.key.clone(),
+                    }));
+                }
+                (true, error, _) => return Err(error),
+                (false, ..) => {}
+            }
+        }
+
         // What the user asked, for the progress log.
         let request_line = user_message
             .trim()
@@ -1660,11 +1907,26 @@ impl AgentService {
         let block = self
             .memory_block(&context, &user_message, context_window)
             .await;
-        context.add_message(user_turn(block, &user_message));
+        let images: Vec<AttachmentRef> = options
+            .attachments
+            .iter()
+            .map(|a| a.reference.clone())
+            .collect();
+        context.images.current = images.iter().map(|image| image.id).collect();
+        context.add_message(user_turn(block, images, &user_message));
+        if let Some(target) = &image_target {
+            self.plan_context_images(&mut context, target)
+                .map_err(AgentError::Images)?;
+        }
 
         // Save user message to database
         let _user_db_msg = message_service
-            .create_message(session_id, "user".to_string(), user_message)
+            .create_message_with_attachments(
+                session_id,
+                "user".to_string(),
+                user_message,
+                &options.attachments,
+            )
             .await
             .map_err(|e| AgentError::Database(e.to_string()))?;
 
@@ -1698,6 +1960,8 @@ impl AgentService {
             provider: self.provider.clone(),
             model_name,
             context,
+            image_target,
+            blocked_fallback: None,
             selection: &selection,
             tools: &tools,
             tool_context,
@@ -1819,6 +2083,10 @@ impl AgentService {
         session_id: Uuid,
         error: &AgentError,
     ) {
+        let error = match error {
+            AgentError::WithImages { error, .. } => error,
+            error => error,
+        };
         let AgentError::Provider(crate::llm::provider::ProviderError::IncompleteResponse {
             partial_text,
             reason,
@@ -1900,14 +2168,33 @@ impl AgentService {
             .await
             .map_err(|e| AgentError::Database(e.to_string()))?;
 
+        let images = message_service
+            .images_for_session(session_id)
+            .await
+            .map_err(|e| AgentError::Database(e.to_string()))?;
+
         let model_name = model.unwrap_or_else(|| self.provider.default_model().to_string());
         let context_window = self
             .provider
             .context_window(&model_name)
             .unwrap_or(DEFAULT_CONTEXT_WINDOW);
 
-        let mut context =
-            AgentContext::from_db_messages(session_id, db_messages, context_window as usize);
+        let has_images = !images.is_empty();
+        let mut context = AgentContext::from_db_messages(
+            session_id,
+            db_messages,
+            images,
+            context_window as usize,
+        );
+        if has_images {
+            let provider = self.provider.as_ref();
+            context.images.cost = ImageCost::of(provider, &model_name);
+            let target = self
+                .image_target(session_id, provider, &model_name, false)
+                .await;
+            self.plan_context_images(&mut context, &target)
+                .map_err(AgentError::Images)?;
+        }
 
         // Add system prompt if available, with the working directory appended so
         // the model knows where "the current directory" actually is.
@@ -1926,7 +2213,7 @@ impl AgentService {
         let block = self
             .memory_block(&context, &user_message, context_window)
             .await;
-        context.add_message(user_turn(block, &user_message));
+        context.add_message(user_turn(block, Vec::new(), &user_message));
 
         // Size the answer from what the configured provider context window
         // leaves after the system prompt. A prompt that already fills it
@@ -1944,8 +2231,9 @@ impl AgentService {
             .await
             .map_err(|e| AgentError::Database(e.to_string()))?;
 
-        let request =
+        let mut request =
             self.build_request(&model_name, &context, &no_tools, budget.completion_budget());
+        self.load_images(&mut request, session_id).await;
 
         Ok((
             model_name,
@@ -5272,7 +5560,8 @@ mod tests {
         assert_eq!(stored[1].content, "partial reply");
         assert!(stored[1].incomplete);
 
-        let rebuilt = AgentContext::from_db_messages(Uuid::new_v4(), stored, 128_000);
+        let rebuilt =
+            AgentContext::from_db_messages(Uuid::new_v4(), stored, Default::default(), 128_000);
         assert_eq!(rebuilt.messages.len(), 1, "only the user turn is replayed");
         assert_eq!(rebuilt.messages[0].role, crate::llm::provider::Role::User);
     }
@@ -5388,7 +5677,8 @@ mod tests {
         assert_eq!(stored[1].role, "assistant");
         assert_eq!(stored[1].content, "partial reply");
         assert!(stored[1].incomplete);
-        let rebuilt = AgentContext::from_db_messages(Uuid::new_v4(), stored, 128_000);
+        let rebuilt =
+            AgentContext::from_db_messages(Uuid::new_v4(), stored, Default::default(), 128_000);
         assert_eq!(rebuilt.messages.len(), 1, "only the user turn is replayed");
     }
 

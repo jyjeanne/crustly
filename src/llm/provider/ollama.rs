@@ -24,10 +24,12 @@
 //! be a no-op. Revisit if/when `ollama-rs` migrates to `reqwest` 0.11 or
 //! `ProviderError` grows a transport-agnostic "network error" variant.
 
+use super::capability::Cap;
 use super::error::{ProviderError, Result};
 use super::r#trait::{Provider, ProviderStream};
 use super::tool_call_recovery::{maybe_tool_call_json, tool_call_from_content};
 use super::types::*;
+use super::vision::{DetectedModels, ImageSettings, Relay};
 use async_trait::async_trait;
 use ollama_rs::{
     error::OllamaError,
@@ -75,6 +77,7 @@ pub struct ModelOverrides {
     /// reasoning model that spirals in its thinking channel (gemma4) can be
     /// told to answer in visible content instead.
     pub think: Option<ThinkType>,
+    pub images: ImageSettings,
 }
 
 impl ModelOverrides {
@@ -104,6 +107,7 @@ impl ModelOverrides {
             num_ctx: num_ctx.map(|c| c as u64),
             keep_alive,
             think: think.and_then(parse_think),
+            images: ImageSettings::default(),
         }
     }
 }
@@ -152,6 +156,11 @@ pub struct OllamaProvider {
     per_model: std::collections::HashMap<String, ModelOverrides>,
     /// The host is this machine or a private network (see `is_local`).
     local: bool,
+    /// The server's address, for the requests ollama-rs does not cover.
+    server: Option<reqwest::Url>,
+    images: ImageSettings,
+    /// What the server said about its models' vision.
+    described: DetectedModels,
 }
 
 impl OllamaProvider {
@@ -182,12 +191,18 @@ impl OllamaProvider {
         } else {
             format!("http://{host}")
         };
-        let local = reqwest::Url::parse(&with_scheme)
-            .map(|url| super::openai_compatible::endpoint_is_local(&url))
-            .unwrap_or(true);
+        let server = reqwest::Url::parse(&with_scheme)
+            .or_else(|_| reqwest::Url::parse(DEFAULT_OLLAMA_HOST))
+            .ok();
+        let local = server
+            .as_ref()
+            .is_none_or(super::openai_compatible::endpoint_is_local);
         Self {
             client,
             local,
+            server,
+            images: ImageSettings::default(),
+            described: DetectedModels::default(),
             custom_default_model: None,
             keep_alive: None,
             num_ctx: Some(DEFAULT_NUM_CTX),
@@ -197,6 +212,21 @@ impl OllamaProvider {
             think: None,
             per_model: std::collections::HashMap::new(),
         }
+    }
+
+    /// The user's `vision` and `image_tokens` keys; the per-model ones of
+    /// [`ModelOverrides`] win.
+    pub fn with_images(mut self, images: ImageSettings) -> Self {
+        self.images = images;
+        self
+    }
+
+    fn images_for(&self, model: &str) -> ImageSettings {
+        self.per_model
+            .get(model)
+            .map(|m| m.images)
+            .unwrap_or_default()
+            .or(self.images)
     }
 
     /// Register per-model sampling/context overrides. Replaces any previously
@@ -230,6 +260,7 @@ impl OllamaProvider {
             num_ctx: self.num_ctx,
             keep_alive: self.keep_alive.clone(),
             think: self.think.clone(),
+            images: self.images,
         };
 
         // Fast path for the common case (no per-model config at all): skip
@@ -248,6 +279,7 @@ impl OllamaProvider {
                 num_ctx: m.num_ctx.or(self.num_ctx),
                 keep_alive: m.keep_alive.clone().or(self.keep_alive.clone()),
                 think: m.think.clone().or(self.think.clone()),
+                images: m.images.or(self.images),
             },
         }
     }
@@ -290,7 +322,7 @@ impl OllamaProvider {
     }
 
     /// Convert our generic request into an `ollama-rs` `ChatMessageRequest`.
-    fn to_ollama_request(&self, request: LLMRequest) -> ChatMessageRequest {
+    fn to_ollama_request(&self, request: LLMRequest) -> Result<ChatMessageRequest> {
         let mut messages: Vec<ChatMessage> = Vec::new();
 
         if let Some(system) = &request.system {
@@ -316,12 +348,8 @@ impl OllamaProvider {
                     ContentBlock::ToolResult { content, .. } => tool_results.push(content),
                     ContentBlock::Image { source } => match source {
                         ImageSource::Base64 { data, .. } => images.push(Image::from_base64(data)),
-                        ImageSource::Url { url } => {
-                            tracing::warn!(
-                                "Ollama's native chat API only accepts base64-embedded images; \
-                                 skipping URL image: {}",
-                                url
-                            );
+                        ImageSource::Url { .. } | ImageSource::Attachment(_) => {
+                            return Err(super::types::unresolved_image());
                         }
                     },
                     ContentBlock::Thinking { .. } => {
@@ -433,7 +461,7 @@ impl OllamaProvider {
             ollama_request = ollama_request.keep_alive(ka);
         }
 
-        ollama_request
+        Ok(ollama_request)
     }
 
     /// Convert an `ollama-rs` response into our generic `LLMResponse`,
@@ -537,7 +565,7 @@ impl Provider for OllamaProvider {
         // Kept for the content-as-text tool-call fallback: a recovered call is
         // only honoured if it names a tool we actually offered.
         let offered_tools = request.tools.clone().unwrap_or_default();
-        let ollama_request = self.to_ollama_request(request);
+        let ollama_request = self.to_ollama_request(request)?;
 
         tracing::info!(
             "Ollama API request: model={}, tools={}",
@@ -565,7 +593,7 @@ impl Provider for OllamaProvider {
     async fn stream(&self, request: LLMRequest) -> Result<ProviderStream> {
         let model = request.model.clone();
         let offered_tools = request.tools.clone().unwrap_or_default();
-        let ollama_request = self.to_ollama_request(request);
+        let ollama_request = self.to_ollama_request(request)?;
 
         tracing::info!(
             "Ollama streaming request: model={}, tools={}",
@@ -636,8 +664,32 @@ impl Provider for OllamaProvider {
         true
     }
 
-    fn supports_vision(&self) -> bool {
-        super::model_hints::is_vision_model(self.default_model())
+    fn vision(&self, model: &str) -> Cap {
+        self.images_for(model)
+            .vision_or(self.described.get(model).vision)
+    }
+
+    async fn describe_model(&self, model: &str) {
+        if let Some(server) = &self.server {
+            let client = reqwest::Client::new();
+            let found = super::vision::detect_ollama(&client, server, model).await;
+            self.described.record(model, found);
+        }
+    }
+
+    fn relay(&self, model: &str) -> Relay {
+        self.described.get(model).relay
+    }
+
+    fn image_tokens(&self, model: &str) -> Option<u32> {
+        self.images_for(model).image_tokens
+    }
+
+    fn endpoint(&self) -> String {
+        self.server.as_ref().map_or_else(
+            || DEFAULT_OLLAMA_HOST.to_string(),
+            |url| super::vision::display_endpoint(url.as_str()),
+        )
     }
 
     fn name(&self) -> &str {
@@ -1140,12 +1192,30 @@ mod tests {
     }
 
     #[test]
-    fn test_supports_vision_detection() {
-        let vision = OllamaProvider::default_local().with_default_model("llava:13b".to_string());
-        assert!(vision.supports_vision());
-
-        let plain = OllamaProvider::default_local().with_default_model("llama3.2:8b".to_string());
-        assert!(!plain.supports_vision());
+    fn a_models_name_says_nothing_about_vision() {
+        let models = std::collections::HashMap::from([(
+            "mine".to_string(),
+            ModelOverrides {
+                images: ImageSettings {
+                    vision: Some(true),
+                    image_tokens: None,
+                },
+                ..Default::default()
+            },
+        )]);
+        let provider = OllamaProvider::default_local()
+            .with_images(ImageSettings {
+                vision: None,
+                image_tokens: Some(256),
+            })
+            .with_per_model(models);
+        for model in ["llava:13b", "supervision-coder", "llama3.2:8b"] {
+            assert_eq!(provider.vision(model), Cap::Unknown);
+        }
+        assert_eq!(provider.vision("mine"), Cap::Declared(true));
+        assert_eq!(provider.image_tokens("mine"), Some(256));
+        // Before Ollama answered, where the model runs is not established.
+        assert_eq!(provider.relay("mine"), Relay::Unknown);
     }
 
     #[test]
@@ -1224,7 +1294,7 @@ mod tests {
             .with_stop(vec!["STOP".to_string()])
             .with_max_tokens(100);
 
-        let ollama_request = provider.to_ollama_request(request);
+        let ollama_request = provider.to_ollama_request(request).unwrap();
         assert_eq!(ollama_request.model_name, "llama3.2");
         // system message + user message
         assert_eq!(ollama_request.messages.len(), 2);
@@ -1580,7 +1650,7 @@ mod tests {
             ],
         );
 
-        let ollama_request = provider.to_ollama_request(request);
+        let ollama_request = provider.to_ollama_request(request).unwrap();
         assert_eq!(ollama_request.messages.len(), 2);
         assert_eq!(ollama_request.messages[0].tool_calls.len(), 1);
         assert_eq!(
@@ -1613,7 +1683,7 @@ mod tests {
             }],
         );
 
-        let ollama_request = provider.to_ollama_request(request);
+        let ollama_request = provider.to_ollama_request(request).unwrap();
         assert_eq!(ollama_request.messages.len(), 2);
         assert_eq!(ollama_request.messages[0].role, MessageRole::Tool);
         assert_eq!(ollama_request.messages[1].role, MessageRole::User);
@@ -1627,7 +1697,7 @@ mod tests {
             .with_thinking(4_000)
             .with_response_format(serde_json::json!({"type": "json_object"}));
 
-        let ollama_request = provider.to_ollama_request(request);
+        let ollama_request = provider.to_ollama_request(request).unwrap();
         assert!(matches!(ollama_request.think, Some(ThinkType::Medium)));
         assert!(matches!(ollama_request.format, Some(FormatType::Json)));
     }
@@ -1646,7 +1716,7 @@ mod tests {
         let provider = OllamaProvider::default_local().with_per_model(per_model);
 
         let request = LLMRequest::new("gemma4:12B", vec![Message::user("hi")]);
-        let ollama_request = provider.to_ollama_request(request);
+        let ollama_request = provider.to_ollama_request(request).unwrap();
         assert!(
             matches!(ollama_request.think, Some(ThinkType::False)),
             "configured think=false must be sent, got {:?}",
@@ -1656,7 +1726,7 @@ mod tests {
         // A model without a think override sends no think parameter at all.
         let provider = OllamaProvider::default_local();
         let request = LLMRequest::new("llama3.2", vec![Message::user("hi")]);
-        assert!(provider.to_ollama_request(request).think.is_none());
+        assert!(provider.to_ollama_request(request).unwrap().think.is_none());
     }
 
     /// An explicit extended-thinking request must beat the configured default.
@@ -1664,7 +1734,7 @@ mod tests {
     fn request_thinking_wins_over_configured_think() {
         let provider = OllamaProvider::default_local().with_think("false");
         let request = LLMRequest::new("llama3.2", vec![Message::user("hi")]).with_thinking(4_000);
-        let ollama_request = provider.to_ollama_request(request);
+        let ollama_request = provider.to_ollama_request(request).unwrap();
         assert!(matches!(ollama_request.think, Some(ThinkType::Medium)));
     }
 
@@ -1673,7 +1743,7 @@ mod tests {
     fn invalid_think_value_is_ignored() {
         let provider = OllamaProvider::default_local().with_think("sometimes");
         let request = LLMRequest::new("llama3.2", vec![Message::user("hi")]);
-        assert!(provider.to_ollama_request(request).think.is_none());
+        assert!(provider.to_ollama_request(request).unwrap().think.is_none());
     }
 
     #[test]
@@ -1697,7 +1767,7 @@ mod tests {
             }],
         );
 
-        let ollama_request = provider.to_ollama_request(request);
+        let ollama_request = provider.to_ollama_request(request).unwrap();
         let images = ollama_request.messages[0]
             .images
             .as_ref()

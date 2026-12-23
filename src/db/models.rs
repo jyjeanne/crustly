@@ -59,17 +59,48 @@ pub struct File {
     pub updated_at: DateTime<Utc>,
 }
 
-/// Attachment model
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+/// Attachment model: an image sent with a message.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Attachment {
     pub id: Uuid,
     pub message_id: Uuid,
     #[serde(rename = "type")]
     pub attachment_type: String,
     pub mime_type: Option<String>,
-    pub path: Option<std::path::PathBuf>,
+    /// Relative to the attachments directory, with `/` separators. Never
+    /// used without `AttachmentStore`'s checks: the row could be edited.
+    pub path: Option<String>,
     pub size_bytes: Option<i64>,
     pub created_at: DateTime<Utc>,
+    /// The user's file name, sanitised, for display only.
+    pub original_name: Option<String>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// Number within the session, shown as `#1`, `#2`.
+    pub number: Option<u32>,
+}
+
+impl<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> for Attachment {
+    fn from_row(row: &'r sqlx::sqlite::SqliteRow) -> Result<Self, sqlx::Error> {
+        use sqlx::Row;
+
+        Ok(Attachment {
+            id: Uuid::parse_str(row.try_get("id")?)
+                .map_err(|e| sqlx::Error::Decode(Box::new(e)))?,
+            message_id: Uuid::parse_str(row.try_get("message_id")?)
+                .map_err(|e| sqlx::Error::Decode(Box::new(e)))?,
+            attachment_type: row.try_get("type")?,
+            mime_type: row.try_get("mime_type")?,
+            path: row.try_get("path")?,
+            size_bytes: row.try_get("size_bytes")?,
+            created_at: DateTime::from_timestamp(row.try_get("created_at")?, 0)
+                .ok_or_else(|| sqlx::Error::Decode("Invalid timestamp for created_at".into()))?,
+            original_name: row.try_get("original_name")?,
+            width: row.try_get("width")?,
+            height: row.try_get("height")?,
+            number: row.try_get("number")?,
+        })
+    }
 }
 
 /// Tool execution model

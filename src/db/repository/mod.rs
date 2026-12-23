@@ -2,6 +2,7 @@
 //!
 //! Repository pattern implementations for database access.
 
+pub mod attachment;
 pub mod compaction;
 pub mod file;
 pub mod memory;
@@ -9,6 +10,7 @@ pub mod message;
 pub mod plan;
 pub mod session;
 
+pub use attachment::{AttachmentRepository, Doomed};
 pub use compaction::CompactionRecordRepository;
 pub use file::FileRepository;
 pub use memory::MemoryRepository;

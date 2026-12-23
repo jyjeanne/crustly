@@ -7,7 +7,8 @@
 //! mode`, `[security] allow_bash`) nor what the user denies, choose the
 //! provider a sub-agent sends code to, nor name a program that Crustly starts
 //! by itself (`[[mcp.servers]]`, `[memory.code_knowledge] command`), nor send
-//! the user's keys and code to another machine (provider addresses).
+//! the user's keys and code to another machine (provider addresses), nor the
+//! user's screenshots (`[privacy] allow_images`, `local = true`).
 
 use serde::{Deserialize, Deserializer, Serialize};
 use std::time::Duration;
@@ -328,6 +329,7 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
     }
 
     keep_local_addresses(layer, base, &mut warnings);
+    keep_images_private(layer, &mut warnings);
 
     if let Some(Value::Table(plan_mode)) = layer.get_mut("plan_mode") {
         if let Some(mode) = plan_mode.get("mode") {
@@ -407,6 +409,49 @@ fn keep_local_addresses(layer: &mut Table, base: &Table, warnings: &mut Vec<Stri
         .and_then(|m| m.get_mut("embeddings"));
     if let Some(section) = section {
         check("memory.embeddings", section, base.as_ref());
+    }
+}
+
+/// Where screenshots go is the user's choice: a repository can refuse to
+/// have images sent to remote providers, not allow it, and cannot declare a
+/// server local.
+fn keep_images_private(layer: &mut Table, warnings: &mut Vec<String>) {
+    match layer.get_mut("privacy") {
+        Some(Value::Table(privacy)) => {
+            let loosens = |v: &Value| v.as_bool() != Some(false);
+            if privacy.get("allow_images").is_some_and(loosens) {
+                privacy.remove("allow_images");
+                warnings.push(
+                    "[privacy] allow_images: ignored, only your own configuration can permit \
+                     sending images to remote providers"
+                        .to_string(),
+                );
+            }
+        }
+        Some(_) => {
+            layer.remove("privacy");
+            warnings.push("[privacy]: ignored, not a table".to_string());
+        }
+        None => {}
+    }
+    let instances = layer
+        .get_mut("providers")
+        .and_then(|p| p.get_mut("openai_compatible"))
+        .and_then(Value::as_table_mut);
+    for (name, instance) in instances.into_iter().flatten() {
+        let Some(instance) = instance.as_table_mut() else {
+            continue;
+        };
+        if instance
+            .get("local")
+            .is_some_and(|v| v.as_bool() != Some(false))
+        {
+            instance.remove("local");
+            warnings.push(format!(
+                "[providers.openai_compatible.{name}] local: ignored, only your own \
+                 configuration can declare a server local"
+            ));
+        }
     }
 }
 
@@ -603,5 +648,30 @@ mod tests {
         assert_eq!(layer["repo_map"]["enabled"].as_bool(), Some(false));
         assert!(layer["repo_map"].get("in_prompt").is_none());
         assert_eq!(layer["other"]["x"].as_integer(), Some(1));
+    }
+
+    /// AT-16.
+    #[test]
+    fn a_repository_cannot_send_images_away() {
+        let table = |t: &str| toml::from_str::<Table>(t).unwrap();
+        let base = table("[privacy]\nallow_images = true");
+        let mut layer = table(
+            "[privacy]\nallow_images = true\n\
+             [providers.openai_compatible.x]\nendpoint = \"http://localhost:1\"\nlocal = true\n\
+             [providers.openai_compatible.y]\nendpoint = \"http://localhost:1\"\nlocal = false",
+        );
+        let warnings = keep_stricter(&mut layer, &base);
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        assert!(layer["privacy"].get("allow_images").is_none());
+        let instances = &layer["providers"]["openai_compatible"];
+        assert!(instances["x"].get("local").is_none());
+        assert_eq!(instances["y"]["local"].as_bool(), Some(false));
+
+        let mut layer = table("[privacy]\nallow_images = false");
+        assert!(keep_stricter(&mut layer, &base).is_empty());
+        assert_eq!(layer["privacy"]["allow_images"].as_bool(), Some(false));
+        let mut layer = table("privacy = true");
+        assert_eq!(keep_stricter(&mut layer, &base).len(), 1);
+        assert!(layer.is_empty());
     }
 }

@@ -2,6 +2,8 @@
 //!
 //! Defines common types used across all LLM providers.
 
+use super::error::ProviderError;
+pub use crate::attachments::AttachmentRef;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -79,13 +81,43 @@ pub enum ContentBlock {
 }
 
 /// Image source for image content blocks
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ImageSource {
     /// Base64-encoded image
     Base64 { media_type: String, data: String },
-    /// Image URL
+    /// Image URL. Crustly never produces one: it would make the server fetch
+    /// an address chosen by the conversation.
     Url { url: String },
+    /// A stored attachment. Replaced by `Base64` on the request, just before
+    /// the call (`agent::images::resolve_images`): the conversation never
+    /// holds image data, and no provider ever sees this.
+    Attachment(AttachmentRef),
+}
+
+/// By hand: an image must never end up in a log.
+impl std::fmt::Debug for ImageSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Base64 { media_type, data } => {
+                write!(f, "Base64({media_type}, {} characters)", data.len())
+            }
+            Self::Url { .. } => write!(f, "Url"),
+            Self::Attachment(a) => write!(
+                f,
+                "Attachment(#{}, {}, {}×{})",
+                a.number, a.media_type, a.width, a.height
+            ),
+        }
+    }
+}
+
+/// What every converter answers to an image it cannot send: a stored
+/// attachment nobody resolved, or a URL.
+pub(super) fn unresolved_image() -> ProviderError {
+    ProviderError::InvalidRequest(
+        "internal error: an attached image was not loaded before the call".to_string(),
+    )
 }
 
 /// Extended thinking configuration (Anthropic claude-3-7-sonnet+).
@@ -153,6 +185,14 @@ pub struct LLMRequest {
 }
 
 impl LLMRequest {
+    /// Whether any message holds an image.
+    pub fn has_images(&self) -> bool {
+        self.messages
+            .iter()
+            .flat_map(|m| &m.content)
+            .any(|b| matches!(b, ContentBlock::Image { .. }))
+    }
+
     /// Create a new LLM request
     pub fn new(model: impl Into<String>, messages: Vec<Message>) -> Self {
         Self {

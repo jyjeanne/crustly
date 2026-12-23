@@ -9,6 +9,7 @@ pub mod budget;
 pub mod compaction;
 pub mod context;
 pub mod error;
+pub mod images;
 pub mod middleware;
 pub mod outcome;
 pub mod prefix;

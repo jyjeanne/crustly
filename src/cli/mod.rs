@@ -310,6 +310,7 @@ fn configure_agent_loop(
 ) -> crate::llm::agent::AgentService {
     service
         .with_core_system_prompt(CORE_SYSTEM_PROMPT.to_string())
+        .with_images_allowed(config.privacy.allow_images)
         .with_tool_profile(config.tools.profile, config.tools.extra.clone())
         .with_tool_cache_ttl(crate::llm::tools::cache::ToolTtlConfig::from_config(
             &config.tool_cache,
@@ -392,6 +393,10 @@ pub enum Commands {
     Run {
         /// The prompt to execute
         prompt: String,
+
+        /// Attach an image (PNG, JPEG, WebP or GIF). Repeat for several
+        #[arg(long = "image", value_name = "FILE")]
+        images: Vec<std::path::PathBuf>,
 
         /// Auto-approve all tool executions (dangerous!)
         #[arg(long, alias = "yolo")]
@@ -500,6 +505,10 @@ pub enum OpenAICompatibleCommands {
         /// Also send one minimal Chat Completions request (at most 8 tokens)
         #[arg(long)]
         inference: bool,
+        /// Also ask the model which number a small generated image shows, to
+        /// find out whether it reads images. Sends nothing of yours
+        #[arg(long)]
+        vision: bool,
         /// Print the result as JSON: the compatibility fingerprint to record
         /// with a test report (no key)
         #[arg(long)]
@@ -1080,9 +1089,10 @@ pub async fn run() -> Result<std::process::ExitCode> {
         Some(Commands::Keyring { operation }) => cmd_keyring(&config, operation).await,
         Some(Commands::Run {
             prompt,
+            images,
             auto_approve,
             format,
-        }) => cmd_run(&config, prompt, auto_approve, format).await,
+        }) => cmd_run(&config, prompt, &images, auto_approve, format).await,
         Some(Commands::AutoPlan {
             goal,
             max_iterations,
@@ -1131,6 +1141,7 @@ async fn cmd_openai_compatible(
         OpenAICompatibleCommands::Doctor {
             name,
             inference,
+            vision,
             json,
         } => {
             let name = pick_instance(instances, name)?;
@@ -1150,7 +1161,10 @@ async fn cmd_openai_compatible(
                 configured_context: cfg.context_window,
                 timeouts: oc::HttpTimeouts::from(&cfg.timeouts),
             };
-            let diagnosis = oc::diagnose(&target, inference).await;
+            let mut diagnosis = oc::diagnose(&target, inference).await;
+            if vision && diagnosis.is_ok() {
+                crate::llm::provider::vision_probe::run(&target, &mut diagnosis).await;
+            }
             if json {
                 println!("{}", serde_json::to_string_pretty(&diagnosis.to_json())?);
             } else {
@@ -1977,6 +1991,21 @@ async fn cmd_memory(config: &crate::config::Config, operation: MemoryCommands) -
     Ok(())
 }
 
+/// Delete every session, message and tracked file, then the stored images
+/// their rows named.
+async fn clear_database(pool: &crate::db::Pool) -> Result<()> {
+    use crate::db::repository::{AttachmentRepository, Doomed};
+
+    let files = AttachmentRepository::new(pool.clone())
+        .delete_owners(Doomed::Everything)
+        .await?;
+    if let Some(store) = crate::attachments::AttachmentStore::for_pool(pool) {
+        // Waited for: the process ends right after this command.
+        tokio::task::spawn_blocking(move || store.delete(&files)).await?;
+    }
+    Ok(())
+}
+
 /// Database operations
 async fn cmd_db(config: &crate::config::Config, operation: DbCommands) -> Result<()> {
     use crate::db::Database;
@@ -2060,16 +2089,7 @@ async fn cmd_db(config: &crate::config::Config, operation: DbCommands) -> Result
             // Clear all tables
             println!("\n🗑️  Clearing database...");
 
-            // Delete in correct order to respect foreign key constraints
-            sqlx::query("DELETE FROM messages")
-                .execute(db.pool())
-                .await?;
-
-            sqlx::query("DELETE FROM files").execute(db.pool()).await?;
-
-            sqlx::query("DELETE FROM sessions")
-                .execute(db.pool())
-                .await?;
+            clear_database(db.pool()).await?;
 
             println!(
                 "✅ Successfully cleared {} sessions, {} messages, and {} files",
@@ -2300,6 +2320,7 @@ async fn cmd_chat(config: &crate::config::Config, _session_id: Option<String>) -
 
     // Create service context
     let service_context = ServiceContext::new(db.pool().clone());
+    clean_attachments(&service_context);
 
     // Get working directory
     let working_directory = std::env::current_dir().unwrap_or_default();
@@ -2384,10 +2405,98 @@ async fn cmd_chat(config: &crate::config::Config, _session_id: Option<String>) -
     Ok(())
 }
 
+/// Delete, in the background, image files that no message refers to.
+fn clean_attachments(context: &crate::services::ServiceContext) {
+    if let Some(store) = context.attachments.clone() {
+        tokio::spawn(store.clean(context.pool()));
+    }
+}
+
+/// Copy the images of `crustly run --image` into the store. All or none: a
+/// run about two screenshots should not go on with one.
+async fn attach_images(
+    config: &crate::config::Config,
+    context: &crate::services::ServiceContext,
+    session: uuid::Uuid,
+    images: &[std::path::PathBuf],
+) -> Result<Vec<crate::attachments::PendingAttachment>> {
+    use crate::attachments::AttachError;
+    if images.is_empty() {
+        return Ok(Vec::new());
+    }
+    let most = config.attachments.images_per_message();
+    anyhow::ensure!(
+        images.len() <= most,
+        "a message holds at most {most} images ([attachments] max_images_per_message)"
+    );
+    let store = context.attachments.clone().ok_or(AttachError::NoStorage)?;
+    let images = images.to_vec();
+    let attached = tokio::task::spawn_blocking(move || {
+        let mut attached = Vec::new();
+        for (number, path) in (1..).zip(&images) {
+            match store.ingest(session, number, path) {
+                Ok(image) => attached.push(image),
+                Err(e) => {
+                    attached.iter().for_each(|image| store.discard(image));
+                    return Err(e);
+                }
+            }
+        }
+        Ok(attached)
+    })
+    .await??;
+    // On stderr, so that --format json stays clean.
+    for image in &attached {
+        eprintln!("{}", image.reference.display());
+        if let Some(notice) = &image.notice {
+            eprintln!("   {notice}");
+        }
+    }
+    Ok(attached)
+}
+
+fn discard_images(
+    context: &crate::services::ServiceContext,
+    attachments: &[crate::attachments::PendingAttachment],
+) {
+    if let Some(store) = &context.attachments {
+        attachments.iter().for_each(|image| store.discard(image));
+    }
+}
+
+/// A refused message with images, with what to do about it when nobody can
+/// be asked.
+fn explain_image_refusal(error: crate::llm::agent::AgentError) -> anyhow::Error {
+    use crate::llm::agent::images::Refused;
+    use crate::llm::agent::AgentError;
+    let AgentError::Images(refusal) = &error else {
+        return error.into();
+    };
+    let advice = match refusal.reason {
+        Refused::Private(_) => {
+            "Use a local model that reads images, or permit remote images in your own \
+             configuration: [privacy] allow_images = true"
+                .to_string()
+        }
+        Refused::UnknownVision => format!("If it does, say so: {}", refusal.key.setting()),
+        Refused::NoVision => "Use a model that does.".to_string(),
+        Refused::ImageTooLarge(_) => "Crop it to the part that matters.".to_string(),
+        Refused::WindowTooSmall { .. } => {
+            "Crop them, send fewer, or use a larger context window.".to_string()
+        }
+        Refused::TooMany => "Send fewer.".to_string(),
+    };
+    anyhow::anyhow!("{error}\n{advice}")
+}
+
 /// One-line summary of a request's context usage for `crustly run` output.
 fn describe_context_usage(usage: &crate::llm::agent::ContextUsage) -> String {
+    let images = match usage.image_tokens {
+        0 => String::new(),
+        tokens => format!(", about {tokens} for images"),
+    };
     format!(
-        "{} of {} tokens used ({} fixed by the system prompt and {} tools, {} profile)",
+        "{} of {} tokens used ({} fixed by the system prompt and {} tools, {} profile{images})",
         usage.used,
         usage.window,
         usage.fixed_overhead,
@@ -2404,12 +2513,13 @@ fn describe_context_usage(usage: &crate::llm::agent::ContextUsage) -> String {
 async fn cmd_run(
     config: &crate::config::Config,
     prompt: String,
+    images: &[std::path::PathBuf],
     auto_approve: bool,
     format: OutputFormat,
 ) -> Result<()> {
     use crate::{
         db::Database,
-        llm::agent::AgentService,
+        llm::agent::{AgentError, AgentService, RequestOptions},
         services::{ServiceContext, SessionService},
     };
 
@@ -2455,6 +2565,7 @@ async fn cmd_run(
 
     // Create service context and agent service
     let service_context = ServiceContext::new(db.pool().clone());
+    clean_attachments(&service_context);
     let agent_service = configure_agent(
         AgentService::new(provider.clone(), service_context.clone())
             .with_memory(memory.clone())
@@ -2488,9 +2599,24 @@ async fn cmd_run(
     // none of which `send_message` consults - it would send `tools=0` and the
     // model could never call anything.
     println!("🤔 Processing...\n");
-    let response = agent_service
-        .send_message_with_tools(session.id, prompt, None)
-        .await?;
+    let attachments = attach_images(config, agent_service.context(), session.id, images).await?;
+    let options = RequestOptions {
+        attachments: attachments.clone(),
+        ..Default::default()
+    };
+    let response = match agent_service
+        .send_with_options(session.id, prompt, None, options)
+        .await
+    {
+        Ok(response) => response,
+        Err(e) => {
+            // Refused before it was stored: the copies belong to no message.
+            if matches!(e, AgentError::Images(_)) {
+                discard_images(agent_service.context(), &attachments);
+            }
+            return Err(explain_image_refusal(e));
+        }
+    };
 
     // A one-shot run is a whole session: extract at its end, in the foreground,
     // so the saves are made before the process exits (§12.1, session end).
@@ -2537,6 +2663,7 @@ async fn cmd_run(
                     "window": c.window,
                     "used": c.used,
                     "fixed_overhead": c.fixed_overhead,
+                    "image_tokens": c.image_tokens,
                     "available": c.available,
                     "tool_count": c.tool_count,
                     "tool_profile": if c.core_tools_only { "core" } else { "full" },
@@ -3347,7 +3474,7 @@ async fn cmd_autoplan(
     // TODO: wire into AgentService once that layer supports session injection.
     // For now, fall back to the existing `run` path with auto-approve.
     let _ = state; // suppress unused warning until wired
-    cmd_run(config, goal, true, OutputFormat::Text).await
+    cmd_run(config, goal, &[], true, OutputFormat::Text).await
 }
 
 /// Log management commands

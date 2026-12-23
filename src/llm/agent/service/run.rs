@@ -12,6 +12,7 @@ use super::{AgentService, RequestOptions, RequestTools, MAX_OVERFLOW_RETRIES};
 use crate::llm::agent::budget::ContextBudget;
 use crate::llm::agent::context::AgentContext;
 use crate::llm::agent::error::{AgentError, Result};
+use crate::llm::agent::images::{references, ImageCost, ImageTarget};
 use crate::llm::agent::middleware::{Decision, Pipeline, RunState, ToolCallRecord, ToolCallView};
 use crate::llm::agent::tool_profile::ToolSelection;
 use crate::llm::provider::{
@@ -37,6 +38,11 @@ pub(super) struct AgentRun<'a> {
     pub provider: Arc<dyn Provider>,
     pub model_name: String,
     pub context: AgentContext,
+    /// The model above, as far as images go. `None` in a conversation
+    /// without any.
+    pub image_target: Option<ImageTarget>,
+    /// Why the fallback could not take over, when images were the reason.
+    pub blocked_fallback: Option<String>,
     pub selection: &'a ToolSelection,
     pub tools: &'a RequestTools,
     pub tool_context: ToolExecutionContext,
@@ -397,6 +403,7 @@ impl AgentRun<'_> {
     async fn call_model(&mut self, totals: &mut Totals) -> Result<(LLMResponse, ContextBudget)> {
         let mut overflow_retries = 0;
         loop {
+            self.plan_images()?;
             let budget = self.service.measure_budget(&self.context, self.tools);
             // `run` only made the routine room before this round. When that
             // left too little for a useful answer and the conversation is the
@@ -421,10 +428,10 @@ impl AgentRun<'_> {
                 // larger fallback or fail locally.
                 let overflow =
                     ProviderError::ContextLengthExceeded(budget.estimated_prompt_tokens());
-                if self.fall_back(true, &overflow, totals) {
+                if self.fall_back(true, &overflow, totals).await {
                     continue;
                 }
-                return Err(budget.overflow_error());
+                return Err(self.explained(budget.overflow_error(), 0));
             }
             tracing::debug!(
                 "Sending {} tool definitions; {} of {} context tokens left for the answer",
@@ -432,12 +439,16 @@ impl AgentRun<'_> {
                 budget.available(),
                 budget.window
             );
-            let request = self.service.build_request(
+            let mut request = self.service.build_request(
                 &self.model_name,
                 &self.context,
                 self.tools,
                 budget.completion_budget(),
             );
+            let images = references(&request.messages).count();
+            self.service
+                .load_images(&mut request, self.context.session_id)
+                .await;
             let call = AgentService::call_provider_streaming(
                 &self.provider,
                 request,
@@ -467,13 +478,48 @@ impl AgentRun<'_> {
                 if self.compact_deeper(&mut overflow_retries).await {
                     continue;
                 }
-                if self.fall_back(true, &error, totals) {
+                if self.fall_back(true, &error, totals).await {
                     continue;
                 }
-            } else if error.is_retryable() && self.fall_back(false, &error, totals) {
+            } else if error.is_retryable() && self.fall_back(false, &error, totals).await {
                 continue;
             }
-            return Err(AgentError::Provider(error));
+            return Err(self.explained(AgentError::Provider(error), images));
+        }
+    }
+
+    /// Settle which images the next request carries.
+    fn plan_images(&mut self) -> Result<()> {
+        match &self.image_target {
+            Some(target) => self
+                .service
+                .plan_context_images(&mut self.context, target)
+                .map_err(AgentError::Images),
+            None => Ok(()),
+        }
+    }
+
+    /// `error`, with what the images of the request have to do with it.
+    /// `sent` is how many the failed request held.
+    fn explained(&mut self, error: AgentError, sent: usize) -> AgentError {
+        let mut notes = Vec::new();
+        if sent > 0 && matches!(&error, AgentError::Provider(e) if is_rejection(e)) {
+            let images = if sent == 1 { "image" } else { "images" };
+            let mut note = format!("The rejected request held {sent} {images}.");
+            if self.provider.is_local() {
+                note.push_str(
+                    " A local server needs its vision file (mmproj) loaded to read images.",
+                );
+            }
+            notes.push(note);
+        }
+        notes.extend(self.blocked_fallback.take());
+        if notes.is_empty() {
+            return error;
+        }
+        AgentError::WithImages {
+            error: Box::new(error),
+            note: notes.join("\n"),
         }
     }
 
@@ -502,7 +548,17 @@ impl AgentRun<'_> {
     /// Switch the rest of the request to the fallback provider, when one is
     /// configured for this kind of failure and the run has not already
     /// fallen back. Returns whether it did.
-    fn fall_back(&mut self, overflow: bool, error: &ProviderError, totals: &mut Totals) -> bool {
+    ///
+    /// The images of the message being answered go to the fallback only when
+    /// the user allows images to leave, and when its model is known to read
+    /// them. Otherwise it does not take over: a retry elsewhere must not
+    /// change who sees an image, or answer without having seen it.
+    async fn fall_back(
+        &mut self,
+        overflow: bool,
+        error: &ProviderError,
+        totals: &mut Totals,
+    ) -> bool {
         let Some(fallback) = &self.service.fallback else {
             return false;
         };
@@ -526,6 +582,34 @@ impl AgentRun<'_> {
         // The fallback answers with its own model, never the local model's
         // name, and budgets against its own (usually much larger) window.
         let model = fallback.provider.default_model().to_string();
+        if self.image_target.is_some() {
+            let provider = fallback.provider.as_ref();
+            let target = self
+                .service
+                .image_target(self.context.session_id, provider, &model, true)
+                .await;
+            if self
+                .service
+                .plan_context_images(&mut self.context, &target)
+                .is_err()
+            {
+                let mut note = format!(
+                    "The fallback provider {} was not used because the message has an image.",
+                    provider.name()
+                );
+                let allowed = ImageTarget {
+                    allow_images: true,
+                    ..target
+                };
+                if !self.service.allow_images && allowed.accepts_images() {
+                    note.push_str(" [privacy] allow_images = true would permit it.");
+                }
+                self.blocked_fallback = Some(note);
+                return false;
+            }
+            self.context.images.cost = ImageCost::of(provider, &model);
+            self.image_target = Some(target);
+        }
         tracing::warn!(
             "[FAILOVER] {}; sending the rest of this request to {} ({}){}",
             reason,
@@ -662,9 +746,13 @@ impl AgentRun<'_> {
         }
         let cap = if asks_for_tool { 8192 } else { 2048 };
         let max_tokens = budget.completion_budget().min(cap);
-        let request =
+        let mut request =
             self.service
                 .build_request(&self.model_name, &self.context, &no_tools, max_tokens);
+        let images = references(&request.messages).count();
+        self.service
+            .load_images(&mut request, self.context.session_id)
+            .await;
         let outcome = tokio::select! {
             outcome = self.provider.complete(request) => outcome,
             _ = self.options.cancel.cancelled() => return Err(AgentError::Cancelled),
@@ -681,8 +769,18 @@ impl AgentRun<'_> {
                 tracing::warn!("Final answer request failed ({}); using the last reply", e);
                 Ok(pending)
             }
-            (Err(e), None) => Err(AgentError::Provider(e)),
+            (Err(e), None) => Err(self.explained(AgentError::Provider(e), images)),
         }
+    }
+}
+
+/// Whether a server turned the request itself down, rather than being
+/// unreachable, busy or closed to this user.
+fn is_rejection(error: &ProviderError) -> bool {
+    match error {
+        ProviderError::InvalidRequest(_) => true,
+        ProviderError::ApiError { status, .. } => !matches!(status, 401 | 403 | 408 | 429 | 503),
+        _ => false,
     }
 }
 

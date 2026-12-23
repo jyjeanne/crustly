@@ -44,10 +44,25 @@ fn test_cli_parse_run_command() {
             prompt,
             auto_approve,
             format,
+            ..
         }) => {
             assert_eq!(prompt, "Hello, how are you?");
             assert!(!auto_approve);
             assert!(matches!(format, OutputFormat::Text));
+        }
+        _ => panic!("Expected Run command"),
+    }
+}
+
+#[test]
+fn test_cli_parse_run_with_images() {
+    let args = [
+        "crustly", "run", "--image", "a.png", "--image", "b c.png", "why?",
+    ];
+    match Cli::try_parse_from(args).unwrap().command {
+        Some(Commands::Run { prompt, images, .. }) => {
+            assert_eq!(prompt, "why?");
+            assert_eq!(images, ["a.png", "b c.png"].map(std::path::PathBuf::from));
         }
         _ => panic!("Expected Run command"),
     }
@@ -61,6 +76,7 @@ fn test_cli_parse_run_with_json_format() {
             prompt,
             auto_approve,
             format,
+            ..
         }) => {
             assert_eq!(prompt, "Test prompt");
             assert!(!auto_approve);
@@ -79,6 +95,7 @@ fn test_cli_parse_run_with_markdown_format() {
             prompt,
             auto_approve,
             format,
+            ..
         }) => {
             assert_eq!(prompt, "Test prompt");
             assert!(!auto_approve);
@@ -96,6 +113,7 @@ fn test_cli_parse_run_with_auto_approve() {
             prompt,
             auto_approve,
             format: _,
+            ..
         }) => {
             assert_eq!(prompt, "Test prompt");
             assert!(auto_approve);
@@ -112,6 +130,7 @@ fn test_cli_parse_run_with_yolo_alias() {
             prompt,
             auto_approve,
             format: _,
+            ..
         }) => {
             assert_eq!(prompt, "Test prompt");
             assert!(auto_approve);
@@ -233,6 +252,7 @@ fn test_cli_parse_combined_flags() {
             prompt,
             auto_approve,
             format,
+            ..
         }) => {
             assert_eq!(prompt, "Test prompt");
             assert!(auto_approve);
