@@ -376,6 +376,26 @@ default_model = "qwen2.5-coder-7b-instruct"
 # on_overflow = true
 
 # ========================================
+# Images
+# ========================================
+# `/attach`, `/paste`, `crustly run --image`. See docs/guides/IMAGES_GUIDE.md.
+#
+# [attachments]
+# max_images_per_message = 5
+# preview = "auto"            # "off": the attachments view shows no picture
+#
+# [privacy]
+# allow_images = false        # true: images may be sent to remote providers.
+#                             # Local models can always receive them. A
+#                             # repository's configuration can only refuse.
+#
+# In any provider section, and in Ollama's per-model settings:
+# [providers.openai_compatible.strata]
+# vision = true               # whether the model reads images; omit to detect
+#                             # or be asked
+# image_tokens = 256          # tokens per image, for a model with a fixed cost
+
+# ========================================
 # Project Profile and Repo Map
 # ========================================
 # `/init` (or `crustly project init`) and `/map`. In a repository's own

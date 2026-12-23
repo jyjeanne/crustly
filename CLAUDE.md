@@ -38,7 +38,7 @@ cargo bench --bench memory_recall                         # criterion; also `dat
 
 - Never use `--all-features` (CONTRIBUTING.md still suggests it): it also enables the llama.cpp GPU backends (`llama-cpp-cuda`, `-metal`, `-vulkan`, `-rocm`, `-opencl`, `-mkl`), each of which needs its GPU SDK.
 - Code in `src/llm/provider/llama_cpp*.rs` only compiles with `llama-cpp`. Keep pure logic in ungated modules (e.g. `provider/prompt_cache.rs`) so it is tested without cmake.
-- Ignored tests need external services: a running Ollama with a tool-capable model (provider tests), `CRUSTLY_BENCH_OLLAMA_URL`/`CRUSTLY_BENCH_MODEL` (embedding benchmark in `tests/memory_benchmark_test.rs`), `CRUSTLY_TEST_OKF_MCP` (path to a real okf-mcp), `CRUSTLY_TEST_STRATA_ENDPOINT` (a running Strata for `tests/strata_real_test.rs`, RS-01…RS-14, run with `--test-threads=1`, and `tests/strata_agentic_test.rs`, the AC-08 report, `CRUSTLY_TEST_STRATA_RUNS`).
+- Ignored tests need external services: a running Ollama with a tool-capable model (provider tests), `CRUSTLY_BENCH_OLLAMA_URL`/`CRUSTLY_BENCH_MODEL` (embedding benchmark in `tests/memory_benchmark_test.rs`), `CRUSTLY_TEST_OKF_MCP` (path to a real okf-mcp), `CRUSTLY_TEST_STRATA_ENDPOINT` (a running Strata for `tests/strata_real_test.rs`, RS-01…RS-14, run with `--test-threads=1`, and `tests/strata_agentic_test.rs`, the AC-08 report, `CRUSTLY_TEST_STRATA_RUNS`), `CRUSTLY_TEST_VISION_PROVIDERS` (names of configured providers whose model must read a picture, `vision_probe.rs`).
 
 ## Architecture
 
@@ -46,12 +46,16 @@ cargo bench --bench memory_recall                         # criterion; also `dat
 
 1. The TUI (`src/tui/app.rs` holds state and key handling, `render.rs` draws, `runner.rs` owns the terminal loop) or `crustly run` (`src/cli/mod.rs`, which also builds the services from config) calls `AgentService` (`src/llm/agent/service.rs`).
 2. `service/run.rs` (`AgentRun`) runs rounds: call the model, consult the `RoundMiddleware` chain (`middleware.rs`: limits, loop guards, verification of the final answer), run the requested tools in `service/tool_round.rs` (approval gate, independent calls in parallel via `join_all`), feed the results back.
-3. Before each call, `budget.rs` measures the fixed cost (system prompt plus tool schemas, tiktoken `cl100k`, calibrated from the provider's counts) against the window; `compaction.rs` frees room in two tiers: elide old tool output, then drop older messages (keeping the last 10) behind a summary and a `CompactionRecord`.
+3. Before each call, `budget.rs` measures the fixed cost (system prompt plus tool schemas, tiktoken `cl100k`, calibrated from the provider's counts) against the window; `compaction.rs` frees room in three tiers: elide old tool output, replace images of earlier messages by notes, then drop older messages (keeping the last 10) behind a summary and a `CompactionRecord`.
 4. `tool_profile.rs` decides which tool schemas a request carries: `[tools] profile = core | full | auto` (auto is full from 32k-token windows), plus `[[mcp.servers]] expose` per MCP server.
 5. `[fallback]` names a provider that takes the round when the main one errors or overflows; `[router]` sends a prompt to a fast/balanced/powerful model by its wording (`tui/prompt_analyzer.rs`).
 6. Sub-agents: the `agent` tool runs a child `AgentService` (`service/subagents.rs`) with a profile (`profiles.rs`, `[subagents.profiles]`).
 
-Each provider converts `ContentBlock`s to its own wire format (`openai.rs`, `ollama.rs`, `qwen.rs`, `gemini.rs`, `anthropic.rs`). A new block kind, or a new combination (text sent alongside tool results was once dropped by three of them), must be handled in every converter.
+Each provider converts `ContentBlock`s to its own wire format (`openai.rs`, `ollama.rs`, `qwen.rs`, `gemini.rs`, `anthropic.rs`). A new block kind, or a new combination (text sent alongside tool results was once dropped by three of them), must be handled in every converter. OpenAI-style message content is a string, or a list only when there is an image (`provider/chat_content.rs`): some servers accept nothing else.
+
+### Images
+
+`docs/guides/IMAGES_GUIDE.md`, ADR 0011. `src/attachments/` checks and copies an image into `attachments/` next to the database; the conversation holds an `AttachmentRef`, never the bytes. Before each model call `llm/agent/images.rs` decides (`plan_images`: `[privacy] allow_images`, whether the model reads images, limits), then puts the bytes into the request, not the context (`resolve_images`). A converter that meets an unresolved reference returns an error. A model reads images according to `Provider::vision` (a `Cap`); the user's answer to "does it?" is kept in memory under a `VisionKey`. New entry points pass images in `RequestOptions::attachments`. TUI: `tui/attachments.rs`; `/visual-debug`: `llm/agent/visual.rs`, restricted through `RequestOptions` (`read_only`, `allowed_tools`), not by its prompt. No decoding or encoding on the UI thread.
 
 ### Memory
 
@@ -79,7 +83,7 @@ Each provider converts `ContentBlock`s to its own wire format (`openai.rs`, `oll
 ## Database and migrations
 
 - Migrations in `migrations/` are embedded at compile time and run at startup (`Database::run_migrations`). sqlx checks a SHA-384 checksum of each applied file, so never edit a migration that has shipped: add a new one. `.gitattributes` keeps them LF, and `run_migrations` accepts a checksum recorded with the other line endings.
-- Tables: `sessions`, `messages`, `plans`, `plan_tasks`, `files`, `compaction_records`, `tool_executions`, `attachments`; memory: `memories` (FTS5 index `memories_fts`), `memory_events` (audit trail, no content), `memory_projects`, `memory_embeddings`, `memory_extraction_state`, `memory_paths`, `memory_sources`, `memory_anchors`. `episodic_memories` and `codebase_index` are legacy and unused.
+- Tables: `sessions`, `messages`, `plans`, `plan_tasks`, `files`, `compaction_records`, `tool_executions`, `attachments` (images of messages; the files are in `attachments/`, deleted after their rows); memory: `memories` (FTS5 index `memories_fts`), `memory_events` (audit trail, no content), `memory_projects`, `memory_embeddings`, `memory_extraction_state`, `memory_paths`, `memory_sources`, `memory_anchors`. `episodic_memories` and `codebase_index` are legacy and unused.
 - Writes that can meet `SQLITE_BUSY` under concurrency go through the `retry_db_*` helpers (`src/db/retry.rs`).
 
 ## Configuration

@@ -337,7 +337,7 @@ pub trait Provider: Send + Sync {
 
     fn supports_streaming(&self) -> bool;
     fn supports_tools(&self) -> bool;
-    fn supports_vision(&self) -> bool;
+    fn vision(&self, model: &str) -> Cap;
 
     fn name(&self) -> &str;
     fn default_model(&self) -> &str;

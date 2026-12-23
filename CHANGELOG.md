@@ -5,7 +5,7 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
-### Unreleased — Architect / Editor, Project Guide & Repo Map
+### Unreleased — Images, Architect / Editor, Project Guide & Repo Map
 
 #### ⚠️ Before You Upgrade
 - **`AutoPlan` asks less for planned files.** Once you approve a plan, changes to the files it lists run without asking. Without an approved plan, or for other files, writes ask as before.
@@ -17,6 +17,16 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **`architect` and `editor` are reserved sub-agent profile names.** A profile you gave one of these names now configures that role.
 - **`deny_paths` also matches other spellings of a denied path**, so it can refuse calls it used to miss.
 - An older Crustly cannot read a plan with the new status `Failed`.
+
+#### Images & Visual Debugging
+
+- **Attach screenshots to a message**: `/attach`, `/paste`, `Ctrl+V`, the `@` picker, or `crustly run --image`. `/attach` alone lists them, with a preview.
+- **Images stay local unless you allow it.** `[privacy] allow_images = true`, in your own configuration, lets them go to remote providers.
+- **Only a model that reads images gets them.** Crustly detects it, or asks once per session. A refused message comes back whole. `crustly openai-compatible doctor <name> --vision` tests a server.
+- **`/visual-debug`** analyzes, diagnoses, fixes or compares screenshots. Only `fix` can change files, with the usual approvals.
+- Images of a conversation survive a restart, and are deleted with it.
+
+See the [guide](docs/guides/IMAGES_GUIDE.md).
 
 #### Architect / Editor
 
