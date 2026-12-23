@@ -395,16 +395,21 @@ pub fn commit(root: &Path, changes: &[Change], _lock: &Lock) -> Result<Vec<Strin
 /// `.crustly/.gitignore` with what lets `project.json` be committed, or
 /// `None` when it already does.
 pub fn gitignore_with_profile(current: Option<&str>) -> Option<String> {
-    const LINE: &str = "!project.json";
+    gitignore_with(current, "project.json")
+}
+
+/// The same for another file of `.crustly`.
+pub fn gitignore_with(current: Option<&str>, file: &str) -> Option<String> {
+    let line = format!("!{file}");
     let text = current.unwrap_or("# Ignore all Crustly runtime files\n*\n!.gitignore\n");
-    if current.is_some() && text.lines().any(|l| l.trim() == LINE) {
+    if current.is_some() && text.lines().any(|l| l.trim() == line) {
         return None;
     }
     let mut text = text.to_string();
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
-    text.push_str(LINE);
+    text.push_str(&line);
     text.push('\n');
     Some(text)
 }

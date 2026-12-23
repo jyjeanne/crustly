@@ -33,7 +33,7 @@ pub enum ArchitectCommands {
     },
     /// Approve a proposal and have the editor apply it, or continue one that
     /// failed or was interrupted. Edits outside the proposal and destructive
-    /// operations are refused. Exits 3 when the check failed or could not run
+    /// operations are refused. Exits 3 when a check failed or could not run
     Apply {
         id: Uuid,
         /// Apply although files changed since the proposal
@@ -43,6 +43,10 @@ pub enum ArchitectCommands {
         /// Edits outside the proposal and destructive commands stay refused
         #[arg(long)]
         auto_approve: bool,
+        /// Trust the project's checks for this run: they run the project's
+        /// code with your rights
+        #[arg(long)]
+        trust_verification: bool,
     },
 }
 
@@ -72,7 +76,7 @@ async fn execute(config: &Config, args: ArchitectArgs) -> Result<u8> {
         None => {
             let request = args.request.unwrap_or_default();
             anyhow::ensure!(!request.trim().is_empty(), "say what to design");
-            let agent = agent(config, &db, context, false).await?;
+            let agent = agent(config, &db, context, false, false).await?;
             propose(&workflow(config, agent.clone()), &agent, &request).await
         }
         Some(ArchitectCommands::Show { id, format }) => {
@@ -83,10 +87,11 @@ async fn execute(config: &Config, args: ArchitectArgs) -> Result<u8> {
             id,
             allow_stale,
             auto_approve,
+            trust_verification,
         }) => {
             // Before a model is loaded.
             let status = stored(&context, id).await?.status;
-            let agent = agent(config, &db, context, auto_approve).await?;
+            let agent = agent(config, &db, context, auto_approve, trust_verification).await?;
             apply(&workflow(config, agent), id, status, allow_stale).await
         }
     }
@@ -101,6 +106,7 @@ async fn agent(
     db: &crate::db::Database,
     context: ServiceContext,
     auto_approve: bool,
+    trust_verification: bool,
 ) -> Result<Arc<AgentService>> {
     let provider = crate::llm::provider::create_provider(config)?;
     let memory = super::memory_store(db.pool(), config, &provider);
@@ -112,17 +118,18 @@ async fn agent(
     } else {
         PlanExecMode::Interactive
     };
-    // No approval callback: a call that needs one is refused. The check is
-    // attempted all the same, and reported as not verified when refused.
+    // No callbacks: a call that needs approval is refused, and a check that
+    // is not trusted is reported as such.
     let service = super::configure_agent(
         AgentService::new(provider, context)
             .with_memory(memory)
             .with_tool_registry(Arc::new(tools))
             .with_system_prompt(super::SYSTEM_PROMPT.to_string())
             .with_working_directory(std::env::current_dir()?)
-            .with_auto_mode(Some(Arc::new(Mutex::new(mode)))),
+            .with_auto_mode(Some(Arc::new(Mutex::new(mode))))
+            .with_check_trust(None, trust_verification)
+            .with_verification_watcher(Arc::new(super::verify::Progress)),
         config,
-        true,
     )?;
     Ok(Arc::new(service))
 }
@@ -220,13 +227,20 @@ mod tests {
         let proposal = draft(vec![step("edit a", &[("a.txt", Modify)])]);
         let proposal = Say::Call("submit_proposal", serde_json::to_value(proposal).unwrap());
         let model = Arc::new(Scripted::new(vec![proposal.clone()]));
-        let agent = |mode, check: &str| {
+        let agent = |mode, check: &str, trusted| {
             Arc::new(
                 AgentService::new(model.clone(), context.clone())
                     .with_tool_registry(Arc::new(test_support::tools()))
                     .with_working_directory(dir.path().to_path_buf())
                     .with_auto_mode(Some(Arc::new(Mutex::new(mode))))
-                    .with_verification(true, Some(check.to_string()))
+                    .with_verification(
+                        crate::config::VerificationConfig {
+                            command: Some(check.to_string()),
+                            ..Default::default()
+                        },
+                        Vec::new(),
+                    )
+                    .with_check_trust(None, trusted)
                     .with_subagents(1, resolve_profiles(&Default::default())),
             )
         };
@@ -242,7 +256,7 @@ mod tests {
         let pending = PlanStatus::PendingApproval;
 
         // Proposing edits nothing; a check that may not run is no success.
-        let asking = agent(PlanExecMode::Interactive, "true");
+        let asking = agent(PlanExecMode::Interactive, "true", false);
         let w = workflow(&config, asking.clone());
         assert_eq!(propose(&w, &asking, "Change a").await.unwrap(), 0);
         assert_eq!(text("a.txt"), "one\n");
@@ -267,9 +281,11 @@ mod tests {
         assert_eq!(text("b.txt"), "one\n");
         assert!(apply(&w, first, pending.clone(), false).await.is_err());
 
-        // With --auto-approve the check runs; edits outside stay refused.
-        for (check, expected) in [("true", 0), ("false", 3)] {
-            let auto = agent(PlanExecMode::FullAuto, check);
+        // --auto-approve trusts no check; edits outside stay refused.
+        for (check, trusted, expected) in
+            [("true", true, 0), ("false", true, 3), ("true ", false, 3)]
+        {
+            let auto = agent(PlanExecMode::FullAuto, check, trusted);
             let w = Workflow::new(
                 auto.clone(),
                 &crate::config::ArchitectConfig { max_fix_rounds: 0 },
@@ -280,7 +296,7 @@ mod tests {
             let id = newest().await;
             model.say(vec![
                 read("a.txt"),
-                write("a.txt", &format!("{check}\n")),
+                write("a.txt", &format!("{check}{trusted}\n")),
                 read("b.txt"),
                 write("b.txt", "two\n"),
                 Say::Text("ok"),

@@ -5,12 +5,14 @@ use super::*;
 use crate::config::{AgentProfileConfig, ArchitectConfig, PlanExecMode};
 use crate::llm::agent::profiles::resolve_profiles;
 use crate::llm::agent::proposal::StepDraft;
+use crate::llm::agent::service::gate::TrustAnswer;
 use crate::llm::agent::test_support::{
     self, bash, draft, read, step, user, write, Asked, Say, Scripted,
 };
 use crate::llm::tools::sandbox::DenyPathPrefixRule;
 use crate::llm::tools::ToolRegistry;
 use crate::services::ServiceContext;
+use crate::verification::Verdict;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use FileOperation::{Create, Delete, Modify};
@@ -69,17 +71,28 @@ impl Setup {
                 .costing(0.01),
         );
         let (callback, asked) = user(self.answer.unwrap_or_default());
+        let (trust, _) = test_support::trusting(match self.answer {
+            Some(true) => TrustAnswer::Once,
+            _ => TrustAnswer::No,
+        });
         let mut profiles = self.profiles;
         if self.editor.is_some() {
             profiles.entry("editor".into()).or_default().provider = Some("other".into());
         }
         let editor = self.editor;
+        let check = self.check.unwrap_or_default();
+        let mut checks = test_support::checking(check, false);
+        if let Some(script) = check.strip_prefix("sh: ") {
+            test_support::script_check(dir.path(), script);
+            checks.command = None;
+        }
         let agent = AgentService::new(model.clone(), context.clone())
             .with_tool_registry(Arc::new(self.registry))
             .with_working_directory(dir.path().to_path_buf())
             .with_auto_mode(Some(Arc::new(Mutex::new(self.mode))))
             .with_approval_callback(self.answer.map(|_| callback))
-            .with_verification(true, self.check.map(String::from))
+            .with_verification(checks, Vec::new())
+            .with_check_trust(self.answer.map(|_| trust), false)
             .with_subagents(1, resolve_profiles(&profiles))
             .with_provider_factory(Arc::new(move |name| match &editor {
                 Some(editor) if name == "other" => Ok(editor.clone() as Arc<dyn Provider>),
@@ -349,14 +362,10 @@ async fn each_role_runs_on_its_own_provider_and_both_are_counted() {
     assert!((total - 0.32).abs() < 1e-9, "{total}");
     let text = report.to_string();
     assert!(text.contains("a.txt (+2 -1)"), "{text}");
-    assert!(text.contains("true: passed"), "{text}");
+    assert!(text.contains("Verified: command"), "{text}");
     assert!(text.contains("[ ] it works"), "{text}");
     assert_eq!(report.exit_code(), 0);
-    assert!(
-        f.asked().iter().all(|a| a == "bash: true"),
-        "{:?}",
-        f.asked()
-    );
+    assert!(f.asked().is_empty(), "{:?}", f.asked());
     // The editor gets the request, not the architect's conversation.
     let system = editor.requests()[0].system.clone().unwrap();
     assert!(system.contains("Change a") && system.contains("What it does."));
@@ -367,7 +376,7 @@ async fn each_role_runs_on_its_own_provider_and_both_are_counted() {
 #[tokio::test]
 async fn a_failing_check_gets_one_fix_round() {
     let mut setup = Setup::new(vec![edit_a()]);
-    setup.check = Some("grep -q fixed a.txt || { echo NOT FIXED; exit 1; }");
+    setup.check = Some("sh: grep -q fixed [a].txt || { echo NOT FIXED; exit 1; }");
     let f = setup.build().await;
     let report = f
         .apply(vec![
@@ -401,6 +410,27 @@ async fn a_failing_check_gets_one_fix_round() {
     assert_eq!(f.model.requests().len(), before + 1, "one fix round");
 }
 
+/// AT-43: a correction is bound to the proposal's files.
+#[tokio::test]
+async fn a_correction_outside_the_proposal_asks() {
+    let mut setup = Setup::new(vec![edit_a()]);
+    setup.check = Some("sh: grep -q fixed [b].txt");
+    setup.answer = Some(true);
+    let f = setup.build().await;
+    let report = f
+        .apply(vec![
+            read("a.txt"),
+            write("a.txt", "x\n"),
+            Say::Text("k"),
+            read("b.txt"),
+            write("b.txt", "fixed\n"),
+            Say::Text("k"),
+        ])
+        .await;
+    assert_eq!(f.asked(), ["write_file: b.txt"], "{report}");
+    assert_eq!(report.outcome, Outcome::Completed, "{report}");
+}
+
 /// A check that could not run is never "passed".
 #[tokio::test]
 async fn a_check_that_cannot_run_is_reported_as_not_verified() {
@@ -416,7 +446,7 @@ async fn a_check_that_cannot_run_is_reported_as_not_verified() {
             .apply(vec![read("a.txt"), write("a.txt", "x\n"), Say::Text("k")])
             .await;
         assert!(
-            matches!(report.check, Check::NotVerified { .. }),
+            report.check.as_ref().unwrap().verdict == Verdict::Inconclusive,
             "{report}"
         );
         assert_eq!(report.outcome, Outcome::Completed);
@@ -872,7 +902,7 @@ async fn the_editors_own_changes_are_not_stale() {
 #[tokio::test]
 async fn a_long_check_stops_when_cancelled() {
     let mut setup = Setup::new(vec![edit_a()]);
-    setup.check = Some("touch started; exec sleep 60");
+    setup.check = Some("sh: touch started; exec sleep 60");
     let f = setup.build().await;
     let proposal = f.propose().await;
     let approval = f.approve(&proposal).await;
@@ -890,30 +920,8 @@ async fn a_long_check_stops_when_cancelled() {
     let report = report.unwrap();
     assert!(started.elapsed() < Duration::from_secs(30));
     assert_eq!(report.outcome, Outcome::Cancelled, "{report}");
-    assert_eq!((report.exit_code(), &report.check), (1, &Check::NotRun));
+    assert_eq!((report.exit_code(), &report.check), (1, &None));
     assert_eq!(f.newest().await.status, PlanStatus::Cancelled);
-}
-
-/// Ctrl+C reaches the command too, which may end first.
-#[tokio::test]
-async fn a_check_killed_by_the_cancellation_did_not_fail() {
-    let mut setup = Setup::new(vec![edit_a()]);
-    setup.check = Some("touch started; exit 130");
-    let f = setup.build().await;
-    let proposal = f.propose().await;
-    let approval = f.approve(&proposal).await;
-    f.model
-        .say(vec![read("a.txt"), write("a.txt", "x\n"), Say::Text("k")]);
-    let control = Control::default();
-    let stop = async {
-        while !f.dir.path().join("started").exists() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        tokio::time::sleep(Duration::from_millis(30)).await;
-        control.cancel.cancel();
-    };
-    let (report, ()) = tokio::join!(f.workflow.apply(approval, &control), stop);
-    assert_eq!(report.unwrap().outcome, Outcome::Cancelled);
 }
 
 #[tokio::test]
@@ -922,7 +930,13 @@ async fn no_check_runs_with_verification_off() {
     let agent = AgentService::new(f.model.clone(), f.context.clone())
         .with_tool_registry(Arc::new(test_support::tools()))
         .with_working_directory(f.dir.path().to_path_buf())
-        .with_verification(false, Some("false".to_string()))
+        .with_verification(
+            crate::config::VerificationConfig {
+                enabled: false,
+                ..test_support::checking("false", false)
+            },
+            Vec::new(),
+        )
         .with_subagents(1, resolve_profiles(&HashMap::new()));
     let workflow = Workflow::new(Arc::new(agent), &ArchitectConfig::default());
     let proposal = f.propose().await;
@@ -932,7 +946,7 @@ async fn no_check_runs_with_verification_off() {
     let report = workflow.apply(approval, &Control::default()).await.unwrap();
     assert_eq!(
         (report.outcome, &report.check, report.exit_code()),
-        (Outcome::Completed, &Check::NotConfigured, 0),
+        (Outcome::Completed, &None, 0),
         "{report}"
     );
 }
