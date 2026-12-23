@@ -621,17 +621,68 @@ impl Default for FallbackConfig {
     }
 }
 
-/// Edit verification (`[verification]` section): after the agent edits
-/// files, it must run a check command and see it pass before answering.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// The user's policy for the verification engine (`[verification]` section,
+/// docs/verification-engine.md §5.2): after the agent changes files, Crustly
+/// runs the project's checks. Which checks there are is the project's
+/// `.crustly/verification.toml`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct VerificationConfig {
-    #[serde(default = "default_true")]
     pub enabled: bool,
-    /// The check command. When unset it is inferred from the project:
-    /// `cargo check` (Cargo.toml), `go build ./...` (go.mod) or
-    /// `npx tsc --noEmit` (tsconfig.json); with none of those, no check.
-    #[serde(default)]
+    /// One required check, in place of the project's.
     pub command: Option<String>,
+    /// Send failures back to the model, and check again.
+    pub auto_correct: bool,
+    /// 0 to 10.
+    pub max_corrections: u32,
+    /// For all checks of one request, corrections included.
+    pub max_total_secs: u64,
+    /// Also limited to 1/8 of the context window.
+    pub max_feedback_tokens: usize,
+    pub plan_tasks: PlanTaskChecks,
+    pub baseline: BaselineMode,
+    /// The `command` of a repository's own configuration: it needs the
+    /// user's trust. Set while loading, never from a file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_command: Option<String>,
+}
+
+impl Config {
+    /// The environment variables that hold keys, also those of named
+    /// servers: a project's checks do not get them (VER-27).
+    pub fn key_variables(&self) -> Vec<String> {
+        let builtin = credentials::builtin_specs();
+        let named = self.providers.openai_compatible.iter().map(|(name, c)| {
+            let default = || crate::llm::provider::openai_compatible::default_api_key_env(name);
+            c.api_key_env.clone().unwrap_or_else(default)
+        });
+        let mut all: Vec<String> = builtin.into_iter().flat_map(|s| s.env_vars).collect();
+        all.extend(named);
+        all.extend(self.memory.embeddings.api_key_env.clone());
+        all
+    }
+}
+
+/// What runs after each task of a plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlanTaskChecks {
+    Off,
+    /// Format, lint and type checks.
+    #[default]
+    Fast,
+    Full,
+}
+
+/// How failures that were there before a request are told from new ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BaselineMode {
+    /// From results this session already has.
+    #[default]
+    Cached,
+    /// Run the checks before the first edit.
+    Eager,
 }
 
 impl Default for VerificationConfig {
@@ -639,7 +690,49 @@ impl Default for VerificationConfig {
         Self {
             enabled: true,
             command: None,
+            auto_correct: false,
+            max_corrections: 3,
+            max_total_secs: 1_800,
+            max_feedback_tokens: 2_000,
+            plan_tasks: PlanTaskChecks::default(),
+            baseline: BaselineMode::default(),
+            project_command: None,
         }
+    }
+}
+
+impl VerificationConfig {
+    /// Replace out-of-range values with their defaults, logging each one.
+    pub fn sanitized(mut self) -> Self {
+        let default = Self::default();
+        let warn = |key: &str, value: u64, range: &str, used: u64| {
+            tracing::warn!("verification.{key} {value} is outside {range}; using {used}");
+        };
+        if self.max_corrections > 10 {
+            let used = default.max_corrections;
+            warn(
+                "max_corrections",
+                self.max_corrections.into(),
+                "0-10",
+                used.into(),
+            );
+            self.max_corrections = used;
+        }
+        if !(1..=86_400).contains(&self.max_total_secs) {
+            let used = default.max_total_secs;
+            warn("max_total_secs", self.max_total_secs, "1-86400", used);
+            self.max_total_secs = used;
+        }
+        if !(200..=50_000).contains(&self.max_feedback_tokens) {
+            let used = default.max_feedback_tokens;
+            let value = self.max_feedback_tokens as u64;
+            warn("max_feedback_tokens", value, "200-50000", used as u64);
+            self.max_feedback_tokens = used;
+        }
+        let blank = |c: &String| c.trim().is_empty();
+        self.command = self.command.filter(|c| !blank(c));
+        self.project_command = self.project_command.filter(|c| !blank(c));
+        self
     }
 }
 
@@ -1696,6 +1789,7 @@ impl Config {
             .try_into::<Self>()
             .map(|mut config| {
                 config.memory = config.memory.clone().sanitized();
+                config.verification = config.verification.clone().sanitized();
                 config.ignored_keys = ignored_keys;
                 config
             })

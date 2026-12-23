@@ -36,10 +36,12 @@ pub mod llm;
 pub mod logging;
 pub mod memory;
 pub mod plan;
+pub mod process;
 pub mod project;
 pub mod services;
 pub mod tui;
 pub mod utils;
+pub mod verification;
 
 // Placeholder modules for future features
 // TODO: Implement these modules when ready

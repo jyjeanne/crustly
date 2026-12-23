@@ -196,7 +196,7 @@ impl Tool for CodeExecTool {
 
         // Execute with timeout
         let exec_timeout = Duration::from_secs(input.timeout_secs);
-        let output_future = super::process::output(&mut cmd);
+        let output_future = crate::process::output(&mut cmd);
 
         let output = match timeout(exec_timeout, output_future).await {
             Ok(Ok(output)) => output,

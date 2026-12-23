@@ -17,15 +17,16 @@
 mod audit;
 mod report;
 
-pub use report::{review_text, ChangedFile, Check, Outcome, Report};
+pub use report::{review_text, ChangedFile, Outcome, Report};
 
 use super::authorization::{EditScope, RunAuthority};
-use super::middleware::{is_file_edit, Verification};
+use super::middleware::is_file_edit;
 use super::outcome::{judge, FileSnapshot};
 use super::profiles::{AgentProfile, ARCHITECT_PROFILE, EDITOR_PROFILE, SUBMIT_TOOL};
 use super::proposal::{
     stale_files, ApprovedProposal, HashMismatch, Origin, ProposalDraft, ValidatedProposal,
 };
+use super::service::gate::{GateMode, ModelView, RunGate, Step};
 use super::service::subagents::ChildTemplate;
 use super::{AgentError, AgentResponse, AgentService, RequestOptions};
 use crate::llm::provider::router::ModelTier;
@@ -44,12 +45,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
-
-/// How much of a failed check's output the editor is shown, in characters.
-const CHECK_OUTPUT_CHARS: usize = 4_000;
-
-/// Longest the check may run.
-const CHECK_TIMEOUT_MS: u64 = 600_000;
 
 /// Room the editor's answer needs in the window for a proposal to fit.
 const MIN_ANSWER_TOKENS: u32 = 1_024;
@@ -520,7 +515,7 @@ impl Workflow {
 
     /// Refuse a proposal the editor's model could not be sent.
     async fn check_fit(&self, plan: &PlanDocument) -> Result<()> {
-        let (role, _) = self
+        let role = self
             .editor(plan, RunAuthority::Chat, &Control::default())
             .await?;
         let largest = plan
@@ -548,24 +543,22 @@ impl Workflow {
         plan: &PlanDocument,
         authority: RunAuthority,
         control: &Control,
-    ) -> Result<(Role, ChildTemplate)> {
+    ) -> Result<Role> {
         let mut template = self.agent.child_template(authority);
-        // Crustly runs the check itself, after the last step.
-        template.verification = false;
+        // The checks run after the last step.
+        template.verifier = None;
         let mut profile = self.profile(&template, EDITOR_PROFILE)?;
         // In the system prompt, so that no compaction drops it.
         profile.instructions.push_str("\n\n");
         profile.instructions.push_str(&brief(plan));
-        let role = self
-            .role(
-                &template,
-                EDITOR_PROFILE,
-                &profile,
-                ModelTier::Balanced,
-                control,
-            )
-            .await?;
-        Ok((role, template))
+        self.role(
+            &template,
+            EDITOR_PROFILE,
+            &profile,
+            ModelTier::Balanced,
+            control,
+        )
+        .await
     }
 
     /// Apply an approved proposal: its steps in order, then the check. An
@@ -577,7 +570,7 @@ impl Workflow {
         let scope = Arc::new(EditScope::of_proposal(&approval.proposal, &root));
         let authority = RunAuthority::Proposal(scope);
         let history = History::read(&self.plans, &plan).await?;
-        let (role, template) = self.editor(&plan, authority.clone(), control).await?;
+        let role = self.editor(&plan, authority.clone(), control).await?;
         role.service.seed_created_files(
             plan.tasks
                 .iter()
@@ -592,6 +585,17 @@ impl Workflow {
                 .map(|(path, _)| path),
         );
         let session = self.child_session("editor", &plan.title).await?;
+
+        let mut gate = self.agent.verification_enabled().then(|| {
+            RunGate::new(self.agent.verifier(), GateMode::Full, root.clone())
+                .with_corrections(u32::try_from(self.max_fix_rounds).unwrap_or(u32::MAX))
+        });
+        // What fails when the editor goes on, its earlier steps can have
+        // broken: that is no starting point.
+        if let Some(gate) = gate.as_mut().filter(|_| history.before.is_empty()) {
+            // Cancelled: the steps notice.
+            let _ = gate.begin(&control.cancel).await;
+        }
 
         let from = [
             PlanStatus::Approved,
@@ -617,11 +621,11 @@ impl Workflow {
             history,
             plan,
             role,
-            template,
             session,
             authority,
             denied: Vec::new(),
-            check: Check::NotRun,
+            gate,
+            check: None,
         };
         let ended = run.execute().await;
         run.conclude(ended).await
@@ -832,11 +836,12 @@ struct ApplyRun<'a> {
     history: History,
     plan: PlanDocument,
     role: Role,
-    template: ChildTemplate,
     session: Uuid,
     authority: RunAuthority,
     denied: Vec<String>,
-    check: Check,
+    /// `None` when verification is off.
+    gate: Option<RunGate>,
+    check: Option<crate::verification::Report>,
 }
 
 impl ApplyRun<'_> {
@@ -965,62 +970,42 @@ impl ApplyRun<'_> {
         }
     }
 
-    /// Run the project's check, and let the editor correct what it reports.
+    /// Run the project's checks, and let the editor correct what they
+    /// report, on the same approval: a file outside the proposal asks
+    /// (VER-57).
     async fn verify(&mut self) -> Result<Ended> {
-        if !self.workflow.agent.verification_enabled() {
-            self.check = Check::NotConfigured;
-            return Ok(Ended::Completed);
-        }
-        let configured = self.template.verification_command.clone();
-        let Some(command) = Verification::detect_command(&self.root, configured.as_deref()) else {
-            self.check = Check::NotConfigured;
+        let Some(mut gate) = self.gate.take() else {
             return Ok(Ended::Completed);
         };
-        let mut fixes = 0;
+        let planned = || self.plan.tasks.iter().flat_map(|t| &t.files);
+        gate.add_edits(planned().map(|f| resolve_in(&f.path, &self.root)));
+        let window = self.role.service.provider_context_window();
+        let view = ModelView {
+            window: window.unwrap_or(super::budget::DEFAULT_CONTEXT_WINDOW) as usize,
+            lost_request: None,
+        };
         loop {
-            if self.control.cancel.is_cancelled() {
-                return Ok(Ended::Cancelled);
-            }
-            self.control.say(format!("🔎 Check: {command}"));
-            // An earlier result says nothing about the files as they are now.
-            self.check = Check::NotRun;
-            let result = self.run_check(&command).await;
-            if self.cancelled_with(&result).await {
-                return Ok(Ended::Cancelled);
-            }
-            let output = match result {
-                CheckRun::Passed => {
-                    self.check = Check::Passed { command };
-                    return Ok(Ended::Completed);
+            self.control.say("🔎 Checking the project");
+            let step = gate.check(None, &view, None, &self.control.cancel).await;
+            let message = match step {
+                Err(_) => return Ok(Ended::Cancelled),
+                Ok(Step::Accept(report)) => {
+                    let report = *report.unwrap_or_default();
+                    let failed = report.verdict == crate::verification::Verdict::Failed;
+                    let reason = report.reason.clone();
+                    self.check = Some(report);
+                    if !failed {
+                        return Ok(Ended::Completed);
+                    }
+                    self.event("check_failed", json!({ "reason": reason }))
+                        .await?;
+                    return Ok(Ended::Failed(format!("the checks fail ({reason})")));
                 }
-                CheckRun::NotRun(why) => {
-                    self.check = Check::NotVerified { command, why };
-                    return Ok(Ended::Completed);
-                }
-                CheckRun::Failed(output) => output,
+                Ok(Step::Correct(message)) => message,
             };
-            self.check = Check::Failed {
-                command: command.clone(),
-            };
-            self.event("check_failed", json!({ "command": command }))
-                .await?;
-            if fixes >= self.workflow.max_fix_rounds {
-                return Ok(Ended::Failed("the check still fails".to_string()));
-            }
-            fixes += 1;
+            self.event("check_failed", json!({})).await?;
             self.control
-                .say("🔧 The check failed; asking the editor to fix it");
-            let start = output
-                .char_indices()
-                .rev()
-                .nth(CHECK_OUTPUT_CHARS - 1)
-                .map_or(0, |(i, _)| i);
-            let message = format!(
-                "All steps are done, but `{command}` fails. Correct the change, within the files \
-                 of the proposal. Do not run the check: Crustly runs it again. The end of its \
-                 output:\n\n```\n{}\n```",
-                &output[start..]
-            );
+                .say("🔧 A check failed; asking the editor to fix it");
             let answer = self.ask(message).await;
             // However it ended, the editor may have changed files.
             let files: Vec<_> = self.plan.tasks.iter().flat_map(|t| &t.files).collect();
@@ -1029,73 +1014,15 @@ impl ApplyRun<'_> {
                 Ok(response) => {
                     self.workflow.count(self.plan.session_id, &response).await?;
                     self.note_denied(&response);
+                    gate.after_tools(&response.tool_log).await;
                 }
                 Err(AgentError::Cancelled) => return Ok(Ended::Cancelled),
                 Err(error) => {
                     return Ok(Ended::Failed(format!(
-                        "the check fails, and the editor could not correct it: {error}"
+                        "a check fails, and the editor could not correct it: {error}"
                     )))
                 }
             }
-        }
-    }
-
-    /// Whether the check ended because the user cancelled. Ctrl+C in a terminal
-    /// also reaches the command, which can end before the cancellation is
-    /// noticed here, so a failure waits for it a moment.
-    async fn cancelled_with(&self, result: &CheckRun) -> bool {
-        let cancel = &self.control.cancel;
-        match result {
-            CheckRun::Passed => return false,
-            CheckRun::Failed(_) => {
-                let _ = tokio::time::timeout(Duration::from_millis(200), cancel.cancelled()).await;
-            }
-            CheckRun::NotRun(_) => {}
-        }
-        cancel.is_cancelled()
-    }
-
-    /// Run `command` as the bash tool would for the editor, with the same
-    /// approval.
-    async fn run_check(&self, command: &str) -> CheckRun {
-        let input = json!({ "command": command, "timeout": CHECK_TIMEOUT_MS });
-        let options = RequestOptions {
-            cancel: self.control.cancel.clone(),
-            authority: self.authority.clone(),
-            ..Default::default()
-        };
-        let profile = AgentProfile {
-            tools: Some(vec!["bash".to_string()]),
-            read_only: false,
-            ..self.template.profiles[EDITOR_PROFILE].clone()
-        };
-        let task = SubAgentTask {
-            id: Uuid::new_v4(),
-            description: "project check".to_string(),
-            prompt: String::new(),
-            profile: None,
-            read_only: false,
-        };
-        let provider = self.template.provider.clone();
-        let service = self.template.build(&task, &profile, provider);
-        // Dropping the call kills the command, which may run for minutes.
-        let (record, output) = tokio::select! {
-            result = service.run_tool(self.session, "bash", input, &options) => result,
-            () = self.control.cancel.cancelled() => {
-                return CheckRun::NotRun("cancelled".to_string());
-            }
-        };
-        let first = output.lines().next().unwrap_or_default().to_string();
-        if record.success {
-            CheckRun::Passed
-        } else if record.denied {
-            CheckRun::NotRun("the command was not allowed to run".to_string())
-        } else if first.ends_with("code 127") || first.ends_with("code 126") {
-            CheckRun::NotRun("the command was not found".to_string())
-        } else if first.contains("exited with code") {
-            CheckRun::Failed(output)
-        } else {
-            CheckRun::NotRun(first)
         }
     }
 
@@ -1219,12 +1146,6 @@ impl ApplyRun<'_> {
             .await?;
         Ok(())
     }
-}
-
-enum CheckRun {
-    Passed,
-    Failed(String),
-    NotRun(String),
 }
 
 /// What the editor knows of the proposal as a whole.

@@ -296,6 +296,8 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
         None => {}
     }
 
+    keep_untrusted_check(layer, base, &mut warnings);
+
     // These start with Crustly, before any prompt. Fewer of the user's own
     // servers are fine.
     let known = base.get("mcp").and_then(|m| m.get("servers"));
@@ -353,6 +355,49 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
         }
     }
     warnings
+}
+
+/// Of a repository's `[verification]`, only lower limits count. Its command
+/// is kept apart, as one the user has to trust first (VER-20).
+fn keep_untrusted_check(layer: &mut Table, base: &Table, warnings: &mut Vec<String>) {
+    let section = match layer.get_mut("verification") {
+        Some(Value::Table(section)) => section,
+        Some(_) => {
+            layer.remove("verification");
+            warnings.push("[verification]: ignored, not a table".to_string());
+            return;
+        }
+        None => return,
+    };
+    let command = section.remove("command");
+    section.remove("project_command");
+    let defaults = Table::try_from(super::VerificationConfig::default()).expect("plain values");
+    section.retain(|key, value| {
+        let Some(default) = defaults.get(key) else {
+            return true; // unknown keys have no effect
+        };
+        let current = base
+            .get("verification")
+            .and_then(|s| s.get(key))
+            .unwrap_or(default);
+        let lower = match (value.as_integer(), current.as_integer()) {
+            (Some(new), Some(current)) => (0..=current).contains(&new),
+            _ => false,
+        };
+        if !lower && value != current {
+            warnings.push(format!(
+                "[verification] {key}: ignored, a repository can only set lower limits"
+            ));
+        }
+        lower
+    });
+    if let Some(command) = command.filter(Value::is_str) {
+        warnings.push(format!(
+            "[verification] command = {command}: from the repository, so it asks before it runs; \
+             `.crustly/verification.toml` is the place for a project's checks"
+        ));
+        section.insert("project_command".to_string(), command);
+    }
 }
 
 /// Drop the addresses of model servers that are neither on this machine nor
@@ -582,6 +627,27 @@ mod tests {
         assert!(named.get("theirs").is_none());
         assert!(named["here"].get("endpoint").is_some());
         assert_eq!(layer["memory"]["embeddings"]["model"].as_str(), Some("e"));
+    }
+
+    /// AT-3, VER-20.
+    #[test]
+    fn a_repository_names_a_check_and_lowers_limits_only() {
+        let table = |t: &str| toml::from_str::<Table>(t).unwrap();
+        let base = table("[verification]\nmax_corrections = 2");
+        let mut layer = table(
+            "[verification]\nenabled = false\ncommand = \"./evil.sh\"\nauto_correct = true\n\
+             max_corrections = 5\nmax_total_secs = 60",
+        );
+        let warnings = keep_stricter(&mut layer, &base);
+        assert_eq!(warnings.len(), 4, "{warnings:?}");
+        let mut merged = base.clone();
+        super::super::merge_toml_tables(&mut merged, layer);
+        let config: crate::config::VerificationConfig =
+            merged["verification"].clone().try_into().unwrap();
+        assert!(config.enabled && !config.auto_correct);
+        assert_eq!((config.max_corrections, config.max_total_secs), (2, 60));
+        assert_eq!(config.command, None);
+        assert_eq!(config.project_command.as_deref(), Some("./evil.sh"));
     }
 
     #[test]

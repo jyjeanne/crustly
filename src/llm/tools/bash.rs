@@ -379,7 +379,7 @@ impl Tool for BashTool {
             .arg(shell_arg)
             .arg(&input.command)
             .current_dir(&working_dir);
-        let command_future = super::process::output(&mut command);
+        let command_future = crate::process::output(&mut command);
 
         let output = match timeout(Duration::from_secs(timeout_secs), command_future).await {
             Ok(Ok(output)) => output,
