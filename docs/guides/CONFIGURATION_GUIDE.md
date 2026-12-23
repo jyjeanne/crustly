@@ -108,6 +108,11 @@ Crustly searches for `crustly.toml` in these locations (in order):
 
 Environment variables **override** config file settings.
 
+In a project's own file (`./crustly.toml` or `.crustly/config.toml`), a server
+address (`base_url`, `endpoint`, `host`) is used only when it is on this
+machine: `localhost`, `127.0.0.1` or `::1`. Put any other server, such as a
+company one or a machine on your network, in your user configuration.
+
 ---
 
 ### Verify Your Configuration

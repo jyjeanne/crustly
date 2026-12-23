@@ -157,7 +157,11 @@ are ignored there with a warning. `interactive` is accepted. Nor can it trust
 commands: its `security.allow_bash` is ignored unless it only narrows yours,
 and its `deny_paths` and `deny_tools` are added to yours. Nor can it name
 programs that Crustly starts by itself: its `[[mcp.servers]]` and
-`[memory.code_knowledge] command` are ignored.
+`[memory.code_knowledge] command` are ignored. Nor can it send your API keys
+and code to another machine: the addresses it sets for model servers
+(`base_url`, `endpoint`, Ollama's `host`, `[memory.embeddings] base_url`) are
+ignored unless they are on this machine (`localhost`, `127.0.0.1`, `::1`) or
+already in your configuration.
 
 ---
 
