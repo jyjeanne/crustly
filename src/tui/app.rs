@@ -2253,6 +2253,14 @@ impl App {
             if self.executing_plan {
                 return Ok(());
             }
+            // Its first task could not be sent, and the reply in flight would
+            // be taken for that task's.
+            if self.is_processing
+                && self.processing_session == self.current_session.as_ref().map(|s| s.id)
+            {
+                self.notify("Wait for the current request to finish, or cancel it, then approve");
+                return Ok(());
+            }
             if let Some(plan) = &mut self.current_plan {
                 plan.approve();
                 plan.start_execution();
@@ -3017,7 +3025,7 @@ impl App {
     /// Execute the next pending task in the plan
     async fn execute_next_plan_task(&mut self) -> Result<()> {
         // Collect necessary data from plan first to avoid borrow issues
-        let (task_message, completion_data) = {
+        let (next, completion_data) = {
             let Some(plan) = &mut self.current_plan else {
                 self.executing_plan = false;
                 self.plan_scope = None;
@@ -3056,10 +3064,9 @@ impl App {
                     if let Some(task_mut) = plan.tasks.iter_mut().find(|t| t.id == task.id) {
                         task_mut.status = crate::plan::TaskStatus::InProgress;
                     }
-                    self.task_files = FileSnapshot::take(&task.files, &self.working_directory);
                     let message = plan_task_message(&task, total_tasks);
 
-                    (Some(message), None)
+                    (Some((message, task, plan.id, content_hash(plan))), None)
                 }
                 None => {
                     // No more pending tasks - plan is complete
@@ -3098,7 +3105,8 @@ impl App {
                 tokens_per_second: None,
             };
             self.messages.push(completion_msg);
-        } else if let Some(message) = task_message {
+        } else if let Some((message, task, plan_id, hash)) = next {
+            self.task_files = self.files_before_task(plan_id, &hash, &task).await;
             // Send task message to agent
             let authority = match &self.plan_scope {
                 Some(scope) => RunAuthority::Plan(scope.clone()),
@@ -3108,6 +3116,44 @@ impl App {
         }
 
         Ok(())
+    }
+
+    /// The task's files before it first ran under the approval of `hash`. A
+    /// task that runs again may find its work done already, and is judged from
+    /// there. Kept in the database, so a restart changes nothing.
+    async fn files_before_task(
+        &self,
+        plan_id: Uuid,
+        hash: &str,
+        task: &crate::plan::PlanTask,
+    ) -> FileSnapshot {
+        const STARTED: &str = "task_started";
+        let first = self.plan_service.events(plan_id).await.map(|events| {
+            events.into_iter().find_map(|(event, detail)| {
+                let same = event == STARTED
+                    && detail["task"] == serde_json::json!(task.id)
+                    && detail["approved"] == hash;
+                same.then(|| serde_json::from_value(detail["files"].clone()).ok())
+                    .flatten()
+            })
+        });
+        match first {
+            Ok(Some(hashes)) => return FileSnapshot::known(hashes),
+            Ok(None) => {}
+            Err(e) => tracing::warn!("Could not read the events of plan {plan_id}: {e:#}"),
+        }
+        let now = FileSnapshot::take(&task.files, &self.working_directory);
+        let detail = serde_json::json!({
+            "task": task.id, "approved": hash, "files": now.hashes()
+        });
+        if let Err(e) = self
+            .plan_service
+            .add_event(plan_id, STARTED, None, Some(&detail))
+            .await
+        {
+            tracing::warn!("Could not record the start of a task of plan {plan_id}: {e:#}");
+        }
+        now
     }
 
     /// Regression: if the agent call for the current plan task errored

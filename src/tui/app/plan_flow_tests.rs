@@ -245,3 +245,50 @@ async fn commands_ask_during_an_automatic_plan() {
     f.settle().await;
     assert_eq!(f.asked(), ["bash: touch c.txt"]);
 }
+
+/// A retried task whose work is on disk already is done.
+#[tokio::test]
+async fn a_retried_task_is_judged_from_its_first_start() {
+    let mut f = fixture(vec![read("a.txt"), write("a.txt", "two\n"), Say::Error]).await;
+    f.offer(&[&["a.txt"], &["b.txt"]]);
+    f.press('a').await;
+    f.settle().await;
+    assert_eq!(f.plan().status, PlanStatus::Failed);
+    assert_eq!(f.text("a.txt"), "two\n");
+
+    f.app.task_files = Default::default();
+    f.model.say(vec![
+        Say::Text("Already done."),
+        read("b.txt"),
+        write("b.txt", "two\n"),
+        Say::Text("ok"),
+    ]);
+    f.press('a').await;
+    f.settle().await;
+    assert_eq!(f.plan().status, PlanStatus::Completed, "{:?}", f.plan());
+}
+
+#[tokio::test]
+async fn a_plan_is_not_approved_while_a_request_runs() {
+    let mut f = fixture(vec![Say::Hang]).await;
+    f.app.send_message("hello".to_string()).await.unwrap();
+    f.offer(&[&["a.txt"]]);
+    f.press('a').await;
+    assert!(!f.app.executing_plan);
+    assert_eq!(f.plan().status, PlanStatus::PendingApproval);
+    assert_eq!(f.plan().tasks[0].status, TaskStatus::Pending);
+
+    while f.model.requests().is_empty() {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    f.app.request_cancel.clone().unwrap().cancel();
+    f.settle().await;
+    f.model.say(vec![
+        read("a.txt"),
+        write("a.txt", "two\n"),
+        Say::Text("ok"),
+    ]);
+    f.press('a').await;
+    f.settle().await;
+    assert_eq!(f.plan().status, PlanStatus::Completed);
+}

@@ -153,7 +153,9 @@ mode, `security.deny_tools` and `security.deny_paths` are checked first, and no
 approval overrides them.
 
 A repository's own configuration cannot set `auto_plan` or `full_auto`: they
-are ignored there with a warning. `interactive` is accepted.
+are ignored there with a warning. `interactive` is accepted. Nor can it trust
+commands: its `security.allow_bash` is ignored unless it only narrows yours,
+and its `deny_paths` and `deny_tools` are added to yours.
 
 ---
 

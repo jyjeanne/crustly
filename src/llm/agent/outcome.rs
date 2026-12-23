@@ -16,9 +16,14 @@ pub struct FileSnapshot(BTreeMap<String, Option<String>>);
 
 impl FileSnapshot {
     /// The files as they are now.
-    pub fn take(files: &[PlannedFile], root: &Path) -> Self {
+    pub fn take<'a>(files: impl IntoIterator<Item = &'a PlannedFile>, root: &Path) -> Self {
         let hash = |f: &PlannedFile| hash_file(&resolve_in(&f.path, root));
-        Self(files.iter().map(|f| (f.path.clone(), hash(f))).collect())
+        Self(
+            files
+                .into_iter()
+                .map(|f| (f.path.clone(), hash(f)))
+                .collect(),
+        )
     }
 
     /// Known hashes by path, for a step whose files may already be changed.

@@ -594,17 +594,9 @@ async fn cancelling_leaves_a_consistent_state() {
             let next = f.workflow.revise(plan.id, "differently", &control);
             assert!(matches!(next.await.unwrap(), Proposed::Proposal(_)));
             assert_eq!(f.stored(plan.id).await.status, PlanStatus::Cancelled);
-        } else if check == "true" {
+        } else {
             assert_eq!(report.outcome, Outcome::Cancelled, "{report}");
             assert_eq!(plan.status, PlanStatus::Cancelled);
-        } else {
-            // The command was let finish, and passed.
-            assert_eq!(
-                report.check,
-                Check::Passed {
-                    command: check.into()
-                }
-            );
         }
     }
 }
@@ -817,5 +809,147 @@ async fn request_limits_apply_to_the_role() {
         (report.outcome, report.steps_done),
         (Outcome::Failed, 1),
         "{report}"
+    );
+}
+
+/// What a fix round or a stopped step changed is the editor's work, not a
+/// reason to refuse to continue.
+#[tokio::test]
+async fn the_editors_own_changes_are_not_stale() {
+    let mut setup = Setup::new(vec![submit(vec![step(
+        "edit",
+        &[("a.txt", Modify), ("new.txt", Create)],
+    )])]);
+    setup.check = Some("grep -q fixed new.txt");
+    let f = setup.build().await;
+    let report = f
+        .apply(vec![
+            read("a.txt"),
+            write("a.txt", "x\n"),
+            write("new.txt", "x\n"),
+            Say::Text("k"),
+            write("new.txt", "y\n"),
+            Say::Text("k"),
+        ])
+        .await;
+    assert_eq!(report.outcome, Outcome::Failed, "{report}");
+    assert_eq!(f.text("new.txt"), "y\n");
+    let id = f.newest().await.id;
+    let approval = f.workflow.resume(id, false).await.unwrap();
+    // The created file is still the editor's: rewriting it does not ask.
+    f.model.say(vec![
+        read("new.txt"),
+        write("new.txt", "fixed\n"),
+        Say::Text("k"),
+    ]);
+    let control = Control::default();
+    let report = f.workflow.apply(approval, &control).await.unwrap();
+    assert_eq!(report.outcome, Outcome::Completed, "{report}");
+    assert!(!f.asked().iter().any(|a| a.starts_with("write_file")));
+
+    // Stopped for a revision in the middle of a step.
+    let f = Setup::new(vec![edit_a()]).build().await;
+    let proposal = f.propose().await;
+    let approval = f.approve(&proposal).await;
+    f.model
+        .say(vec![read("a.txt"), write("a.txt", "x\n"), Say::Hang]);
+    let control = Control::default();
+    control.revise.store(true, Ordering::SeqCst);
+    let stop = async {
+        while f.text("a.txt") != "x\n" {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        control.cancel.cancel();
+    };
+    let (report, ()) = tokio::join!(f.workflow.apply(approval, &control), stop);
+    assert_eq!(report.unwrap().outcome, Outcome::Revise);
+    f.workflow
+        .resume(proposal.plan().id, false)
+        .await
+        .expect("not stale");
+}
+
+#[tokio::test]
+async fn a_long_check_stops_when_cancelled() {
+    let mut setup = Setup::new(vec![edit_a()]);
+    setup.check = Some("touch started; exec sleep 60");
+    let f = setup.build().await;
+    let proposal = f.propose().await;
+    let approval = f.approve(&proposal).await;
+    f.model
+        .say(vec![read("a.txt"), write("a.txt", "x\n"), Say::Text("k")]);
+    let control = Control::default();
+    let started = std::time::Instant::now();
+    let stop = async {
+        while !f.dir.path().join("started").exists() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        control.cancel.cancel();
+    };
+    let (report, ()) = tokio::join!(f.workflow.apply(approval, &control), stop);
+    let report = report.unwrap();
+    assert!(started.elapsed() < Duration::from_secs(30));
+    assert_eq!(report.outcome, Outcome::Cancelled, "{report}");
+    assert_eq!((report.exit_code(), &report.check), (1, &Check::NotRun));
+    assert_eq!(f.newest().await.status, PlanStatus::Cancelled);
+}
+
+/// Ctrl+C reaches the command too, which may end first.
+#[tokio::test]
+async fn a_check_killed_by_the_cancellation_did_not_fail() {
+    let mut setup = Setup::new(vec![edit_a()]);
+    setup.check = Some("touch started; exit 130");
+    let f = setup.build().await;
+    let proposal = f.propose().await;
+    let approval = f.approve(&proposal).await;
+    f.model
+        .say(vec![read("a.txt"), write("a.txt", "x\n"), Say::Text("k")]);
+    let control = Control::default();
+    let stop = async {
+        while !f.dir.path().join("started").exists() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        control.cancel.cancel();
+    };
+    let (report, ()) = tokio::join!(f.workflow.apply(approval, &control), stop);
+    assert_eq!(report.unwrap().outcome, Outcome::Cancelled);
+}
+
+#[tokio::test]
+async fn no_check_runs_with_verification_off() {
+    let f = Setup::new(vec![edit_a()]).build().await;
+    let agent = AgentService::new(f.model.clone(), f.context.clone())
+        .with_tool_registry(Arc::new(test_support::tools()))
+        .with_working_directory(f.dir.path().to_path_buf())
+        .with_verification(false, Some("false".to_string()))
+        .with_subagents(1, resolve_profiles(&HashMap::new()));
+    let workflow = Workflow::new(Arc::new(agent), &ArchitectConfig::default());
+    let proposal = f.propose().await;
+    let approval = f.approve(&proposal).await;
+    f.model
+        .say(vec![read("a.txt"), write("a.txt", "x\n"), Say::Text("k")]);
+    let report = workflow.apply(approval, &Control::default()).await.unwrap();
+    assert_eq!(
+        (report.outcome, &report.check, report.exit_code()),
+        (Outcome::Completed, &Check::NotConfigured, 0),
+        "{report}"
+    );
+}
+
+/// The user learns why even when fewer drafts than the limit were refused.
+#[tokio::test]
+async fn a_single_refused_draft_is_explained() {
+    let bad = submit(vec![step("new", &[("a.txt", Create)])]);
+    let f = Setup::new(vec![bad, Say::Text(""), Say::Text("")])
+        .build()
+        .await;
+    let result = f
+        .workflow
+        .propose(f.session, "x", &Control::default())
+        .await;
+    assert!(
+        matches!(&result, Err(WorkflowError::Refused(e)) if e[0].contains("a.txt")),
+        "{result:?}"
     );
 }

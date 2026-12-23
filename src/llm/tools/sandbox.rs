@@ -89,14 +89,23 @@ impl PermissionPolicy for AllowToolRule {
 
 /// Deny if any path-valued input starts with (or equals) the given prefix.
 pub struct DenyPathPrefixRule {
-    prefix: PathBuf,
+    /// The prefix as written, and with symlinks resolved when it is absolute
+    /// (`/etc` is `/private/etc` on macOS).
+    prefixes: Vec<PathBuf>,
 }
 
 impl DenyPathPrefixRule {
     pub fn new(raw: &str) -> Self {
-        Self {
-            prefix: PathBuf::from(raw),
+        let written = strip_verbatim_prefix(Path::new(raw));
+        let mut prefixes = Vec::new();
+        if written.is_absolute() {
+            let resolved = strip_verbatim_prefix(&resolve_existing_prefix(&written));
+            if resolved != written {
+                prefixes.push(resolved);
+            }
         }
+        prefixes.push(written);
+        Self { prefixes }
     }
 }
 
@@ -105,8 +114,8 @@ impl PermissionPolicy for DenyPathPrefixRule {
         if let Some(obj) = inputs.as_object() {
             for key in ["path", "file_path", "directory", "dir", "pattern"] {
                 if let Some(Value::String(p)) = obj.get(key) {
-                    let candidate = normalize_path(Path::new(p));
-                    if candidate.starts_with(&self.prefix) {
+                    let candidate = strip_verbatim_prefix(&normalize_path(Path::new(p)));
+                    if self.prefixes.iter().any(|x| candidate.starts_with(x)) {
                         return PolicyDecision::Deny(format!(
                             "access to path '{}' is denied by policy",
                             p

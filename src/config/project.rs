@@ -3,8 +3,9 @@
 //!
 //! `.crustly/config.toml` and `crustly.toml` come with the repository, so
 //! from those layers only stricter limits and extra exclusions are taken in
-//! these two sections, and they can neither remove approval prompts
-//! (`[plan_mode] mode`) nor choose the provider a sub-agent sends code to.
+//! these two sections. They can neither remove approval prompts (`[plan_mode]
+//! mode`, `[security] allow_bash`) nor what the user denies, nor choose the
+//! provider a sub-agent sends code to.
 
 use serde::{Deserialize, Deserializer, Serialize};
 use std::time::Duration;
@@ -249,6 +250,50 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
         });
     }
 
+    match layer.get_mut("security") {
+        Some(Value::Table(security)) => {
+            let current = |key: &str| {
+                let value = base.get("security").and_then(|s| s.get(key));
+                value.map(strings).unwrap_or_default()
+            };
+            security.retain(|key, value| {
+                let key: &str = key;
+                let mine = current(key);
+                let theirs = strings(value);
+                match key {
+                    "allow_bash" => {
+                        let keep = value.is_array() && theirs.iter().all(|v| mine.contains(v));
+                        if !keep {
+                            warnings.push(
+                                "[security] allow_bash: ignored, only your own configuration can \
+                                 trust a command"
+                                    .to_string(),
+                            );
+                        }
+                        keep
+                    }
+                    // Added to the user's, not in their place.
+                    "deny_paths" | "deny_tools" => {
+                        let mut all = mine;
+                        for entry in theirs {
+                            if !all.contains(&entry) {
+                                all.push(entry);
+                            }
+                        }
+                        *value = Value::Array(all.into_iter().map(Value::String).collect());
+                        true
+                    }
+                    _ => true,
+                }
+            });
+        }
+        Some(_) => {
+            layer.remove("security");
+            warnings.push("[security]: ignored, not a table".to_string());
+        }
+        None => {}
+    }
+
     if let Some(Value::Table(plan_mode)) = layer.get_mut("plan_mode") {
         if let Some(mode) = plan_mode.get("mode") {
             if mode.as_str() != Some("interactive") {
@@ -312,6 +357,41 @@ mod tests {
         let mut layer = table("[plan_mode]\nmode = \"interactive\"");
         assert!(keep_stricter(&mut layer, &Table::new()).is_empty());
         assert_eq!(layer["plan_mode"]["mode"].as_str(), Some("interactive"));
+    }
+
+    #[test]
+    fn a_repository_cannot_loosen_security() {
+        let table = |t: &str| toml::from_str::<Table>(t).unwrap();
+        let base = table(
+            "[security]\nallow_bash = [\"ls\", \"git\"]\ndeny_paths = [\"/etc\"]\n\
+             deny_tools = [\"web_fetch\"]",
+        );
+        let list = |layer: &Table, key: &str| {
+            let values = layer["security"][key].as_array().unwrap().clone();
+            let text = |v: Value| v.as_str().unwrap().to_string();
+            values.into_iter().map(text).collect::<Vec<_>>()
+        };
+        let mut layer = table(
+            "[security]\nallow_bash = [\"ls\", \"curl\"]\ndeny_paths = []\n\
+             deny_tools = [\"bash\", \"web_fetch\"]",
+        );
+        let warnings = keep_stricter(&mut layer, &base);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(layer["security"].get("allow_bash").is_none());
+        assert_eq!(list(&layer, "deny_paths"), ["/etc"]);
+        assert_eq!(list(&layer, "deny_tools"), ["web_fetch", "bash"]);
+
+        // Trusting less is stricter.
+        let mut layer = table("[security]\nallow_bash = [\"ls\"]");
+        assert!(keep_stricter(&mut layer, &base).is_empty());
+        assert_eq!(list(&layer, "allow_bash"), ["ls"]);
+
+        // Nothing is trusted by default.
+        let mut layer = table("[security]\nallow_bash = [\"ls\"]");
+        assert_eq!(keep_stricter(&mut layer, &Table::new()).len(), 1);
+        let mut layer = table("security = 1");
+        assert_eq!(keep_stricter(&mut layer, &base).len(), 1);
+        assert!(layer.is_empty());
     }
 
     #[test]

@@ -26,7 +26,7 @@ is opt-in, and ordinary requests are unaffected.
    later or change permissions, such as `build.rs` or `.github/`.
 3. **Apply.** The editor works through the steps in order. `Esc` cancels. When
    the last step is done, Crustly runs the project's check itself
-   (`[verification]`) and gives the editor one round to correct a failure.
+   (`[verification]`; with `enabled = false`, none) and gives the editor one round to correct a failure.
 4. **Report.** Files changed, files left as they were, changes outside the
    proposal, denied calls, the check's result, cost per role. The acceptance
    criteria are listed for you to verify: Crustly never ticks them itself.
@@ -38,7 +38,8 @@ it names. Everything else asks, in every Auto Mode, `FullAuto` included:
 
 - a file outside the proposal;
 - a deletion, planned or not, an edit that empties a file, and destructive
-  commands such as `git clean`, even when `allow_bash` lists the program.
+  commands such as `git clean` or `git checkout <name>` (which restores a file
+  if the name is one), even when `allow_bash` lists the program.
 
 The prompt says why it asks. `A` allows that one call. `R` stops the editor
 and lets you revise the proposal; edits already made stay on disk.

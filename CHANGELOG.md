@@ -11,6 +11,7 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **`AutoPlan` asks less for planned files.** Once you approve a plan, changes to the files it lists run without asking. Without an approved plan, or for other files, writes ask as before.
 - **`AutoPlan` asks more for network calls.** MCP tools and `http_request` used to run without asking; they now ask.
 - **`auto_plan`, `full_auto` and the `provider` of the `architect` and `editor` profiles are ignored in a repository's own configuration**, with a warning. Set them in your user configuration.
+- **`[security]` in a repository's own configuration can only be stricter.** Its `allow_bash` is ignored, with a warning, unless it only narrows yours; its `deny_paths` and `deny_tools` are added to yours instead of replacing them. If you trust commands in a project's `.crustly/config.toml` or `crustly.toml`, move them to your user configuration.
 - **`architect` and `editor` are reserved sub-agent profile names.** A profile you gave one of these names now configures that role.
 - **`deny_paths` also matches other spellings of a denied path**, so it can refuse calls it used to miss.
 - An older Crustly cannot read a plan with the new status `Failed`.

@@ -258,3 +258,20 @@ async fn escape_cancels_and_an_interrupted_run_can_be_continued() {
     assert_eq!(f.app.current_session.as_ref().unwrap().id, session);
     assert!(f.said().contains("can be continued"), "{}", f.said());
 }
+
+/// A finished proposal does not hide a plan that waits for approval.
+#[tokio::test]
+async fn ctrl_p_opens_what_waits_for_approval() {
+    let mut f = fixture(vec![edit_a()]).await;
+    f.command("/architect Change a").await;
+    f.settle().await;
+    let session = f.app.current_session.as_ref().unwrap().id;
+    let mut plan = PlanDocument::new(session, "P".into(), "d".into());
+    plan.status = PlanStatus::PendingApproval;
+    plan.updated_at -= chrono::Duration::hours(1);
+    f.app.plan_service.create(&plan).await.unwrap();
+    f.ctrl('r').await;
+    f.ctrl('p').await;
+    assert_eq!(f.app.mode, AppMode::Plan);
+    assert_eq!(f.app.current_plan.as_ref().unwrap().id, plan.id);
+}
