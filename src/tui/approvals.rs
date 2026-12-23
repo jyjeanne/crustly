@@ -1,0 +1,714 @@
+//! Approval requests: a queue whose first request is shown in the dock, over
+//! whatever screen is open (docs/tui-redesign.md §6, ADR 0011).
+//!
+//! It is not an [`AppMode`]: a change of screen can neither hide a request
+//! nor be undone by its answer. Whether a call asks at all is decided in
+//! `llm::agent::authorization`, never here.
+
+use super::app::App;
+use super::events::{keys, AppMode, ToolApprovalRequest, ToolApprovalResponse};
+use anyhow::Result;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::{
+    layout::{Alignment, Rect},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+    widgets::{Block, Borders, Clear, Paragraph},
+    Frame,
+};
+use serde_json::Value;
+use std::cell::Cell;
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
+use unicode_width::UnicodeWidthChar;
+use uuid::Uuid;
+
+/// Letters answer only once the request has been on screen this long, and no
+/// key was pressed for as long: what is typed when it appears was meant for
+/// something else.
+const TYPING_DELAY: Duration = Duration::from_millis(500);
+
+/// A request nobody answers is denied after this long on screen.
+const TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Borders, the tool, its subject, the keys.
+const MIN_CARD_HEIGHT: u16 = 5;
+
+/// Smaller terminals cannot show what is to be approved.
+pub(super) const MIN_WIDTH: u16 = 40;
+pub(super) const MIN_HEIGHT: u16 = 10;
+
+/// How much of the request the last frame showed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Shown {
+    #[default]
+    Nothing,
+    /// The card says more lines are in the details.
+    Part,
+    All,
+}
+
+/// The requests waiting for the user, oldest first.
+#[derive(Default)]
+pub struct ApprovalQueue {
+    waiting: VecDeque<ToolApprovalRequest>,
+    /// When the first one came on screen.
+    shown_at: Option<Instant>,
+    last_input: Option<Instant>,
+    shown: Cell<Shown>,
+    /// The first request fills the screen.
+    details: bool,
+    json: bool,
+    scroll: usize,
+    max_scroll: Cell<usize>,
+}
+
+impl ApprovalQueue {
+    pub fn front(&self) -> Option<&ToolApprovalRequest> {
+        self.waiting.front()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.waiting.is_empty()
+    }
+
+    pub fn shows_details(&self) -> bool {
+        self.details && !self.is_empty()
+    }
+
+    fn push(&mut self, request: ToolApprovalRequest) {
+        self.waiting.push_back(request);
+        if self.waiting.len() == 1 {
+            self.next_shown();
+        }
+    }
+
+    fn next_shown(&mut self) {
+        self.shown_at = (!self.is_empty()).then(Instant::now);
+        self.shown.set(Shown::Nothing);
+        self.details = false;
+        self.json = false;
+        self.scroll = 0;
+    }
+
+    /// Remove the requests `gone` holds for.
+    fn remove(&mut self, gone: impl Fn(&ToolApprovalRequest) -> bool) -> Vec<ToolApprovalRequest> {
+        let first = self.front().map(|r| r.request_id);
+        let (removed, kept): (Vec<_>, Vec<_>) =
+            self.waiting.drain(..).partition(|request| gone(request));
+        self.waiting = kept.into();
+        if self.front().map(|r| r.request_id) != first {
+            self.next_shown();
+        }
+        removed
+    }
+
+    /// Whether letters answer by now.
+    fn armed(&self) -> bool {
+        self.shown_at
+            .into_iter()
+            .chain(self.last_input)
+            .all(|at| at.elapsed() >= TYPING_DELAY)
+            && !self.is_empty()
+    }
+
+    pub(super) fn note_input(&mut self) {
+        self.last_input = Some(Instant::now());
+    }
+
+    fn time_left(&self) -> Duration {
+        TIMEOUT.saturating_sub(self.shown_at.map_or(Duration::ZERO, |at| at.elapsed()))
+    }
+
+    /// As if `time` had passed without a key.
+    #[cfg(test)]
+    pub(crate) fn wait(&mut self, time: Duration) {
+        for at in [&mut self.shown_at, &mut self.last_input] {
+            *at = at.map(|at| {
+                at.checked_sub(time)
+                    .expect("a clock that has run that long")
+            });
+        }
+    }
+}
+
+fn send(request: &ToolApprovalRequest, approved: bool, reason: Option<&str>) {
+    // The run may be gone; then there is nobody to tell.
+    let _ = request.response_tx.send(ToolApprovalResponse {
+        request_id: request.request_id,
+        approved,
+        reason: reason.map(str::to_string),
+    });
+}
+
+impl App {
+    pub(super) fn handle_approval_requested(&mut self, request: ToolApprovalRequest) {
+        self.approvals.push(request);
+    }
+
+    /// Answer the request on screen.
+    fn answer_approval(&mut self, approved: bool, reason: Option<&str>) {
+        if let Some(request) = self.approvals.waiting.pop_front() {
+            send(&request, approved, reason);
+            self.approvals.next_shown();
+        }
+    }
+
+    /// Deny what the run of `session` asks for. Cancel that run first, so
+    /// that the refusal does not start another round.
+    pub(super) fn deny_approvals_of(&mut self, session: Uuid) {
+        for request in self.approvals.remove(|r| r.requester.session_id == session) {
+            send(&request, false, Some("The user cancelled the request"));
+        }
+    }
+
+    /// Drop the requests of runs that ended, and deny the one nobody answers.
+    pub(super) fn expire_approvals(&mut self) {
+        self.approvals.remove(|r| r.response_tx.is_closed());
+        let Some(request) = self.approvals.front() else {
+            return;
+        };
+        if self.approvals.time_left().is_zero() {
+            tracing::warn!("Approval request {} timed out", request.request_id);
+            self.error_message = Some(format!(
+                "{} was denied: no answer for 5 minutes",
+                request.tool_name
+            ));
+            self.answer_approval(false, Some("Approval request timed out after 5 minutes"));
+        }
+    }
+
+    /// A key while a request is on screen.
+    pub(super) async fn handle_approval_key(&mut self, event: KeyEvent) -> Result<()> {
+        let armed = self.approvals.armed();
+        self.approvals.note_input();
+        let details = self.approvals.details;
+
+        if keys::is_cancel(&event) {
+            if details {
+                self.approvals.details = false;
+            } else {
+                self.answer_approval(false, Some("User denied permission"));
+            }
+            return Ok(());
+        }
+        if event.code == KeyCode::F(1) {
+            self.approvals.details = false;
+            return self.toggle_help().await;
+        }
+        if keys::is_toggle_auto_mode(&event) {
+            // For the next call, not for this one.
+            self.cycle_auto_mode();
+            return Ok(());
+        }
+        let step = match event.code {
+            KeyCode::PageUp => Some(-10),
+            KeyCode::PageDown => Some(10),
+            KeyCode::Up if details => Some(-1),
+            KeyCode::Down if details => Some(1),
+            _ => None,
+        };
+        if let Some(step) = step {
+            if details {
+                self.approvals.scroll = self
+                    .approvals
+                    .scroll
+                    .saturating_add_signed(step)
+                    .min(self.approvals.max_scroll.get());
+                return Ok(());
+            }
+            return self.handle_mode_key(event).await;
+        }
+
+        let letter = match event.code {
+            KeyCode::Char(c) if event.modifiers.difference(KeyModifiers::SHIFT).is_empty() => {
+                Some(c.to_ascii_lowercase())
+            }
+            _ => None,
+        };
+        let Some(request) = self.approvals.front() else {
+            return Ok(());
+        };
+        let (session, outside) = (
+            request.requester.session_id,
+            request.outside_proposal.is_some(),
+        );
+        match letter.filter(|_| armed) {
+            Some('y' | 'a') => match self.approvals.shown.get() {
+                Shown::All => self.answer_approval(true, None),
+                // Not what the user has not seen.
+                Shown::Part => self.approvals.details = true,
+                Shown::Nothing => {}
+            },
+            Some('n' | 'd') => self.answer_approval(false, Some("User denied permission")),
+            Some('v') => {
+                self.approvals.details = !details;
+                self.approvals.scroll = 0;
+            }
+            Some('j') if details => {
+                self.approvals.json = !self.approvals.json;
+                self.approvals.scroll = 0;
+            }
+            Some('r') if outside => {
+                self.stop_and_revise(session);
+                self.deny_approvals_of(session);
+            }
+            _ => self.type_beside_approval(event).await?,
+        }
+        Ok(())
+    }
+
+    /// What is typed while a request is up goes where it would have gone,
+    /// as text: it sends nothing and opens nothing.
+    async fn type_beside_approval(&mut self, event: KeyEvent) -> Result<()> {
+        match self.mode {
+            AppMode::Chat if keys::is_submit(&event) => {}
+            AppMode::Chat => match event.code {
+                KeyCode::Char('@') => self.textarea.insert_char('@'),
+                _ => self.handle_chat_key(event).await?,
+            },
+            _ if self.takes_text()
+                && matches!(event.code, KeyCode::Char(_) | KeyCode::Backspace)
+                && event.modifiers.difference(KeyModifiers::SHIFT).is_empty() =>
+            {
+                self.handle_mode_key(event).await?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// "crustly", or the sub-agent, and the session when it is not this one.
+    fn requested_by(&self, request: &ToolApprovalRequest) -> String {
+        let requester = &request.requester;
+        let who = requester.agent.as_deref().unwrap_or("crustly");
+        if self.current_session.as_ref().map(|s| s.id) == Some(requester.session_id) {
+            return who.to_string();
+        }
+        let title = self
+            .sessions
+            .iter()
+            .find(|s| s.id == requester.session_id)
+            .and_then(|s| s.title.as_deref())
+            .unwrap_or("another session");
+        format!("{who} in \"{title}\"")
+    }
+}
+
+/// `text` with everything a terminal would drop, reorder or act on written
+/// out: the text comes from a model, and what is approved is what is read.
+fn visible(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push('\n'),
+            '\t' => out.push_str("    "),
+            c if hides(c) => out.extend(c.escape_unicode()),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn hides(c: char) -> bool {
+    c.is_control()
+        || matches!(c,
+            // Soft hyphen, fillers, zero-width, bidirectional marks,
+            // separators, invisible operators.
+            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+            | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}'
+            | '\u{fff9}'..='\u{fffb}'
+            // Tags and variation selectors, which can carry hidden text.
+            | '\u{e0000}'..='\u{e0fff}')
+}
+
+/// `text` in rows of at most `width` columns, with nothing left out.
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut rows = Vec::new();
+    for line in visible(text).split('\n') {
+        let mut row = String::new();
+        let mut used = 0;
+        for c in line.chars() {
+            let columns = c.width().unwrap_or(0);
+            if used + columns > width && !row.is_empty() {
+                rows.push(std::mem::take(&mut row));
+                used = 0;
+            }
+            row.push(c);
+            used += columns;
+        }
+        rows.push(row);
+    }
+    rows
+}
+
+/// `text` as one row of at most `width` columns.
+fn cut(text: &str, width: usize) -> String {
+    let flat = visible(&text.replace('\n', " "));
+    let mut rows = wrap(&flat, width);
+    if rows.len() <= 1 {
+        return flat;
+    }
+    let mut row = wrap(&flat, width.saturating_sub(1)).swap_remove(0);
+    rows.clear();
+    row.push('…');
+    row
+}
+
+/// What the call acts on, in full, and the inputs that say it.
+fn subject(request: &ToolApprovalRequest) -> (String, Vec<&'static str>) {
+    let input = &request.tool_input;
+    let get = |key: &str| input.get(key).and_then(Value::as_str);
+    if let Some(command) = get("command") {
+        return (format!("$ {command}"), vec!["command"]);
+    }
+    if let Some(url) = get("url") {
+        return match get("method") {
+            Some(method) => (format!("{method} {url}"), vec!["url", "method"]),
+            None => (url.to_string(), vec!["url"]),
+        };
+    }
+    if let Some(code) = get("code") {
+        return (code.to_string(), vec!["code"]);
+    }
+    for key in ["path", "file_path"] {
+        if let Some(path) = get(key) {
+            return (path.to_string(), vec![key]);
+        }
+    }
+    let all: Vec<String> = parameters(request, &[])
+        .into_iter()
+        .map(|(key, value)| format!("{key}: {value}"))
+        .collect();
+    (
+        if all.is_empty() {
+            "(no parameters)".to_string()
+        } else {
+            all.join("\n")
+        },
+        vec!["*"],
+    )
+}
+
+/// The inputs but those in `without`, each as text.
+fn parameters(request: &ToolApprovalRequest, without: &[&str]) -> Vec<(String, String)> {
+    let Some(input) = request.tool_input.as_object() else {
+        return Vec::new();
+    };
+    if without.contains(&"*") {
+        return Vec::new();
+    }
+    input
+        .iter()
+        .filter(|(key, value)| !without.contains(&key.as_str()) && !value.is_null())
+        .map(|(key, value)| {
+            let value = match value {
+                Value::String(text) => text.clone(),
+                value => value.to_string(),
+            };
+            (key.clone(), value)
+        })
+        .collect()
+}
+
+fn scope(request: &ToolApprovalRequest) -> String {
+    let scopes: Vec<&str> = request
+        .capabilities
+        .iter()
+        .map(|capability| match capability.as_str() {
+            "ReadFiles" => "reads files",
+            "WriteFiles" => "writes files",
+            "ExecuteShell" => "runs a shell command",
+            "Network" => "uses the network",
+            "SystemModification" => "changes the system",
+            "PlanManagement" => "changes the plan",
+            other => other,
+        })
+        .collect();
+    scopes.join(", ")
+}
+
+fn directory(app: &App, request: &ToolApprovalRequest) -> String {
+    let given = request.tool_input.get("working_dir");
+    let path = match given.and_then(Value::as_str) {
+        Some(dir) => app.working_directory.join(dir),
+        None => app.working_directory.clone(),
+    };
+    match dirs::home_dir().and_then(|home| path.strip_prefix(home).ok().map(|p| p.to_owned())) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
+fn plain(rows: Vec<String>, color: Color) -> Vec<Line<'static>> {
+    let style = Style::default().fg(color);
+    rows.into_iter()
+        .map(|row| Line::from(Span::styled(row, style)))
+        .collect()
+}
+
+/// Why the call asks and what it will do, when that is known.
+fn reasons(request: &ToolApprovalRequest, width: usize) -> Vec<Line<'static>> {
+    let mut rows = Vec::new();
+    if let Some(why) = &request.outside_proposal {
+        rows.extend(wrap(&format!("Outside the approval: {why}."), width));
+    }
+    if let Some(preview) = &request.preview {
+        rows.push("What will happen:".to_string());
+        rows.extend(wrap(preview, width));
+    }
+    plain(rows, Color::Yellow)
+}
+
+/// The keys. Dimmed while letters do not answer yet.
+fn actions(app: &App, request: &ToolApprovalRequest, part: bool, width: usize) -> Line<'static> {
+    let details = app.approvals.details;
+    let mut keys = vec![
+        match part {
+            true => ("y", "show all", "all", Color::Green),
+            false => ("y", "allow once", "allow", Color::Green),
+        },
+        ("n", "deny", "deny", Color::Red),
+        match details {
+            true => ("v", "back", "back", Color::Cyan),
+            false => ("v", "details", "more", Color::Cyan),
+        },
+    ];
+    if details {
+        keys.push(("j", "raw JSON", "JSON", Color::Cyan));
+    }
+    if request.outside_proposal.is_some() {
+        keys.push(("r", "stop and revise", "revise", Color::Yellow));
+    }
+    let needed: usize = keys.iter().map(|(_, long, ..)| long.len() + 5).sum();
+    let fits = needed <= width + 3;
+    let armed = app.approvals.armed();
+    let mut spans = Vec::new();
+    for (key, long, short, color) in keys {
+        let (key_style, style) = if armed {
+            (
+                Style::default().fg(color).add_modifier(Modifier::BOLD),
+                Style::default().fg(Color::White),
+            )
+        } else {
+            let dim = Style::default().fg(Color::DarkGray);
+            (dim, dim)
+        };
+        let what = if fits {
+            format!(" {long}   ")
+        } else {
+            format!(" {short} ")
+        };
+        spans.push(Span::styled(key, key_style));
+        spans.push(Span::styled(what, style));
+    }
+    Line::from(spans)
+}
+
+/// The card's rows, without its borders, for at most `height` of them, and
+/// how many essential ones are missing.
+fn card(
+    app: &App,
+    request: &ToolApprovalRequest,
+    width: usize,
+    height: usize,
+) -> (Vec<Line<'static>>, usize) {
+    let bold = Style::default()
+        .fg(Color::Cyan)
+        .add_modifier(Modifier::BOLD);
+    let gray = Style::default().fg(Color::DarkGray);
+    let tool = cut(&request.tool_name, width);
+    let by = cut(
+        &format!("  requested by {}", app.requested_by(request)),
+        width.saturating_sub(tool.chars().count()).max(1),
+    );
+    let title = Line::from(vec![Span::styled(tool, bold), Span::styled(by, gray)]);
+
+    let (subject, mut said) = subject(request);
+    let mut body = plain(wrap(&subject, width), Color::White);
+    body.extend(reasons(request, width));
+
+    // The tool and the keys always have their rows.
+    let room = height.saturating_sub(2);
+    let missing = body.len().saturating_sub(room);
+    body.truncate(room);
+
+    if missing == 0 {
+        said.extend(["working_dir", "description"]);
+        let place = format!("Directory {}", visible(&directory(app, request)));
+        let scope = format!("Scope {}", visible(&scope(request)));
+        let one_row = format!("{place}   {scope}");
+        let mut extra = if one_row.chars().count() <= width {
+            vec![one_row]
+        } else {
+            vec![cut(&place, width), cut(&scope, width)]
+        };
+        for (key, value) in parameters(request, &said) {
+            let lines = value.lines().count();
+            let size = if lines > 1 {
+                format!(" ({lines} lines)")
+            } else {
+                String::new()
+            };
+            extra.push(cut(&format!("{key}{size}: {value}"), width));
+        }
+        if !app.input_is_blank() {
+            extra.push(cut(&format!("Draft kept: \"{}\"", app.input_text()), width));
+        }
+        let free = room - body.len();
+        let shown = extra.len().min(free);
+        extra.truncate(shown);
+        // Blank rows only once everything fits.
+        if free > shown && shown > 0 {
+            body.push(Line::from(""));
+        }
+        body.extend(plain(extra, Color::DarkGray));
+        if room > body.len() {
+            body.push(Line::from(""));
+        }
+        if room > body.len() {
+            body.insert(0, Line::from(""));
+        }
+    }
+
+    let mut rows = vec![title];
+    rows.extend(body);
+    rows.push(actions(app, request, missing > 0, width));
+    (rows, missing)
+}
+
+/// Rows the card takes in a terminal of this size.
+pub(super) fn card_height(app: &App, width: u16, terminal: u16) -> u16 {
+    let Some(request) = app.approvals.front() else {
+        return 0;
+    };
+    let most = (terminal / 2).max(MIN_CARD_HEIGHT);
+    let width = width.saturating_sub(4) as usize;
+    let (rows, _) = card(app, request, width, most as usize - 2);
+    rows.len() as u16 + 2
+}
+
+fn frame(app: &App, title: &str) -> Block<'static> {
+    let left = app.approvals.time_left().as_secs();
+    let red = Style::default().fg(Color::Red);
+    Block::default()
+        .borders(Borders::ALL)
+        .border_style(red)
+        .padding(ratatui::widgets::Padding::horizontal(1))
+        .title(Span::styled(
+            format!(" {title} "),
+            red.add_modifier(Modifier::BOLD),
+        ))
+        .title(
+            Line::from(format!(" auto-deny in {}:{:02} ", left / 60, left % 60))
+                .alignment(Alignment::Right),
+        )
+}
+
+/// The first request, in the dock.
+pub(super) fn render_card(f: &mut Frame, app: &App, area: Rect) {
+    let Some(request) = app.approvals.front() else {
+        return;
+    };
+    let width = area.width.saturating_sub(4) as usize;
+    let (rows, missing) = card(app, request, width, area.height.saturating_sub(2) as usize);
+    let title = match app.approvals.waiting.len() {
+        1 => "Permission".to_string(),
+        waiting => format!("Permission 1/{waiting}"),
+    };
+    let mut block = frame(app, &title);
+    if missing > 0 {
+        block = block.title_bottom(format!(" +{missing} lines · v details "));
+    }
+    app.approvals
+        .shown
+        .set(if missing > 0 { Shown::Part } else { Shown::All });
+    f.render_widget(Paragraph::new(rows).block(block), area);
+}
+
+/// Everything about the first request, over the whole screen.
+pub(super) fn render_details(f: &mut Frame, app: &App, area: Rect) {
+    let Some(request) = app.approvals.front() else {
+        return;
+    };
+    let width = area.width.saturating_sub(4) as usize;
+    let mut rows = plain(
+        wrap(
+            &format!("Requested by {}", app.requested_by(request)),
+            width,
+        ),
+        Color::DarkGray,
+    );
+    let mut section = |title: &str, text: Vec<Line<'static>>| {
+        rows.push(Line::from(""));
+        rows.push(Line::from(Span::styled(
+            visible(title),
+            Style::default().fg(Color::Cyan),
+        )));
+        rows.extend(text);
+    };
+    if app.approvals.json {
+        let json = serde_json::to_string_pretty(&request.tool_input).unwrap_or_default();
+        section("Tool input (JSON)", plain(wrap(&json, width), Color::White));
+    } else {
+        let (subject, said) = subject(request);
+        section("Call", plain(wrap(&subject, width), Color::White));
+        let reasons = reasons(request, width);
+        if !reasons.is_empty() {
+            section("Why it asks", reasons);
+        }
+        for (key, value) in parameters(request, &said) {
+            section(&key, plain(wrap(&value, width), Color::White));
+        }
+        let about = [
+            format!("Directory {}", directory(app, request)),
+            format!("Scope {}", scope(request)),
+            request.tool_description.clone(),
+        ];
+        section(
+            "About",
+            plain(wrap(&about.join("\n"), width), Color::DarkGray),
+        );
+    }
+
+    f.render_widget(Clear, area);
+    let block = frame(app, &format!("{} · details", visible(&request.tool_name)));
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    // The keys keep the last row.
+    let text = Rect {
+        height: inner.height.saturating_sub(2),
+        ..inner
+    };
+    let max = rows.len().saturating_sub(text.height as usize);
+    app.approvals.max_scroll.set(max);
+    app.approvals.shown.set(Shown::All);
+    let from = app.approvals.scroll.min(max);
+    let shown: Vec<_> = rows
+        .into_iter()
+        .skip(from)
+        .take(text.height as usize)
+        .collect();
+    f.render_widget(Paragraph::new(shown), text);
+    let last = Rect {
+        y: inner.bottom().saturating_sub(1),
+        height: 1.min(inner.height),
+        ..inner
+    };
+    f.render_widget(Paragraph::new(actions(app, request, false, width)), last);
+}
+
+/// The terminal cannot show the request: it can only be denied.
+pub(super) fn render_too_small(f: &mut Frame, app: &App) {
+    app.approvals.shown.set(Shown::Nothing);
+    f.render_widget(
+        Paragraph::new("Terminal too small for a permission request. Enlarge it, or Esc denies.")
+            .wrap(ratatui::widgets::Wrap { trim: true }),
+        f.area(),
+    );
+}
+
+#[cfg(test)]
+mod tests;

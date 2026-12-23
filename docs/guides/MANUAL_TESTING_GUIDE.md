@@ -437,7 +437,10 @@ If I mix my favorite color with yellow, what do I get?
 | `Ctrl+C` | Quit | Press once: "Press Ctrl+C again to quit"; press again within 2s: clean exit |
 | `Ctrl+N` | New session | Creates new empty session |
 | `Ctrl+L` | List sessions | Shows session list overlay |
-| `Ctrl+H` | Help | Shows help screen |
+| `Ctrl+H`, `F1` | Help | Shows help screen; again returns to the previous one |
+| `Ctrl+K` | Clear session | Press once: asks; press again within 2s: deletes the session's messages |
+| `Alt+T` | Thinking | Expands or collapses the last reply's thinking |
+| `Ctrl+End` | Newest output | Chat follows the output again |
 | `Ctrl+Enter` | Send message | Sends current input |
 | `Escape` | Clear input | Clears input box |
 | `Page Up` | Scroll up | Chat scrolls up |

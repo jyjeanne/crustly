@@ -309,7 +309,9 @@ impl Workflow {
         control: &Control,
     ) -> Result<Proposed> {
         let root = self.agent.working_directory().to_path_buf();
-        let mut template = self.agent.child_template(RunAuthority::Chat);
+        let mut template = self
+            .agent
+            .child_template(origin.session, RunAuthority::Chat);
         let mut profile = self.profile(&template, ARCHITECT_PROFILE)?;
         for tool in keep_reading_tools(&template, &mut profile) {
             control.say(format!(
@@ -549,7 +551,7 @@ impl Workflow {
         authority: RunAuthority,
         control: &Control,
     ) -> Result<(Role, ChildTemplate)> {
-        let mut template = self.agent.child_template(authority);
+        let mut template = self.agent.child_template(plan.session_id, authority);
         // Crustly runs the check itself, after the last step.
         template.verification = false;
         let mut profile = self.profile(&template, EDITOR_PROFILE)?;

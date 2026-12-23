@@ -18,6 +18,16 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **`deny_paths` also matches other spellings of a denied path**, so it can refuse calls it used to miss.
 - An older Crustly cannot read a plan with the new status `Failed`.
 
+#### A More Reliable Terminal Interface
+
+- **Permission requests can no longer be missed or given by accident.** They queue up, stay visible over any screen, and answering one leaves the screen as it was. Letters answer only after half a second without typing; `Esc` denies at once. A command too long for the card is shown in full before it can be approved, and hidden characters are written out.
+- **The chat stays where you scrolled** while a reply comes in; `Ctrl+End` returns to the newest output. What the model wrote between its tool calls stays on screen after the reply.
+- **`Enter` during a reply keeps your text** instead of losing it.
+- **Changed keys:** `Ctrl+K` deletes the session's messages on the second press, in the chat only. `Alt+T` or `/thinking` replaces `t`, so a message can start with that letter. `F1` also opens help.
+- Lists and plans scroll to their last row, whatever wraps. In the download dialog, `Enter` pulls the highlighted model, and `Esc` asks before stopping a download.
+- A stopped Ollama is reported with its address, not as an empty list. The end of a download or a model switch no longer changes the screen.
+- `Esc` stops the reply of the session on screen when several are running.
+
 #### Architect / Editor
 
 - **`/architect <request>`** has an architect design a change with read-only tools. You review the proposal (steps, files, open questions, risks, cost), then approve it, reject it or ask for changes. An editor applies it, and Crustly runs the project's check itself and reports what changed.

@@ -3,9 +3,11 @@
 //! Main rendering logic for the terminal interface.
 
 use super::app::{App, DisplayMessage};
+use super::approvals;
 use super::components::ferris;
 use super::events::AppMode;
 use super::markdown::{parse_markdown, parse_plain_text};
+use super::transcript::{ChatView, LiveReply, Rendered, TranscriptBlock};
 use crate::config::PlanExecMode;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -14,27 +16,46 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph, Wrap},
     Frame,
 };
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 use uuid::Uuid;
 
 /// Render the entire UI
 pub fn render(f: &mut Frame, app: &App) {
-    let input_height = if app.mode == AppMode::Chat {
-        input_box_height(app)
-    } else {
-        5
+    let size = f.area();
+    let asking = !app.approvals.is_empty();
+    if asking && (size.width < approvals::MIN_WIDTH || size.height < approvals::MIN_HEIGHT) {
+        approvals::render_too_small(f, app);
+        return;
+    }
+
+    let dock_height = match app.mode {
+        _ if asking => approvals::card_height(app, size.width, size.height),
+        AppMode::Chat => input_box_height(app),
+        AppMode::Plan => plan_help_height(size.width),
+        _ => 0,
     };
+    // On a small terminal the transcript needs the header's rows more.
+    let header_height = if size.height < 16 { 0 } else { 4 };
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(4),            // Header (now has 2 lines)
-            Constraint::Min(10),              // Main content
-            Constraint::Length(input_height), // Input
-            Constraint::Length(1),            // Status bar
+            Constraint::Length(header_height), // Header (2 lines)
+            Constraint::Min(3),                // Main content
+            Constraint::Length(dock_height),   // Input, or what asks for one
+            Constraint::Length(1),             // Status bar
         ])
-        .split(f.area());
+        .split(size);
+
+    render_status_bar(f, app, chunks[3]);
+    if app.approvals.shows_details() {
+        let area = Rect {
+            height: size.height - 1,
+            ..size
+        };
+        approvals::render_details(f, app, area);
+        return;
+    }
 
     // Render components based on mode
     render_header(f, app, chunks[0]);
@@ -42,12 +63,15 @@ pub fn render(f: &mut Frame, app: &App) {
     match app.mode {
         AppMode::Chat => {
             render_chat(f, app, chunks[1]);
-            render_input(f, app, chunks[2]);
+            if !asking {
+                render_input(f, app, chunks[2]);
+            }
         }
         AppMode::Plan => {
             render_plan(f, app, chunks[1]);
-            // Clear the input area (render help text instead)
-            render_plan_help(f, chunks[2]);
+            if !asking {
+                render_plan_help(f, chunks[2]);
+            }
         }
         AppMode::Sessions => {
             render_sessions(f, app, chunks[1]);
@@ -57,9 +81,6 @@ pub fn render(f: &mut Frame, app: &App) {
         }
         AppMode::Settings => {
             render_settings(f, app, chunks[1]);
-        }
-        AppMode::ToolApproval => {
-            render_approval(f, app, chunks[1]);
         }
         AppMode::FilePicker => {
             render_file_picker(f, app, chunks[1]);
@@ -90,7 +111,9 @@ pub fn render(f: &mut Frame, app: &App) {
         }
     }
 
-    render_status_bar(f, app, chunks[3]);
+    if asking {
+        approvals::render_card(f, app, chunks[2]);
+    }
 }
 
 /// Rows the chat input box takes: its text, from 3 lines up to 10, plus
@@ -115,46 +138,12 @@ fn tail_chars(text: &str, max_chars: usize) -> String {
     format!("...{}", &text[start..])
 }
 
-/// Each message's rendered lines, keyed by message id and checked against
-/// what they were rendered from. Parsing markdown and highlighting code for
-/// the whole transcript on every frame - ten a second while anything
-/// animates - made long sessions sluggish; now a message is rendered once,
-/// and again only if it changes (its thinking block toggled, say).
-#[derive(Default)]
-pub struct MessageLineCache {
-    entries: RefCell<HashMap<Uuid, (u64, Vec<Line<'static>>)>>,
-}
-
-impl MessageLineCache {
-    /// `msg`'s lines, from the cache when it holds them for `msg` as it is.
-    fn lines_for(&self, msg: &DisplayMessage, model_name: &str) -> Vec<Line<'static>> {
-        let key = render_key(msg, model_name);
-        let mut entries = self.entries.borrow_mut();
-        if let Some((cached_key, lines)) = entries.get(&msg.id) {
-            if *cached_key == key {
-                return lines.clone();
-            }
-        }
-        let lines = render_message_lines(msg, model_name);
-        entries.insert(msg.id, (key, lines.clone()));
-        lines
-    }
-
-    /// Drop the entries of messages no longer shown, after a session switch.
-    fn retain(&self, messages: &[DisplayMessage]) {
-        let mut entries = self.entries.borrow_mut();
-        if entries.len() > messages.len() {
-            let shown: HashSet<Uuid> = messages.iter().map(|m| m.id).collect();
-            entries.retain(|id, _| shown.contains(id));
-        }
-    }
-}
-
 /// A fingerprint of everything a message's rendering depends on.
 fn render_key(msg: &DisplayMessage, model_name: &str) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     msg.role.hash(&mut hasher);
     msg.content.hash(&mut hasher);
+    msg.earlier.hash(&mut hasher);
     msg.thinking_text.hash(&mut hasher);
     msg.thinking_expanded.hash(&mut hasher);
     msg.timestamp.hash(&mut hasher);
@@ -414,7 +403,7 @@ fn render_thinking_block(msg: &super::app::DisplayMessage) -> Vec<Line<'static>>
                     .fg(Color::Magenta)
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled("(press t to expand)", Style::default().fg(Color::DarkGray)),
+            Span::styled("(Alt+T to expand)", Style::default().fg(Color::DarkGray)),
         ])];
     }
 
@@ -425,10 +414,7 @@ fn render_thinking_block(msg: &super::app::DisplayMessage) -> Vec<Line<'static>>
                 .fg(Color::Magenta)
                 .add_modifier(Modifier::BOLD),
         ),
-        Span::styled(
-            "(press t to collapse)",
-            Style::default().fg(Color::DarkGray),
-        ),
+        Span::styled("(Alt+T to collapse)", Style::default().fg(Color::DarkGray)),
     ])];
     for thinking_line in thinking.lines() {
         lines.push(Line::from(vec![
@@ -440,8 +426,12 @@ fn render_thinking_block(msg: &super::app::DisplayMessage) -> Vec<Line<'static>>
 }
 
 /// Render one full message: role/timestamp header, thinking block, body, perf
-/// footer, and the trailing separator.
-fn render_message_lines(msg: &super::app::DisplayMessage, model_name: &str) -> Vec<Line<'static>> {
+/// footer, and the trailing separator. Also returns how many lines are above
+/// the body.
+fn render_message_lines(
+    msg: &super::app::DisplayMessage,
+    model_name: &str,
+) -> (Vec<Line<'static>>, usize) {
     // Timestamps are stored in UTC; show them in the user's local timezone so
     // the clock in the transcript matches the wall clock on their machine.
     let timestamp = msg
@@ -476,6 +466,11 @@ fn render_message_lines(msg: &super::app::DisplayMessage, model_name: &str) -> V
     ])];
 
     lines.extend(render_thinking_block(msg));
+    let head = lines.len();
+    for block in &msg.earlier {
+        lines.extend(render_block(block));
+        lines.push(Line::from(""));
+    }
 
     // Assistant replies are markdown and are rendered as such. The user's own
     // message is not - it is literal text, and parsing it as CommonMark eats
@@ -495,15 +490,17 @@ fn render_message_lines(msg: &super::app::DisplayMessage, model_name: &str) -> V
     )));
     lines.push(Line::from(""));
 
-    lines
+    (lines, head)
+}
+
+fn render_block(block: &TranscriptBlock) -> Vec<Line<'static>> {
+    match block {
+        TranscriptBlock::Text(text) => parse_markdown(text),
+    }
 }
 
 /// The in-progress assistant reply, streamed token-by-token.
-fn render_streaming_response(app: &App, model_name: &str) -> Vec<Line<'static>> {
-    let Some(ref response) = app.streaming_response else {
-        return Vec::new();
-    };
-
+fn render_live_reply(reply: &LiveReply, model_name: &str) -> Vec<Line<'static>> {
     let mut lines = vec![Line::from(vec![
         Span::styled(
             format!("🤖 {} ", model_name),
@@ -513,7 +510,12 @@ fn render_streaming_response(app: &App, model_name: &str) -> Vec<Line<'static>> 
         ),
         Span::styled("[streaming]", Style::default().fg(Color::DarkGray)),
     ])];
-    lines.extend(parse_markdown(response));
+    for (i, block) in reply.blocks.iter().enumerate() {
+        if i > 0 {
+            lines.push(Line::from(""));
+        }
+        lines.extend(render_block(block));
+    }
     lines
 }
 
@@ -530,9 +532,12 @@ fn format_elapsed(elapsed: std::time::Duration) -> String {
 /// Ferris at work, with a spinner and how long the request has run, shown
 /// while waiting for the first streamed token.
 fn render_processing_indicator(app: &App, model_name: &str) -> Vec<Line<'static>> {
-    if !app.is_processing || app.streaming_response.is_some() {
+    if !app.is_processing || app.live_reply.as_ref().is_some_and(|r| !r.is_blank()) {
         return Vec::new();
     }
+    let asks = app.approvals.front().is_some_and(|request| {
+        app.current_session.as_ref().map(|s| s.id) == Some(request.requester.session_id)
+    });
 
     let spinner_frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
     let frame = spinner_frames[app.animation_frame % spinner_frames.len()];
@@ -555,11 +560,19 @@ fn render_processing_indicator(app: &App, model_name: &str) -> Vec<Line<'static>
                 .add_modifier(Modifier::BOLD),
         ),
         Span::styled(
-            format!("{} is thinking...", model_name),
+            if asks {
+                "Waiting for your permission".to_string()
+            } else {
+                format!("{model_name} is thinking...")
+            },
             Style::default().fg(Color::Yellow),
         ),
         Span::styled(
-            format!("{elapsed} · Esc to cancel"),
+            if asks {
+                elapsed
+            } else {
+                format!("{elapsed} · Esc to cancel")
+            },
             Style::default().fg(Color::DarkGray),
         ),
     ]));
@@ -568,13 +581,19 @@ fn render_processing_indicator(app: &App, model_name: &str) -> Vec<Line<'static>
 
 /// The chat panel's border, with a reminder of how to get back to the
 /// newest output while scrolled up.
-fn chat_block(scrolled_up: bool) -> Block<'static> {
+fn chat_block(scrolled_up: bool, unseen: bool) -> Block<'static> {
     let title = if scrolled_up {
-        " 💬 Chat · scrolled up, Page Down for newer "
+        " 💬 Chat · scrolled up, Ctrl+End for the newest "
     } else {
         " 💬 Chat "
     };
+    let below = if scrolled_up && unseen {
+        " ↓ new output "
+    } else {
+        ""
+    };
     Block::default()
+        .title_bottom(Span::styled(below, Style::default().fg(Color::Yellow)))
         .borders(Borders::ALL)
         .title(Span::styled(
             title,
@@ -585,36 +604,11 @@ fn chat_block(scrolled_up: bool) -> Block<'static> {
         .border_style(Style::default().fg(Color::Cyan))
 }
 
-/// Drop whole lines from the front of `lines` until scrolling `top` rows
-/// down fits `Paragraph::scroll`'s `u16`, and return the rows still to
-/// scroll. Only a transcript taller than 65,535 wrapped rows needs it;
-/// before, such a session could not scroll to its newest output at all.
-fn fit_scroll(lines: Vec<Line<'static>>, mut top: usize, width: u16) -> (Vec<Line<'static>>, u16) {
-    let max = u16::MAX as usize;
-    let mut skip = 0;
-    for line in &lines {
-        if top <= max {
-            break;
-        }
-        let rows = Paragraph::new(line.clone())
-            .wrap(Wrap { trim: false })
-            .line_count(width);
-        if rows > top {
-            break;
-        }
-        top -= rows;
-        skip += 1;
-    }
-    (lines.into_iter().skip(skip).collect(), top.min(max) as u16)
-}
-
 /// Render the chat messages
 fn render_chat(f: &mut Frame, app: &App, area: Rect) {
-    if app.messages.is_empty()
-        && !app.is_processing
-        && app.streaming_response.is_none()
-        && render_pending_plan_banner(app).is_empty()
-    {
+    let live = app.live_reply.as_ref().filter(|reply| !reply.is_blank());
+    let banner = render_pending_plan_banner(app);
+    if app.messages.is_empty() && !app.is_processing && live.is_none() && banner.is_empty() {
         render_welcome(f, app, area);
         return;
     }
@@ -627,40 +621,40 @@ fn render_chat(f: &mut Frame, app: &App, area: Rect) {
         .unwrap_or("AI");
 
     app.message_lines.retain(&app.messages);
-    let transcript = || {
-        let mut lines = render_pending_plan_banner(app);
-        for msg in &app.messages {
-            lines.extend(app.message_lines.lines_for(msg, model_name));
-        }
-        lines.extend(render_streaming_response(app, model_name));
-        lines.extend(render_processing_indicator(app, model_name));
-        lines
-    };
 
-    // `app.scroll_offset` counts rows up from the bottom (0 follows the
-    // newest output); `Paragraph::scroll` counts down from the top. Count
-    // rows after wrapping: counting lines, as this used to, left the end of
-    // any reply with long paragraphs below the bottom edge.
+    // Rows are counted after wrapping, and only the lines on screen are
+    // given to the paragraph: a long session costs no more than a short one.
     let width = area.width.saturating_sub(2);
-    let visible_height = area.height.saturating_sub(2) as usize;
-    let chat = Paragraph::new(transcript()).wrap(Wrap { trim: false });
-    let total_rows = chat.line_count(width);
-    let max_scroll = total_rows.saturating_sub(visible_height);
-    app.chat_max_scroll.set(max_scroll);
-    let scroll_offset = app.scroll_offset.min(max_scroll);
-    let top = max_scroll - scroll_offset;
+    let height = area.height.saturating_sub(2) as usize;
+    let mut entries: Vec<(Uuid, Arc<Rendered>)> = Vec::new();
+    if !banner.is_empty() {
+        entries.push((Uuid::nil(), Rendered::new(banner, 0, width)));
+    }
+    for msg in &app.messages {
+        let rendered = app
+            .message_lines
+            .get(msg.id, render_key(msg, model_name), width, || {
+                render_message_lines(msg, model_name)
+            });
+        entries.push((msg.id, rendered));
+    }
+    if let Some(reply) = live {
+        let lines = render_live_reply(reply, model_name);
+        entries.push((reply.id, Rendered::new(lines, 1, width)));
+    }
+    let indicator = render_processing_indicator(app, model_name);
+    if !indicator.is_empty() {
+        entries.push((Uuid::max(), Rendered::new(indicator, 0, width)));
+    }
 
-    let chat = match u16::try_from(top) {
-        Ok(top) => chat.scroll((top, 0)),
-        Err(_) => {
-            let (lines, top) = fit_scroll(transcript(), top, width);
-            Paragraph::new(lines)
-                .wrap(Wrap { trim: false })
-                .scroll((top, 0))
-        }
-    };
-
-    f.render_widget(chat.block(chat_block(scroll_offset > 0)), area);
+    let view = ChatView::new(entries, height, app.scroll);
+    let (lines, skip) = view.visible();
+    let chat = Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .scroll((skip, 0))
+        .block(chat_block(!view.following, app.unseen_output));
+    f.render_widget(chat, area);
+    app.chat_view.replace(view);
 }
 
 /// The empty chat: Ferris strolling above a welcome and the shortcuts worth
@@ -723,7 +717,7 @@ fn render_welcome(f: &mut Frame, app: &App, area: Rect) {
     centered.extend(lines);
 
     let welcome = Paragraph::new(centered)
-        .block(chat_block(false))
+        .block(chat_block(false, false))
         .alignment(Alignment::Center);
     f.render_widget(welcome, area);
 }
@@ -778,9 +772,65 @@ fn render_input(f: &mut Frame, app: &App, area: Rect) {
     f.render_widget(&textarea, area);
 }
 
+/// What a list screen shows: the lines above the items, the items, the lines
+/// below.
+struct List<'a> {
+    head: Vec<Line<'a>>,
+    items: Vec<Vec<Line<'a>>>,
+    selected: usize,
+    foot: Vec<Line<'a>>,
+}
+
+/// Draw `list` in `block`. The items scroll so that the selected one is on
+/// screen, whatever wraps; the lines above and below them stay, and give way
+/// only when fewer than three rows would be left for the items.
+fn render_list(f: &mut Frame, area: Rect, block: Block<'_>, list: List<'_>) {
+    let mut inner = block.inner(area);
+    let rows = |lines: &[Line<'_>]| {
+        Paragraph::new(lines.to_vec())
+            .wrap(Wrap { trim: false })
+            .line_count(inner.width.max(1))
+    };
+    let heights: Vec<usize> = list.items.iter().map(|item| rows(item)).collect();
+    let total: usize = heights.iter().sum();
+    let height = inner.height as usize;
+    let head_rows = rows(&list.head).min(height.saturating_sub(total.min(3)));
+    let foot_rows = rows(&list.foot).min(height.saturating_sub(head_rows + total.min(3)));
+    let room = height - head_rows - foot_rows;
+
+    let start: usize = heights.iter().take(list.selected).sum();
+    let end = start + heights.get(list.selected).copied().unwrap_or(0);
+    let top = end.saturating_sub(room).min(start);
+    let block = if total > room {
+        block.title_bottom(format!(" {}/{} ", list.selected + 1, list.items.len()))
+    } else {
+        block
+    };
+
+    f.render_widget(block, area);
+    let items = list.items.into_iter().flatten().collect();
+    for (lines, rows, top) in [
+        (list.head, head_rows, 0),
+        (items, total.min(room), top),
+        (list.foot, foot_rows, 0),
+    ] {
+        let part = Rect {
+            height: rows as u16,
+            ..inner
+        };
+        let text = Paragraph::new(lines)
+            .wrap(Wrap { trim: false })
+            .scroll((u16::try_from(top).unwrap_or(u16::MAX), 0));
+        f.render_widget(text, part);
+        inner.y += part.height;
+        inner.height -= part.height;
+    }
+}
+
 /// Render the sessions list
 fn render_sessions(f: &mut Frame, app: &App, area: Rect) {
     let mut lines: Vec<Line> = Vec::new();
+    let mut items: Vec<Vec<Line>> = Vec::new();
 
     lines.push(Line::from(Span::styled(
         "Sessions (↑/↓ to navigate, Enter to select, Esc to cancel)",
@@ -818,22 +868,29 @@ fn render_sessions(f: &mut Frame, app: &App, area: Rect) {
             Style::default().fg(Color::White)
         };
 
-        lines.push(Line::from(Span::styled(
+        items.push(vec![Line::from(Span::styled(
             format!("{}{} - {}{}", prefix, name, created, suffix),
             style,
-        )));
+        ))]);
     }
 
-    let sessions = Paragraph::new(lines)
-        .block(Block::default().borders(Borders::ALL).title(" Sessions "))
-        .wrap(Wrap { trim: false });
-
-    f.render_widget(sessions, area);
+    render_list(
+        f,
+        area,
+        Block::default().borders(Borders::ALL).title(" Sessions "),
+        List {
+            head: lines,
+            items,
+            selected: app.selected_session_index,
+            foot: Vec::new(),
+        },
+    );
 }
 
 /// Render the `/skills` list view.
 fn render_skills(f: &mut Frame, app: &App, area: Rect) {
     let mut lines: Vec<Line> = Vec::new();
+    let mut items: Vec<Vec<Line>> = Vec::new();
 
     lines.push(Line::from(Span::styled(
         "Discoverable skills (↑/↓ to navigate, Esc to close)",
@@ -860,34 +917,39 @@ fn render_skills(f: &mut Frame, app: &App, area: Rect) {
                 Style::default().fg(Color::White)
             };
 
-            lines.push(Line::from(Span::styled(
+            let mut item = vec![Line::from(Span::styled(
                 format!("{prefix}{}", skill.name),
                 style,
-            )));
+            ))];
             if let Some(desc) = &skill.description {
-                lines.push(Line::from(Span::styled(
+                item.push(Line::from(Span::styled(
                     format!("      {desc}"),
                     Style::default().fg(Color::DarkGray),
                 )));
             }
+            items.push(item);
         }
     }
 
-    let widget = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Cyan))
-                .title(Span::styled(
-                    " /skills ",
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::BOLD),
-                )),
-        )
-        .wrap(Wrap { trim: false });
-
-    f.render_widget(widget, area);
+    render_list(
+        f,
+        area,
+        Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Cyan))
+            .title(Span::styled(
+                " /skills ",
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            )),
+        List {
+            head: lines,
+            items,
+            selected: app.skills_selected,
+            foot: Vec::new(),
+        },
+    );
 }
 
 /// The `/memories` screen: a filtered list, the selected memory's details
@@ -899,31 +961,9 @@ fn render_memory(f: &mut Frame, app: &App, area: Rect) {
     let view = &app.memory_view;
     let visible = visible_memories(view);
 
-    // The list shows a window of rows that follows the selection, one line
-    // per memory; what is left of the screen goes to the header, the
-    // details and the note.
-    let inner_height = area.height.saturating_sub(2) as usize;
     let inner_width = area.width.saturating_sub(2) as usize;
-    let mut reserved = 3;
-    if view.detail {
-        let content_lines = visible
-            .get(view.selected)
-            .map(|m| m.content.chars().count() / inner_width.max(1) + 1)
-            .unwrap_or(0);
-        reserved += 2 + content_lines + view.history.len();
-    }
-    if !view.note.is_empty() {
-        reserved += 2;
-    }
-    let room = inner_height.saturating_sub(reserved).max(1);
-    let start = if view.selected < room {
-        0
-    } else {
-        view.selected + 1 - room
-    };
-    let end = (start + room).min(visible.len());
-
     let mut lines: Vec<Line> = Vec::new();
+    let mut items: Vec<Vec<Line>> = Vec::new();
     lines.push(Line::from(Span::styled(
         "Memories (↑/↓ move · Enter details · f scope · c category · / search · a approve · r reject · d forget · Esc close)",
         Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
@@ -937,14 +977,9 @@ fn render_memory(f: &mut Frame, app: &App, area: Rect) {
     } else {
         format!("search: \"{}\"", view.query)
     };
-    let position = if visible.len() > room {
-        format!(" · {}-{} of {}", start + 1, end, visible.len())
-    } else {
-        String::new()
-    };
     lines.push(Line::from(Span::styled(
         format!(
-            "scope: {scope} · category: {category} · {search} · {}{position}",
+            "scope: {scope} · category: {category} · {search} · {}",
             view.embedding
         ),
         Style::default().fg(Color::DarkGray),
@@ -960,7 +995,7 @@ fn render_memory(f: &mut Frame, app: &App, area: Rect) {
     // Id, scope, category and status take this many columns before the text.
     const ROW_PREFIX: usize = 2 + 8 + 1 + 7 + 1 + 10 + 1 + 8 + 1;
     let text_width = inner_width.saturating_sub(ROW_PREFIX).max(10);
-    for (idx, memory) in visible.iter().enumerate().take(end).skip(start) {
+    for (idx, memory) in visible.iter().enumerate() {
         let selected = idx == view.selected;
         let prefix = if selected { "> " } else { "  " };
         let scope_name = match memory.scope {
@@ -977,7 +1012,7 @@ fn render_memory(f: &mut Frame, app: &App, area: Rect) {
         } else {
             Style::default().fg(Color::White)
         };
-        lines.push(Line::from(Span::styled(
+        items.push(vec![Line::from(Span::styled(
             format!(
                 "{prefix}{} {:<7} {:<10} {:<8} {}",
                 &memory.id.simple().to_string()[..8],
@@ -987,13 +1022,14 @@ fn render_memory(f: &mut Frame, app: &App, area: Rect) {
                 one_line(&memory.content, text_width)
             ),
             style,
-        )));
+        ))]);
     }
 
+    let mut foot: Vec<Line> = Vec::new();
     if view.detail {
         if let Some(memory) = visible.get(view.selected) {
-            lines.push(Line::from(""));
-            lines.push(Line::from(Span::styled(
+            foot.push(Line::from(""));
+            foot.push(Line::from(Span::styled(
                 format!(
                     "Id {} · importance {}/5 · source {:?} · created {} · updated {} · recalled {} times",
                     memory.id,
@@ -1005,9 +1041,9 @@ fn render_memory(f: &mut Frame, app: &App, area: Rect) {
                 ),
                 Style::default().fg(Color::DarkGray),
             )));
-            lines.push(Line::from(memory.content.clone()));
+            foot.push(Line::from(memory.content.clone()));
             for (event, actor, at) in &view.history {
-                lines.push(Line::from(Span::styled(
+                foot.push(Line::from(Span::styled(
                     format!("  {at}  {event} by {actor}"),
                     Style::default().fg(Color::DarkGray),
                 )));
@@ -1021,27 +1057,32 @@ fn render_memory(f: &mut Frame, app: &App, area: Rect) {
         } else {
             Color::Green
         };
-        lines.push(Line::from(""));
-        lines.push(Line::from(Span::styled(
+        foot.push(Line::from(""));
+        foot.push(Line::from(Span::styled(
             view.note.clone(),
             Style::default().fg(colour),
         )));
     }
 
-    let widget = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Cyan))
-                .title(Span::styled(
-                    " /memories ",
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::BOLD),
-                )),
-        )
-        .wrap(Wrap { trim: false });
-    f.render_widget(widget, area);
+    render_list(
+        f,
+        area,
+        Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Cyan))
+            .title(Span::styled(
+                " /memories ",
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            )),
+        List {
+            head: lines,
+            items,
+            selected: view.selected,
+            foot,
+        },
+    );
 }
 
 /// `text` on one line of at most `width` characters, cut with "…".
@@ -1059,6 +1100,7 @@ fn one_line(text: &str, width: usize) -> String {
 /// Render the `/mcp` list view.
 fn render_mcp(f: &mut Frame, app: &App, area: Rect) {
     let mut lines: Vec<Line> = Vec::new();
+    let mut items: Vec<Vec<Line>> = Vec::new();
 
     lines.push(Line::from(Span::styled(
         "Configured MCP servers (↑/↓ to navigate, Esc to close)",
@@ -1090,34 +1132,39 @@ fn render_mcp(f: &mut Frame, app: &App, area: Rect) {
                 "not connected".to_string()
             };
 
-            lines.push(Line::from(Span::styled(
+            let mut item = vec![Line::from(Span::styled(
                 format!("{prefix}{} — {} ({status})", server.name, server.command),
                 style,
-            )));
+            ))];
             if let Some(err) = &server.error {
-                lines.push(Line::from(Span::styled(
+                item.push(Line::from(Span::styled(
                     format!("      {err}"),
                     Style::default().fg(Color::Red),
                 )));
             }
+            items.push(item);
         }
     }
 
-    let widget = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Cyan))
-                .title(Span::styled(
-                    " /mcp ",
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::BOLD),
-                )),
-        )
-        .wrap(Wrap { trim: false });
-
-    f.render_widget(widget, area);
+    render_list(
+        f,
+        area,
+        Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Cyan))
+            .title(Span::styled(
+                " /mcp ",
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            )),
+        List {
+            head: lines,
+            items,
+            selected: app.mcp_selected,
+            foot: Vec::new(),
+        },
+    );
 }
 
 /// A single "key → description" row, the recurring building block of the help screen.
@@ -1171,10 +1218,10 @@ fn help_global_commands() -> Vec<Line<'static>> {
             "List all sessions (switch sessions)",
             Color::Yellow,
         ),
-        help_row("  Ctrl+H       ", "Show this help screen", Color::Yellow),
+        help_row("  Ctrl+H, F1   ", "Show or leave this help", Color::Yellow),
         help_row(
             "  Ctrl+K       ",
-            "Clear current session messages",
+            "Delete the session's messages; press twice",
             Color::Yellow,
         ),
         help_row(
@@ -1280,14 +1327,15 @@ fn help_chat_mode(app: &App) -> Vec<Line<'static>> {
             "Scroll chat history down, back to the newest output",
             Color::Green,
         ),
+        help_row("  Ctrl+End     ", "Back to the newest output", Color::Green),
         help_row(
             "  @            ",
             "Attach a file to the message",
             Color::Green,
         ),
         help_row(
-            "  t            ",
-            "Expand or collapse the last reply's thinking (empty input)",
+            "  Alt+T        ",
+            "Expand or collapse the last reply's thinking (or /thinking)",
             Color::Green,
         ),
     ]);
@@ -1454,9 +1502,14 @@ fn render_help(f: &mut Frame, app: &App, area: Rect) {
     f.render_widget(help, area);
 }
 
-/// Render help text in the input area during Plan Mode
-fn render_plan_help(f: &mut Frame, area: Rect) {
-    let help_text = vec![Line::from(vec![
+/// Rows the keys of Plan Mode take, with their border.
+fn plan_help_height(width: u16) -> u16 {
+    let text = Paragraph::new(plan_help_text()).wrap(Wrap { trim: true });
+    text.line_count(width.saturating_sub(2).max(1)) as u16 + 2
+}
+
+fn plan_help_text() -> Vec<Line<'static>> {
+    vec![Line::from(vec![
         Span::styled(
             "[Ctrl+A] ",
             Style::default()
@@ -1490,9 +1543,13 @@ fn render_plan_help(f: &mut Frame, area: Rect) {
                 .add_modifier(Modifier::BOLD),
         ),
         Span::styled("Scroll", Style::default().fg(Color::White)),
-    ])];
+    ])]
+}
 
-    let paragraph = Paragraph::new(help_text)
+/// Render help text in the input area during Plan Mode
+fn render_plan_help(f: &mut Frame, area: Rect) {
+    let paragraph = Paragraph::new(plan_help_text())
+        .wrap(Wrap { trim: true })
         .block(
             Block::default()
                 .borders(Borders::ALL)
@@ -1690,7 +1747,11 @@ fn render_plan_empty_state() -> Vec<Line<'static>> {
 
 fn render_plan(f: &mut Frame, app: &App, area: Rect) {
     if let Some(plan) = &app.current_plan {
-        let lines = render_plan_document(plan, &app.auto_mode(), area.width as usize);
+        let lines = render_plan_document(
+            plan,
+            &app.auto_mode(),
+            area.width.saturating_sub(2) as usize,
+        );
 
         let paragraph = Paragraph::new(lines)
             .block(
@@ -1699,8 +1760,12 @@ fn render_plan(f: &mut Frame, app: &App, area: Rect) {
                     .title(" 📋 PLAN MODE ")
                     .border_style(Style::default().fg(Color::Cyan)),
             )
-            .wrap(Wrap { trim: false })
-            .scroll((app.plan_scroll_offset as u16, 0));
+            .wrap(Wrap { trim: false });
+        let rows = paragraph.line_count(area.width.saturating_sub(2).max(1));
+        let max = rows.saturating_sub(area.height as usize);
+        app.plan_max_scroll.set(max);
+        let top = app.plan_scroll_offset.min(max);
+        let paragraph = paragraph.scroll((u16::try_from(top).unwrap_or(u16::MAX), 0));
 
         f.render_widget(paragraph, area);
     } else {
@@ -1737,317 +1802,29 @@ fn render_settings(f: &mut Frame, _app: &App, area: Rect) {
     f.render_widget(settings, area);
 }
 
-/// Render the tool approval dialog
-/// Centers the approval dialog within `area`, sized to fit the extra JSON
-/// detail lines when `show_details` is on.
-fn approval_dialog_area(area: Rect, show_details: bool) -> Rect {
-    let dialog_chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Min(0),
-            Constraint::Length(if show_details { 30 } else { 20 }),
-            Constraint::Min(0),
-        ])
-        .split(area);
-
-    let center_chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Min(0),
-            Constraint::Length(80),
-            Constraint::Min(0),
-        ])
-        .split(dialog_chunks[1]);
-
-    center_chunks[1]
-}
-
-/// Header lines: time-remaining countdown, tool name, and description.
-fn render_approval_header<'a>(
-    request: &'a super::events::ToolApprovalRequest,
-    model_name: &'a str,
-) -> Vec<Line<'a>> {
-    let seconds_remaining = request.time_remaining().as_secs();
-    let time_color = if seconds_remaining < 60 {
-        Color::Red
-    } else if seconds_remaining < 180 {
-        Color::Yellow
-    } else {
-        Color::Green
-    };
-
-    vec![
-        Line::from(""),
-        Line::from(vec![
-            Span::styled("🔒 ", Style::default().fg(Color::Yellow)),
-            Span::styled(
-                "Permission Request",
-                Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled("  │  ", Style::default().fg(Color::DarkGray)),
-            Span::styled("⏱️  ", Style::default().fg(time_color)),
-            Span::styled(
-                format!(
-                    "{}m {}s remaining",
-                    seconds_remaining / 60,
-                    seconds_remaining % 60
-                ),
-                Style::default().fg(time_color),
-            ),
-        ]),
-        Line::from(""),
+/// Render the file picker
+fn render_file_picker(f: &mut Frame, app: &App, area: Rect) {
+    let lines = vec![
         Line::from(vec![
             Span::styled(
-                format!("{} wants to use the tool: ", model_name),
-                Style::default().fg(Color::White),
-            ),
-            Span::styled(
-                &request.tool_name,
+                "📁 File Picker",
                 Style::default()
                     .fg(Color::Cyan)
                     .add_modifier(Modifier::BOLD),
             ),
+            Span::styled("  │  ", Style::default().fg(Color::DarkGray)),
+            Span::styled(
+                app.file_picker_current_dir.to_string_lossy().to_string(),
+                Style::default().fg(Color::Yellow),
+            ),
         ]),
-        Line::from(""),
-        Line::from(vec![
-            Span::styled("Description: ", Style::default().fg(Color::DarkGray)),
-            Span::styled(&request.tool_description, Style::default().fg(Color::White)),
-        ]),
-        Line::from(""),
-    ]
-}
-
-/// The "⚠️ Capabilities:" bullet list, empty when the tool declares none.
-fn render_approval_capabilities(request: &super::events::ToolApprovalRequest) -> Vec<Line<'_>> {
-    if request.capabilities.is_empty() {
-        return Vec::new();
-    }
-
-    let mut lines = vec![Line::from(vec![Span::styled(
-        "⚠️  Capabilities: ",
-        Style::default().fg(Color::Yellow),
-    )])];
-    for cap in &request.capabilities {
-        lines.push(Line::from(vec![
-            Span::styled("   • ", Style::default().fg(Color::DarkGray)),
-            Span::styled(cap, Style::default().fg(Color::Red)),
-        ]));
-    }
-    lines.push(Line::from(""));
-    lines
-}
-
-/// What the tool says the call will do (for example, the memories a forget
-/// call removes), shown above the raw input. Empty when the tool gave none.
-fn render_approval_preview(request: &super::events::ToolApprovalRequest) -> Vec<Line<'_>> {
-    let Some(preview) = &request.preview else {
-        return Vec::new();
-    };
-    let mut lines = vec![Line::from(vec![Span::styled(
-        "What will happen:",
-        Style::default().fg(Color::DarkGray),
-    )])];
-    for line in preview.lines() {
-        lines.push(Line::from(vec![Span::styled(
-            line.to_string(),
-            Style::default().fg(Color::Yellow),
-        )]));
-    }
-    lines.push(Line::from(""));
-    lines
-}
-
-/// Full pretty-printed JSON of the tool input, used when the user has
-/// toggled "View Details".
-fn render_approval_input_detailed(request: &super::events::ToolApprovalRequest) -> Vec<Line<'_>> {
-    let mut lines = vec![
-        Line::from(vec![Span::styled(
-            "Tool Input (JSON):",
-            Style::default().fg(Color::DarkGray),
-        )]),
         Line::from(""),
     ];
-    let json_str =
-        serde_json::to_string_pretty(&request.tool_input).unwrap_or_else(|_| "{}".to_string());
-    for line in json_str.lines() {
-        lines.push(Line::from(vec![Span::styled(
-            line.to_string(),
-            Style::default().fg(Color::Green),
-        )]));
-    }
-    lines.push(Line::from(""));
-    lines
-}
 
-/// The first three tool-input parameters (truncated), used in the compact
-/// (non-detailed) view of the approval dialog.
-fn render_approval_input_summary(request: &super::events::ToolApprovalRequest) -> Vec<Line<'_>> {
-    let Some(obj) = request.tool_input.as_object() else {
-        return Vec::new();
-    };
-    if obj.is_empty() {
-        return Vec::new();
-    }
-
-    let mut lines = vec![Line::from(vec![Span::styled(
-        "Parameters: ",
-        Style::default().fg(Color::DarkGray),
-    )])];
-    for (key, value) in obj.iter().take(3) {
-        let value_str = match value {
-            serde_json::Value::String(s) => {
-                if s.len() > 50 {
-                    format!("\"{}...\"", crate::utils::truncate_at_char_boundary(s, 47))
-                } else {
-                    format!("\"{}\"", s)
-                }
-            }
-            _ => value.to_string(),
-        };
-        lines.push(Line::from(vec![
-            Span::styled(format!("   {}: ", key), Style::default().fg(Color::Cyan)),
-            Span::styled(value_str, Style::default().fg(Color::White)),
-        ]));
-    }
-    if obj.len() > 3 {
-        lines.push(Line::from(vec![
-            Span::styled("   ... ", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                format!("({} more)", obj.len() - 3),
-                Style::default().fg(Color::DarkGray),
-            ),
-        ]));
-    }
-    lines.push(Line::from(""));
-    lines
-}
-
-/// Why an approved proposal does not cover the call, and the way out.
-fn render_approval_outside(request: &super::events::ToolApprovalRequest) -> Vec<Line<'_>> {
-    let Some(why) = &request.outside_proposal else {
-        return Vec::new();
-    };
-    let yellow = Style::default().fg(Color::Yellow);
-    vec![
-        Line::from(Span::styled(
-            format!("Outside the approval: {why}."),
-            yellow,
-        )),
-        Line::from(Span::styled(
-            "[A] allows this one call. [R] stops the editor to revise the proposal.",
-            yellow,
-        )),
-        Line::from(""),
-    ]
-}
-
-/// The bottom `[A]pprove [D]eny [V]iew Details [Esc] Cancel` action row.
-fn render_approval_actions() -> Line<'static> {
-    Line::from(vec![
-        Span::styled(
-            "[A]",
-            Style::default()
-                .fg(Color::Green)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled("pprove  ", Style::default().fg(Color::White)),
-        Span::styled(
-            "[D]",
-            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled("eny  ", Style::default().fg(Color::White)),
-        Span::styled(
-            "[V]",
-            Style::default()
-                .fg(Color::Cyan)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled("iew Details  ", Style::default().fg(Color::White)),
-        Span::styled(
-            "[Esc]",
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" Cancel", Style::default().fg(Color::White)),
-    ])
-}
-
-fn render_approval(f: &mut Frame, app: &App, area: Rect) {
-    let Some(ref request) = app.pending_approval else {
-        return;
-    };
-
-    let model_name = app
-        .current_session
-        .as_ref()
-        .and_then(|s| s.model.as_deref())
-        .unwrap_or("AI");
-    let dialog_area = approval_dialog_area(area, app.show_approval_details);
-
-    let mut lines = render_approval_header(request, model_name);
-    lines.extend(render_approval_outside(request));
-    lines.extend(render_approval_capabilities(request));
-    if app.show_approval_details {
-        lines.extend(render_approval_preview(request));
-        lines.extend(render_approval_input_detailed(request));
-    } else {
-        lines.extend(render_approval_preview(request));
-        lines.extend(render_approval_input_summary(request));
-    }
-    lines.push(Line::from(""));
-    lines.push(render_approval_actions());
-
-    let dialog = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Red))
-                .title(Span::styled(
-                    " ⚠️  PERMISSION REQUIRED ",
-                    Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-                )),
-        )
-        .alignment(Alignment::Left);
-
-    f.render_widget(dialog, dialog_area);
-}
-
-/// Render the file picker
-fn render_file_picker(f: &mut Frame, app: &App, area: Rect) {
-    let mut lines: Vec<Line> = Vec::new();
-
-    // Header
-    lines.push(Line::from(vec![
-        Span::styled(
-            "📁 File Picker",
-            Style::default()
-                .fg(Color::Cyan)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled("  │  ", Style::default().fg(Color::DarkGray)),
-        Span::styled(
-            app.file_picker_current_dir.to_string_lossy().to_string(),
-            Style::default().fg(Color::Yellow),
-        ),
-    ]));
-    lines.push(Line::from(""));
-
-    // Calculate visible range
-    let visible_items = (area.height as usize).saturating_sub(6); // Leave space for header and help
-    let start = app.file_picker_scroll_offset;
-    let end = (start + visible_items).min(app.file_picker_files.len());
-
-    // Render file list
-    for (idx, path) in app
-        .file_picker_files
-        .iter()
-        .enumerate()
-        .skip(start)
-        .take(end - start)
-    {
+    let mut items = Vec::new();
+    for (idx, entry) in app.file_picker_files.iter().enumerate() {
+        let (path, is_dir) = (&entry.path, entry.is_dir);
         let is_selected = idx == app.file_picker_selected;
-        let is_dir = path.is_dir();
 
         let icon = if path.ends_with("..") {
             "📂 .."
@@ -2072,65 +1849,57 @@ fn render_file_picker(f: &mut Frame, app: &App, area: Rect) {
 
         let prefix = if is_selected { "▶ " } else { "  " };
 
-        lines.push(Line::from(vec![
+        items.push(vec![Line::from(vec![
             Span::styled(prefix, style),
             Span::styled(format!("{} {}", icon, filename), style),
-        ]));
-    }
-
-    // Add scroll indicator if needed
-    if app.file_picker_files.len() > visible_items {
-        lines.push(Line::from(""));
-        lines.push(Line::from(vec![Span::styled(
-            format!(
-                "Showing {}-{} of {} files",
-                start + 1,
-                end,
-                app.file_picker_files.len()
-            ),
-            Style::default().fg(Color::DarkGray),
-        )]));
+        ])]);
     }
 
     // Help text
-    lines.push(Line::from(""));
-    lines.push(Line::from(vec![
-        Span::styled(
-            "[↑↓]",
-            Style::default()
-                .fg(Color::Cyan)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" Navigate  ", Style::default().fg(Color::White)),
-        Span::styled(
-            "[Enter]",
-            Style::default()
-                .fg(Color::Green)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" Select  ", Style::default().fg(Color::White)),
-        Span::styled(
-            "[Esc]",
-            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" Cancel", Style::default().fg(Color::White)),
-    ]));
+    let foot = vec![
+        Line::from(""),
+        Line::from(vec![
+            Span::styled(
+                "[↑↓]",
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(" Navigate  ", Style::default().fg(Color::White)),
+            Span::styled(
+                "[Enter]",
+                Style::default()
+                    .fg(Color::Green)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(" Select  ", Style::default().fg(Color::White)),
+            Span::styled(
+                "[Esc]",
+                Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(" Cancel", Style::default().fg(Color::White)),
+        ]),
+    ];
 
-    let widget = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Cyan))
-                .title(Span::styled(
-                    " Select a file ",
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::BOLD),
-                )),
-        )
-        .wrap(Wrap { trim: false });
-
-    f.render_widget(widget, area);
+    render_list(
+        f,
+        area,
+        Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Cyan))
+            .title(Span::styled(
+                " Select a file ",
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            )),
+        List {
+            head: lines,
+            items,
+            selected: app.file_picker_selected,
+            foot,
+        },
+    );
 }
 
 /// Render the Model Info panel (Ctrl+O): active provider/model, context
@@ -2191,7 +1960,7 @@ fn render_model_info(f: &mut Frame, app: &App, area: Rect) {
         ]));
     }
 
-    if let Some(details) = app.llama_cpp_model_details() {
+    if let Some(details) = &app.model_details {
         lines.push(Line::from(vec![
             Span::styled("GPU:      ", Style::default().fg(Color::DarkGray)),
             Span::styled(
@@ -2208,6 +1977,7 @@ fn render_model_info(f: &mut Frame, app: &App, area: Rect) {
             Span::styled(
                 details
                     .quantization_hint
+                    .clone()
                     .unwrap_or_else(|| "unknown".to_string()),
                 Style::default().fg(Color::White),
             ),
@@ -2340,9 +2110,10 @@ fn render_model_info(f: &mut Frame, app: &App, area: Rect) {
 /// Ollama model and switch the active provider to it without restarting.
 fn render_provider_switch(f: &mut Frame, app: &App, area: Rect) {
     let mut lines: Vec<Line> = Vec::new();
+    let mut items: Vec<Vec<Line>> = Vec::new();
 
     lines.push(Line::from(Span::styled(
-        "Switch to a locally-installed Ollama model (↑/↓ navigate, Enter to switch, Esc to cancel)",
+        "Switch to a locally-installed Ollama model (↑/↓ navigate, Enter to switch, r to refresh, Esc to cancel)",
         Style::default()
             .fg(Color::Cyan)
             .add_modifier(Modifier::BOLD),
@@ -2353,6 +2124,11 @@ fn render_provider_switch(f: &mut Frame, app: &App, area: Rect) {
         lines.push(Line::from(Span::styled(
             "Loading installed Ollama models…",
             Style::default().fg(Color::DarkGray),
+        )));
+    } else if let Some(error) = &app.provider_switch_error {
+        lines.push(Line::from(Span::styled(
+            error.clone(),
+            Style::default().fg(Color::Red),
         )));
     } else if app.provider_switch_models.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -2370,25 +2146,32 @@ fn render_provider_switch(f: &mut Frame, app: &App, area: Rect) {
             } else {
                 Style::default().fg(Color::White)
             };
-            lines.push(Line::from(Span::styled(format!("{prefix}{model}"), style)));
+            items.push(vec![Line::from(Span::styled(
+                format!("{prefix}{model}"),
+                style,
+            ))]);
         }
     }
 
-    let widget = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Cyan))
-                .title(Span::styled(
-                    " Switch Provider ",
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::BOLD),
-                )),
-        )
-        .wrap(Wrap { trim: false });
-
-    f.render_widget(widget, area);
+    render_list(
+        f,
+        area,
+        Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Cyan))
+            .title(Span::styled(
+                " Switch Provider ",
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            )),
+        List {
+            head: lines,
+            items,
+            selected: app.provider_switch_selected,
+            foot: Vec::new(),
+        },
+    );
 }
 
 /// Render the Model Download dialog (Ctrl+D): either the model
@@ -2409,6 +2192,7 @@ fn render_model_download(f: &mut Frame, app: &App, area: Rect) {
     }
 
     let mut lines: Vec<Line> = Vec::new();
+    let mut items: Vec<Vec<Line>> = Vec::new();
 
     lines.push(Line::from(vec![Span::styled(
         "🦙 Download an Ollama model",
@@ -2434,6 +2218,12 @@ fn render_model_download(f: &mut Frame, app: &App, area: Rect) {
             },
         ),
     ]));
+    if let Some(error) = &app.model_download_error {
+        lines.push(Line::from(Span::styled(
+            format!("  {error}"),
+            Style::default().fg(Color::Red),
+        )));
+    }
     lines.push(Line::from(""));
 
     if app.model_download_suggestions.is_empty() {
@@ -2443,7 +2233,7 @@ fn render_model_download(f: &mut Frame, app: &App, area: Rect) {
         )));
     } else {
         for (idx, name) in app.model_download_suggestions.iter().enumerate() {
-            let is_selected = idx == app.model_download_selected;
+            let is_selected = app.model_download_picked && idx == app.model_download_selected;
             let is_installed = app.model_download_installed.iter().any(|m| m == name);
             let style = if is_selected {
                 Style::default()
@@ -2455,15 +2245,15 @@ fn render_model_download(f: &mut Frame, app: &App, area: Rect) {
             };
             let prefix = if is_selected { "▶ " } else { "  " };
             let status = if is_installed { " (installed)" } else { "" };
-            lines.push(Line::from(vec![
+            items.push(vec![Line::from(vec![
                 Span::styled(prefix, style),
                 Span::styled(format!("{}{}", name, status), style),
-            ]));
+            ])]);
         }
     }
 
-    lines.push(Line::from(""));
-    lines.push(Line::from(vec![
+    let mut foot = vec![Line::from("")];
+    foot.push(Line::from(vec![
         Span::styled(
             "[↑↓]",
             Style::default()
@@ -2491,31 +2281,57 @@ fn render_model_download(f: &mut Frame, app: &App, area: Rect) {
         ),
         Span::styled(" Delete installed  ", Style::default().fg(Color::White)),
         Span::styled(
+            "[Ctrl+R]",
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(" Refresh  ", Style::default().fg(Color::White)),
+        Span::styled(
             "[Esc]",
             Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
         ),
         Span::styled(" Cancel", Style::default().fg(Color::White)),
     ]));
-    lines.push(Line::from(Span::styled(
+    foot.push(Line::from(Span::styled(
         "Note: Ollama has no online search API - type any repo:tag you know, or pick a suggestion.",
         Style::default().fg(Color::DarkGray),
     )));
 
-    let widget = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Cyan))
-                .title(Span::styled(
-                    " Download Model ",
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::BOLD),
-                )),
-        )
-        .wrap(Wrap { trim: false });
+    render_list(
+        f,
+        area,
+        Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Cyan))
+            .title(Span::styled(
+                " Download Model ",
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            )),
+        List {
+            head: lines,
+            items,
+            selected: app.model_download_selected,
+            foot,
+        },
+    );
+}
 
-    f.render_widget(widget, area);
+/// How to stop the download on screen, or the question Esc asks.
+fn stop_download_line(app: &App) -> Line<'static> {
+    if app.confirm_stop_download {
+        Line::from(Span::styled(
+            "  Stop the download?  [Y] Stop  [N/Esc] Continue",
+            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+        ))
+    } else {
+        Line::from(Span::styled(
+            "  (Esc stops the download)",
+            Style::default().fg(Color::DarkGray),
+        ))
+    }
 }
 
 /// Render the live progress view of an in-flight model pull.
@@ -2523,7 +2339,7 @@ fn render_model_download_progress(f: &mut Frame, app: &App, area: Rect) {
     let mut lines: Vec<Line> = Vec::new();
 
     lines.push(Line::from(vec![Span::styled(
-        format!("🦙 Downloading '{}'", app.model_download_input),
+        format!("🦙 Downloading '{}'", app.model_download_target),
         Style::default()
             .fg(Color::Cyan)
             .add_modifier(Modifier::BOLD),
@@ -2552,10 +2368,7 @@ fn render_model_download_progress(f: &mut Frame, app: &App, area: Rect) {
     }
 
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        "  (Esc cancels the download)",
-        Style::default().fg(Color::DarkGray),
-    )));
+    lines.push(stop_download_line(app));
 
     let widget = Paragraph::new(lines)
         .block(
@@ -2874,6 +2687,7 @@ fn render_llama_cpp_models(f: &mut Frame, app: &App, area: Rect) {
     }
 
     let mut lines: Vec<Line> = Vec::new();
+    let mut items: Vec<Vec<Line>> = Vec::new();
 
     lines.push(Line::from(vec![Span::styled(
         "⚙️ Local llama.cpp models",
@@ -2918,7 +2732,7 @@ fn render_llama_cpp_models(f: &mut Frame, app: &App, area: Rect) {
             .as_ref()
             .and_then(super::llama_cpp_download::HardwareSummary::budget_bytes);
         for (idx, model) in app.llama_cpp_models.iter().enumerate() {
-            lines.extend(llama_cpp_model_lines(
+            items.push(llama_cpp_model_lines(
                 model,
                 idx == app.llama_cpp_selected,
                 budget_bytes,
@@ -2926,8 +2740,8 @@ fn render_llama_cpp_models(f: &mut Frame, app: &App, area: Rect) {
         }
     }
 
-    lines.push(Line::from(""));
-    lines.push(Line::from(vec![
+    let mut foot = vec![Line::from("")];
+    foot.push(Line::from(vec![
         Span::styled(
             "[↑↓]",
             Style::default()
@@ -2956,26 +2770,30 @@ fn render_llama_cpp_models(f: &mut Frame, app: &App, area: Rect) {
         ),
         Span::styled(" Cancel", Style::default().fg(Color::White)),
     ]));
-    lines.push(Line::from(Span::styled(
+    foot.push(Line::from(Span::styled(
         "Note: switching loads the whole model file - this can take a while, unlike Ollama's instant swap.",
         Style::default().fg(Color::DarkGray),
     )));
 
-    let widget = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Cyan))
-                .title(Span::styled(
-                    " Local Models ",
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::BOLD),
-                )),
-        )
-        .wrap(Wrap { trim: false });
-
-    f.render_widget(widget, area);
+    render_list(
+        f,
+        area,
+        Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Cyan))
+            .title(Span::styled(
+                " Local Models ",
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            )),
+        List {
+            head: lines,
+            items,
+            selected: app.llama_cpp_selected,
+            foot,
+        },
+    );
 }
 
 /// Render the live progress view of an in-flight `.gguf` download.
@@ -3015,10 +2833,7 @@ fn render_llama_cpp_download_progress(f: &mut Frame, app: &App, area: Rect) {
     }
 
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        "  (Esc cancels the download)",
-        Style::default().fg(Color::DarkGray),
-    )));
+    lines.push(stop_download_line(app));
 
     let widget = Paragraph::new(lines)
         .block(
@@ -3164,7 +2979,6 @@ fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
         AppMode::Sessions => "SESSIONS",
         AppMode::Help => "HELP",
         AppMode::Settings => "SETTINGS",
-        AppMode::ToolApproval => "PERMISSION",
         AppMode::FilePicker => "FILE PICKER",
         AppMode::ModelDownload => "MODEL DOWNLOAD",
         AppMode::ModelInfo => "MODEL INFO",
@@ -3189,6 +3003,8 @@ fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
         format!(" [{}] {} │ ERROR: {}", mode_text, auto_mode_label, error)
     } else if let Some(notice) = notice {
         format!(" [{}] {} │ ✓ {}", mode_text, auto_mode_label, notice)
+    } else if !app.approvals.is_empty() {
+        format!(" [{mode_text}] {auto_mode_label} │ Permission needed │ Esc: Deny")
     } else if app.is_processing {
         let elapsed = app
             .processing_elapsed()
@@ -3209,7 +3025,7 @@ fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
         Color::Red
     } else if notice.is_some() {
         Color::Cyan
-    } else if app.is_processing {
+    } else if app.is_processing || !app.approvals.is_empty() {
         Color::Yellow
     } else {
         match auto_mode {
@@ -3322,6 +3138,8 @@ pub(crate) mod tests {
             id: uuid::Uuid::new_v4(),
             role: "assistant".to_string(),
             content: "hi".to_string(),
+            earlier: Vec::new(),
+            stored_id: None,
             thinking_text: None,
             thinking_expanded: false,
             timestamp: utc,
@@ -3332,7 +3150,7 @@ pub(crate) mod tests {
             tokens_per_second: None,
         };
 
-        let header = line_text(&render_message_lines(&msg, "ollama:model")[0]);
+        let header = line_text(&render_message_lines(&msg, "ollama:model").0[0]);
         assert!(
             header.contains(&expected_local),
             "header should show local time {expected_local}, got: {header}"
@@ -3369,6 +3187,8 @@ pub(crate) mod tests {
             id: uuid::Uuid::new_v4(),
             role: "assistant".to_string(),
             content: "hi".to_string(),
+            earlier: Vec::new(),
+            stored_id: None,
             thinking_text: None,
             thinking_expanded: false,
             timestamp: chrono::Utc::now(),
@@ -3508,7 +3328,7 @@ pub(crate) mod tests {
     async fn model_download_progress_shows_status_and_bar() {
         let mut app = test_app().await;
         app.mode = AppMode::ModelDownload;
-        app.model_download_input = "qwen2.5-coder:7b".to_string();
+        app.model_download_target = "qwen2.5-coder:7b".to_string();
         app.model_download_running = true;
         app.model_download_status = Some("pulling abc123".to_string());
         app.model_download_fraction = Some(0.5);
@@ -3836,6 +3656,8 @@ pub(crate) mod tests {
             id: uuid::Uuid::new_v4(),
             role: "assistant".to_string(),
             content: "hi".to_string(),
+            earlier: Vec::new(),
+            stored_id: None,
             thinking_text: None,
             thinking_expanded: false,
             timestamp: chrono::Utc::now(),
@@ -3880,6 +3702,8 @@ pub(crate) mod tests {
             id: uuid::Uuid::new_v4(),
             role: "assistant".to_string(),
             content: "hi".to_string(),
+            earlier: Vec::new(),
+            stored_id: None,
             thinking_text: None,
             thinking_expanded: false,
             timestamp: chrono::Utc::now(),
@@ -3977,6 +3801,8 @@ pub(crate) mod tests {
             id: uuid::Uuid::new_v4(),
             role: "assistant".to_string(),
             content: "answer".to_string(),
+            earlier: Vec::new(),
+            stored_id: None,
             thinking_text: Some("step one\nstep two".to_string()),
             thinking_expanded: false,
             timestamp: chrono::Utc::now(),
@@ -3988,12 +3814,12 @@ pub(crate) mod tests {
         });
 
         let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("press t to expand"));
+        assert!(screen.contains("Alt+T to expand"));
         assert!(!screen.contains("step one"));
 
         app.messages[0].thinking_expanded = true;
         let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("press t to collapse"));
+        assert!(screen.contains("Alt+T to collapse"));
         assert!(screen.contains("step one"));
         assert!(screen.contains("step two"));
     }
@@ -4008,6 +3834,8 @@ pub(crate) mod tests {
             id: uuid::Uuid::new_v4(),
             role: "assistant".to_string(),
             content: "hi".to_string(),
+            earlier: Vec::new(),
+            stored_id: None,
             thinking_text: None,
             thinking_expanded: false,
             timestamp: chrono::Utc::now(),
@@ -4040,7 +3868,11 @@ pub(crate) mod tests {
         let screen = render_to_string(&app, 100, 20);
         assert!(screen.contains("is thinking..."));
 
-        app.streaming_response = Some("partial reply".to_string());
+        let mut reply = LiveReply::default();
+        reply.push(crate::llm::agent::AgentEvent::Text(
+            "partial reply".to_string(),
+        ));
+        app.live_reply = Some(reply);
         let screen = render_to_string(&app, 100, 20);
         assert!(screen.contains("[streaming]"));
         assert!(screen.contains("partial reply"));
@@ -4053,6 +3885,8 @@ pub(crate) mod tests {
             id: uuid::Uuid::new_v4(),
             role: "assistant".to_string(),
             content: content.to_string(),
+            earlier: Vec::new(),
+            stored_id: None,
             thinking_text: None,
             thinking_expanded: false,
             timestamp: chrono::Utc::now(),
@@ -4077,7 +3911,6 @@ pub(crate) mod tests {
 
         let screen = render_to_string(&app, 40, 24);
         assert!(screen.contains("THE-END"), "{screen}");
-        assert!(app.chat_max_scroll.get() > 0);
     }
 
     #[tokio::test]
@@ -4092,12 +3925,15 @@ pub(crate) mod tests {
 
         let screen = render_to_string(&app, 60, 24);
         assert!(screen.contains("THE-END"));
-        assert!(!screen.contains("Page Down for newer"));
+        assert!(!screen.contains("Ctrl+End for the newest"));
 
-        app.scroll_offset = 30;
+        for _ in 0..3 {
+            app.scroll_page_up();
+            render_to_string(&app, 60, 24);
+        }
         let screen = render_to_string(&app, 60, 24);
         assert!(!screen.contains("THE-END"));
-        assert!(screen.contains("Page Down for newer"));
+        assert!(screen.contains("Ctrl+End for the newest"));
     }
 
     #[tokio::test]
@@ -4205,58 +4041,6 @@ pub(crate) mod tests {
         assert!(screen.contains("No active plan"));
     }
 
-    fn test_approval_request(
-        tool_input: serde_json::Value,
-        capabilities: Vec<String>,
-    ) -> crate::tui::events::ToolApprovalRequest {
-        let (response_tx, _response_rx) = tokio::sync::mpsc::unbounded_channel();
-        crate::tui::events::ToolApprovalRequest {
-            request_id: uuid::Uuid::new_v4(),
-            tool_name: "write_file".to_string(),
-            tool_description: "Writes contents to a file".to_string(),
-            preview: None,
-            outside_proposal: None,
-            tool_input,
-            capabilities,
-            response_tx,
-            requested_at: std::time::Instant::now(),
-        }
-    }
-
-    #[tokio::test]
-    async fn approval_dialog_shows_tool_name_capabilities_and_summarized_params() {
-        let mut app = test_app().await;
-        app.mode = AppMode::ToolApproval;
-        app.pending_approval = Some(test_approval_request(
-            serde_json::json!({"path": "src/main.rs", "content": "fn main() {}"}),
-            vec!["filesystem-write".to_string()],
-        ));
-
-        let screen = render_to_string(&app, 100, 30);
-        assert!(screen.contains("write_file"));
-        assert!(screen.contains("Writes contents to a file"));
-        assert!(screen.contains("filesystem-write"));
-        assert!(screen.contains("Parameters"));
-        assert!(screen.contains("path"));
-        // Compact view never shows the raw JSON block.
-        assert!(!screen.contains("Tool Input (JSON)"));
-    }
-
-    #[tokio::test]
-    async fn approval_dialog_details_view_shows_pretty_printed_json() {
-        let mut app = test_app().await;
-        app.mode = AppMode::ToolApproval;
-        app.show_approval_details = true;
-        app.pending_approval = Some(test_approval_request(
-            serde_json::json!({"path": "src/main.rs"}),
-            vec![],
-        ));
-
-        let screen = render_to_string(&app, 100, 30);
-        assert!(screen.contains("Tool Input (JSON)"));
-        assert!(screen.contains("\"path\""));
-    }
-
     #[tokio::test]
     async fn the_memories_screen_shows_its_filters_and_the_memory() {
         use crate::memory::model::{
@@ -4322,6 +4106,6 @@ pub(crate) mod tests {
             !screen.contains("Rule 00"),
             "the top scrolled away: {screen}"
         );
-        assert!(screen.contains("of 40"), "the position is shown: {screen}");
+        assert!(screen.contains("40/40"), "the position is shown: {screen}");
     }
 }

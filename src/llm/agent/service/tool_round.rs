@@ -11,7 +11,7 @@
 
 use super::{
     has_mutating_capability, is_parallelizable, plan_completion_rejection, AgentService,
-    RequestOptions, RequestTools, ToolApprovalInfo,
+    RequestOptions, RequestTools, Requester, ToolApprovalInfo,
 };
 use crate::llm::agent::authorization::{
     classify, edited_path, gate, ExecutionAuthorization, Gate, Operation, RunAuthority,
@@ -359,6 +359,10 @@ impl AgentService {
 
                 let preview = tool.approval_preview(&input).await;
                 let info = ToolApprovalInfo {
+                    requester: Requester {
+                        session_id: tool_context.session_id,
+                        agent: None,
+                    },
                     tool_name: name.clone(),
                     tool_description: tool.description().to_string(),
                     tool_input: input.clone(),

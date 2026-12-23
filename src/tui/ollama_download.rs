@@ -72,20 +72,28 @@ pub fn filter_suggestions(query: &str, installed: &[String]) -> Vec<String> {
     suggestions
 }
 
-/// Fetch the list of locally-installed model names. Returns an empty list
-/// (rather than erroring) when Ollama is unreachable or the feature isn't
-/// compiled in - the suggestions list still works from the curated list.
+/// Fetch the names of the locally-installed models. The error is written for
+/// the user: an Ollama that does not answer is not one without models.
 #[cfg(feature = "ollama")]
-pub async fn fetch_installed_models(host: String) -> Vec<String> {
-    crate::llm::provider::ollama_models::list_models(&host)
-        .await
-        .map(|models| models.into_iter().map(|m| m.name).collect())
-        .unwrap_or_default()
+pub async fn fetch_installed_models(host: String) -> Result<Vec<String>, String> {
+    match crate::llm::provider::ollama_models::list_models(&host).await {
+        Ok(models) => Ok(models.into_iter().map(|m| m.name).collect()),
+        Err(e) => {
+            tracing::warn!("Could not list the Ollama models of {host}: {e:#}");
+            let address = host
+                .split_once("://")
+                .map_or(host.as_str(), |(_, rest)| rest);
+            Err(format!(
+                "Ollama does not answer at {}. Start it with `ollama serve`, then refresh.",
+                address.trim_end_matches('/')
+            ))
+        }
+    }
 }
 
 #[cfg(not(feature = "ollama"))]
-pub async fn fetch_installed_models(_host: String) -> Vec<String> {
-    Vec::new()
+pub async fn fetch_installed_models(_host: String) -> Result<Vec<String>, String> {
+    Err("This build has no Ollama support. Rebuild with --features ollama.".to_string())
 }
 
 /// Build a native Ollama provider for `model`, for the Provider Switch

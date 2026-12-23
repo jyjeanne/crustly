@@ -182,7 +182,7 @@ impl App {
         let Some(session) = self.current_session.as_ref().map(|s| s.id) else {
             return;
         };
-        if self.executing_plan || self.processing_session == Some(session) {
+        if self.executing_plan || self.is_busy() {
             self.error_message =
                 Some("⏳ Wait for the current request to finish, or cancel it.".to_string());
             return;
@@ -205,7 +205,7 @@ impl App {
         self.processing_session = Some(session);
         self.processing_started = Some(std::time::Instant::now());
         self.error_message = None;
-        self.request_cancel = Some(control.cancel.clone());
+        self.runs.insert(session, control.cancel.clone());
         self.architect_revise = revise;
 
         let workflow = Workflow::new(self.agent_service.clone(), &self.config.architect);
@@ -234,8 +234,8 @@ impl App {
         // so another session on screen loses nothing.
         if self.processing_session == Some(session) {
             self.processing_session = None;
-            self.request_cancel = None;
         }
+        self.runs.remove(&session);
         if !here {
             return Ok(());
         }
@@ -296,9 +296,9 @@ impl App {
     }
 
     /// Stop the editor from an approval prompt, to have the proposal revised.
-    pub(super) fn stop_and_revise(&mut self) {
+    pub(super) fn stop_and_revise(&mut self, session: Uuid) {
         self.architect_revise.store(true, Ordering::SeqCst);
-        self.cancel_request();
+        self.cancel_run(session);
     }
 
     /// Keys of the review.

@@ -1790,6 +1790,7 @@ dependencies = [
  "tree-sitter-rust",
  "tree-sitter-typescript",
  "tui-tree-widget",
+ "unicode-width",
  "urlencoding",
  "uuid",
  "viuer",

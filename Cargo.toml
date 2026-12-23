@@ -28,6 +28,7 @@ clap_complete = "4.5"
 ratatui = { version = "0.30", features = ["all-widgets", "unstable-rendered-line-info"] }
 crossterm = { version = "0.29", features = ["event-stream"] }
 ratatui-textarea = "0.9"
+unicode-width = "0.2"
 tui-tree-widget = "0.24"
 ratatui-image = { version = "12.0", default-features = false, features = ["image-defaults", "crossterm"] }
 viuer = "0.14"

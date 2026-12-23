@@ -2240,6 +2240,7 @@ pub(crate) fn build_approval_callback(
             // Create approval request
             let request = ToolApprovalRequest {
                 request_id: uuid::Uuid::new_v4(),
+                requester: tool_info.requester,
                 tool_name: tool_info.tool_name,
                 tool_description: tool_info.tool_description,
                 tool_input: tool_info.tool_input,
@@ -2247,7 +2248,6 @@ pub(crate) fn build_approval_callback(
                 outside_proposal: tool_info.outside_proposal,
                 capabilities: tool_info.capabilities,
                 response_tx,
-                requested_at: std::time::Instant::now(),
             };
 
             // Send to TUI

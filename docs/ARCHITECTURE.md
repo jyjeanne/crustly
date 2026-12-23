@@ -399,10 +399,11 @@ pub struct App {
 | `Chat` | Main conversation | Send messages, use tools |
 | `Plan` | Plan review (read-only) | Approve/Reject/Revise plans |
 | `Sessions` | Session management | Switch/Create sessions |
-| `ToolApproval` | Permission dialog | Approve/Deny tool execution |
 | `FilePicker` | File selection | Browse and select files |
 | `Help` | Help screen | View keyboard shortcuts |
 | `Settings` | Configuration | Modify settings |
+
+Permission requests are not a mode: they wait in a queue (`tui/approvals.rs`) whose first one is shown over any screen (ADR 0011).
 
 **Keyboard Shortcuts:**
 
@@ -775,7 +776,7 @@ Utility that strips all `<think>…</think>` blocks from text:
 ```
 DisplayMessage.thinking_text: Option<String>
                 │
-     press 't' to toggle thinking_expanded
+     press Alt+T to toggle thinking_expanded
                 │
         ┌───────┴───────┐
         │ collapsed     │ expanded

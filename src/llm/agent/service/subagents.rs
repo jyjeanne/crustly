@@ -14,7 +14,8 @@
 //! answer) and `<id>.json` (its report) in the working directory.
 
 use super::{
-    AgentService, ApprovalCallback, Fallback, ProviderFactory, RequestOptions, ToolApprovalInfo,
+    AgentService, ApprovalCallback, Fallback, ProviderFactory, RequestOptions, Requester,
+    ToolApprovalInfo,
 };
 use crate::config::{PlanExecMode, ToolProfile};
 use crate::llm::agent::authorization::RunAuthority;
@@ -43,6 +44,8 @@ const AGENTS_DIR: &str = ".crustly/agents";
 /// What a sub-agent inherits from its parent service.
 #[derive(Clone)]
 pub(crate) struct ChildTemplate {
+    /// The user's session the sub-agents work for.
+    pub session: Uuid,
     pub provider: Arc<dyn Provider>,
     pub fallback: Option<Fallback>,
     pub context: ServiceContext,
@@ -117,7 +120,7 @@ impl ChildTemplate {
             .with_approval_callback(
                 self.approval_callback
                     .as_ref()
-                    .map(|callback| labelled(callback, &task.description)),
+                    .map(|callback| on_behalf(callback, self.session, &task.description)),
             )
             .with_verification(
                 self.verification && !read_only,
@@ -141,12 +144,19 @@ impl ChildTemplate {
 }
 
 /// The parent's approval callback, with requests marked as coming from the
-/// sub-agent working on `description`.
-fn labelled(callback: &ApprovalCallback, description: &str) -> ApprovalCallback {
+/// sub-agent working on `description` for the user's `session`.
+fn on_behalf(callback: &ApprovalCallback, session: Uuid, description: &str) -> ApprovalCallback {
     let callback = callback.clone();
-    let label = format!("[sub-agent: {description}] ");
+    let requester = Requester {
+        session_id: session,
+        agent: Some(if ROLE_PROFILES.contains(&description) {
+            description.to_string()
+        } else {
+            format!("sub-agent: {description}")
+        }),
+    };
     Arc::new(move |mut info: ToolApprovalInfo| {
-        info.tool_description = format!("{label}{}", info.tool_description);
+        info.requester = requester.clone();
         callback(info)
     })
 }

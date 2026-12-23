@@ -231,7 +231,7 @@ async fn cancelling_a_plan_cancels_it() {
     let mut f = fixture(vec![Say::Hang]).await;
     f.offer(&[&["a.txt"]]);
     f.press('a').await;
-    f.app.request_cancel.clone().unwrap().cancel();
+    assert!(f.app.cancel_request());
     f.settle().await;
     assert_eq!(f.plan().status, PlanStatus::Cancelled);
     assert!(f.app.plan_scope.is_none());
@@ -281,7 +281,7 @@ async fn a_plan_is_not_approved_while_a_request_runs() {
     while f.model.requests().is_empty() {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
-    f.app.request_cancel.clone().unwrap().cancel();
+    assert!(f.app.cancel_request());
     f.settle().await;
     f.model.say(vec![
         read("a.txt"),

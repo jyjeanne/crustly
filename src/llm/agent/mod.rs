@@ -26,6 +26,6 @@ pub use budget::{ContextBudget, ContextUsage};
 pub use context::AgentContext;
 pub use error::{AgentError, Result};
 pub use service::{
-    AgentResponse, AgentService, AgentStreamResponse, ApprovalCallback, Fallback, RequestOptions,
-    ToolApprovalInfo,
+    AgentEvent, AgentResponse, AgentService, AgentStreamResponse, ApprovalCallback, Fallback,
+    RequestOptions, Requester, ToolApprovalInfo,
 };

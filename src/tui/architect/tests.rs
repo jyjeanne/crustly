@@ -55,7 +55,7 @@ impl Fixture {
 
     /// Handle events until the workflow ends or asks.
     async fn settle(&mut self) {
-        while self.app.is_processing && self.app.mode != AppMode::ToolApproval {
+        while self.app.is_processing && self.app.approvals.is_empty() {
             self.next().await;
         }
     }
@@ -219,9 +219,10 @@ async fn an_edit_outside_can_stop_the_editor_for_a_revision() {
     f.model.say(vec![read("b.txt"), write("b.txt", "two\n")]);
     f.ctrl('a').await;
     f.settle().await;
-    assert_eq!(f.app.mode, AppMode::ToolApproval);
+    assert!(!f.app.approvals.is_empty());
     let screen = f.screen();
     assert!(screen.contains("Outside the approval"), "{screen}");
+    f.app.approvals.wait(std::time::Duration::from_secs(1));
     f.press(KeyCode::Char('r'), KeyModifiers::NONE).await;
     while f.app.is_processing {
         f.next().await;

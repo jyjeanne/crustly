@@ -74,6 +74,7 @@ Each provider converts `ContentBlock`s to its own wire format (`openai.rs`, `oll
 - **Authorization:** every tool call passes `gate` in `llm/agent/authorization.rs`, with the run's `RunAuthority` (chat, approved plan, approved proposal). Never decide approvals elsewhere, and never read a scope back from a file or the database.
 - **Architect / Editor** (`docs/architect-editor.md`, ADR 0010): `llm/agent/proposal.rs` (validation, hash, `ApprovedProposal`), `llm/agent/architect.rs` (`Workflow`), `tools/submit_proposal.rs`; entry points `tui/architect.rs` and `cli/architect.rs`. A proposal is a `PlanDocument` with `architect` set; it is never written to the project directory.
 - **Security:** `src/llm/tools/sandbox.rs` (path boundaries, symlink and `..` escapes, `security.allow_bash`, composable `AndPolicy`), `ssrf_guard.rs` (private and loopback targets refused by `web_fetch` and `http`), and the approval callback (`build_approval_callback` in `cli/mod.rs`).
+- **Approvals in the TUI:** `tui/approvals.rs`, a queue shown over any screen, not an `AppMode` (ADR 0011). `tui/transcript.rs` holds the live reply (from `AgentEvent`s) and the scroll anchor.
 - **MCP:** `src/mcp/client.rs`, JSON-RPC over stdio; `[[mcp.servers]]` tools are registered as `mcp__<server>__<tool>`.
 
 ## Database and migrations

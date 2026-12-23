@@ -8,7 +8,7 @@
 //! a round lives in `tool_round`.
 
 use super::tool_round::ToolUse;
-use super::{AgentService, RequestOptions, RequestTools, MAX_OVERFLOW_RETRIES};
+use super::{AgentEvent, AgentService, RequestOptions, RequestTools, MAX_OVERFLOW_RETRIES};
 use crate::llm::agent::budget::ContextBudget;
 use crate::llm::agent::context::AgentContext;
 use crate::llm::agent::error::{AgentError, Result};
@@ -386,7 +386,14 @@ impl AgentRun<'_> {
         Ok(())
     }
 
-    /// Call the model for one round. Streams when `chunk_tx` is set.
+    /// Say that what the model writes next is another reply.
+    fn next_reply(&self) {
+        if let Some(events) = &self.options.events {
+            let _ = events.send(AgentEvent::NextReply);
+        }
+    }
+
+    /// Call the model for one round. Streams when `events` is set.
     ///
     /// When the prompt overflows the window - estimated before sending, or
     /// reported by the provider - free more context and retry the same round
@@ -438,10 +445,11 @@ impl AgentRun<'_> {
                 self.tools,
                 budget.completion_budget(),
             );
+            self.next_reply();
             let call = AgentService::call_provider_streaming(
                 &self.provider,
                 request,
-                self.options.chunk_tx.as_ref(),
+                self.options.events.as_ref(),
                 &self.model_name,
                 Some(self.partial),
             );
@@ -665,6 +673,7 @@ impl AgentRun<'_> {
         let request =
             self.service
                 .build_request(&self.model_name, &self.context, &no_tools, max_tokens);
+        self.next_reply();
         let outcome = tokio::select! {
             outcome = self.provider.complete(request) => outcome,
             _ = self.options.cancel.cancelled() => return Err(AgentError::Cancelled),

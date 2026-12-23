@@ -2,7 +2,7 @@
 //!
 //! Handles user input and application events for the terminal interface.
 
-use crate::llm::agent::AgentResponse;
+use crate::llm::agent::{AgentEvent, AgentResponse, Requester};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 use std::time::Duration;
@@ -27,21 +27,21 @@ pub enum TuiEvent {
     /// Agent started processing
     AgentProcessing,
 
-    /// Agent sent a response chunk (streaming), tagged with the session the
+    /// What a running request reports (streamed text, mostly), tagged with the session the
     /// request was made against. `send_message` spawns the agent call as a
     /// detached background task; if the user switches sessions (or starts a
     /// second request) before it resolves, the event loop must be able to
-    /// tell "this chunk belongs to a session that isn't on screen anymore"
+    /// tell "this belongs to a session that isn't on screen anymore"
     /// and drop it, instead of appending a stale request's output into
     /// whatever session happens to be current when the event arrives.
-    ResponseChunk(Uuid, String),
+    Agent(Uuid, AgentEvent),
 
     /// Agent completed response, tagged with the originating session (see
-    /// `ResponseChunk`).
+    /// `Agent`).
     ResponseComplete(Uuid, AgentResponse),
 
     /// An error occurred while handling a message for the given session
-    /// (see `ResponseChunk`).
+    /// (see `Agent`).
     Error(Uuid, String),
 
     /// Request to switch UI mode
@@ -62,12 +62,9 @@ pub enum TuiEvent {
     /// Tool approval requested
     ToolApprovalRequested(ToolApprovalRequest),
 
-    /// Tool approval response
-    ToolApprovalResponse(ToolApprovalResponse),
-
     /// Locally-installed Ollama models were (re)loaded for the Model
-    /// Download dialog's suggestion list.
-    OllamaModelsListed(Vec<String>),
+    /// Download dialog's suggestion list, or why they could not be.
+    OllamaModelsListed(Result<Vec<String>, String>),
 
     /// `/init` or `/map` finished its background work.
     ProjectResult(super::project::Delivery),
@@ -91,8 +88,8 @@ pub enum TuiEvent {
     },
 
     /// Locally-installed Ollama models were (re)loaded for the Provider
-    /// Switch dialog's model list.
-    ProviderSwitchModelsListed(Vec<String>),
+    /// Switch dialog's model list, or why they could not be.
+    ProviderSwitchModelsListed(Result<Vec<String>, String>),
 
     /// Local `.gguf` files were (re)scanned for the llama.cpp Local Models
     /// dialog (Ctrl+G).
@@ -135,6 +132,9 @@ pub struct ToolApprovalRequest {
     /// Unique ID for this approval request
     pub request_id: Uuid,
 
+    /// Who asks, and for which session.
+    pub requester: Requester,
+
     /// Tool name
     pub tool_name: String,
 
@@ -155,23 +155,6 @@ pub struct ToolApprovalRequest {
 
     /// Channel to send response back
     pub response_tx: mpsc::UnboundedSender<ToolApprovalResponse>,
-
-    /// When this request was created (for timeout)
-    pub requested_at: std::time::Instant,
-}
-
-impl ToolApprovalRequest {
-    /// Check if this approval request has timed out (default: 5 minutes)
-    pub fn is_timed_out(&self) -> bool {
-        self.requested_at.elapsed() > std::time::Duration::from_secs(300)
-    }
-
-    /// Get remaining time before timeout
-    pub fn time_remaining(&self) -> std::time::Duration {
-        let timeout = std::time::Duration::from_secs(300);
-        let elapsed = self.requested_at.elapsed();
-        timeout.saturating_sub(elapsed)
-    }
 }
 
 /// Tool approval response
@@ -202,8 +185,6 @@ pub enum AppMode {
     Help,
     /// Settings
     Settings,
-    /// Tool approval dialog
-    ToolApproval,
     /// File picker dialog (triggered by @)
     FilePicker,
     /// Model download dialog (triggered by Ctrl+D) - pick/type an Ollama
@@ -356,8 +337,7 @@ fn read_terminal_events(tx: &mpsc::UnboundedSender<TuiEvent>) {
 /// Without bracketed paste - and crossterm never reports a paste on Windows -
 /// pasted text arrives as one key press per character. Handled as keys, it
 /// misfired: a line break pressed Enter and sent the message half-pasted, an
-/// `@` opened the file picker, a leading `t` toggled the thinking block. A
-/// person types one key at a time, so two or more text keys read together are
+/// `@` opened the file picker. A person types one key at a time, so two or more text keys read together are
 /// a paste, and become one `Paste`. Everything else passes through unchanged.
 ///
 /// Only key presses reach the app, which ignores the rest, so releases and
@@ -477,7 +457,12 @@ pub mod keys {
 
     /// Ctrl+H - Help
     pub fn is_help(event: &KeyEvent) -> bool {
-        key_matches(event, KeyCode::Char('h'), KeyModifiers::CONTROL)
+        key_matches(event, KeyCode::Char('h'), KeyModifiers::CONTROL) || event.code == KeyCode::F(1)
+    }
+
+    /// Alt+T - Unfold or fold the last reply's thinking
+    pub fn is_toggle_thinking(event: &KeyEvent) -> bool {
+        matches!(event.code, KeyCode::Char('t' | 'T')) && event.modifiers == KeyModifiers::ALT
     }
 
     /// Ctrl+K - Clear current session
@@ -580,27 +565,6 @@ pub mod keys {
     /// Page down
     pub fn is_page_down(event: &KeyEvent) -> bool {
         event.code == KeyCode::PageDown
-    }
-
-    /// 'A' or 'Y' - Approve
-    pub fn is_approve(event: &KeyEvent) -> bool {
-        matches!(
-            event.code,
-            KeyCode::Char('a') | KeyCode::Char('A') | KeyCode::Char('y') | KeyCode::Char('Y')
-        ) && event.modifiers.is_empty()
-    }
-
-    /// 'D' or 'N' - Deny
-    pub fn is_deny(event: &KeyEvent) -> bool {
-        matches!(
-            event.code,
-            KeyCode::Char('d') | KeyCode::Char('D') | KeyCode::Char('n') | KeyCode::Char('N')
-        ) && event.modifiers.is_empty()
-    }
-
-    /// 'V' - View details
-    pub fn is_view_details(event: &KeyEvent) -> bool {
-        matches!(event.code, KeyCode::Char('v') | KeyCode::Char('V')) && event.modifiers.is_empty()
     }
 }
 
