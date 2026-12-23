@@ -470,6 +470,33 @@ pub struct AgentConfig {
     /// Input + output tokens per request; 0 = no limit.
     #[serde(default)]
     pub max_request_tokens: u32,
+    /// The mode of a session whose mode was not chosen: `code` or `ask`.
+    #[serde(default)]
+    pub default_mode: crate::llm::agent::ChatMode,
+    /// Requests in Ask mode (`[agent.ask]`).
+    #[serde(default)]
+    pub ask: AskConfig,
+}
+
+/// Ask mode (`[agent.ask]` section).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AskConfig {
+    /// Rounds of tool calls per Ask request. `[agent] max_tool_rounds`
+    /// applies too: the lower of the two counts.
+    #[serde(default = "default_ask_tool_rounds")]
+    pub max_tool_rounds: usize,
+}
+
+impl Default for AskConfig {
+    fn default() -> Self {
+        Self {
+            max_tool_rounds: default_ask_tool_rounds(),
+        }
+    }
+}
+
+fn default_ask_tool_rounds() -> usize {
+    12
 }
 
 impl Default for AgentConfig {
@@ -478,6 +505,8 @@ impl Default for AgentConfig {
             max_tool_rounds: default_max_tool_rounds(),
             max_wall_time_secs: 0,
             max_request_tokens: 0,
+            default_mode: Default::default(),
+            ask: AskConfig::default(),
         }
     }
 }
@@ -765,6 +794,11 @@ pub struct McpServerConfig {
     /// a small window more than it is worth.
     #[serde(default)]
     pub expose: McpExpose,
+    /// Tools of this server, by the server's own names, that you state change
+    /// nothing. Only these can run in Ask mode and other read-only requests,
+    /// and each call asks first.
+    #[serde(default)]
+    pub read_only_tools: Vec<String>,
 }
 
 /// When an MCP server's tools are offered to the model (`expose`).

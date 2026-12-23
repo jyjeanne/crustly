@@ -11,7 +11,9 @@ is opt-in, and ordinary requests are unaffected.
 
 1. **Ask.** `/architect Support several inference providers`. The architect
    reads the project and never edits it. It does not see your conversation:
-   put everything it needs in the request.
+   put everything it needs in the request. After a discussion in
+   [Ask](ASK_CODE_GUIDE.md), `/architect --from-chat` gives it a brief of that
+   discussion instead.
 2. **Review.** The proposal opens, or a message says it is ready if you are
    typing. `Ctrl+P` or `/architect` alone opens it again.
 

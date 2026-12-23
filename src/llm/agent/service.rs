@@ -7,6 +7,7 @@ use super::authorization::RunAuthority;
 use super::budget::{
     calibration_from, tool_schema_tokens, ContextBudget, ContextUsage, DEFAULT_CONTEXT_WINDOW,
 };
+use super::chat_mode::ChatMode;
 use super::compaction;
 use super::context::{token_count, with_images, AgentContext};
 use super::error::{AgentError, Result};
@@ -215,10 +216,17 @@ pub struct ToolApprovalInfo {
     pub warning: Option<String>,
 }
 
+/// `[agent.ask] max_tool_rounds` when it is not configured.
+const DEFAULT_ASK_ROUNDS: usize = 12;
+
 /// How one request runs, besides its message and model.
 #[derive(Default)]
 pub struct RequestOptions {
+    /// Limited to read-only calls. An Ask request is, whatever this says:
+    /// see [`Self::is_read_only`].
     pub read_only: bool,
+    /// The chat mode the message was sent in, fixed for the request.
+    pub mode: ChatMode,
     /// Images that go with the message, already stored.
     pub attachments: Vec<PendingAttachment>,
     /// The only tools this request may use, among those it would have. Any
@@ -252,6 +260,13 @@ pub struct RequestOptions {
     pub(crate) correcting: Option<gate::RunGate>,
 }
 
+impl RequestOptions {
+    /// Whether only read-only calls may run.
+    pub fn is_read_only(&self) -> bool {
+        self.read_only || self.mode == ChatMode::Ask
+    }
+}
+
 /// Asks the user about one call: true if approved, false if denied. It only
 /// asks: whether to ask is decided before (`authorization::gate`).
 pub type ApprovalCallback = Arc<
@@ -271,6 +286,9 @@ pub struct AgentService {
 
     /// Maximum tool execution iterations
     max_tool_iterations: usize,
+
+    /// Maximum tool rounds of an Ask request, below the one above
+    ask_rounds: usize,
 
     /// Consecutive tool rounds without text before the model must answer;
     /// `None` = no limit
@@ -756,6 +774,7 @@ impl AgentService {
             max_silent_rounds: Some(super::middleware::DEFAULT_MAX_SILENT_ROUNDS),
             default_system_prompt: None,
             auto_approve_tools: false,
+            ask_rounds: DEFAULT_ASK_ROUNDS,
             auto_mode: None,
             created_files: Default::default(),
             approval_callback: None,
@@ -797,6 +816,12 @@ impl AgentService {
             git_config: crate::config::GitConfig::default(),
             git: None,
         }
+    }
+
+    /// Rounds of tool calls per Ask request (`[agent.ask] max_tool_rounds`).
+    pub fn with_ask_rounds(mut self, max: usize) -> Self {
+        self.ask_rounds = max.max(1);
+        self
     }
 
     /// Set `[privacy] allow_images`: whether images may be sent to remote
@@ -1183,6 +1208,7 @@ impl AgentService {
     /// the project notes appended.
     fn system_prompt_for(&self, selection: &ToolSelection, window: u32) -> Option<String> {
         let base = match &self.core_system_prompt {
+            _ if selection.is_ask() => Some(super::chat_mode::ASK_SYSTEM_PROMPT),
             Some(core) if selection.is_core_only() => Some(core.as_str()),
             _ => self.default_system_prompt.as_deref(),
         };
@@ -1279,6 +1305,17 @@ impl AgentService {
         }
     }
 
+    /// The tools a request with these options is offered.
+    fn selection_for(&self, context_window: u32, mode: ChatMode, read_only: bool) -> ToolSelection {
+        let selection = self.tool_selection(context_window);
+        let ask = mode == ChatMode::Ask;
+        if ask || read_only {
+            selection.for_read_only(self.tool_registry.read_only_tools(), ask)
+        } else {
+            selection
+        }
+    }
+
     /// Definitions of the registered tools that `selection` exposes.
     fn exposed_tool_definitions(&self, selection: &ToolSelection) -> Vec<Tool> {
         self.tool_registry
@@ -1295,8 +1332,8 @@ impl AgentService {
 
     /// Names of the tools the model currently sees, sorted. The TUI uses this
     /// to avoid hinting at tools the core profile does not send.
-    pub fn exposed_tool_names(&self) -> Vec<String> {
-        let selection = self.tool_selection(self.default_context_window());
+    pub fn exposed_tool_names(&self, mode: ChatMode) -> Vec<String> {
+        let selection = self.selection_for(self.default_context_window(), mode, false);
         let mut names: Vec<String> = self
             .exposed_tool_definitions(&selection)
             .into_iter()
@@ -1309,9 +1346,9 @@ impl AgentService {
     /// Context usage of an empty conversation with the current provider,
     /// model and tool profile: what every request costs before the user says
     /// anything.
-    pub fn context_usage_preview(&self) -> ContextUsage {
+    pub fn context_usage_preview(&self, mode: ChatMode) -> ContextUsage {
         let window = self.default_context_window();
-        let selection = self.tool_selection(window);
+        let selection = self.selection_for(window, mode, false);
         let tools = self.exposed_tool_definitions(&selection);
         let system = self.system_prompt_for(&selection, window);
         ContextBudget::measure(window, system.as_deref(), &tools, 0, self.calibration())
@@ -1373,6 +1410,7 @@ impl AgentService {
         &self,
         context: &mut AgentContext,
         tools: &RequestTools,
+        selection: &ToolSelection,
         level: usize,
     ) -> bool {
         if level == 0 && !self.measure_budget(context, tools).is_tight() {
@@ -1423,7 +1461,7 @@ impl AgentService {
                         keep
                     );
                     freed_any = true;
-                    self.renew_base_map(context).await;
+                    self.renew_base_map(context, selection).await;
                     if !self.measure_budget(context, tools).is_tight() {
                         break;
                     }
@@ -1449,7 +1487,7 @@ impl AgentService {
 
     /// After a compaction the provider's cache is lost anyway: the one time
     /// the map in the prompt is brought up to date.
-    async fn renew_base_map(&self, context: &mut AgentContext) {
+    async fn renew_base_map(&self, context: &mut AgentContext, selection: &ToolSelection) {
         let Some(map) = &self.base_map else {
             return;
         };
@@ -1459,31 +1497,35 @@ impl AgentService {
         let window = context.max_tokens as u32;
         map.renew(context.session_id, window, &self.working_directory)
             .await;
-        context.system_prompt = self.system_prompt_for(&self.tool_selection(window), window);
+        context.system_prompt = self.system_prompt_for(selection, window);
     }
 
     /// The middleware for one request (see `middleware`): limits, loop
     /// guards, a check that an answer claiming a change made one (when the
     /// request may edit files).
-    fn round_pipeline(
-        &self,
-        selection: &ToolSelection,
-        read_only: bool,
-        options: &RequestOptions,
-    ) -> Pipeline {
+    fn round_pipeline(&self, selection: &ToolSelection, options: &RequestOptions) -> Pipeline {
+        let read_only = options.is_read_only();
+        let ask = options.mode == ChatMode::Ask;
         let (max_wall_time, max_tokens) = options.limits.unwrap_or(self.request_limits());
         // A task of an approved plan fails when a guard stops it (see
         // `outcome`), and working without comment is no reason to: there,
         // `max_tool_rounds` is the limit.
         let max_silent_rounds = match options.authority {
+            // Reading without comment is what an investigation looks like.
+            _ if ask => None,
             RunAuthority::Chat => self.max_silent_rounds,
             RunAuthority::Plan(_) | RunAuthority::Proposal(_) => None,
         };
         let mut pipeline = Pipeline::new()
             .with(Limits {
-                max_rounds: self.max_tool_iterations,
+                max_rounds: if ask {
+                    self.max_tool_iterations.min(self.ask_rounds)
+                } else {
+                    self.max_tool_iterations
+                },
                 max_wall_time,
                 max_tokens,
+                ask,
             })
             .with(LoopGuard::new().with_max_silent_rounds(max_silent_rounds));
         let can_edit = ["edit_file", "write_file"]
@@ -1742,6 +1784,8 @@ impl AgentService {
             perf_metrics: response.perf_metrics,
             context: Some(budget.usage(false)),
             tool_summary: None,
+            refusals: None,
+            chat_mode: ChatMode::Code,
             tool_log: Vec::new(),
             task: None,
             stopped: None,
@@ -1830,6 +1874,22 @@ impl AgentService {
         self.verification.config.enabled
     }
 
+    /// One line on what an Ask request refused, when it did.
+    fn refusal_notice(&self, log: &[ToolCallRecord]) -> Option<String> {
+        let refused: Vec<String> = log
+            .iter()
+            .filter(|r| r.denied)
+            // Not an MCP call the user said no to.
+            .filter(|r| {
+                self.tool_registry
+                    .read_only_refusal(&r.name, &r.input, true)
+                    .is_some()
+            })
+            .map(|r| r.name.clone())
+            .collect();
+        super::chat_mode::refusal_notice(&refused)
+    }
+
     /// What a sub-agent of this service inherits from it, for a request that
     /// runs on `authority`.
     pub(crate) fn child_template(
@@ -1895,7 +1955,8 @@ impl AgentService {
         model: Option<String>,
         mut options: RequestOptions,
     ) -> Result<AgentResponse> {
-        let read_only_mode = options.read_only;
+        let read_only_mode = options.is_read_only();
+        let mode = options.mode;
         let cancel = options.cancel.clone();
         // Get or create session
         let session_service = SessionService::new(self.context.clone());
@@ -1963,6 +2024,22 @@ impl AgentService {
             .context_window(&model_name)
             .unwrap_or(DEFAULT_CONTEXT_WINDOW);
 
+        // The first Code request after an Ask answer implements what was
+        // agreed there (docs/ask-code-modes.md §7.2).
+        let follows_ask = mode == ChatMode::Code && !read_only_mode && {
+            let last = db_messages
+                .iter()
+                .rev()
+                .find(|m| m.role == "assistant" && !m.incomplete);
+            last.is_some_and(|m| {
+                ChatMode::from_stored(m.chat_mode.as_deref()) == Some(ChatMode::Ask)
+            })
+        };
+        if follows_ask {
+            // The user may have edited files since: read them from disk.
+            self.tool_cache.invalidate_matching(|_| true);
+        }
+
         let mut context = AgentContext::from_db_messages(
             session_id,
             db_messages,
@@ -1970,17 +2047,15 @@ impl AgentService {
             context_window as usize,
         );
         context.images.cost = ImageCost::of(self.provider.as_ref(), &model_name);
+        if follows_ask {
+            context.pin_last_exchange();
+        }
 
         // Which tools the model sees on this window, counted once: the
         // schemas ride along with every round of the loop.
-        let mut selection = self.tool_selection(context_window);
+        let mut selection = self.selection_for(context_window, mode, read_only_mode);
         if let Some(allowed) = &options.allowed_tools {
-            let allowed: Vec<String> = allowed
-                .iter()
-                .filter(|tool| selection.exposes(tool))
-                .cloned()
-                .collect();
-            selection = ToolSelection::only(&allowed);
+            selection = selection.limited_to(allowed);
         }
         let tools = RequestTools::new(self.exposed_tool_definitions(&selection));
         if tools.defs.is_empty() && options.allowed_tools.is_none() {
@@ -2074,11 +2149,16 @@ impl AgentService {
             Some(git) if self.allow_sub_agents => git.take_for_model(),
             _ => Vec::new(),
         };
-        let block = match (block, restored.is_empty()) {
-            (block, true) => block,
-            (None, false) => Some(restored.join("\n")),
-            (Some(block), false) => Some(format!("{block}\n\n{}", restored.join("\n"))),
-        };
+        // A correction of failed checks implements nothing that was agreed.
+        let agreed = follows_ask
+            && options.correcting.is_none()
+            && matches!(options.authority, RunAuthority::Chat);
+        let parts: Vec<String> = block
+            .into_iter()
+            .chain((!restored.is_empty()).then(|| restored.join("\n")))
+            .chain(agreed.then(|| super::chat_mode::CODE_NOTE.to_string()))
+            .collect();
+        let block = (!parts.is_empty()).then(|| parts.join("\n\n"));
         let images: Vec<AttachmentRef> = options
             .attachments
             .iter()
@@ -2103,6 +2183,7 @@ impl AgentService {
                 "user".to_string(),
                 user_message,
                 &options.attachments,
+                Some(mode.as_str()),
             )
             .await
             .map_err(|e| AgentError::Database(e.to_string()))?;
@@ -2113,13 +2194,19 @@ impl AgentService {
         let mut tool_context = ToolExecutionContext::new(session_id)
             // Within a proposal each call is approved on its own.
             .with_auto_approve(
-                self.auto_approve_tools && !matches!(options.authority, RunAuthority::Proposal(_)),
+                self.auto_approve_tools
+                    && !read_only_mode
+                    && !matches!(options.authority, RunAuthority::Proposal(_)),
             )
             .with_working_directory(self.working_directory.clone())
             .with_read_only_mode(read_only_mode)
+            .with_ask_mode(mode == ChatMode::Ask)
             .with_file_read_cache(self.file_read_cache.clone())
             .with_context_window(context_window)
             .with_cancel(cancel.clone());
+        if selection.exposes("read_diagnostics") {
+            tool_context.diagnostics = Some(self.verifier());
+        }
         if self.allow_sub_agents {
             let launcher = Arc::new(subagents::AgentServiceLauncher::new(
                 self.subagents.clone(),
@@ -2130,7 +2217,7 @@ impl AgentService {
 
         // Run rounds of model and tool calls until the model answers (see
         // `run`); the middleware decides when to stop early.
-        let pipeline = self.round_pipeline(&selection, read_only_mode, &options);
+        let pipeline = self.round_pipeline(&selection, &options);
         let partial = PartialReply::default();
         let gate = match options.correcting.take() {
             Some(gate) => Some(gate),
@@ -2174,11 +2261,12 @@ impl AgentService {
             Err(AgentError::Cancelled) => {
                 // Cancelled mid-reply: keep what was shown, marked incomplete.
                 let text = partial.take();
-                Self::store_partial_text(&message_service, session_id, &text, "cancelled").await;
+                Self::store_partial_text(&message_service, session_id, &text, "cancelled", mode)
+                    .await;
                 return Err(AgentError::Cancelled);
             }
             Err(error) => {
-                Self::store_incomplete_reply(&message_service, session_id, &error).await;
+                Self::store_incomplete_reply(&message_service, session_id, &error, mode).await;
                 return Err(error);
             }
         };
@@ -2201,10 +2289,12 @@ impl AgentService {
 
         // Save final assistant response to database (raw text, no UI notice).
         let assistant_db_msg = message_service
-            .create_message(
+            .create_message_with_attachments(
                 session_id,
                 "assistant".to_string(),
                 final_text.stored.clone(),
+                &[],
+                Some(mode.as_str()),
             )
             .await
             .map_err(|e| AgentError::Database(e.to_string()))?;
@@ -2273,6 +2363,10 @@ impl AgentService {
                 .last_budget
                 .map(|b| b.usage(selection.is_core_only())),
             tool_summary,
+            refusals: (mode == ChatMode::Ask)
+                .then(|| self.refusal_notice(&outcome.tool_log))
+                .flatten(),
+            chat_mode: mode,
             tool_log: outcome.tool_log,
             task,
             stopped: outcome.stopped,
@@ -2287,6 +2381,7 @@ impl AgentService {
         message_service: &MessageService,
         session_id: Uuid,
         error: &AgentError,
+        mode: ChatMode,
     ) {
         let error = match error {
             AgentError::WithImages { error, .. } => error,
@@ -2299,7 +2394,7 @@ impl AgentService {
         else {
             return;
         };
-        Self::store_partial_text(message_service, session_id, partial_text, reason).await;
+        Self::store_partial_text(message_service, session_id, partial_text, reason, mode).await;
     }
 
     /// Store the partial text of an interrupted reply, marked incomplete:
@@ -2309,6 +2404,7 @@ impl AgentService {
         session_id: Uuid,
         partial_text: &str,
         reason: &str,
+        mode: ChatMode,
     ) {
         let (_, visible) = crate::llm::provider::extract_think_tags(partial_text);
         if visible.trim().is_empty() {
@@ -2316,7 +2412,7 @@ impl AgentService {
         }
         tracing::warn!("Reply interrupted ({reason}); storing its partial text as incomplete");
         if let Err(e) = message_service
-            .create_incomplete_message(session_id, visible)
+            .create_incomplete_message(session_id, visible, Some(mode.as_str()))
             .await
         {
             tracing::warn!("Could not store the incomplete reply: {e:#}");
@@ -2565,6 +2661,12 @@ pub struct AgentResponse {
     /// One-line summary of the tool calls behind this answer, if any.
     pub tool_summary: Option<String>,
 
+    /// What an Ask request refused, as one line for the user.
+    pub refusals: Option<String>,
+
+    /// The mode the request ran in.
+    pub chat_mode: ChatMode,
+
     /// Every tool call behind this answer, in order.
     pub tool_log: Vec<ToolCallRecord>,
 
@@ -2594,6 +2696,8 @@ pub struct AgentStreamResponse {
     pub model: String,
 }
 
+#[cfg(test)]
+mod ask_tests;
 #[cfg(test)]
 mod authority_tests;
 #[cfg(test)]
@@ -3466,6 +3570,9 @@ mod tests {
             vec![]
         }
 
+        fn is_read_only(&self, _input: &serde_json::Value) -> bool {
+            matches!(self.name, "read_file" | "grep")
+        }
         fn requires_approval(&self) -> bool {
             self.requires_approval
         }
@@ -3596,7 +3703,10 @@ mod tests {
             tool_names(&provider.requests()[0]),
             vec!["read_file", "web_fetch"]
         );
-        assert_eq!(service.exposed_tool_names(), vec!["read_file", "web_fetch"]);
+        assert_eq!(
+            service.exposed_tool_names(ChatMode::Code),
+            vec!["read_file", "web_fetch"]
+        );
     }
 
     /// A model that calls a tool by an alias (`Bash`) must reach the approval
@@ -3921,7 +4031,11 @@ mod tests {
         assert!(service.measure_budget(&agent_context, &tools).is_tight());
         let before = agent_context.token_count;
 
-        assert!(service.make_room(&mut agent_context, &tools, 0).await);
+        assert!(
+            service
+                .make_room(&mut agent_context, &tools, &service.tool_selection(8192), 0)
+                .await
+        );
 
         assert!(agent_context.token_count < before);
         assert!(!service.measure_budget(&agent_context, &tools).is_tight());

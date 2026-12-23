@@ -2,6 +2,7 @@
 //! chat, the question whether to trust them, and their progress.
 
 use super::app::App;
+use super::chat_mode::{ModeReason, RequestMode};
 use super::events::{keys, AppMode, TuiEvent};
 use crate::cli::verify as commands;
 use crate::llm::agent::authorization::RunAuthority;
@@ -9,7 +10,7 @@ use crate::llm::agent::service::gate::{
     Trust, TrustAnswer, TrustCallback, TrustRequest, TRUST_WARNING,
 };
 use crate::llm::agent::service::RequestOptions;
-use crate::llm::agent::AgentResponse;
+use crate::llm::agent::{AgentResponse, ChatMode};
 use crate::verification::engine::{Event, Scope, Watcher};
 use crate::verification::propose::Proposal;
 use crate::verification::report::seconds;
@@ -264,6 +265,13 @@ impl App {
             task_id: None,
         };
         let writes = fix || plan.is_some();
+        self.request_mode = writes.then_some(RequestMode {
+            mode: ChatMode::Code,
+            why: match plan {
+                Some(_) => ModeReason::Plan,
+                None => ModeReason::ThisMessage,
+            },
+        });
         let recorder = writes.then(|| agent.recorder(session, step, "checks"));
         self.in_background(async move {
             let options = RequestOptions {

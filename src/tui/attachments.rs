@@ -8,6 +8,7 @@
 //! run on blocking tasks, which report through [`ImagesEvent`].
 
 use super::app::{plural, App};
+use super::chat_mode::RequestMode;
 use super::clipboard::{remote_hint, Clipboard};
 use super::events::{keys, AppMode, TuiEvent};
 use crate::attachments::{
@@ -18,7 +19,7 @@ use crate::llm::agent::authorization::RunAuthority;
 use crate::llm::agent::images::{ImageRefusal, Refused, VisionKey};
 use crate::llm::agent::service::gate;
 use crate::llm::agent::visual::{self, VisualMode, VisualRequest};
-use crate::llm::agent::AgentResponse;
+use crate::llm::agent::{AgentResponse, ChatMode};
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -59,13 +60,15 @@ pub(super) struct Outgoing {
     made: HashSet<Uuid>,
     pub visual: Option<VisualMode>,
     pub authority: RunAuthority,
+    /// Its mode, fixed when the user sent it.
+    pub request: RequestMode,
     /// The plan it carries out.
     pub step: crate::git::PlanStep,
 }
 
 impl Outgoing {
     /// A message without images that nobody typed.
-    pub fn text(content: String, authority: RunAuthority) -> Self {
+    pub fn text(content: String, authority: RunAuthority, request: RequestMode) -> Self {
         Self {
             draft: String::new(),
             shown: content.clone(),
@@ -74,6 +77,7 @@ impl Outgoing {
             made: HashSet::new(),
             visual: None,
             authority,
+            request,
             step: Default::default(),
         }
     }
@@ -485,6 +489,17 @@ impl App {
     /// Send what the user typed as `draft`, with the images attached.
     /// `content` differs for a skill.
     pub(super) async fn send_typed(&mut self, draft: String, content: String) -> Result<()> {
+        let request = RequestMode::session(self.session_mode());
+        self.send_typed_in(draft, content, request).await
+    }
+
+    /// The same in the mode the user chose for this message.
+    pub(super) async fn send_typed_in(
+        &mut self,
+        draft: String,
+        content: String,
+        request: RequestMode,
+    ) -> Result<()> {
         if self.attaching() {
             self.error_message = Some("⏳ Wait until the image is attached.".to_string());
             self.give_back_draft(&draft);
@@ -503,7 +518,7 @@ impl App {
         self.send(Outgoing {
             draft,
             images,
-            ..Outgoing::text(content, RunAuthority::Chat)
+            ..Outgoing::text(content, RunAuthority::Chat, request)
         })
         .await
     }
@@ -651,13 +666,19 @@ impl App {
         };
 
         let numbers: Vec<u32> = images.iter().map(|i| i.reference.number).collect();
+        // `fix` asks for a change, so it runs in Code like `/code <text>`.
+        let mode = match request.mode {
+            VisualMode::Fix => ChatMode::Code,
+            _ => self.session_mode(),
+        };
+        let mode = self.request_in(mode);
         let mut message = Outgoing {
             draft: draft.clone(),
             shown: draft,
             images,
             made,
             visual: Some(request.mode),
-            ..Outgoing::text(request.prompt(&numbers), RunAuthority::Chat)
+            ..Outgoing::text(request.prompt(&numbers), RunAuthority::Chat, mode)
         };
         // Those already attached stay so until the message goes.
         let unused = |message: &mut Outgoing| {

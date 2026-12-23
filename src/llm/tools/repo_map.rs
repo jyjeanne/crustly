@@ -72,6 +72,10 @@ impl Tool for RepoMapTool {
         Vec::new()
     }
 
+    fn is_read_only(&self, _input: &Value) -> bool {
+        true
+    }
+
     fn requires_approval(&self) -> bool {
         false
     }

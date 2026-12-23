@@ -130,7 +130,7 @@ impl AgentRun<'_> {
             // Free context before sending when too little is left for the
             // answer: a small local window fills up within a few tool rounds.
             self.service
-                .make_room(&mut self.context, self.tools, 0)
+                .make_room(&mut self.context, self.tools, self.selection, 0)
                 .await;
 
             let (response, budget) = self.call_model(&mut totals).await?;
@@ -618,7 +618,12 @@ impl AgentRun<'_> {
             );
             if self
                 .service
-                .make_room(&mut self.context, self.tools, *overflow_retries)
+                .make_room(
+                    &mut self.context,
+                    self.tools,
+                    self.selection,
+                    *overflow_retries,
+                )
                 .await
             {
                 return true;
@@ -811,7 +816,7 @@ impl AgentRun<'_> {
         // added: make the routine room, and never send a prompt that already
         // fills the window with the one-token minimum answer budget.
         self.service
-            .make_room(&mut self.context, &no_tools, 0)
+            .make_room(&mut self.context, &no_tools, self.selection, 0)
             .await;
         let budget = self.service.measure_budget(&self.context, &no_tools);
         if budget.is_full() {

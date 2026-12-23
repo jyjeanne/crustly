@@ -74,6 +74,13 @@ pub struct SubAgentUsage {
     pub cost: f64,
 }
 
+/// What the project's checks last found.
+#[async_trait]
+pub trait LastChecks: Send + Sync + std::fmt::Debug {
+    /// For the model, in at most `max` bytes. Runs nothing.
+    async fn describe(&self, max: usize) -> String;
+}
+
 /// Runs sub-agents for the `agent` tool and keeps track of them.
 ///
 /// Implementors must be `Send + Sync` so they can be stored in `Arc` and
@@ -105,6 +112,33 @@ pub trait SubAgentLauncher: Send + Sync + std::fmt::Debug {
     fn profiles(&self) -> Vec<String>;
 }
 
+/// The `[security]` policy as seen by a running tool. Empty when none is
+/// configured.
+#[derive(Clone, Default)]
+pub struct PathPolicy(Option<Arc<dyn super::sandbox::PermissionPolicy>>);
+
+impl PathPolicy {
+    pub(super) fn new(policy: Option<Arc<dyn super::sandbox::PermissionPolicy>>) -> Self {
+        Self(policy)
+    }
+
+    /// Whether `tool` may not see `path` (relative to `root`, or absolute).
+    pub fn denies(&self, tool: &str, path: &str, root: &std::path::Path) -> bool {
+        self.0.as_ref().is_some_and(|policy| {
+            let input = serde_json::json!({ "path": path });
+            super::sandbox::denial(policy.as_ref(), tool, &input, root).is_some()
+        })
+    }
+}
+
+impl std::fmt::Debug for PathPolicy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("PathPolicy")
+            .field(&self.0.is_some())
+            .finish()
+    }
+}
+
 /// Execution context for tools
 #[derive(Debug, Clone)]
 pub struct ToolExecutionContext {
@@ -123,8 +157,20 @@ pub struct ToolExecutionContext {
     /// Maximum execution timeout in seconds
     pub timeout_secs: u64,
 
-    /// Whether in read-only mode (Plan mode) - restricts write operations
+    /// Whether the request is read-only (Ask mode, Plan view, a read-only
+    /// sub-agent): only calls whose tool answers `is_read_only` run.
     pub read_only_mode: bool,
+
+    /// Whether that is because the request is in Ask mode. Only the wording
+    /// of a refusal depends on it.
+    pub ask_mode: bool,
+
+    /// The `[security]` policy, for a tool whose output can span files its
+    /// input does not name. Set by `ToolRegistry::execute`.
+    pub path_policy: PathPolicy,
+
+    /// The project's last checks, for `read_diagnostics`.
+    pub diagnostics: Option<Arc<dyn LastChecks>>,
 
     /// Optional spawner used by the Agent tool to launch sub-agent sessions.
     /// `None` in unit tests or when the caller has not wired up a launcher.
@@ -161,6 +207,9 @@ impl ToolExecutionContext {
             auto_approve: false,
             timeout_secs: 30,
             read_only_mode: false,
+            ask_mode: false,
+            path_policy: PathPolicy::default(),
+            diagnostics: None,
             sub_agent_launcher: None,
             file_read_cache: Arc::new(FileReadCache::new()),
             context_window: None,
@@ -201,6 +250,13 @@ impl ToolExecutionContext {
     /// Set read-only mode (for Plan mode)
     pub fn with_read_only_mode(mut self, read_only: bool) -> Self {
         self.read_only_mode = read_only;
+        self
+    }
+
+    /// Mark the request as an Ask one, which is always read-only.
+    pub fn with_ask_mode(mut self, ask: bool) -> Self {
+        self.ask_mode = ask;
+        self.read_only_mode |= ask;
         self
     }
 
@@ -316,10 +372,24 @@ pub trait Tool: Send + Sync {
         self.requires_approval()
     }
 
+    /// Whether this call can change nothing outside Crustly's own state, and
+    /// sends nothing off the machine. A read-only request refuses every call
+    /// that answers `false`, so the default refuses: a new tool must say that
+    /// it only reads.
+    fn is_read_only(&self, _input: &Value) -> bool {
+        false
+    }
+
     /// Text shown in the approval prompt in place of the raw input, for tools
     /// whose input does not say what will happen (for example, the content of
     /// the memories a call will forget). `None` shows the input as before.
     async fn approval_preview(&self, _input: &Value) -> Option<String> {
+        None
+    }
+
+    /// [`Tool::approval_preview`] for a call in a read-only request, where
+    /// what the prompt must show is what leaves Crustly.
+    fn read_only_preview(&self, _input: &Value) -> Option<String> {
         None
     }
 

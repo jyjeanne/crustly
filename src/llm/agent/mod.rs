@@ -6,11 +6,13 @@
 pub mod architect;
 pub mod authorization;
 pub mod budget;
+pub mod chat_mode;
 pub mod commit;
 pub mod compaction;
 pub mod context;
 pub mod edit_set;
 pub mod error;
+pub mod handoff;
 pub mod images;
 pub mod middleware;
 pub mod outcome;
@@ -27,6 +29,7 @@ pub mod visual;
 
 // Re-exports
 pub use budget::{ContextBudget, ContextUsage};
+pub use chat_mode::ChatMode;
 pub use context::AgentContext;
 pub use error::{AgentError, Result};
 pub use service::{

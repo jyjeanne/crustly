@@ -119,7 +119,10 @@ struct BashInput {
     is_background: bool,
 }
 
-/// Check if a bash command is safe for read-only mode (Plan mode)
+/// Whether a command only reads, so that no checkpoint is needed before it.
+///
+/// It gives no permission: a read-only request has no shell at all
+/// (docs/ask-code-modes.md §5.3).
 pub(crate) fn is_read_only_command(command: &str, dir: &std::path::Path) -> bool {
     // Reject any command that carries an active (unquoted, unescaped) shell
     // operator at all - chaining (`;`, `&&`, `||`, `|`), backgrounding (`&`),
@@ -299,16 +302,11 @@ impl Tool for BashTool {
     async fn execute(&self, input: Value, context: &ToolExecutionContext) -> Result<ToolResult> {
         let input: BashInput = serde_json::from_value(input)?;
 
-        // Check if in read-only mode and validate command safety
-        if context.read_only_mode
-            && !is_read_only_command(&input.command, &context.working_directory)
-        {
-            return Ok(ToolResult::error(format!(
-                "Command '{}' is not allowed in Plan mode (read-only). \
-                 Only safe read-only commands are permitted (git status, ls, cat, grep, etc.). \
-                 Please approve the plan and switch to execution mode (Ctrl+A) to run write commands.",
-                input.command
-            )));
+        // No shell in a read-only request, whatever the command says it does.
+        if context.read_only_mode {
+            return Err(ToolError::PermissionDenied(
+                "bash does not run in a read-only request".to_string(),
+            ));
         }
 
         // Determine working directory
@@ -668,6 +666,24 @@ mod tests {
 
         let result = tool.validate_input(&input);
         assert!(result.is_err());
+    }
+
+    /// A read-only request runs no shell command, not even one that looks
+    /// harmless: `git status` can start programs the repository configures.
+    #[tokio::test]
+    async fn read_only_mode_runs_no_command() {
+        let context = ToolExecutionContext::new(Uuid::new_v4())
+            .with_auto_approve(true)
+            .with_read_only_mode(true);
+        for command in ["ls", "git status", "echo hi", "cargo check"] {
+            let result = BashTool
+                .execute(serde_json::json!({ "command": command }), &context)
+                .await;
+            assert!(
+                matches!(result, Err(ToolError::PermissionDenied(_))),
+                "{command}"
+            );
+        }
     }
 
     /// Regression: `is_read_only_command` used to validate only the *first*

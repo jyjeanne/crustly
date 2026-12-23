@@ -57,6 +57,10 @@ impl Tool for AskUserTool {
         vec![]
     }
 
+    fn is_read_only(&self, _input: &Value) -> bool {
+        true
+    }
+
     fn requires_approval(&self) -> bool {
         false
     }

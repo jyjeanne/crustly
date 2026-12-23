@@ -5,6 +5,7 @@
 pub mod app;
 pub mod architect;
 pub mod attachments;
+pub mod chat_mode;
 pub mod clipboard;
 pub mod error;
 pub mod events;

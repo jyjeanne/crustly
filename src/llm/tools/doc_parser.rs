@@ -89,6 +89,10 @@ impl Tool for DocParserTool {
         vec![ToolCapability::ReadFiles]
     }
 
+    fn is_read_only(&self, _input: &Value) -> bool {
+        true
+    }
+
     fn requires_approval(&self) -> bool {
         false // Reading documents is generally safe
     }

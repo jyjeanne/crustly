@@ -44,6 +44,10 @@ pub struct AgentContext {
     /// longer system prompt.
     pub compacted_summary: Option<String>,
 
+    /// Index of a user message that compaction keeps in full together with
+    /// the answer after it: the exchange the current request builds on.
+    pub pinned: Option<usize>,
+
     /// Which of the images in `messages` are sent, and at what cost.
     pub images: ContextImages,
 }
@@ -69,6 +73,7 @@ impl AgentContext {
             max_tokens,
             accumulated_cache_metrics: CacheMetrics::default(),
             compacted_summary: None,
+            pinned: None,
             images: ContextImages::default(),
         }
     }
@@ -165,6 +170,14 @@ impl AgentContext {
         }
 
         context
+    }
+
+    /// Pin the last user message and its answer (see [`Self::pinned`]).
+    pub fn pin_last_exchange(&mut self) {
+        self.pinned = self
+            .messages
+            .windows(2)
+            .rposition(|pair| pair[0].role == Role::User && pair[1].role == Role::Assistant);
     }
 
     /// Estimated tokens of the images that are sent.

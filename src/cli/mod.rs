@@ -7,6 +7,7 @@ pub mod git;
 pub mod project;
 pub mod verify;
 
+use crate::llm::agent::ChatMode;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::sync::Arc;
@@ -345,6 +346,7 @@ fn configure_agent_loop(
                 .collect(),
         )
         .with_max_tool_iterations(config.agent.max_tool_rounds)
+        .with_ask_rounds(config.agent.ask.max_tool_rounds)
         .with_request_limits(
             config.agent.max_wall_time(),
             config.agent.max_request_tokens(),
@@ -385,6 +387,10 @@ pub struct Cli {
     /// global short `-m` would collide with it.
     #[arg(long, global = true)]
     pub model: Option<String>,
+
+    /// Ask (read-only) or Code, for the chat and for `run`.
+    #[arg(long, global = true, value_name = "ask|code")]
+    pub mode: Option<ChatMode>,
 
     /// Subcommand to execute
     #[command(subcommand)]
@@ -1036,6 +1042,22 @@ pub enum OutputFormat {
     Markdown,
 }
 
+/// `--mode` is for conversations. `autoplan` and `architect` define their own
+/// rules, and the rest ask no model anything a mode would change.
+fn check_mode_applies(mode: Option<ChatMode>, command: Option<&Commands>) -> Result<()> {
+    if mode.is_none()
+        || matches!(
+            command,
+            None | Some(Commands::Chat { .. } | Commands::Run { .. })
+        )
+    {
+        return Ok(());
+    }
+    anyhow::bail!(
+        "--mode applies to the chat and to `crustly run` only; other commands define their own rules"
+    )
+}
+
 /// Main CLI entry point
 pub async fn run() -> Result<std::process::ExitCode> {
     let cli = Cli::parse();
@@ -1044,6 +1066,8 @@ pub async fn run() -> Result<std::process::ExitCode> {
     if cli.debug {
         tracing::info!("Debug mode enabled");
     }
+
+    check_mode_applies(cli.mode, cli.command.as_ref())?;
 
     // Load configuration
     let mut config = load_config(cli.config.as_deref()).await?;
@@ -1127,6 +1151,7 @@ pub async fn run() -> Result<std::process::ExitCode> {
                 *auto_approve,
                 *format,
                 *trust_verification,
+                cli.mode.unwrap_or(config.agent.default_mode),
             )
             .await,
         ),
@@ -1148,7 +1173,7 @@ pub async fn run() -> Result<std::process::ExitCode> {
                 Some(Commands::Chat { session }) => session.clone(),
                 _ => None,
             };
-            cmd_chat(&config, session).await
+            cmd_chat(&config, session, cli.mode).await
         }
         Some(Commands::Init { force }) => cmd_init(&config, force).await,
         Some(Commands::Config { show_secrets }) => cmd_config(&config, show_secrets).await,
@@ -1312,6 +1337,9 @@ async fn load_config(config_path: Option<&str>) -> Result<crate::config::Config>
 
     for ignored in &config.ignored_keys {
         eprintln!("⚠  {ignored}");
+    }
+    for warning in crate::llm::agent::profiles::profile_warnings(&config.subagents.profiles) {
+        eprintln!("⚠  {warning}");
     }
 
     Ok(config)
@@ -2172,7 +2200,7 @@ async fn cmd_db(config: &crate::config::Config, operation: DbCommands) -> Result
 /// the interactive chat agent (MCP servers are registered separately, since
 /// that requires network I/O and per-server config - see
 /// `connect_configured_mcp_servers`).
-fn build_tool_registry(
+pub(crate) fn build_tool_registry(
     config: &crate::config::Config,
     memory: Option<Arc<crate::memory::MemoryStore>>,
 ) -> crate::llm::tools::registry::ToolRegistry {
@@ -2196,6 +2224,12 @@ fn build_tool_registry(
     tool_registry.register(Arc::new(LsTool));
     tool_registry.register(Arc::new(GlobTool));
     tool_registry.register(Arc::new(GrepTool));
+    // Offered in Ask mode and to the `reviewer` profile only.
+    tool_registry.register(Arc::new(crate::llm::tools::git_inspect::GitInspectTool));
+    // Ask mode only.
+    tool_registry.register(Arc::new(
+        crate::llm::tools::read_diagnostics::ReadDiagnosticsTool,
+    ));
     // Phase 2: Advanced features
     tool_registry.register(Arc::new(WebSearchTool));
     tool_registry.register(Arc::new(CodeExecTool));
@@ -2254,56 +2288,61 @@ fn okf_tools_exposed(config: &crate::config::Config) -> bool {
         && !config.mcp.servers.iter().any(|s| s.name == OKF_SERVER_NAME)
 }
 
+/// The startup warning for a name in `read_only_tools` no tool has.
+pub(crate) fn unknown_read_only_tool(server: &str, tool: &str) -> String {
+    format!("MCP server '{server}' has no tool '{tool}' (listed in its read_only_tools)")
+}
+
 async fn connect_configured_mcp_servers(
     tool_registry: &mut crate::llm::tools::registry::ToolRegistry,
     config: &crate::config::Config,
 ) -> Vec<crate::mcp::McpServerStatus> {
-    let mut servers: Vec<(String, String, Vec<String>)> = config
-        .mcp
-        .servers
-        .iter()
-        .map(|s| (s.name.clone(), s.command.clone(), s.args.clone()))
-        .collect();
+    let mut servers = config.mcp.servers.clone();
     // okf-mcp for the model (`expose_tools`), when the project has a bundle.
     if okf_tools_exposed(config) {
         let root =
             crate::memory::project::identify(&std::env::current_dir().unwrap_or_default()).root;
         if crate::memory::code_knowledge::bundle_dir(&root).is_some() {
-            servers.push((
-                OKF_SERVER_NAME.to_string(),
-                config.memory.code_knowledge.command.clone(),
-                vec![root.to_string_lossy().into_owned()],
-            ));
+            servers.push(crate::config::McpServerConfig {
+                name: OKF_SERVER_NAME.to_string(),
+                command: config.memory.code_knowledge.command.clone(),
+                args: vec![root.to_string_lossy().into_owned()],
+                expose: crate::config::McpExpose::default(),
+                read_only_tools: Vec::new(),
+            });
         }
     }
     let mut mcp_status = Vec::new();
-    for (name, command, args) in &servers {
-        let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        match tool_registry
-            .register_mcp_server(name, command, &args)
-            .await
-        {
-            Ok(tool_count) => {
-                tracing::info!("Connected to MCP server '{}' ({} tools)", name, tool_count);
-                mcp_status.push(crate::mcp::McpServerStatus {
-                    name: name.clone(),
-                    command: command.clone(),
-                    connected: true,
-                    tool_count,
-                    error: None,
-                });
+    for server in &servers {
+        let name = &server.name;
+        let args: Vec<&str> = server.args.iter().map(String::as_str).collect();
+        let connected = tool_registry
+            .register_mcp_server(name, &server.command, &args, &server.read_only_tools)
+            .await;
+        let mut status = crate::mcp::McpServerStatus {
+            name: name.clone(),
+            command: server.command.clone(),
+            connected: connected.is_ok(),
+            tool_count: 0,
+            error: None,
+            unknown_read_only: Vec::new(),
+        };
+        match connected {
+            Ok(registration) => {
+                tracing::info!(
+                    "Connected to MCP server '{}' ({} tools)",
+                    name,
+                    registration.tools
+                );
+                status.tool_count = registration.tools;
+                status.unknown_read_only = registration.unknown_read_only;
             }
             Err(e) => {
                 tracing::warn!("Failed to connect to MCP server '{}': {}", name, e);
-                mcp_status.push(crate::mcp::McpServerStatus {
-                    name: name.clone(),
-                    command: command.clone(),
-                    connected: false,
-                    tool_count: 0,
-                    error: Some(e.to_string()),
-                });
+                status.error = Some(e.to_string());
             }
         }
+        mcp_status.push(status);
     }
     mcp_status
 }
@@ -2361,7 +2400,11 @@ pub(crate) fn build_approval_callback(
 }
 
 /// Start interactive chat session
-async fn cmd_chat(config: &crate::config::Config, _session_id: Option<String>) -> Result<()> {
+async fn cmd_chat(
+    config: &crate::config::Config,
+    _session_id: Option<String>,
+    mode: Option<ChatMode>,
+) -> Result<()> {
     use crate::{db::Database, llm::agent::AgentService, services::ServiceContext, tui};
 
     println!("🦀 Starting Crustly AI Assistant...\n");
@@ -2427,6 +2470,7 @@ async fn cmd_chat(config: &crate::config::Config, _session_id: Option<String>) -
         app.set_llama_cpp_config(llama_cpp_cfg.clone());
     }
     app.set_mcp_status(mcp_status);
+    app.set_start_mode(mode);
 
     // Get event sender from app
     let event_sender = app.event_sender();
@@ -2586,6 +2630,7 @@ async fn cmd_run(
     auto_approve: bool,
     format: OutputFormat,
     trust_verification: bool,
+    mode: ChatMode,
 ) -> Result<u8> {
     use crate::{
         db::Database,
@@ -2594,6 +2639,12 @@ async fn cmd_run(
     };
 
     tracing::info!("Running non-interactive command: {}", prompt);
+    let auto_approve = if auto_approve && mode == ChatMode::Ask {
+        eprintln!("⚠️  --auto-approve has no effect in Ask mode, which is read-only.");
+        false
+    } else {
+        auto_approve
+    };
 
     // Initialize database
     let db = Database::connect(&config.database.path).await?;
@@ -2614,15 +2665,23 @@ async fn cmd_run(
     for server in &config.mcp.servers {
         let args: Vec<&str> = server.args.iter().map(String::as_str).collect();
         match tool_registry
-            .register_mcp_server(&server.name, &server.command, &args)
+            .register_mcp_server(
+                &server.name,
+                &server.command,
+                &args,
+                &server.read_only_tools,
+            )
             .await
         {
-            Ok(tool_count) => {
+            Ok(registration) => {
                 tracing::info!(
                     "Connected to MCP server '{}' ({} tools)",
                     server.name,
-                    tool_count
+                    registration.tools
                 );
+                for tool in &registration.unknown_read_only {
+                    eprintln!("⚠️  {}", unknown_read_only_tool(&server.name, tool));
+                }
             }
             Err(e) => {
                 tracing::warn!("Failed to connect to MCP server '{}': {}", server.name, e);
@@ -2650,7 +2709,7 @@ async fn cmd_run(
 
     // Warn up front when the system prompt and tool schemas leave a local
     // model almost no room: the answer would otherwise just come back cut off.
-    let preview = agent_service.context_usage_preview();
+    let preview = agent_service.context_usage_preview(mode);
     if preview.overhead_is_tight() {
         eprintln!(
             "⚠️  The system prompt and {} tool schemas take {} of the model's {} context tokens.\n   \
@@ -2680,6 +2739,7 @@ async fn cmd_run(
     }
     let attachments = attach_images(config, agent_service.context(), session.id, images).await?;
     let options = RequestOptions {
+        mode,
         attachments: attachments.clone(),
         cancel: verify::cancel_on_ctrl_c(),
         ..Default::default()
@@ -2701,10 +2761,16 @@ async fn cmd_run(
             return Err(explain_image_refusal(e));
         }
     };
-    let verification = response
-        .verification
-        .clone()
-        .unwrap_or_else(|| crate::verification::Report::not_run("verification is off").into());
+    if let Some(refusals) = &response.refusals {
+        eprintln!("{refusals}\n");
+    }
+    let verification = response.verification.clone().unwrap_or_else(|| {
+        let why = match mode {
+            ChatMode::Ask => "Ask mode changes nothing",
+            ChatMode::Code => "verification is off",
+        };
+        crate::verification::Report::not_run(why).into()
+    });
 
     // On stderr, so --format json output stays clean.
     if let Some(task) = response.task.as_ref().filter(|task| task.files > 0) {
@@ -2762,6 +2828,7 @@ async fn cmd_run(
                 },
                 "cost": response.cost,
                 "model": response.model,
+                "mode": response.chat_mode,
                 "context": response.context.map(|c| serde_json::json!({
                     "window": c.window,
                     "used": c.used,
@@ -3582,6 +3649,8 @@ async fn cmd_autoplan(
     // TODO: wire into AgentService once that layer supports session injection.
     // For now, fall back to the existing `run` path with auto-approve.
     let _ = state; // suppress unused warning until wired
+
+    // Its own rules, whatever `[agent] default_mode` says.
     cmd_run(
         config,
         goal,
@@ -3589,6 +3658,7 @@ async fn cmd_autoplan(
         true,
         OutputFormat::Text,
         trust_verification,
+        ChatMode::Code,
     )
     .await
 }
@@ -4244,7 +4314,7 @@ mod tests {
 
         // One entry per Phase 1-4 tool registered in build_tool_registry.
         let map = usize::from(cfg!(feature = "repo-map"));
-        assert_eq!(registry.count(), 23 + map);
+        assert_eq!(registry.count(), 25 + map);
         assert_eq!(registry.has_tool("repo_map"), map == 1);
         for name in [
             "read_file",
@@ -4255,6 +4325,8 @@ mod tests {
             "ls",
             "glob",
             "grep",
+            "git_inspect",
+            "read_diagnostics",
             "web_search",
             "execute_code",
             "notebook_edit",
@@ -4275,6 +4347,32 @@ mod tests {
         }
     }
 
+    /// AT-24 of docs/ask-code-modes.md.
+    #[test]
+    fn mode_is_for_the_chat_and_for_run_only() {
+        let check = |args: &[&str]| {
+            let cli = Cli::try_parse_from([&["crustly"], args].concat()).unwrap();
+            check_mode_applies(cli.mode, cli.command.as_ref())
+        };
+        for args in [
+            &["--mode", "ask"][..],
+            &["--mode", "code", "chat"],
+            &["run", "--mode", "ask", "why?"],
+            &["auto-plan", "goal"],
+            &["architect", "goal"],
+        ] {
+            assert!(check(args).is_ok(), "{args:?}");
+        }
+        for args in [
+            &["auto-plan", "--mode", "ask", "goal"][..],
+            &["--mode", "ask", "auto-plan", "goal"],
+            &["architect", "--mode", "code", "goal"],
+        ] {
+            assert!(check(args).is_err(), "{args:?}");
+        }
+        assert!(Cli::try_parse_from(["crustly", "--mode", "plan"]).is_err());
+    }
+
     #[tokio::test]
     async fn connect_configured_mcp_servers_returns_empty_status_with_no_servers() {
         let config = crate::config::Config::default();
@@ -4293,6 +4391,7 @@ mod tests {
             command: "definitely-not-a-real-binary".to_string(),
             args: vec![],
             expose: crate::config::McpExpose::Always,
+            read_only_tools: vec![],
         });
         let mut registry = build_tool_registry(&crate::config::Config::default(), None);
 

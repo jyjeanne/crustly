@@ -289,8 +289,11 @@ use tokio::sync::Mutex;
 /// Wraps an MCP tool as a `Tool` trait object.
 pub struct McpTool {
     namespaced_name: String,
+    server_name: String,
     def: McpToolDef,
     client: Arc<Mutex<MCPClient>>,
+    /// The user listed it in `[[mcp.servers]] read_only_tools`.
+    read_only: bool,
 }
 
 /// Build the namespaced tool name exposed to the model for an MCP tool.
@@ -309,9 +312,18 @@ impl McpTool {
     pub fn new(server_name: &str, def: McpToolDef, client: Arc<Mutex<MCPClient>>) -> Self {
         Self {
             namespaced_name: namespaced_tool_name(server_name, &def.name),
+            server_name: server_name.to_string(),
             def,
             client,
+            read_only: false,
         }
+    }
+
+    /// Whether the user says this tool changes nothing. It can then run in a
+    /// read-only request, once the user has approved the call.
+    pub fn with_read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
     }
 }
 
@@ -323,6 +335,19 @@ impl Tool for McpTool {
 
     fn description(&self) -> &str {
         self.def.description.as_deref().unwrap_or("MCP tool")
+    }
+
+    fn is_read_only(&self, _input: &Value) -> bool {
+        self.read_only
+    }
+
+    fn read_only_preview(&self, input: &Value) -> Option<String> {
+        Some(format!(
+            "MCP server: {}\nTool: {}\nSent to the server:\n{}",
+            self.server_name,
+            self.def.name,
+            serde_json::to_string_pretty(input).unwrap_or_else(|_| input.to_string())
+        ))
     }
 
     fn input_schema(&self) -> Value {

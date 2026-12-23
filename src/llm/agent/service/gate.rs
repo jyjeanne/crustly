@@ -14,7 +14,7 @@ use crate::llm::agent::edit_set::recorder::{Recording, TaskRecorder, Writes};
 use crate::llm::agent::middleware::{has_mutating_capability, ToolCallRecord, ToolCallView};
 use crate::llm::tools::file_read_cache::FileFingerprint;
 use crate::llm::tools::sandbox::resolve_in;
-use crate::llm::tools::{FileReadCache, ToolRegistry};
+use crate::llm::tools::{FileReadCache, LastChecks, ToolRegistry};
 use crate::memory::project;
 use crate::verification::attempts::{Attempts, Next};
 use crate::verification::engine::{
@@ -328,6 +328,56 @@ impl Verifier {
     pub(crate) fn editor(self: &Arc<Self>) -> Editor {
         self.editors.fetch_add(1, Ordering::SeqCst);
         Editor(self.clone())
+    }
+}
+
+impl std::fmt::Debug for Verifier {
+    /// Without the last report: output of checks must not reach a log.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Verifier").finish_non_exhaustive()
+    }
+}
+
+#[async_trait]
+impl LastChecks for Verifier {
+    async fn describe(&self, max: usize) -> String {
+        let Some(report) = self.last_report().await else {
+            let how = match self.checks().all.is_empty() {
+                true => "This project has no checks; the user can add some with /verify init.",
+                false => "The user can run them with /verify.",
+            };
+            return format!("No check result is recorded for this project. {how}");
+        };
+        let freshness = if report.source_state.is_empty() {
+            "Whether files changed since is unknown."
+        } else {
+            let changed = report.changed.iter().cloned().collect();
+            match self.engine.state(&changed).await.id() == report.source_state {
+                true => "The files have not changed since.",
+                false => "The files CHANGED since: this result may be out of date.",
+            }
+        };
+        let mut text = format!("Last checks: {report}\n{freshness}");
+        for result in &report.results {
+            let code = result.exit_code.map(|c| format!(", exit code {c}"));
+            text.push_str(&format!(
+                "\n\n{}: `{}` {}{}",
+                result.check_id,
+                result.command,
+                result.outcome.as_str(),
+                code.unwrap_or_default()
+            ));
+            if result.outcome != Outcome::Passed && !result.output.is_empty() {
+                text.push_str(&format!("\n{}", result.output));
+            }
+        }
+        if text.len() > max {
+            const CUT: &str = "\n[... cut to fit]";
+            let kept = max.saturating_sub(CUT.len());
+            text.truncate(crate::utils::truncate_at_char_boundary(&text, kept).len());
+            text.push_str(CUT);
+        }
+        text
     }
 }
 

@@ -47,8 +47,8 @@ impl SessionRepository {
         sqlx::query(
             r#"
             INSERT INTO sessions (id, title, model, created_at, updated_at,
-                                 archived_at, token_count, total_cost, provider)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                 archived_at, token_count, total_cost, provider, chat_mode)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(session.id.to_string())
@@ -60,11 +60,26 @@ impl SessionRepository {
         .bind(session.token_count)
         .bind(session.total_cost)
         .bind(&session.provider)
+        .bind(&session.chat_mode)
         .execute(&self.pool)
         .await
         .context("Failed to create session")?;
 
         tracing::debug!("Created session: {}", session.id);
+        Ok(())
+    }
+
+    /// Set the session's chat mode. On its own: [`Self::update`] writes a
+    /// whole session from an earlier copy and would undo a change made
+    /// meanwhile, so it leaves this column alone.
+    pub async fn set_chat_mode(&self, id: Uuid, mode: Option<&str>) -> Result<()> {
+        let result = sqlx::query("UPDATE sessions SET chat_mode = ? WHERE id = ?")
+            .bind(mode)
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await
+            .context("Failed to set the chat mode")?;
+        anyhow::ensure!(result.rows_affected() == 1, "Session not found: {id}");
         Ok(())
     }
 

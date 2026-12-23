@@ -57,6 +57,7 @@ pub(crate) struct ChildTemplate {
     pub tool_cache_ttl: crate::llm::tools::cache::ToolTtlConfig,
     pub approval_callback: Option<ApprovalCallback>,
     pub auto_approve_tools: bool,
+    /// Where checks are recorded, and the conversation they belong to.
     pub auto_mode: Option<Arc<Mutex<PlanExecMode>>>,
     /// What the parent's request runs on; the sub-agent's does too.
     pub authority: RunAuthority,

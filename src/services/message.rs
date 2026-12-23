@@ -63,17 +63,19 @@ impl MessageService {
         role: String,
         content: String,
     ) -> Result<Message> {
-        self.create_message_with_attachments(session_id, role, content, &[])
+        self.create_message_with_attachments(session_id, role, content, &[], None)
             .await
     }
 
     /// Create a message and the rows of its attachments, all or none.
+    /// `chat_mode` is the mode it ran in.
     pub async fn create_message_with_attachments(
         &self,
         session_id: Uuid,
         role: String,
         content: String,
         attachments: &[PendingAttachment],
+        chat_mode: Option<&str>,
     ) -> Result<Message> {
         let repo = MessageRepository::new(self.context.pool());
 
@@ -94,6 +96,7 @@ impl MessageService {
             perf_metrics_json: None,
             tool_log: None,
             incomplete: false,
+            chat_mode: chat_mode.map(str::to_string),
         };
 
         let rows: Vec<_> = attachments.iter().map(|a| a.row(message.id)).collect();
@@ -158,10 +161,12 @@ impl MessageService {
         &self,
         session_id: Uuid,
         partial_text: String,
+        chat_mode: Option<&str>,
     ) -> Result<Message> {
         let repo = MessageRepository::new(self.context.pool());
         let mut message = Message::new(session_id, "assistant".to_string(), partial_text, 0);
         message.incomplete = true;
+        message.chat_mode = chat_mode.map(str::to_string);
         repo.create(&mut message)
             .await
             .context("Failed to create incomplete message")?;

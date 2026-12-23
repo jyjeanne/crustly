@@ -116,6 +116,10 @@ impl Tool for LsTool {
         vec![ToolCapability::ReadFiles]
     }
 
+    fn is_read_only(&self, _input: &Value) -> bool {
+        true
+    }
+
     fn requires_approval(&self) -> bool {
         false // Listing directories is safe
     }

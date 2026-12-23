@@ -759,3 +759,45 @@ async fn architect_says_that_it_takes_no_images() {
         .contains("takes no images: 1 image is still attached"));
     assert_eq!(f.pending(), ["#1 one.png"]);
 }
+
+/// Images and Ask (docs/ask-code-modes.md): `/ask` takes the attached images
+/// along, and `/visual-debug` follows the session's mode, `fix` aside.
+#[tokio::test]
+async fn images_follow_the_mode_of_the_message() {
+    let mut f = fixture(Scripted::new(vec![Say::Text("a margin")]).reading_images(YES)).await;
+    f.run("/attach one.png").await;
+    f.run("/ask what is wrong?").await;
+    assert!(f.last_turn().contains(&"<image>".to_string()));
+    assert!(f.pending().is_empty());
+    assert_eq!(
+        f.app.messages.last().unwrap().chat_mode,
+        Some(ChatMode::Ask)
+    );
+
+    f.run("/ask").await;
+    f.model
+        .say(vec![write("a.css", "hacked"), Say::Text("the margin")]);
+    f.run("/visual-debug one.png").await;
+    let requests = f.model.requests();
+    let system = requests.last().unwrap().system.as_deref().unwrap();
+    assert!(system.contains(crate::llm::agent::chat_mode::ASK_SYSTEM_PROMPT));
+    assert_ne!(f.app.mode, AppMode::ToolApproval);
+
+    f.model
+        .say(vec![read("a.css"), write("a.css", "margin: 0\n")]);
+    f.run("/visual-debug fix one.png").await;
+    assert_eq!(f.app.mode, AppMode::ToolApproval, "{}", f.said());
+    assert_eq!(f.app.shown_mode().label(), "CODE, this message");
+    assert_eq!(f.app.session_mode(), ChatMode::Ask);
+}
+
+/// What was typed comes back with its mode when the images are refused.
+#[tokio::test]
+async fn a_refused_ask_message_comes_back_whole() {
+    let mut f = fixture(Scripted::new(vec![]).reading_images(Cap::Declared(false))).await;
+    f.run("/attach one.png").await;
+    f.run("/ask what is wrong?").await;
+    assert!(f.model.requests().is_empty());
+    assert_eq!(f.app.input_text(), "/ask what is wrong?");
+    assert_eq!(f.pending(), ["#1 one.png"]);
+}

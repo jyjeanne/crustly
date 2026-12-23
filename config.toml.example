@@ -269,6 +269,17 @@ default_model = "qwen2.5-coder-7b-instruct"
 # web_search_secs = 300
 
 # ========================================
+# MCP Servers (your own configuration only)
+# ========================================
+# [[mcp.servers]]
+# name = "okf"
+# command = "okf-mcp"
+# args = []
+# Tools that may run in read-only requests (Ask, Plan view). They ask before
+# each call. Crustly cannot check what a server does: list only what you trust.
+# read_only_tools = ["explore"]
+
+# ========================================
 # Agent Loop
 # ========================================
 # When a limit is reached the agent stops calling tools and answers from the
@@ -278,6 +289,12 @@ default_model = "qwen2.5-coder-7b-instruct"
 # max_tool_rounds = 20        # rounds of tool calls per request
 # max_wall_time_secs = 0      # 0 = no limit (try 600 for slow local models)
 # max_request_tokens = 0      # input + output tokens per request; 0 = no limit
+# default_mode = "code"       # or "ask": read-only until you type /code
+#
+# Ask mode (docs/guides/ASK_CODE_GUIDE.md): no edits, no shell, no network.
+#
+# [agent.ask]
+# max_tool_rounds = 12        # rounds per request; [agent] max_tool_rounds also applies
 #
 # After a request changed files, Crustly runs the project's checks itself and
 # gives a verdict. The checks are in the project's .crustly/verification.toml
