@@ -258,6 +258,16 @@ fn report_result(report: &SubAgentReport) -> ToolResult {
         text.push_str("\n\n");
         text.push_str(answer);
     }
+    let changed = report
+        .verification
+        .as_ref()
+        .filter(|v| !v.changed.is_empty());
+    if let Some(verification) = changed {
+        text.push_str(&format!(
+            "\n\n(Crustly's checks of its changes: {})",
+            verification.headline()
+        ));
+    }
     if let Some(tools) = &report.tools_used {
         text.push_str(&format!("\n\n(Its tool calls: {tools})"));
     }
@@ -367,6 +377,7 @@ mod tests {
                 error: None,
                 tools_used: Some("grep ToolRegistry".to_string()),
                 usage: None,
+                verification: None,
             }
         }
         async fn start(
@@ -451,6 +462,7 @@ mod tests {
             error: Some("Provider error: timeout".to_string()),
             tools_used: None,
             usage: None,
+            verification: None,
         };
         let result = report_result(&report);
         assert!(!result.success);

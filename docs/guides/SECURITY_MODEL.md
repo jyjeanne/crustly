@@ -180,6 +180,20 @@ the [guide](IMAGES_GUIDE.md).
 
 ---
 
+### Checks of a project
+
+Crustly runs a project's checks after a change (see the
+[Verification Guide](VERIFICATION_GUIDE.md)). A check starts only if `[security]`
+does not deny it as a `bash` call, and you trusted it: for this project, for this run
+(`--trust-verification`), or by its program in your own `allow_bash`. Trust is
+kept in Crustly's database by a hash of the command and the scripts it points
+to; a repository, a model, an approved plan, `FullAuto` and `--auto-approve`
+cannot give it. Checks do not get the variables that hold provider keys.
+
+**It is not a sandbox.** A trusted `cargo test` runs whatever the project's
+tests and build scripts say, also what the model just wrote, with your rights
+and network access.
+
 ## How this compares to other terminal AI agents
 
 An independent architecture comparison of Claude Code, Codex, Cline, and

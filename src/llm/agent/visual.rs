@@ -4,9 +4,6 @@
 //! offered), never by the prompt. The lines under an answer come from
 //! Crustly: a model that never saw the page again cannot say it looks right.
 
-use super::middleware::{is_check_command, is_file_edit, ToolCallRecord};
-use serde_json::Value;
-
 /// What `diagnose` may use: reading the project, nothing else.
 const DIAGNOSE_TOOLS: &[&str] = &["read_file", "ls", "glob", "grep", "repo_map"];
 
@@ -158,32 +155,14 @@ Rules:
 - If no defect is visible, say that.";
 
 /// What Crustly adds under the answer to a `fix`. `image` is the number of
-/// the screenshot, `configured` the project's own check command.
-pub fn after_fix(log: &[ToolCallRecord], configured: Option<&str>, image: u32) -> String {
-    let check = match last_check(log, configured) {
-        Some((command, true)) => format!("{command} passed"),
-        Some((command, false)) => format!("{command} failed"),
-        None => "not run".to_string(),
-    };
+/// the screenshot. `checked`: the answer ends with the verdict of the
+/// project's checks, which says it better.
+pub fn after_fix(checked: bool, image: u32) -> String {
+    let check = if checked { "" } else { "Check: not run\n" };
     format!(
-        "Check: {check}\nAppearance: not verified. Attach a new screenshot:\n  \
+        "{check}Appearance: not verified. Attach a new screenshot:\n  \
          /visual-debug compare #{image} new.png"
     )
-}
-
-/// The last check that ran on the files as they are now: one before a later
-/// edit says nothing about them.
-fn last_check(log: &[ToolCallRecord], configured: Option<&str>) -> Option<(String, bool)> {
-    let edited = log.iter().rposition(|r| r.success && is_file_edit(&r.name));
-    log[edited.map_or(0, |i| i + 1)..]
-        .iter()
-        .rev()
-        .filter(|r| matches!(r.name.as_str(), "bash" | "powershell") && !r.denied)
-        .find_map(|r| {
-            let command = r.input.get("command").and_then(Value::as_str)?.trim();
-            is_check_command(command, configured)
-                .then(|| (super::proposal::clean_line(command), r.success))
-        })
 }
 
 /// What Crustly adds under the answer to a `compare`.
@@ -202,7 +181,6 @@ pub fn identical(before: &str, after: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn parse(text: &str) -> VisualRequest {
         VisualRequest::parse(text).unwrap()
@@ -242,46 +220,10 @@ mod tests {
     }
 
     #[test]
-    fn only_a_check_of_the_files_as_they_are_counts() {
-        let call = |name: &str, command: &str, success: bool| ToolCallRecord {
-            name: name.to_string(),
-            input: json!({"command": command, "path": "a.css"}),
-            success,
-            denied: false,
-        };
-        let edit = || call("edit_file", "", true);
-        let line = |log: &[ToolCallRecord], configured| {
-            let text = after_fix(log, configured, 2);
-            assert!(text.contains("Appearance: not verified"));
-            assert!(text.contains("compare #2 new.png"));
-            text.lines().next().unwrap().to_string()
-        };
-        assert_eq!(line(&[], None), "Check: not run");
-        assert_eq!(
-            line(&[edit(), call("bash", "cargo check", true)], None),
-            "Check: cargo check passed"
-        );
-        assert_eq!(
-            line(&[edit(), call("bash", "cargo check", false)], None),
-            "Check: cargo check failed"
-        );
-        assert_eq!(
-            line(&[call("bash", "cargo check", true), edit()], None),
-            "Check: not run"
-        );
-        assert_eq!(
-            line(&[edit(), call("bash", "ls -l", true)], None),
-            "Check: not run"
-        );
-        assert_eq!(
-            line(
-                &[edit(), call("bash", "./lint.sh", true)],
-                Some("./lint.sh")
-            ),
-            "Check: ./lint.sh passed"
-        );
-        let mut refused = call("bash", "cargo check", false);
-        refused.denied = true;
-        assert_eq!(line(&[edit(), refused], None), "Check: not run");
+    fn a_fix_says_what_nobody_checked() {
+        let appearance = "Appearance: not verified. Attach a new screenshot:\n  \
+                          /visual-debug compare #2 new.png";
+        assert_eq!(after_fix(true, 2), appearance);
+        assert_eq!(after_fix(false, 2), format!("Check: not run\n{appearance}"));
     }
 }

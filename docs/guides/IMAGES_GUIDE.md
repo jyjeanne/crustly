@@ -96,8 +96,8 @@ had any.
 /visual-debug compare #1 new.png
 ```
 
-After a `fix`, Crustly reports whether the project's check ran, and that the
-appearance is not verified: the model cannot see the page. Take a new
+After a `fix`, Crustly gives the verdict of the project's checks
+([guide](VERIFICATION_GUIDE.md)) and says that the appearance is not verified: the model cannot see the page. Take a new
 screenshot and `compare`. The answer is then the model's opinion of two
 pictures. If they are identical, Crustly says so without asking it.
 

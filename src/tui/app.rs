@@ -12,6 +12,7 @@ use crate::db::models::{Message, Session};
 use crate::llm::agent::authorization::{EditScope, RunAuthority};
 use crate::llm::agent::outcome::{judge, FileSnapshot};
 use crate::llm::agent::proposal::content_hash;
+use crate::llm::agent::service::gate::GateMode;
 use crate::llm::agent::visual::VisualMode;
 use crate::llm::agent::{AgentError, AgentService, RequestOptions};
 use crate::plan::PlanDocument;
@@ -197,6 +198,8 @@ pub struct App {
     pub executing_plan: bool,
     /// What the user approved with Ctrl+A, while that plan runs.
     plan_scope: Option<Arc<EditScope>>,
+    /// The project's checks (`/verify`).
+    pub(super) verify: super::verify::VerifyState,
     /// The running task's files as they were before it.
     task_files: FileSnapshot,
 
@@ -478,6 +481,7 @@ impl App {
             selected_task_index: None,
             executing_plan: false,
             plan_scope: None,
+            verify: Default::default(),
             task_files: FileSnapshot::default(),
             file_picker_files: Vec::new(),
             file_picker_selected: 0,
@@ -1179,6 +1183,7 @@ impl App {
                     self.notice = None;
                 }
 
+                self.verify_tick();
                 // Check for approval timeout
                 if let Some(ref approval_request) = self.pending_approval {
                     if approval_request.is_timed_out() {
@@ -1222,6 +1227,7 @@ impl App {
                 // These are handled by the render loop
             }
             TuiEvent::ProjectResult(delivery) => self.project_result(delivery).await?,
+            TuiEvent::Verify(event) => self.verify_event(event).await?,
             TuiEvent::Architect(session, event) => self.architect_event(session, event).await?,
             TuiEvent::Images(session, event) => self.images_event(session, event).await?,
             TuiEvent::OllamaModelsListed(models) => {
@@ -1581,6 +1587,7 @@ impl App {
             AppMode::Proposal => self.handle_proposal_key(event).await?,
             AppMode::Sessions => self.handle_sessions_key(event).await?,
             AppMode::ToolApproval => self.handle_approval_key(event).await?,
+            AppMode::Verify => self.handle_verify_key(event).await?,
             AppMode::FilePicker => self.handle_file_picker_key(event).await?,
             AppMode::ModelDownload => self.handle_model_download_key(event).await?,
             AppMode::ProviderSwitch => self.handle_provider_switch_key(event).await?,
@@ -2215,6 +2222,10 @@ impl App {
                 self.architect_command(trimmed).await?;
                 Ok(true)
             }
+            "/verify" => {
+                self.verify_command(trimmed).await?;
+                Ok(true)
+            }
             "/map" => {
                 self.map_command(trimmed);
                 Ok(true)
@@ -2297,7 +2308,10 @@ impl App {
     }
 
     /// Handle keys in plan mode
-    async fn handle_plan_key(&mut self, event: crossterm::event::KeyEvent) -> Result<()> {
+    pub(super) async fn handle_plan_key(
+        &mut self,
+        event: crossterm::event::KeyEvent,
+    ) -> Result<()> {
         use super::events::keys;
         use crossterm::event::{KeyCode, KeyModifiers};
 
@@ -2321,6 +2335,7 @@ impl App {
                 self.notify("Wait for the current request to finish, or cancel it, then approve");
                 return Ok(());
             }
+            self.plan_checks_begin();
             if let Some(plan) = &mut self.current_plan {
                 plan.approve();
                 plan.start_execution();
@@ -2614,6 +2629,11 @@ impl App {
                 authority,
                 ..
             } = message;
+            let verify = match self.executing_plan {
+                true => self.config.verification.plan_tasks.into(),
+                false => GateMode::Full,
+            };
+            self.clear_verify_progress();
             let cancel = tokio_util::sync::CancellationToken::new();
             self.request_cancel = Some(cancel.clone());
 
@@ -2640,6 +2660,7 @@ impl App {
                             chunk_tx: Some(chunk_tx),
                             cancel,
                             authority,
+                            verify,
                             ..Default::default()
                         },
                     )
@@ -2730,7 +2751,7 @@ impl App {
     }
 
     /// Complete the streaming response
-    async fn complete_response(
+    pub(super) async fn complete_response(
         &mut self,
         response: crate::llm::agent::AgentResponse,
     ) -> Result<()> {
@@ -2738,6 +2759,7 @@ impl App {
         self.streaming_response = None;
         self.processing_session = None;
         self.request_cancel = None;
+        self.clear_verify_progress();
         if response.context.is_some() {
             self.context_usage = response.context;
         }
@@ -2835,7 +2857,9 @@ impl App {
         &mut self,
         response: &crate::llm::agent::AgentResponse,
     ) -> Result<bool> {
-        let outcome = judge(response, &self.task_files, &self.working_directory);
+        let mut outcome = judge(response, &self.task_files, &self.working_directory);
+        let checks = self.plan_task_checked(response);
+        outcome.failure = outcome.failure.or(checks);
         let Some(plan) = &mut self.current_plan else {
             return Ok(false);
         };
@@ -3072,7 +3096,7 @@ impl App {
         Ok(())
     }
 
-    async fn save_plan(&self) -> Result<()> {
+    pub(super) async fn save_plan(&self) -> Result<()> {
         if let Some(plan) = &self.current_plan {
             // Get session ID for session-scoped operations
             let session_id = match &self.current_session {
@@ -3120,7 +3144,7 @@ impl App {
     /// Execute the next pending task in the plan
     async fn execute_next_plan_task(&mut self) -> Result<()> {
         // Collect necessary data from plan first to avoid borrow issues
-        let (next, completion_data) = {
+        let next = {
             let Some(plan) = &mut self.current_plan else {
                 self.executing_plan = false;
                 self.plan_scope = None;
@@ -3161,17 +3185,16 @@ impl App {
                     }
                     let message = plan_task_message(&task, total_tasks);
 
-                    (Some((message, task, plan.id, content_hash(plan))), None)
+                    (message, task, plan.id, content_hash(plan))
                 }
                 None => {
-                    // No more pending tasks - plan is complete
-                    let title = plan.title.clone();
-                    let task_count = plan.tasks.len();
-                    plan.complete();
+                    // No more pending tasks: the checks have the last word.
                     self.executing_plan = false;
-                    self.plan_scope = None;
-
-                    (None, Some((title, task_count)))
+                    let authority = match self.plan_scope.take() {
+                        Some(scope) => RunAuthority::Plan(scope),
+                        None => RunAuthority::Chat,
+                    };
+                    return self.finish_plan(authority).await;
                 }
             }
         };
@@ -3179,37 +3202,14 @@ impl App {
         // Save plan after releasing borrow
         self.save_plan().await?;
 
-        // Handle results
-        if let Some((title, task_count)) = completion_data {
-            // Add completion message
-            let completion_msg = DisplayMessage {
-                id: uuid::Uuid::new_v4(),
-                role: "system".to_string(),
-                content: format!(
-                    "✅ Plan '{}' completed successfully!\n\
-                     All {} tasks have been executed.",
-                    title, task_count
-                ),
-                thinking_text: None,
-                thinking_expanded: false,
-                timestamp: chrono::Utc::now(),
-                token_count: None,
-                cost: None,
-                provider_name: None,
-                perf_metrics: None,
-                tokens_per_second: None,
-                attachments: Vec::new(),
-            };
-            self.messages.push(completion_msg);
-        } else if let Some((message, task, plan_id, hash)) = next {
-            self.task_files = self.files_before_task(plan_id, &hash, &task).await;
-            // Send task message to agent
-            let authority = match &self.plan_scope {
-                Some(scope) => RunAuthority::Plan(scope.clone()),
-                None => RunAuthority::Chat,
-            };
-            self.send_message_on(message, authority).await?;
-        }
+        let (message, task, plan_id, hash) = next;
+        self.task_files = self.files_before_task(plan_id, &hash, &task).await;
+        // Send task message to agent
+        let authority = match &self.plan_scope {
+            Some(scope) => RunAuthority::Plan(scope.clone()),
+            None => RunAuthority::Chat,
+        };
+        self.send_message_on(message, authority).await?;
 
         Ok(())
     }
@@ -3264,6 +3264,7 @@ impl App {
     async fn fail_current_plan_task(&mut self, error: &str) -> Result<()> {
         self.executing_plan = false;
         self.plan_scope = None;
+        self.plan_changes_unknown();
 
         let Some(plan) = &mut self.current_plan else {
             return Ok(());
@@ -3315,6 +3316,7 @@ impl App {
     }
 
     pub(super) fn show_error(&mut self, error: String) {
+        self.clear_verify_progress();
         self.is_processing = false;
         self.streaming_response = None;
         self.processing_session = None;
@@ -6146,6 +6148,7 @@ mod tests {
             tool_summary: None,
             tool_log: Vec::new(),
             stopped: None,
+            verification: None,
         };
 
         app.handle_event(TuiEvent::ResponseComplete(session_a_id, stale_response))

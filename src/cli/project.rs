@@ -4,6 +4,7 @@
 use crate::config::{Config, MapFocus};
 use crate::llm::agent::project_annotator;
 use crate::llm::provider::Provider;
+use crate::process::{self, End};
 use crate::project::init::{
     self, Decision, FileAction, InitConfig, Item, ItemKind, ManualEdit, Plan,
 };
@@ -777,42 +778,18 @@ async fn run_command(
         ("sh", "-c")
     };
     let mut process = tokio::process::Command::new(shell);
-    process
-        .arg(flag)
-        .arg(command)
-        .current_dir(directory)
-        .stdin(std::process::Stdio::null())
-        // Standard output is for the report.
-        .stdout(std::io::stderr())
-        .kill_on_drop(true);
-    #[cfg(unix)]
-    process.process_group(0);
-    let mut child = match process.spawn() {
-        Ok(child) => child,
-        Err(err) => return Ok(Err(err.to_string())),
-    };
-    let id = child.id();
-    let result = tokio::select! {
-        status = child.wait() => Ok(status.map_err(|e| e.to_string())),
-        () = tokio::time::sleep(COMMAND_TIMEOUT) => {
-            Ok(Err(format!("no result after {} minutes", COMMAND_TIMEOUT.as_secs() / 60)))
-        }
-        () = stop.cancel.cancelled() => Err(ProjectError::Interrupted),
-    };
-    if let Some(id) = id {
-        let killer = if cfg!(windows) {
-            std::process::Command::new("taskkill")
-                .args(["/T", "/F", "/PID", &id.to_string()])
-                .output()
-        } else {
-            std::process::Command::new("kill")
-                .args(["-KILL", "--", &format!("-{id}")])
-                .output()
-        };
-        // Usually there is no one left to kill.
-        let _ = killer;
+    process.arg(flag).arg(command).current_dir(directory);
+    // Standard output is for the report.
+    let result = process::run(&mut process, COMMAND_TIMEOUT, &stop.cancel, true).await;
+    match result.map(|r| r.end) {
+        Ok(End::Exited(status)) => Ok(Ok(status)),
+        Ok(End::TimedOut) => Ok(Err(format!(
+            "no result after {} minutes",
+            COMMAND_TIMEOUT.as_secs() / 60
+        ))),
+        Ok(End::Cancelled) => Err(ProjectError::Interrupted),
+        Err(err) => Ok(Err(err.to_string())),
     }
-    result
 }
 
 /// Why there is no map, when it cannot be made.

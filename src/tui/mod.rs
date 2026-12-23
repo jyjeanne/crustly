@@ -15,6 +15,7 @@ pub mod prompt_analyzer;
 pub mod render;
 pub mod runner;
 mod terminal_images;
+pub mod verify;
 
 // Enhanced rendering modules
 pub mod highlight;

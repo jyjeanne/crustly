@@ -1,5 +1,5 @@
 //! What is known about sending images to a model: whether it reads them, and
-//! whether a local server passes them on to another one (ADR 0011).
+//! whether a local server passes them on to another one (ADR 0012).
 //!
 //! A model's name is never an answer, except for the documented families of
 //! a vendor's own API.

@@ -1,4 +1,4 @@
-//! Which images a model gets, and what stands in for the others (ADR 0011).
+//! Which images a model gets, and what stands in for the others (ADR 0012).
 //!
 //! The conversation holds references to stored images. Before every model
 //! call [`plan_images`] decides, from facts gathered beforehand, which are

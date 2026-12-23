@@ -186,6 +186,29 @@ pub fn gate(auth: &ExecutionAuthorization, op: Operation, trusted: bool) -> Gate
     }
 }
 
+/// Who vouches for a check of the project (docs/verification-engine.md §7.1).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CheckTrust {
+    /// The user trusted these exact commands in this project.
+    pub stored: bool,
+    /// The user allowed them for this request, or with
+    /// `--trust-verification`.
+    pub this_run: bool,
+    /// The user's own `allow_bash` covers them.
+    pub allow_bash: bool,
+}
+
+/// Whether Crustly may run a check that `[security]` did not deny. The Auto
+/// Mode, `--auto-approve` and what the request was started for have no say:
+/// approving a change is not trusting a command (VER-34).
+pub fn gate_check(trust: CheckTrust) -> Gate {
+    if trust.stored || trust.this_run || trust.allow_bash {
+        Gate::Run
+    } else {
+        Gate::Ask
+    }
+}
+
 /// What a call of `tool` with `input` does. `created` holds the files this
 /// run brought into existence: writing one of those again replaces nothing
 /// of the user's.

@@ -16,6 +16,7 @@ use crate::attachments::{
 use crate::config::ImagePreview;
 use crate::llm::agent::authorization::RunAuthority;
 use crate::llm::agent::images::{ImageRefusal, Refused, VisionKey};
+use crate::llm::agent::service::gate;
 use crate::llm::agent::visual::{self, VisualMode, VisualRequest};
 use crate::llm::agent::AgentResponse;
 use anyhow::Result;
@@ -579,9 +580,10 @@ impl App {
         let message = self.images.in_flight.remove(&session)?.message;
         match message.visual? {
             VisualMode::Fix => {
-                let check = self.config.verification.command.as_deref();
+                let report = response.verification.as_deref();
+                let checked = report.and_then(gate::notice).is_some();
                 let image = message.images.first()?.reference.number;
-                Some(visual::after_fix(&response.tool_log, check, image))
+                Some(visual::after_fix(checked, image))
             }
             VisualMode::Compare => Some(visual::after_compare(&response.model)),
             VisualMode::Analyze | VisualMode::Diagnose => None,

@@ -1,4 +1,4 @@
--- Images attached to messages (ADR 0011). The `attachments` table dates from
+-- Images attached to messages (ADR 0012). The `attachments` table dates from
 -- the first schema, but nothing used it. `path` is relative to the
 -- attachments directory, next to the database file.
 ALTER TABLE attachments ADD COLUMN original_name TEXT;

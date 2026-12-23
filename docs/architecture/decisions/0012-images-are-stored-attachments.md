@@ -1,4 +1,4 @@
-# ADR 0011: Images are stored attachments, resolved per request
+# ADR 0012: Images are stored attachments, resolved per request
 
 - **Status:** Accepted
 - **Date:** 2026-12-23

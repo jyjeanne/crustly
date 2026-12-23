@@ -662,6 +662,32 @@ async fn a_fix_never_claims_that_it_looks_right() {
     );
 }
 
+/// With the project's checks on, their verdict replaces "Check: not run".
+#[tokio::test]
+async fn a_fix_ends_with_the_verdict_and_the_appearance() {
+    let model = Scripted::new(vec![read("a.css"), write("a.css", "margin: 0\n")]);
+    let mut f = fixture_with(model.reading_images(YES), |service| {
+        service.with_verification(Default::default(), Vec::new())
+    })
+    .await;
+    f.run("/visual-debug fix one.png").await;
+    f.press(KeyCode::Char('y')).await;
+    while f.app.mode == AppMode::ToolApproval {
+        f.next().await;
+    }
+    f.settle().await;
+    let [.., answer, closing] = &f.app.messages[..] else {
+        panic!("an answer and the closing lines");
+    };
+    // The project has no check to run, and the verdict says so.
+    assert!(
+        answer.content.contains("Not verified: "),
+        "{}",
+        answer.content
+    );
+    assert!(closing.content.starts_with("Appearance: not verified"));
+}
+
 /// AT-29.
 #[tokio::test]
 async fn a_comparison_of_identical_images_asks_no_model() {

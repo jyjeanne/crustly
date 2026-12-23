@@ -7,7 +7,6 @@ pub mod aliases;
 pub mod cache;
 pub mod error;
 pub mod file_read_cache;
-pub(crate) mod process;
 pub mod registry;
 pub mod sandbox;
 pub mod schema_check;
