@@ -23,7 +23,7 @@ use uuid::Uuid;
 /// Render the entire UI
 pub fn render(f: &mut Frame, app: &App) {
     let input_height = if app.mode == AppMode::Chat {
-        input_box_height(app)
+        super::attachments::input_height(app, f.area().width, input_box_height(app))
     } else {
         5
     };
@@ -43,7 +43,9 @@ pub fn render(f: &mut Frame, app: &App) {
     match app.mode {
         AppMode::Chat => {
             render_chat(f, app, chunks[1]);
-            render_input(f, app, chunks[2]);
+            if let Some(input) = super::attachments::render_above_input(f, app, chunks[2]) {
+                render_input(f, app, input);
+            }
         }
         AppMode::Plan => {
             render_plan(f, app, chunks[1]);
@@ -91,6 +93,7 @@ pub fn render(f: &mut Frame, app: &App) {
         AppMode::Memory => {
             render_memory(f, app, chunks[1]);
         }
+        AppMode::Attachments => super::attachments::render_view(f, app, chunks[1]),
     }
 
     render_status_bar(f, app, chunks[3]);
@@ -164,6 +167,9 @@ fn render_key(msg: &DisplayMessage, model_name: &str) -> u64 {
     msg.token_count.hash(&mut hasher);
     msg.tokens_per_second.map(f64::to_bits).hash(&mut hasher);
     msg.chat_mode.map(ChatMode::as_str).hash(&mut hasher);
+    for image in &msg.attachments {
+        (image.id, image.missing).hash(&mut hasher);
+    }
     model_name.hash(&mut hasher);
     hasher.finish()
 }
@@ -498,6 +504,12 @@ fn render_message_lines(msg: &super::app::DisplayMessage, model_name: &str) -> V
     } else {
         lines.extend(parse_markdown(&msg.content));
     };
+    if !msg.attachments.is_empty() {
+        if !msg.content.trim().is_empty() {
+            lines.push(Line::from(""));
+        }
+        lines.extend(super::attachments::message_lines(&msg.attachments));
+    }
 
     lines.extend(render_perf_footer(msg));
 
@@ -1283,7 +1295,27 @@ fn help_chat_mode(app: &App) -> Vec<Line<'static>> {
         ),
         help_row(
             "  Ctrl+V       ",
-            "Paste from system clipboard at cursor",
+            "Paste text at the cursor, or attach the clipboard's image",
+            Color::Green,
+        ),
+        help_row(
+            "  /attach      ",
+            "Attach images: /attach a.png \"my shot.png\" #1; alone, list them",
+            Color::Green,
+        ),
+        help_row(
+            "  /detach      ",
+            "Remove the last attached image, or /detach 2, /detach all",
+            Color::Green,
+        ),
+        help_row(
+            "  /paste       ",
+            "Attach the image in the clipboard",
+            Color::Green,
+        ),
+        help_row(
+            "  /visual-debug",
+            " Find what is wrong on a screenshot: [analyze|diagnose|fix|compare] [images] [-- question]",
             Color::Green,
         ),
         help_row(
@@ -1344,7 +1376,7 @@ fn help_chat_mode(app: &App) -> Vec<Line<'static>> {
         ),
         help_row(
             "  @            ",
-            "Attach a file to the message",
+            "Pick a file: attach an image, or insert the path of another",
             Color::Green,
         ),
         help_row(
@@ -2170,6 +2202,8 @@ fn render_file_picker(f: &mut Frame, app: &App, area: Rect) {
             "📂 .."
         } else if is_dir {
             "📂"
+        } else if super::attachments::is_image_path(path) {
+            "📎"
         } else {
             "📄"
         };
@@ -2306,6 +2340,15 @@ fn render_model_info(f: &mut Frame, app: &App, area: Rect) {
                 Style::default().fg(context_usage_color(&usage)),
             ),
         ]));
+        if usage.image_tokens > 0 {
+            lines.push(Line::from(vec![
+                Span::styled("Images:   ", Style::default().fg(Color::DarkGray)),
+                Span::styled(
+                    format!("about {} tokens of the last request", usage.image_tokens),
+                    Style::default().fg(Color::White),
+                ),
+            ]));
+        }
     }
 
     if let Some(details) = app.llama_cpp_model_details() {
@@ -3294,6 +3337,7 @@ fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
         AppMode::Skills => "/SKILLS",
         AppMode::Mcp => "/MCP",
         AppMode::Memory => "MEMORIES",
+        AppMode::Attachments => "ATTACHMENTS",
     };
 
     let shown = app.shown_mode();
@@ -3463,6 +3507,7 @@ pub(crate) mod tests {
             perf_metrics: None,
             tokens_per_second: None,
             chat_mode: None,
+            attachments: Vec::new(),
         };
 
         let header = line_text(&render_message_lines(&msg, "ollama:model")[0]);
@@ -3512,6 +3557,7 @@ pub(crate) mod tests {
             perf_metrics: None,
             tokens_per_second: Some(42.0),
             chat_mode: None,
+            attachments: Vec::new(),
         });
 
         // Wide terminal: the header is a single un-wrapped line, so it must
@@ -3989,6 +4035,7 @@ pub(crate) mod tests {
             }),
             tokens_per_second: Some(43.0),
             chat_mode: None,
+            attachments: Vec::new(),
         });
 
         // Taller terminal than the other tests: the panel has enough lines
@@ -4027,6 +4074,7 @@ pub(crate) mod tests {
             perf_metrics: Some(perf),
             tokens_per_second: Some(40.0),
             chat_mode: None,
+            attachments: Vec::new(),
         };
 
         let mut app = test_app().await;
@@ -4125,6 +4173,7 @@ pub(crate) mod tests {
             perf_metrics: None,
             tokens_per_second: None,
             chat_mode: None,
+            attachments: Vec::new(),
         });
 
         let screen = render_to_string(&app, 100, 20);
@@ -4164,6 +4213,7 @@ pub(crate) mod tests {
             }),
             tokens_per_second: Some(12.0),
             chat_mode: None,
+            attachments: Vec::new(),
         });
 
         let screen = render_to_string(&app, 100, 20);
@@ -4203,6 +4253,7 @@ pub(crate) mod tests {
             perf_metrics: None,
             tokens_per_second: None,
             chat_mode: None,
+            attachments: Vec::new(),
         }
     }
 

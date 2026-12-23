@@ -221,6 +221,17 @@ impl App {
         }
         if let Some(command) = shown {
             self.show_user_message(command);
+            let images = self.pending_images().len();
+            if images > 0 {
+                self.say(format!(
+                    "📎 `/architect` takes no images: {} still attached, for your next message.",
+                    if images == 1 {
+                        "1 image is".to_string()
+                    } else {
+                        format!("{images} images are")
+                    }
+                ));
+            }
         }
         let revise = Arc::new(AtomicBool::new(false));
         let sender = self.event_sender();

@@ -179,7 +179,7 @@ async fn destructive_commands_are_refused_when_nobody_can_answer() {
     assert!(ran.asked[0].1.is_some());
 }
 
-/// AT-2. Since read-only requests have no shell (ADR 0013), not even
+/// AT-2. Since read-only requests have no shell (ADR 0014), not even
 /// `git status` runs there; `git_inspect` reads instead.
 #[tokio::test]
 async fn plan_mode_only_reads() {

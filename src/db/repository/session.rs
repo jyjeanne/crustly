@@ -109,16 +109,16 @@ impl SessionRepository {
         Ok(())
     }
 
-    /// Delete a session
-    pub async fn delete(&self, id: Uuid) -> Result<()> {
-        sqlx::query("DELETE FROM sessions WHERE id = ?")
-            .bind(id.to_string())
-            .execute(&self.pool)
+    /// Delete a session. Returns the paths of its messages' attachments,
+    /// whose files the caller deletes.
+    pub async fn delete(&self, id: Uuid) -> Result<Vec<String>> {
+        let paths = super::AttachmentRepository::new(self.pool.clone())
+            .delete_owners(super::Doomed::Session(id))
             .await
             .context("Failed to delete session")?;
 
         tracing::debug!("Deleted session: {}", id);
-        Ok(())
+        Ok(paths)
     }
 
     /// List all sessions (most recent first)

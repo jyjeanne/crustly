@@ -5,7 +5,7 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
-### Unreleased — Ask & Code Modes, Verification, Git Undo & Commits, Architect / Editor, Project Guide & Repo Map
+### Unreleased — Ask & Code Modes, Images, Verification, Git Undo & Commits, Architect / Editor, Project Guide & Repo Map
 
 #### ⚠️ Before You Upgrade
 - **Plan view and read-only sub-agents have no shell any more.** Commands such as `git status` or `cargo test` used to run there; some that passed the filter could change files. `reviewer` now uses the new `git_inspect` tool. A profile of yours with `read_only = true` that lists `bash` gets a warning and no shell. MCP tools, `http_request` and `plan` are refused there too.
@@ -55,6 +55,16 @@ See the [guide](docs/guides/VERIFICATION_GUIDE.md).
 - `read_only_tools` in `[[mcp.servers]]` names the MCP tools you allow in read-only requests. They ask before each call. This rests on your word: Crustly cannot check what a server does.
 
 See the [guide](docs/guides/ASK_CODE_GUIDE.md).
+
+#### Images & Visual Debugging
+
+- **Attach screenshots to a message**: `/attach`, `/paste`, `Ctrl+V`, the `@` picker, or `crustly run --image`. `/attach` alone lists them, with a preview.
+- **Images stay local unless you allow it.** `[privacy] allow_images = true`, in your own configuration, lets them go to remote providers.
+- **Only a model that reads images gets them.** Crustly detects it, or asks once per session. A refused message comes back whole. `crustly openai-compatible doctor <name> --vision` tests a server.
+- **`/visual-debug`** analyzes, diagnoses, fixes or compares screenshots. Only `fix` can change files, with the usual approvals.
+- Images of a conversation survive a restart, and are deleted with it.
+
+See the [guide](docs/guides/IMAGES_GUIDE.md).
 
 #### Architect / Editor
 

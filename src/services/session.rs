@@ -160,7 +160,8 @@ impl SessionService {
     /// Delete a session permanently
     pub async fn delete_session(&self, id: Uuid) -> Result<()> {
         let repo = SessionRepository::new(self.context.pool());
-        repo.delete(id).await.context("Failed to delete session")?;
+        let files = repo.delete(id).await.context("Failed to delete session")?;
+        self.context.delete_attachment_files(files);
 
         tracing::info!("Deleted session: {}", id);
         Ok(())

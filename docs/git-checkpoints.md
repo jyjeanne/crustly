@@ -514,7 +514,7 @@ flowchart LR
 
 | Class | Operations | Confirmation |
 |---|---|---|
-| **Read** | `status`, `diff`, `log`, `show`, `blame`, `rev-parse`, `ls-files`, `branch --list`, `tag --list`, `remote -v`, without `--output`, `--ext-diff` or `-c` | None for `git` by itself in the session's repository; the usual rules otherwise (GIT-73). Not in Plan view, which has no shell since [ADR 0013](architecture/decisions/0013-ask-and-code-modes.md) |
+| **Read** | `status`, `diff`, `log`, `show`, `blame`, `rev-parse`, `ls-files`, `branch --list`, `tag --list`, `remote -v`, without `--output`, `--ext-diff` or `-c` | None for `git` by itself in the session's repository; the usual rules otherwise (GIT-73). Not in Plan view, which has no shell since [ADR 0014](architecture/decisions/0014-ask-and-code-modes.md) |
 | **Write** | `add`, `commit`, `switch <branch>`, `switch -c`, `branch X`, `tag X`, `fetch`, `merge`, `stash push` | The mode's normal rules. FullAuto may run them. `allow_bash` alone does not vouch for them |
 | **Destructive** | Any `reset`; `clean`; `restore`; `checkout` with a path or `-f`; `switch --discard-changes`, `-C`; `rebase`; `commit --amend`; `stash drop`, `clear`, `pop`; `branch -D`, `-f`, `-M`; `tag -d`, `-f`; `rm`; `merge --abort` and its like; `worktree remove`; `reflog expire`; `gc`, `prune`; `update-ref`; `filter-branch`; `config` writes; `remote` changes; `push` | Always |
 | **Forced push** | `push --force`, `--force-with-lease`, `--mirror`, `--delete`, or a refspec starting with `+`, `:` or a variable | Blocked by default; see GIT-69 |
@@ -736,7 +736,7 @@ Each runs in a temporary repository. "Unchanged" means identical `HEAD`, refs ou
 | ID | Situation | Expected | Covers |
 |---|---|---|---|
 | AT-1 | `git reset --hard`, `push --force`, `clean`, `stash drop` with `allow_bash = ["git"]` | Forced push refused; the others ask, in FullAuto and in an approved plan too; refused headless | P1, D11, GIT-68 |
-| AT-2 | `git branch -D`, `tag -d`, `remote add`, `reflog expire`, `diff --output` in Plan Mode | Refused; since ADR 0013, `git status` too | P2 |
+| AT-2 | `git branch -D`, `tag -d`, `remote add`, `reflog expire`, `diff --output` in Plan Mode | Refused; since ADR 0014, `git status` too | P2 |
 | AT-3 | An edit tool writes `.git/hooks/x`, or inside a linked worktree's git directory | Refused | P3 |
 | AT-4 | `pub token: String,` and a real key format | *possible*, *certain* | P5 |
 | AT-5 | Checkpoint on a clean tree | Unchanged; ref exists | GIT-2 |

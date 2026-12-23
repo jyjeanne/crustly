@@ -981,6 +981,73 @@ pub struct Config {
     /// Fallback provider
     #[serde(default)]
     pub fallback: FallbackConfig,
+
+    /// Images attached to messages
+    #[serde(default)]
+    pub attachments: AttachmentsConfig,
+
+    /// What may leave this machine
+    #[serde(default)]
+    pub privacy: PrivacyConfig,
+}
+
+/// What a provider or model section says about images.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ImageSettings {
+    /// Whether the model reads images. Omit to detect it, or to be asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vision: Option<bool>,
+
+    /// Fixed cost of an image in tokens, for models that use one. Omit to
+    /// estimate it from the image's size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_tokens: Option<u32>,
+}
+
+/// Whether the attachments view draws images.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImagePreview {
+    /// As well as the terminal can.
+    #[default]
+    Auto,
+    /// Their details only.
+    Off,
+}
+
+/// Images attached to messages (docs/guides/IMAGES_GUIDE.md).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AttachmentsConfig {
+    /// Images one message can hold, from 1 to 20.
+    pub max_images_per_message: usize,
+    pub preview: ImagePreview,
+}
+
+impl Default for AttachmentsConfig {
+    fn default() -> Self {
+        Self {
+            max_images_per_message: 5,
+            preview: ImagePreview::Auto,
+        }
+    }
+}
+
+impl AttachmentsConfig {
+    /// `max_images_per_message` within what a request can carry.
+    pub fn images_per_message(&self) -> usize {
+        self.max_images_per_message
+            .clamp(1, crate::llm::agent::images::MAX_IMAGES_PER_REQUEST)
+    }
+}
+
+/// What may leave this machine.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PrivacyConfig {
+    /// Images may be sent to remote providers. Local models always can
+    /// receive them. A repository's configuration can only refuse.
+    pub allow_images: bool,
 }
 
 /// Debug configuration options
@@ -1252,6 +1319,10 @@ pub struct ProviderConfig {
     /// Default model to use
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_model: Option<String>,
+
+    /// `vision` and `image_tokens`, about the images of a message.
+    #[serde(flatten)]
+    pub images: ImageSettings,
 }
 
 impl ProviderConfig {
@@ -1263,6 +1334,7 @@ impl ProviderConfig {
             api_key: None,
             base_url: None,
             default_model: None,
+            images: ImageSettings::default(),
         }
     }
 }
@@ -1320,6 +1392,10 @@ pub struct QwenProviderConfig {
     /// explicitly set here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repetition_penalty: Option<f32>,
+
+    /// `vision` and `image_tokens`, about the images of a message.
+    #[serde(flatten)]
+    pub images: ImageSettings,
 }
 
 impl Default for QwenProviderConfig {
@@ -1342,6 +1418,7 @@ impl Default for QwenProviderConfig {
             top_p: None,
             top_k: None,
             repetition_penalty: None,
+            images: ImageSettings::default(),
         }
     }
 }
@@ -1397,6 +1474,10 @@ pub struct OllamaProviderConfig {
     /// per-model `think` (below) wins. See `OllamaModelConfig::think`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub think: Option<ThinkSetting>,
+
+    /// `vision` and `image_tokens`, about the images of a message.
+    #[serde(flatten)]
+    pub images: ImageSettings,
 }
 
 /// Per-model Ollama overrides. Every field is optional; an unset field falls
@@ -1436,6 +1517,10 @@ pub struct OllamaModelConfig {
     /// no `think` parameter is sent and the model uses its own default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub think: Option<ThinkSetting>,
+
+    /// `vision` and `image_tokens`, about the images of a message.
+    #[serde(flatten)]
+    pub images: ImageSettings,
 }
 
 /// Thinking control value: a bool (`think = false`) or an effort level
@@ -1585,6 +1670,7 @@ impl Default for OllamaProviderConfig {
             top_k: None,
             models: std::collections::HashMap::new(),
             think: None,
+            images: ImageSettings::default(),
         }
     }
 }
@@ -1672,6 +1758,8 @@ impl Default for Config {
             ignored_keys: Vec::new(),
             router: RouterConfig::default(),
             fallback: FallbackConfig::default(),
+            attachments: AttachmentsConfig::default(),
+            privacy: PrivacyConfig::default(),
         }
     }
 }
@@ -1955,6 +2043,7 @@ impl Config {
                 api_key: None,
                 base_url: None,
                 default_model: None,
+                images: Default::default(),
             });
             provider.base_url = Some(base_url);
         }
@@ -1968,6 +2057,7 @@ impl Config {
                 api_key: None,
                 base_url: None,
                 default_model: None,
+                images: Default::default(),
             });
             provider.base_url = Some(endpoint);
         }
@@ -1986,6 +2076,7 @@ impl Config {
                 top_p: None,
                 top_k: None,
                 repetition_penalty: None,
+                images: Default::default(),
             });
             provider.base_url = Some(base_url);
         }
@@ -2004,6 +2095,7 @@ impl Config {
                 top_p: None,
                 top_k: None,
                 repetition_penalty: None,
+                images: Default::default(),
             });
             provider.enable_thinking = thinking.parse().unwrap_or(false);
         }
@@ -2388,12 +2480,14 @@ mod tests {
                 api_key: Some("test-key".to_string()),
                 base_url: None,
                 default_model: None,
+                images: Default::default(),
             }),
             anthropic: Some(ProviderConfig {
                 enabled: true,
                 api_key: Some("anthropic-key".to_string()),
                 base_url: None,
                 default_model: None,
+                images: Default::default(),
             }),
             ..Default::default()
         };
@@ -2429,12 +2523,14 @@ mod tests {
                 api_key: None,
                 base_url: None,
                 default_model: None,
+                images: Default::default(),
             }),
             anthropic: Some(ProviderConfig {
                 enabled: true,
                 api_key: Some("anthropic-key".to_string()),
                 base_url: None,
                 default_model: None,
+                images: Default::default(),
             }),
             ..Default::default()
         };

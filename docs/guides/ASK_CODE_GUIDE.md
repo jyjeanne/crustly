@@ -27,6 +27,9 @@ bar shows what is running: `[ASK] read-only`, `[CODE, this message]`,
 - The mode is fixed when you send a message. Switching while a request runs
   affects the next one; `Esc` stops the current one.
 - Skills follow the mode: `/ask /review 42` reviews without being able to edit.
+- Attached [images](IMAGES_GUIDE.md) go with `/ask <text>` and `/code <text>`.
+  `/visual-debug` follows the session's mode, except `/visual-debug fix`, which
+  runs in Code.
 - `Shift+Tab` still changes the Auto Mode in Ask, but it has no effect until a
   Code request.
 

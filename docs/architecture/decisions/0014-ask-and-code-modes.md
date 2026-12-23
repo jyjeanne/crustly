@@ -1,4 +1,4 @@
-# ADR 0013: Ask and Code modes, and a read-only that holds
+# ADR 0014: Ask and Code modes, and a read-only that holds
 
 - **Status:** Accepted
 - **Date:** 2026-12-23

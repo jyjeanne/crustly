@@ -97,6 +97,13 @@ impl ToolSelection {
         self
     }
 
+    /// The same selection, with at most the tools in `names`.
+    pub fn limited_to(mut self, names: &[String]) -> Self {
+        let kept = names.iter().filter(|n| self.exposes(n)).cloned().collect();
+        self.only = Some(kept);
+        self
+    }
+
     /// Whether the request is in Ask mode.
     pub fn is_ask(&self) -> bool {
         self.ask

@@ -13,6 +13,7 @@ pub mod context;
 pub mod edit_set;
 pub mod error;
 pub mod handoff;
+pub mod images;
 pub mod middleware;
 pub mod outcome;
 pub mod prefix;
@@ -24,6 +25,7 @@ pub mod service;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod tool_profile;
+pub mod visual;
 
 // Re-exports
 pub use budget::{ContextBudget, ContextUsage};

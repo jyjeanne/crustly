@@ -42,6 +42,9 @@ pub struct ContextBudget {
     pub tool_count: u32,
     /// Estimated tokens of the conversation messages.
     pub history_tokens: u32,
+    /// Estimated tokens of the images sent, counted apart: the calibration is
+    /// learned from text and says nothing about them.
+    pub image_tokens: u32,
     /// Provider prompt tokens per estimated token, never below 1.0.
     pub calibration: f64,
 }
@@ -81,11 +84,20 @@ impl ContextBudget {
             tool_schema_tokens,
             tool_count,
             history_tokens: u32::try_from(history_tokens).unwrap_or(u32::MAX),
+            image_tokens: 0,
             calibration: calibration.clamp(1.0, MAX_CALIBRATION),
         }
     }
 
-    /// The uncalibrated prompt estimate: system prompt, tools and history.
+    /// The same request with `tokens` of images on top of its text.
+    #[must_use]
+    pub fn with_images(mut self, tokens: u32) -> Self {
+        self.image_tokens = tokens;
+        self
+    }
+
+    /// The uncalibrated prompt estimate: system prompt, tools and history,
+    /// without images.
     pub fn raw_prompt_tokens(&self) -> u32 {
         self.system_prompt_tokens
             .saturating_add(self.tool_schema_tokens)
@@ -101,6 +113,7 @@ impl ContextBudget {
     /// an estimate that already exceeds it.
     pub fn estimated_prompt_tokens(&self) -> u32 {
         self.calibrated(self.raw_prompt_tokens())
+            .saturating_add(self.image_tokens)
             .saturating_add(PROMPT_FRAMING_MARGIN)
     }
 
@@ -134,6 +147,15 @@ impl ContextBudget {
 
     /// The error for a prompt refused because it [`Self::is_full`].
     pub fn overflow_error(&self) -> AgentError {
+        let text = self
+            .estimated_prompt_tokens()
+            .saturating_sub(self.image_tokens);
+        if self.image_tokens > 0 && text < self.window {
+            return AgentError::ImagesTooLarge {
+                tokens: self.image_tokens,
+                window: self.window,
+            };
+        }
         AgentError::ContextTooLarge {
             current: self.estimated_prompt_tokens() as usize,
             limit: self.window as usize,
@@ -174,6 +196,7 @@ impl ContextBudget {
             used: self.used(),
             fixed_overhead: self.fixed_overhead(),
             available: self.available(),
+            image_tokens: self.image_tokens,
             tool_count: self.tool_count,
             core_tools_only,
         }
@@ -192,6 +215,8 @@ pub struct ContextUsage {
     pub fixed_overhead: u32,
     /// Tokens that were left for the answer.
     pub available: u32,
+    /// Estimated tokens of the images sent.
+    pub image_tokens: u32,
     /// Number of tool schemas sent.
     pub tool_count: u32,
     /// Whether only the core tool set was exposed.

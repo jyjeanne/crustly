@@ -15,6 +15,10 @@ const BUILT_IN_COMMANDS: &[&str] = &[
     "/git",
     "/verify",
     "/map",
+    "/attach",
+    "/detach",
+    "/paste",
+    "/visual-debug",
     "/remember",
     "/forget",
     "/memories",
@@ -149,18 +153,24 @@ impl App {
                     Some(prompt) => prompt,
                     None => message.to_string(),
                 };
-                let request = RequestMode {
-                    mode,
-                    why: if mode == self.session_mode() {
-                        ModeReason::Session
-                    } else {
-                        ModeReason::ThisMessage
-                    },
-                };
-                self.send_message_in(content, request).await?;
+                let request = self.request_in(mode);
+                self.send_typed_in(line.to_string(), content, request)
+                    .await?;
             }
         }
         Ok(true)
+    }
+
+    /// One message in `mode`, whatever the session's.
+    pub(super) fn request_in(&self, mode: ChatMode) -> RequestMode {
+        RequestMode {
+            mode,
+            why: if mode == self.session_mode() {
+                ModeReason::Session
+            } else {
+                ModeReason::ThisMessage
+            },
+        }
     }
 
     /// Change the session's mode; `None` follows the configured default. The

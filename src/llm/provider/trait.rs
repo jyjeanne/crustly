@@ -2,8 +2,10 @@
 //!
 //! Defines the interface that all LLM providers must implement.
 
+use super::capability::{Cap, Fingerprint};
 use super::error::Result;
 use super::types::{LLMRequest, LLMResponse, StreamEvent};
+use super::vision::Relay;
 use async_trait::async_trait;
 use futures::Stream;
 use std::pin::Pin;
@@ -38,9 +40,36 @@ pub trait Provider: Send + Sync {
         true // Most modern providers support tools
     }
 
-    /// Check if this provider supports vision/image inputs
-    fn supports_vision(&self) -> bool {
-        false // Not all providers support vision
+    /// Whether `model` reads images, and how that is known. `Unknown` is an
+    /// answer: the caller asks the user, or refuses.
+    fn vision(&self, _model: &str) -> Cap {
+        Cap::Unknown
+    }
+
+    /// Ask the server what [`Self::vision`], [`Self::relay`] and
+    /// [`Self::fingerprint`] report about `model`. Called before a message
+    /// with images is sent. Short, and it sends no part of the conversation.
+    async fn describe_model(&self, _model: &str) {}
+
+    /// Whether this server, when it is local, forwards `model`'s requests to
+    /// another one.
+    fn relay(&self, _model: &str) -> Relay {
+        Relay::No
+    }
+
+    /// The address requests go to, without credentials.
+    fn endpoint(&self) -> String {
+        self.name().to_string()
+    }
+
+    /// What the server has loaded, when it reports it.
+    fn fingerprint(&self, _model: &str) -> Option<Fingerprint> {
+        None
+    }
+
+    /// The configured cost of an image in tokens, for models with a fixed one.
+    fn image_tokens(&self, _model: &str) -> Option<u32> {
+        None
     }
 
     /// Get the provider name
@@ -86,7 +115,7 @@ impl ProviderCapabilities {
         Self {
             streaming: provider.supports_streaming(),
             tools: provider.supports_tools(),
-            vision: provider.supports_vision(),
+            vision: provider.vision(provider.default_model()).value() == Some(true),
             json_mode: false, // Provider-specific
         }
     }

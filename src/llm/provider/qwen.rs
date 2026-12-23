@@ -18,9 +18,12 @@
 //! - qwen2.5-72b-instruct
 //! - qwen2.5-32b-instruct
 
+use super::capability::{Cap, Fingerprint};
+use super::chat_content::{MessageContent, MessageParts};
 use super::error::{ProviderError, Result};
 use super::r#trait::{Provider, ProviderStream};
 use super::types::*;
+use super::vision::{DetectedModels, ImageSettings, Relay};
 use async_trait::async_trait;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -118,9 +121,18 @@ pub struct QwenProvider {
     tool_parser: ToolCallParser,
     thinking_config: ThinkingConfig,
     sampling: SamplingOverrides,
+    images: ImageSettings,
+    /// What the server said about its models' vision.
+    described: DetectedModels,
 }
 
 impl QwenProvider {
+    /// The user's `vision` and `image_tokens` keys.
+    pub fn with_images(mut self, images: ImageSettings) -> Self {
+        self.images = images;
+        self
+    }
+
     /// Create provider for DashScope International (Singapore)
     pub fn dashscope_intl(api_key: String) -> Self {
         Self::with_base_url(api_key, DASHSCOPE_INTL_URL.to_string())
@@ -143,6 +155,8 @@ impl QwenProvider {
             tool_parser: ToolCallParser::Hermes, // Default to Hermes for local
             thinking_config: ThinkingConfig::default(),
             sampling: SamplingOverrides::default(),
+            images: ImageSettings::default(),
+            described: DetectedModels::default(),
         }
     }
 
@@ -158,6 +172,8 @@ impl QwenProvider {
             tool_parser: ToolCallParser::OpenAI, // Default to OpenAI for cloud
             thinking_config: ThinkingConfig::default(),
             sampling: SamplingOverrides::default(),
+            images: ImageSettings::default(),
+            described: DetectedModels::default(),
         }
     }
 
@@ -224,6 +240,10 @@ impl QwenProvider {
     /// Whether this provider talks to a local deployment (vLLM, LM Studio)
     /// rather than DashScope cloud. Centralizes the sentinel used by
     /// [`QwenProvider::local`] so callers don't repeat the string comparison.
+    fn is_dashscope(&self) -> bool {
+        [DASHSCOPE_INTL_URL, DASHSCOPE_CN_URL].contains(&self.base_url.as_str())
+    }
+
     fn is_local(&self) -> bool {
         self.api_key == "not-needed"
     }
@@ -621,7 +641,7 @@ impl QwenProvider {
     }
 
     /// Convert our generic request to Qwen-specific format
-    fn to_qwen_request(&self, request: LLMRequest) -> QwenRequest {
+    fn to_qwen_request(&self, request: LLMRequest) -> Result<QwenRequest> {
         let mut messages = Vec::new();
         let mut system_content = String::new();
 
@@ -672,9 +692,9 @@ impl QwenProvider {
         }
 
         if !system_content.is_empty() {
-            messages.push(QwenMessage {
+            messages.push(QwenRequestMessage {
                 role: "system".to_string(),
-                content: Some(system_content),
+                content: Some(system_content.into()),
                 tool_calls: None,
                 tool_call_id: None,
             });
@@ -692,10 +712,12 @@ impl QwenProvider {
             let mut text_parts = Vec::new();
             let mut tool_uses = Vec::new();
             let mut tool_results = Vec::new();
+            let mut parts = MessageParts::default();
 
             for block in msg.content {
                 match block {
                     ContentBlock::Text { text } => {
+                        parts.text(&text);
                         text_parts.push(text);
                     }
                     ContentBlock::ToolUse { id, name, input } => {
@@ -708,9 +730,7 @@ impl QwenProvider {
                     } => {
                         tool_results.push((tool_use_id, content));
                     }
-                    ContentBlock::Image { .. } => {
-                        tracing::warn!("Image content blocks not yet supported for Qwen");
-                    }
+                    ContentBlock::Image { source } => parts.image(source)?,
                     ContentBlock::Thinking { .. } => {
                         // Thinking blocks are Anthropic-specific; skip for Qwen
                     }
@@ -730,9 +750,9 @@ impl QwenProvider {
                                 serde_json::to_string(&input).unwrap_or_default()
                             ));
                         }
-                        messages.push(QwenMessage {
+                        messages.push(QwenRequestMessage {
                             role: role.to_string(),
-                            content: Some(content),
+                            content: Some(content.into()),
                             tool_calls: None,
                             tool_call_id: None,
                         });
@@ -749,9 +769,9 @@ impl QwenProvider {
                                 serde_json::to_string(&input).unwrap_or_default()
                             ));
                         }
-                        messages.push(QwenMessage {
+                        messages.push(QwenRequestMessage {
                             role: role.to_string(),
-                            content: Some(content),
+                            content: Some(content.into()),
                             tool_calls: None,
                             tool_call_id: None,
                         });
@@ -773,10 +793,10 @@ impl QwenProvider {
                         let content_str = if text_parts.is_empty() {
                             None
                         } else {
-                            Some(text_parts.join("\n"))
+                            Some(text_parts.join("\n").into())
                         };
 
-                        messages.push(QwenMessage {
+                        messages.push(QwenRequestMessage {
                             role: role.to_string(),
                             content: content_str,
                             tool_calls: Some(qwen_tool_calls),
@@ -791,12 +811,12 @@ impl QwenProvider {
                     ToolCallParser::Hermes => {
                         // Format tool results as user message with context
                         for (tool_use_id, content) in tool_results {
-                            messages.push(QwenMessage {
+                            messages.push(QwenRequestMessage {
                                 role: "user".to_string(),
                                 content: Some(format!(
                                     "<tool_response>\nTool call ID: {}\nResult: {}\n</tool_response>",
                                     tool_use_id, content
-                                )),
+                                ).into()),
                                 tool_calls: None,
                                 tool_call_id: None,
                             });
@@ -805,9 +825,9 @@ impl QwenProvider {
                     ToolCallParser::NativeQwen => {
                         // Format tool results with native Qwen markers
                         for (_tool_use_id, content) in tool_results {
-                            messages.push(QwenMessage {
+                            messages.push(QwenRequestMessage {
                                 role: "user".to_string(),
-                                content: Some(self.format_native_qwen_result(&content)),
+                                content: Some(self.format_native_qwen_result(&content).into()),
                                 tool_calls: None,
                                 tool_call_id: None,
                             });
@@ -816,9 +836,9 @@ impl QwenProvider {
                     ToolCallParser::OpenAI => {
                         // OpenAI-style tool results
                         for (tool_use_id, content) in tool_results {
-                            messages.push(QwenMessage {
+                            messages.push(QwenRequestMessage {
                                 role: "tool".to_string(),
-                                content: Some(content),
+                                content: Some(content.into()),
                                 tool_calls: None,
                                 tool_call_id: Some(tool_use_id),
                             });
@@ -828,9 +848,9 @@ impl QwenProvider {
                 // Text sent with the results (notes saved about the files the
                 // tools used) follows them as a user message.
                 if !text_parts.is_empty() {
-                    messages.push(QwenMessage {
+                    messages.push(QwenRequestMessage {
                         role: "user".to_string(),
-                        content: Some(text_parts.join("\n")),
+                        content: Some(text_parts.join("\n").into()),
                         tool_calls: None,
                         tool_call_id: None,
                     });
@@ -838,15 +858,15 @@ impl QwenProvider {
             }
             // Handle regular text messages
             else {
-                let content_str = if text_parts.is_empty() {
-                    Some(String::new())
-                } else {
-                    Some(text_parts.join("\n"))
-                };
+                // A list only when there is an image: some servers accept
+                // nothing but a string.
+                let content = parts
+                    .into_content()
+                    .unwrap_or_else(|| text_parts.join("\n").into());
 
-                messages.push(QwenMessage {
+                messages.push(QwenRequestMessage {
                     role: role.to_string(),
-                    content: content_str,
+                    content: Some(content),
                     tool_calls: None,
                     tool_call_id: None,
                 });
@@ -893,7 +913,7 @@ impl QwenProvider {
             .repetition_penalty
             .or(Self::local_only(is_local, default_repetition_penalty));
 
-        QwenRequest {
+        Ok(QwenRequest {
             model: request.model,
             messages,
             temperature: request.temperature,
@@ -903,7 +923,7 @@ impl QwenProvider {
             max_tokens: request.max_tokens,
             stream: Some(request.stream),
             tools,
-        }
+        })
     }
 
     /// Only forward `value` when this is a local deployment. `top_k` and
@@ -1302,7 +1322,7 @@ impl Provider for QwenProvider {
             .map(|tools| tools.iter().map(|t| t.name.clone()).collect())
             .unwrap_or_default();
 
-        let qwen_request = self.to_qwen_request(request);
+        let qwen_request = self.to_qwen_request(request)?;
         let retry_config = RetryConfig::default();
 
         let tool_count = qwen_request.tools.as_ref().map(|t| t.len()).unwrap_or(0);
@@ -1354,7 +1374,7 @@ impl Provider for QwenProvider {
             .map(|tools| tools.iter().map(|t| t.name.clone()).collect())
             .unwrap_or_default();
 
-        let mut qwen_request = self.to_qwen_request(request);
+        let mut qwen_request = self.to_qwen_request(request)?;
         qwen_request.stream = Some(true);
         let retry_config = RetryConfig::default();
 
@@ -1524,9 +1544,43 @@ impl Provider for QwenProvider {
         true
     }
 
-    fn supports_vision(&self) -> bool {
-        // Qwen-VL models support vision, but we'll add this later
-        false
+    fn vision(&self, model: &str) -> Cap {
+        self.images.vision_or(if self.is_dashscope() {
+            super::vision::qwen_vision(model)
+        } else {
+            self.described.get(model).vision
+        })
+    }
+
+    async fn describe_model(&self, model: &str) {
+        if self.is_dashscope() {
+            return;
+        }
+        let Ok(endpoint) = reqwest::Url::parse(&self.base_url) else {
+            return;
+        };
+        let key = (self.api_key != "not-needed").then_some(self.api_key.as_str());
+        // The trait's answer, by address; the inherent one is about the key.
+        let local = Provider::is_local(self);
+        let found =
+            super::vision::detect_compatible(&self.client, &endpoint, key, model, local).await;
+        self.described.record(model, found);
+    }
+
+    fn relay(&self, model: &str) -> Relay {
+        self.described.get(model).relay
+    }
+
+    fn fingerprint(&self, model: &str) -> Option<Fingerprint> {
+        self.described.get(model).fingerprint
+    }
+
+    fn image_tokens(&self, _model: &str) -> Option<u32> {
+        self.images.image_tokens
+    }
+
+    fn endpoint(&self) -> String {
+        super::vision::display_endpoint(&self.base_url)
     }
 
     fn name(&self) -> &str {
@@ -1730,7 +1784,7 @@ fn llm_response_to_stream_events(response: LLMResponse) -> Vec<StreamEvent> {
 #[derive(Debug, Clone, Serialize)]
 struct QwenRequest {
     model: String,
-    messages: Vec<QwenMessage>,
+    messages: Vec<QwenRequestMessage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     temperature: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1751,14 +1805,24 @@ struct QwenRequest {
     tools: Option<Vec<QwenTool>>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct QwenMessage {
+#[derive(Debug, Clone, Serialize)]
+struct QwenRequestMessage {
     role: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    content: Option<String>,
+    content: Option<MessageContent>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tool_calls: Option<Vec<QwenToolCall>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    tool_call_id: Option<String>,
+}
+
+/// A message of a reply.
+#[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
+struct QwenMessage {
+    role: String,
+    content: Option<String>,
+    tool_calls: Option<Vec<QwenToolCall>>,
     tool_call_id: Option<String>,
 }
 
@@ -2432,7 +2496,7 @@ Here's my analysis of the code."#;
         let provider = QwenProvider::local("http://localhost:8000/v1/chat/completions".to_string());
         let request = LLMRequest::new("qwen2.5-coder-7b-instruct", vec![Message::user("hello")]);
 
-        let qwen_request = provider.to_qwen_request(request);
+        let qwen_request = provider.to_qwen_request(request).unwrap();
         assert_eq!(qwen_request.top_p, Some(0.8));
         assert_eq!(qwen_request.top_k, None);
         assert_eq!(qwen_request.repetition_penalty, Some(1.05));
@@ -2460,10 +2524,10 @@ Here's my analysis of the code."#;
             }],
         );
 
-        let qwen_request = provider.to_qwen_request(request);
+        let qwen_request = provider.to_qwen_request(request).unwrap();
         let last = qwen_request.messages.last().expect("messages");
         assert_eq!(last.role, "user");
-        assert!(last.content.as_deref().unwrap_or("").contains("note"));
+        assert!(last.content.as_ref().unwrap().text().contains("note"));
         let n = qwen_request.messages.len();
         assert!(n >= 2, "the tool result comes first");
     }
@@ -2475,7 +2539,7 @@ Here's my analysis of the code."#;
         let provider = QwenProvider::local("http://localhost:8000/v1/chat/completions".to_string());
         let request = LLMRequest::new("qwen3-8b", vec![Message::user("hello")]);
 
-        let qwen_request = provider.to_qwen_request(request);
+        let qwen_request = provider.to_qwen_request(request).unwrap();
         assert_eq!(qwen_request.top_p, Some(0.8));
         assert_eq!(qwen_request.top_k, Some(20));
         assert_eq!(qwen_request.repetition_penalty, None);
@@ -2488,7 +2552,7 @@ Here's my analysis of the code."#;
             .with_thinking(true);
         let request = LLMRequest::new("qwen3-32b", vec![Message::user("hello")]);
 
-        let qwen_request = provider.to_qwen_request(request);
+        let qwen_request = provider.to_qwen_request(request).unwrap();
         assert_eq!(qwen_request.top_p, Some(0.95));
         assert_eq!(qwen_request.top_k, Some(20));
     }
@@ -2501,7 +2565,7 @@ Here's my analysis of the code."#;
         let provider = QwenProvider::dashscope_intl("test-key".to_string());
         let request = LLMRequest::new("qwen-plus", vec![Message::user("hello")]);
 
-        let qwen_request = provider.to_qwen_request(request);
+        let qwen_request = provider.to_qwen_request(request).unwrap();
         assert_eq!(qwen_request.top_p, Some(0.8));
         assert_eq!(qwen_request.top_k, None);
         assert_eq!(qwen_request.repetition_penalty, None);
@@ -2515,7 +2579,7 @@ Here's my analysis of the code."#;
         let request = LLMRequest::new("qwen2.5-coder-7b-instruct", vec![Message::user("hello")])
             .with_top_p(0.42);
 
-        let qwen_request = provider.to_qwen_request(request);
+        let qwen_request = provider.to_qwen_request(request).unwrap();
         assert_eq!(qwen_request.top_p, Some(0.42));
     }
 
@@ -2531,7 +2595,7 @@ Here's my analysis of the code."#;
         );
         let request = LLMRequest::new("qwen-plus", vec![Message::user("hello")]);
 
-        let qwen_request = provider.to_qwen_request(request);
+        let qwen_request = provider.to_qwen_request(request).unwrap();
         assert_eq!(qwen_request.top_p, Some(0.5));
         assert_eq!(qwen_request.top_k, Some(40));
         assert_eq!(qwen_request.repetition_penalty, Some(1.2));
@@ -2884,7 +2948,7 @@ Here's my analysis of the code."#;
         let provider = QwenProvider::local("http://localhost:8000/v1/chat/completions".to_string());
         let request = LLMRequest::new("acme-ft-v2", vec![Message::user("hello")]);
 
-        let qwen_request = provider.to_qwen_request(request);
+        let qwen_request = provider.to_qwen_request(request).unwrap();
         assert_eq!(qwen_request.top_p, Some(0.8));
         assert_eq!(qwen_request.top_k, None);
         assert_eq!(qwen_request.repetition_penalty, None);

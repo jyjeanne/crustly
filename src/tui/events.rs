@@ -72,6 +72,9 @@ pub enum TuiEvent {
     /// `/init` or `/map` finished its background work.
     ProjectResult(super::project::Delivery),
 
+    /// Background work on images, for the given session.
+    Images(Uuid, super::attachments::ImagesEvent),
+
     /// `/architect` working in the background, for the given session.
     Architect(Uuid, super::architect::ArchitectEvent),
 
@@ -232,6 +235,8 @@ pub enum AppMode {
     /// `/skills` slash command - lists every discoverable skill (project-
     /// local and user-global).
     Skills,
+    /// `/attach` alone - the images of the session, with a preview.
+    Attachments,
     /// Review of `/init`.
     ProjectInit,
     /// Read-only text of `/map` and of `/init --dry-run`.
