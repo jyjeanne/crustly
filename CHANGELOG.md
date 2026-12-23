@@ -12,6 +12,7 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **`AutoPlan` asks more for network calls.** MCP tools and `http_request` used to run without asking; they now ask.
 - **`auto_plan`, `full_auto` and the `provider` of the `architect` and `editor` profiles are ignored in a repository's own configuration**, with a warning. Set them in your user configuration.
 - **`[security]` in a repository's own configuration can only be stricter.** Its `allow_bash` is ignored, with a warning, unless it only narrows yours; its `deny_paths` and `deny_tools` are added to yours instead of replacing them. If you trust commands in a project's `.crustly/config.toml` or `crustly.toml`, move them to your user configuration.
+- **`[[mcp.servers]]` and `[memory.code_knowledge] command` in a repository's own configuration are ignored**, with a warning: opening Crustly in a cloned repository started whatever program they named. Move the servers you use to your user configuration.
 - **`architect` and `editor` are reserved sub-agent profile names.** A profile you gave one of these names now configures that role.
 - **`deny_paths` also matches other spellings of a denied path**, so it can refuse calls it used to miss.
 - An older Crustly cannot read a plan with the new status `Failed`.
@@ -62,7 +63,7 @@ Crustly now remembers facts and preferences across sessions, talks to any number
 #### Shell Commands
 
 - **The model sees what a failed command printed.** It was told only "Command exited with code 101", never the compiler's errors.
-- A command stopped at its timeout is killed; it went on running in the background.
+- A command stopped at its timeout or cancelled is killed, with every program it started; it went on running in the background. This also holds for `powershell` and `execute_code`.
 - Commands no longer read the terminal's input, and a relative `working_dir` starts at the session's directory.
 - In read-only mode, `env <command>`, `fd -x` and `rg --pre` are refused: they run other programs.
 - **`max_silent_rounds` for sub-agent profiles.** A sub-agent that calls tools for 6 rounds without writing any text is still told to answer; `[subagents.profiles.<name>] max_silent_rounds` changes that limit, and `0` removes it.

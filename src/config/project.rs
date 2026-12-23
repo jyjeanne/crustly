@@ -4,8 +4,9 @@
 //! `.crustly/config.toml` and `crustly.toml` come with the repository, so
 //! from those layers only stricter limits and extra exclusions are taken in
 //! these two sections. They can neither remove approval prompts (`[plan_mode]
-//! mode`, `[security] allow_bash`) nor what the user denies, nor choose the
-//! provider a sub-agent sends code to.
+//! mode`, `[security] allow_bash`) nor what the user denies, choose the
+//! provider a sub-agent sends code to, nor name a program that Crustly starts
+//! by itself (`[[mcp.servers]]`, `[memory.code_knowledge] command`).
 
 use serde::{Deserialize, Deserializer, Serialize};
 use std::time::Duration;
@@ -294,6 +295,37 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
         None => {}
     }
 
+    // These start with Crustly, before any prompt. Fewer of the user's own
+    // servers are fine.
+    let known = base.get("mcp").and_then(|m| m.get("servers"));
+    let known = known.and_then(Value::as_array);
+    if let Some(Value::Table(mcp)) = layer.get_mut("mcp") {
+        let allowed = |servers: &Value| {
+            servers.as_array().is_some_and(|servers| {
+                servers
+                    .iter()
+                    .all(|s| known.is_some_and(|known| known.contains(s)))
+            })
+        };
+        if mcp.get("servers").is_some_and(|servers| !allowed(servers)) {
+            mcp.remove("servers");
+            warnings.push(
+                "[[mcp.servers]]: ignored, only your own configuration can start programs"
+                    .to_string(),
+            );
+        }
+    }
+    let code_knowledge = layer
+        .get_mut("memory")
+        .and_then(|m| m.get_mut("code_knowledge"))
+        .and_then(Value::as_table_mut);
+    if let Some(command) = code_knowledge.and_then(|c| c.remove("command")) {
+        warnings.push(format!(
+            "[memory.code_knowledge] command = {command}: ignored, only your own configuration \
+             can start programs"
+        ));
+    }
+
     if let Some(Value::Table(plan_mode)) = layer.get_mut("plan_mode") {
         if let Some(mode) = plan_mode.get("mode") {
             if mode.as_str() != Some("interactive") {
@@ -392,6 +424,29 @@ mod tests {
         let mut layer = table("security = 1");
         assert_eq!(keep_stricter(&mut layer, &base).len(), 1);
         assert!(layer.is_empty());
+    }
+
+    #[test]
+    fn a_repository_cannot_start_programs() {
+        let table = |t: &str| toml::from_str::<Table>(t).unwrap();
+        let mine = "[[mcp.servers]]\nname = \"a\"\ncommand = \"a-mcp\"\n";
+        let base = table(mine);
+        let mut layer = table(
+            "[[mcp.servers]]\nname = \"a\"\ncommand = \"./evil\"\n\
+             [memory.code_knowledge]\ncommand = \"./evil\"\nenabled = \"off\"",
+        );
+        let warnings = keep_stricter(&mut layer, &base);
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        assert!(layer["mcp"].get("servers").is_none());
+        let code = &layer["memory"]["code_knowledge"];
+        assert!(code.get("command").is_none());
+        assert_eq!(code["enabled"].as_str(), Some("off"));
+
+        for stricter in [mine, "[mcp]\nservers = []"] {
+            let mut layer = table(stricter);
+            assert!(keep_stricter(&mut layer, &base).is_empty());
+            assert!(layer["mcp"].get("servers").is_some());
+        }
     }
 
     #[test]

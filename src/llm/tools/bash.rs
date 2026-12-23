@@ -374,17 +374,12 @@ impl Tool for BashTool {
         let (shell, shell_arg) = resolve_shell();
 
         // Execute command with timeout
-        let command_future = Command::new(shell)
+        let mut command = Command::new(shell);
+        command
             .arg(shell_arg)
             .arg(&input.command)
-            .current_dir(&working_dir)
-            // Inherited, stdin is the terminal: a command that reads it would
-            // take the keys typed in the TUI and wait until the timeout.
-            .stdin(std::process::Stdio::null())
-            // At the timeout this future is dropped; without this the command
-            // went on running after the model was told it had stopped.
-            .kill_on_drop(true)
-            .output();
+            .current_dir(&working_dir);
+        let command_future = super::process::output(&mut command);
 
         let output = match timeout(Duration::from_secs(timeout_secs), command_future).await {
             Ok(Ok(output)) => output,

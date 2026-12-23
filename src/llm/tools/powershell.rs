@@ -314,14 +314,12 @@ impl Tool for PowerShellTool {
         // ── Foreground execution with timeout ─────────────────────────────────
         let timeout_secs = input.timeout_secs.unwrap_or(context.timeout_secs).min(600);
 
-        let command_future = Command::new(shell)
+        let mut command = Command::new(shell);
+        command
             .args(ps_args)
             .arg(&input.command)
-            .current_dir(&working_dir)
-            // As for `bash`: not the terminal's input, and gone at the timeout.
-            .stdin(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .output();
+            .current_dir(&working_dir);
+        let command_future = super::process::output(&mut command);
 
         let output = match timeout(Duration::from_secs(timeout_secs), command_future).await {
             Ok(Ok(out)) => out,
