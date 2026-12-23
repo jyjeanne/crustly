@@ -1,47 +1,21 @@
-//! The header: session, model, tokens, cost, context.
+//! The top row: the session, or the name of the screen.
 
+use super::activity::format_elapsed;
 use crate::tui::app::App;
+use crate::tui::events::AppMode;
+use crate::tui::layout::Size;
+use crate::tui::text::cut;
+use crate::tui::theme::Theme;
 use ratatui::{
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::{Color, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Paragraph},
     Frame,
 };
+use unicode_width::UnicodeWidthStr;
 
-/// The last `max_chars` characters of `text`, after an ellipsis, or all of
-/// it if it fits. Cuts on a character boundary: slicing bytes panicked on a
-/// long path with an accented letter near the cut.
-fn tail_chars(text: &str, max_chars: usize) -> String {
-    if text.chars().count() <= max_chars {
-        return text.to_string();
-    }
-    let keep = max_chars.saturating_sub(3);
-    let start = text
-        .char_indices()
-        .rev()
-        .nth(keep.saturating_sub(1))
-        .map_or(0, |(i, _)| i);
-    format!("...{}", &text[start..])
-}
-
-/// Purely cosmetic icon shown next to the provider name in the header.
-/// Unknown provider names fall back to a generic robot.
-pub(super) fn provider_icon(provider_name: &str) -> &'static str {
-    match provider_name {
-        "ollama" => "🦙",
-        "llama-cpp" => "⚙️",
-        "openai" => "🏠",
-        "anthropic" => "🤖",
-        "qwen" => "🌀",
-        "azure" => "☁️",
-        _ => "🤖",
-    }
-}
-
-/// Render the header with session info
-/// `7607` -> `"7.6k"`, `585` -> `"585"`: header-sized token counts.
-fn short_token_count(tokens: u32) -> String {
+/// `7607` -> `"7.6k"`, `585` -> `"585"`.
+pub(super) fn short_count(tokens: i64) -> String {
     if tokens < 1000 {
         tokens.to_string()
     } else {
@@ -49,198 +23,272 @@ fn short_token_count(tokens: u32) -> String {
     }
 }
 
-/// Green while the context window has room, yellow past 70%, red past 90%
+/// Green while the context window has room, yellow from 70 %, red from 90 %
 /// or when the fixed overhead alone leaves a model almost nothing.
-pub(super) fn context_usage_color(usage: &crate::llm::agent::ContextUsage) -> Color {
+pub(super) fn context_color(t: &Theme, usage: &crate::llm::agent::ContextUsage) -> Color {
     let fill = usage.used as f64 / usage.window.max(1) as f64;
     if fill >= 0.9 || usage.overhead_is_tight() {
-        Color::Red
+        t.danger
     } else if fill >= 0.7 {
-        Color::Yellow
+        t.warning
     } else {
-        Color::Green
+        t.success
     }
 }
 
+/// How long the reply has taken, or that it waits. Nothing at rest.
+fn activity(app: &App) -> Vec<Span<'static>> {
+    let t = &app.theme;
+    if !app.approvals.is_empty() {
+        return vec![Span::styled("● waiting for you", t.bold(t.warning))];
+    }
+    let Some(elapsed) = app.processing_elapsed() else {
+        return Vec::new();
+    };
+    const FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+    let frame = FRAMES[app.animation_frame % FRAMES.len()];
+    vec![
+        Span::styled(frame, t.fg(t.accent)),
+        Span::styled(format!(" {}", format_elapsed(elapsed)), t.muted()),
+    ]
+}
+
+fn gauge(app: &App, bar: bool) -> Vec<Span<'static>> {
+    let t = &app.theme;
+    let Some(usage) = app.context_usage() else {
+        return Vec::new();
+    };
+    let fill = usage.used as f64 / usage.window.max(1) as f64;
+    let style = t.fg(context_color(t, &usage));
+    let mut spans = vec![Span::styled("ctx ", t.muted())];
+    if bar {
+        let filled = ((fill * 10.0).round() as usize).min(10);
+        spans.push(Span::styled("█".repeat(filled), style));
+        spans.push(Span::styled("░".repeat(10 - filled), t.muted()));
+        spans.push(Span::raw(" "));
+    }
+    spans.push(Span::styled(format!("{:.0}%", fill * 100.0), style));
+    spans
+}
+
+fn width(spans: &[Span<'_>]) -> usize {
+    spans.iter().map(Span::width).sum()
+}
+
+/// Draw `left` and `right` at the two ends of `area`.
+fn ends(f: &mut Frame, app: &App, area: Rect, left: Vec<Span<'_>>, right: Vec<Span<'_>>) {
+    let t = &app.theme;
+    f.buffer_mut().set_style(area, Style::new().bg(t.surface));
+    let right_width = (width(&right) as u16).min(area.width);
+    let room = area.width.saturating_sub(right_width);
+    let (y, x) = (area.y, area.right() - right_width);
+    let buffer = f.buffer_mut();
+    buffer.set_line(area.x, y, &Line::from(left), room);
+    buffer.set_line(x, y, &Line::from(right), right_width);
+}
+
+/// The chat's row. What does not fit goes, the least useful first: the
+/// engine, the session's title, the bar of the gauge, the end of the model's
+/// name. The percentage and the activity stay.
 pub(super) fn render_header(f: &mut Frame, app: &App, area: Rect) {
-    let session_name = app
-        .current_session
-        .as_ref()
-        .and_then(|s| s.title.as_deref())
-        .unwrap_or("No Session");
+    let t = &app.theme;
+    let session = app.current_session.as_ref();
+    let title = session.and_then(|s| s.title.as_deref()).unwrap_or_default();
+    let model = session.and_then(|s| s.model.as_deref());
+    let model = model.unwrap_or(app.provider_model());
+    let engine = session.and_then(|s| s.provider.as_deref());
+    let engine = engine.unwrap_or(app.provider_name());
 
-    let model = app
-        .current_session
-        .as_ref()
-        .and_then(|s| s.model.as_deref())
-        .unwrap_or("unknown");
-    let provider = app
-        .current_session
-        .as_ref()
-        .and_then(|s| s.provider.as_deref());
-    let tokens = app.total_tokens();
-    let cost = app.total_cost();
-    // Throughput of the most recent assistant reply, if the active provider
-    // exposes it (currently only the native Ollama provider). Omitted
-    // entirely (not shown as "0 tok/s") when unavailable.
-    let tokens_per_second = app.messages.iter().rev().find_map(|m| m.tokens_per_second);
+    let left = |engine_shown: bool, title_shown: bool, brand: bool, room: usize| {
+        let mut spans = vec![Span::raw(" ")];
+        if brand {
+            spans.push(Span::styled("◆ crustly  ", t.bold(t.accent)));
+        }
+        if title_shown && !title.is_empty() {
+            spans.push(Span::styled(cut(title, 30), t.text()));
+            spans.push(Span::raw("  "));
+        }
+        spans.push(Span::styled(cut(model, room), t.muted()));
+        if engine_shown {
+            spans.push(Span::styled(format!(" · {engine}"), t.muted()));
+        }
+        spans
+    };
+    let right = |bar| {
+        let mut spans = activity(app);
+        if !spans.is_empty() {
+            spans.push(Span::raw("   "));
+        }
+        spans.extend(gauge(app, bar));
+        spans.push(Span::raw(" "));
+        spans
+    };
 
-    // Format working directory - show relative or full path
-    let working_dir = app.working_directory.to_string_lossy();
-    let display_dir = tail_chars(&working_dir, 60);
-
-    let mut header_spans = vec![
-        Span::styled(" 📝 Session: ", Style::default().fg(Color::DarkGray)),
-        Span::styled(
-            session_name,
-            Style::default()
-                .fg(Color::Cyan)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled("  │  ", Style::default().fg(Color::DarkGray)),
-        Span::styled("🤖 Model: ", Style::default().fg(Color::DarkGray)),
+    let size = Size::of(f.area());
+    let all = area.width as usize;
+    let fits = |left: &[Span<'_>], right: &[Span<'_>]| width(left) + width(right) + 2 <= all;
+    let wide = size == Size::Wide;
+    let brand = size != Size::Small;
+    let choices = [
+        (wide, wide, brand, true),
+        (false, wide, brand, true),
+        (false, false, brand, true),
+        (false, false, brand, false),
+        (false, false, false, false),
     ];
-    if let Some(provider) = provider {
-        header_spans.push(Span::styled(
-            format!("{} ", provider_icon(provider)),
-            Style::default().fg(Color::Green),
-        ));
+    for (engine, title, brand, bar) in choices {
+        let (left, right) = (left(engine, title, brand, usize::MAX), right(bar));
+        if fits(&left, &right) {
+            return ends(f, app, area, left, right);
+        }
     }
-    header_spans.push(Span::styled(model, Style::default().fg(Color::Green)));
-    header_spans.extend([
-        Span::styled("  │  ", Style::default().fg(Color::DarkGray)),
-        Span::styled("💬 Tokens: ", Style::default().fg(Color::DarkGray)),
-        Span::styled(tokens.to_string(), Style::default().fg(Color::Yellow)),
-        Span::styled("  │  ", Style::default().fg(Color::DarkGray)),
-        Span::styled("💰 Cost: $", Style::default().fg(Color::DarkGray)),
-        Span::styled(format!("{:.4}", cost), Style::default().fg(Color::Magenta)),
-    ]);
-    if let Some(usage) = app.context_usage() {
-        header_spans.extend([
-            Span::styled("  │  ", Style::default().fg(Color::DarkGray)),
-            Span::styled("🧠 Ctx: ", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                format!(
-                    "{}/{}",
-                    short_token_count(usage.used),
-                    short_token_count(usage.window)
-                ),
-                Style::default().fg(context_usage_color(&usage)),
-            ),
-        ]);
-    }
-    if let Some(tps) = tokens_per_second {
-        header_spans.extend([
-            Span::styled("  │  ", Style::default().fg(Color::DarkGray)),
-            Span::styled("⚡ ", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                format!("{:.0} tok/s", tps),
-                Style::default().fg(Color::Cyan),
-            ),
-        ]);
-    }
+    let right = right(false);
+    let room = all.saturating_sub(width(&right) + 3).max(1);
+    ends(f, app, area, left(false, false, false, room), right);
+}
 
-    let header_line1 = Line::from(header_spans);
-
-    let header_line2 = Line::from(vec![
-        Span::styled(
-            " 📁 Working Directory: ",
-            Style::default().fg(Color::DarkGray),
+/// The name of a screen, and what goes at the other end of its title.
+fn title(app: &App) -> (String, String) {
+    let place = |selected: usize, count: usize| match count {
+        0 => String::new(),
+        _ => format!("{}/{count}", selected.min(count - 1) + 1),
+    };
+    let plan_state = |plan: Option<&crate::plan::PlanDocument>| {
+        plan.map_or(String::new(), |plan| plan.status.to_string())
+    };
+    let (name, right) = match app.mode {
+        AppMode::Chat => ("Chat", String::new()),
+        AppMode::Plan => ("Plan", plan_state(app.current_plan.as_ref())),
+        AppMode::Proposal => ("Proposal", plan_state(app.proposed_plan())),
+        AppMode::Sessions if app.session_view.archived => (
+            "Sessions › Archives",
+            place(app.selected_session_index, app.shown_sessions().len()),
         ),
-        Span::styled(
-            display_dir,
-            Style::default()
-                .fg(Color::Blue)
-                .add_modifier(Modifier::BOLD),
+        AppMode::Sessions => (
+            "Sessions",
+            place(app.selected_session_index, app.shown_sessions().len()),
         ),
-    ]);
+        AppMode::Help => ("Help", super::help::tabs(app)),
+        AppMode::Settings => ("Settings", String::new()),
+        AppMode::FilePicker => (
+            "Attach a file",
+            place(app.file_picker_selected, app.file_picker_files.len()),
+        ),
+        AppMode::ModelDownload => ("Download a model", String::new()),
+        AppMode::ModelInfo => ("Model info", String::new()),
+        AppMode::ProviderSwitch => (
+            "Ollama models",
+            place(
+                app.provider_switch_selected,
+                app.provider_switch_models.len(),
+            ),
+        ),
+        AppMode::LlamaCppModelPicker => (
+            "Local .gguf models",
+            place(app.llama_cpp_selected, app.llama_cpp_models.len()),
+        ),
+        AppMode::Skills => (
+            "Skills",
+            place(app.skills_selected, app.shown_skills().len()),
+        ),
+        AppMode::Mcp => (
+            "MCP servers",
+            place(app.mcp_selected, app.shown_mcp_servers().len()),
+        ),
+        AppMode::ProjectInit => ("/init review", String::new()),
+        AppMode::ProjectText => ("Project", String::new()),
+        AppMode::Memory => {
+            let view = &app.memory_view;
+            let shown = crate::tui::memories::visible_memories(view, &app.filter.query).len();
+            let review = view.to_review();
+            let place = place(view.selected, shown);
+            let right = match review {
+                0 => place,
+                _ => format!("{review} to review   {place}"),
+            };
+            ("Memories", right)
+        }
+    };
+    (name.to_string(), right)
+}
 
-    let header = Paragraph::new(vec![header_line1, header_line2]).block(
-        Block::default()
-            .borders(Borders::ALL)
-            .title(Span::styled(
-                " 🦀 Crustly AI Assistant ",
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            ))
-            .border_style(Style::default().fg(Color::Cyan)),
-    );
-
-    f.render_widget(header, area);
+/// The title row of every screen but the chat.
+pub(super) fn render_title(f: &mut Frame, app: &App, area: Rect) {
+    let t = &app.theme;
+    let (name, about) = title(app);
+    let left = vec![
+        Span::styled(" ◆ crustly", t.bold(t.accent)),
+        Span::styled(" › ", t.muted()),
+        Span::styled(name, t.bold(t.text)),
+    ];
+    let mut right = activity(app);
+    if !right.is_empty() {
+        right.push(Span::raw("   "));
+    }
+    // The activity stays; the rest is on the screen too.
+    let room = (area.width as usize).saturating_sub(width(&left) + width(&right) + 3);
+    if about.width() <= room {
+        right.push(Span::styled(about, t.muted()));
+    }
+    right.push(Span::raw(" "));
+    ends(f, app, area, left, right);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::app::DisplayMessage;
-    use crate::tui::events::AppMode;
     use crate::tui::render::tests::{render_to_string, test_app};
 
-    #[tokio::test]
-    async fn header_shows_ollama_provider_badge_and_tokens_per_second() {
-        let mut app = test_app().await;
-        app.mode = AppMode::Chat;
-        app.current_session = Some(crate::db::models::Session {
-            id: uuid::Uuid::new_v4(),
-            title: Some("Test session".to_string()),
-            model: Some("qwen2.5-coder:7b".to_string()),
-            created_at: chrono::Utc::now(),
-            updated_at: chrono::Utc::now(),
-            archived_at: None,
-            token_count: 0,
-            total_cost: 0.0,
-            provider: Some("ollama".to_string()),
-        });
-        app.messages.push(DisplayMessage {
-            id: uuid::Uuid::new_v4(),
-            role: "assistant".to_string(),
-            content: "hi".to_string(),
-            earlier: Vec::new(),
-            stored_id: None,
-            thinking_text: None,
-            thinking_expanded: false,
-            timestamp: chrono::Utc::now(),
-            token_count: Some(30),
-            cost: Some(0.0),
-            provider_name: Some("ollama".to_string()),
-            perf_metrics: None,
-            tokens_per_second: Some(42.0),
-        });
-
-        // Wide terminal: the header is a single un-wrapped line, so it must
-        // be wide enough to fit session/model/tokens/cost/tok-per-sec.
-        let screen = render_to_string(&app, 160, 20);
-        assert!(screen.contains("qwen2.5-coder:7b"));
-        assert!(screen.contains("🦙"));
-        assert!(screen.contains("42 tok/s"));
-    }
-
-    #[tokio::test]
-    async fn header_omits_tokens_per_second_when_unavailable() {
-        // Non-Ollama providers (or providers without perf metrics) must not
-        // show a fabricated "0 tok/s".
-        let mut app = test_app().await;
-        app.mode = AppMode::Chat;
-        let screen = render_to_string(&app, 100, 20);
-        assert!(!screen.contains("tok/s"));
+    #[test]
+    fn header_token_counts_are_short() {
+        assert_eq!(short_count(585), "585");
+        assert_eq!(short_count(7_607), "7.6k");
+        assert_eq!(short_count(131_072), "131.1k");
     }
 
     #[test]
-    fn long_paths_are_cut_on_a_character_boundary() {
-        let path = format!("C:\\Users\\jérémy\\{}\\été", "dossier".repeat(10));
-        let short = tail_chars(&path, 60);
-        assert!(short.starts_with("..."));
-        assert_eq!(short.chars().count(), 60);
-        assert!(short.ends_with("été"));
-        assert_eq!(tail_chars("short", 60), "short");
+    fn the_gauge_turns_yellow_then_red() {
+        let t = Theme::DARK;
+        let color = |used, fixed_overhead| {
+            let usage = crate::llm::agent::ContextUsage {
+                window: 8000,
+                used,
+                fixed_overhead,
+                available: 0,
+                tool_count: 0,
+                core_tools_only: false,
+            };
+            context_color(&t, &usage)
+        };
+        assert_eq!(color(1000, 1000), t.success);
+        assert_eq!(color(5600, 1000), t.warning);
+        assert_eq!(color(7200, 1000), t.danger);
+        assert_eq!(color(1000, 7900), t.danger);
     }
 
     #[tokio::test]
-    async fn a_new_session_costs_zero_not_minus_zero() {
+    async fn at_22_context_and_mode_are_visible_from_40_columns() {
         let mut app = test_app().await;
-        app.mode = AppMode::Chat;
-        let screen = render_to_string(&app, 120, 20);
-        assert!(screen.contains("Cost: $0.0000"), "{screen}");
+        app.create_new_session().await.unwrap();
+        let session = app.current_session.as_mut().unwrap();
+        session.title = Some("A title that is rather long for a header".into());
+        session.model = Some("a-model-with-a-very-long-name-indeed:70b-instruct".into());
+        let usage = app.context_usage().unwrap();
+        let percent = format!("{:.0}%", 100.0 * usage.used as f64 / usage.window as f64);
+        app.is_processing = true;
+        app.processing_started = Some(std::time::Instant::now());
+        for width in 40..160 {
+            for height in [10, 16, 30] {
+                let screen = render_to_string(&app, width, height);
+                let header = screen.lines().next().unwrap();
+                for text in [percent.as_str(), " 0s", "a-mo"] {
+                    assert!(header.contains(text), "{width}×{height} {text}: {header}");
+                }
+                assert!(screen.contains("Interactive"), "{width}×{height}\n{screen}");
+            }
+        }
+        let wide = render_to_string(&app, 159, 30);
+        assert!(wide.contains("A title that is rather long f…"), "{wide}");
+        assert!(wide.contains("· dummy"), "{wide}");
     }
 }

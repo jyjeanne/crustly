@@ -29,6 +29,17 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - `Esc` stops the reply of the session on screen when several are running.
 - Ferris is now drawn in red pixels.
 
+#### A New Look for the Terminal Interface
+
+- **One header row and one status row** replace the frames: model, context gauge and mode are visible from 40 columns. The colours follow what the terminal can show, and `NO_COLOR`. The details drawer opens by itself from 110 columns, and with `Ctrl+T` below.
+- **Plans and proposals are read entry by entry**, and decided with `y` (approve), `n` (reject) and `e` (ask for changes). A sentence says what will still ask once you approve. When files changed since a proposal, `g` goes on and `y` does nothing. `Ctrl+A`, `Ctrl+R`, `Ctrl+I` and `Tab` still work in this version.
+- **Sessions** are grouped by day and can be renamed (`e`), archived (`x`), restored and deleted for good from the archives. `/` filters sessions, skills, MCP servers and memories.
+- **Deleting asks the same way everywhere:** the question names the item, `y` confirms, `Enter` no longer does.
+- **`F1` lists every key and command**, and `/` searches them. New commands: `/sessions`, `/plan`, `/model`, `/info` and `/clear`.
+- **`Shift+Tab` no longer passes through `FullAuto`:** it goes from `Interactive` to `AutoPlan` and back, and a second press within 2 seconds enters `FullAuto`.
+- **Other changed keys:** `Ctrl+H` opens help only where the terminal tells it from `Ctrl+Backspace`; elsewhere it deletes a word. `Ctrl+J` adds a line, `Alt+Z` redoes, and `Tab` in an empty input shows the details.
+- A small Ferris above the input shows whether Crustly works, waits for you, is done or failed. A long error can be read in full in the transcript. The mouse wheel no longer browses the input history.
+
 #### Architect / Editor
 
 - **`/architect <request>`** has an architect design a change with read-only tools. You review the proposal (steps, files, open questions, risks, cost), then approve it, reject it or ask for changes. An editor applies it, and Crustly runs the project's check itself and reports what changed.

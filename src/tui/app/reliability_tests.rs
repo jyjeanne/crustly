@@ -155,7 +155,7 @@ async fn at_01_the_card_shows_the_command_and_the_actions() {
         "timeout: 60",
         "Draft kept: \"a draft\"",
         "allow once",
-        "Esc: Deny",
+        "Esc deny",
     ] {
         assert!(screen.contains(text), "{text}:\n{screen}");
     }
@@ -274,16 +274,17 @@ async fn at_05_the_answer_leaves_the_screen_as_it_was() {
     let mut answers = f.ask(json!({"command": "ls"})).await;
     // Keys of that screen are not pressed either.
     f.letter('/').await;
-    assert!(f.app.memory_view.typing.is_none());
+    assert!(!f.app.filter.typing);
     f.read_card();
     f.letter('y').await;
     assert_eq!(answer(&mut answers), Some(true));
     assert_eq!(f.app.mode, AppMode::Memory);
 
-    f.app.memory_view.typing = Some("se".to_string());
+    f.app.filter.typing = true;
+    f.app.filter.query = "se".to_string();
     let _answers = f.ask(json!({"command": "ls"})).await;
     f.letter('a').await;
-    assert_eq!(f.app.memory_view.typing.as_deref(), Some("sea"));
+    assert_eq!(f.app.filter.query, "sea");
 }
 
 #[tokio::test]
@@ -436,7 +437,7 @@ async fn at_16_full_auto_shows_a_request_that_reaches_the_interface() {
 
 /// The first rows of the transcript.
 fn top(screen: &str) -> Vec<String> {
-    let rows = screen.lines().skip(5).take(6);
+    let rows = screen.lines().skip(2).take(6);
     rows.map(str::to_string).collect()
 }
 
@@ -715,9 +716,7 @@ async fn at_12_the_chosen_row_is_always_visible() {
             f.key(code, NONE).await;
             let screen = f.screen(80, 24);
             let name = format!("item-{chosen:03}");
-            let marked = screen
-                .lines()
-                .any(|l| l.contains(&name) && (l.contains("> ") || l.contains('▶')));
+            let marked = screen.lines().any(|l| l.contains(&name) && l.contains('▌'));
             assert!(marked, "{mode:?} {name}:\n{screen}");
         }
     }
@@ -739,7 +738,12 @@ async fn at_13_a_long_plan_can_be_read_to_its_end() {
     for _ in 0..100 {
         f.key(KeyCode::PageDown, NONE).await;
         let screen = f.screen(80, 24);
-        for key in ["[Ctrl+A]", "[Ctrl+R]", "[Ctrl+I]", "[Esc]", "[↑↓] Scroll"] {
+        for key in [
+            "y approve",
+            "n reject",
+            "e ask for changes",
+            "Once approved",
+        ] {
             assert!(screen.contains(key), "{key}:\n{screen}");
         }
         seen = screen;

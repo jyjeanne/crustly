@@ -171,8 +171,9 @@ pub struct ToolApprovalResponse {
 }
 
 /// Application mode
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AppMode {
+    #[default]
     /// Main chat interface (full execution)
     Chat,
     /// Plan mode (read-only, planning phase)
@@ -418,6 +419,8 @@ fn typed_char(key: &KeyEvent) -> Option<char> {
     let altgr = mods.contains(KeyModifiers::CONTROL | KeyModifiers::ALT);
     match key.code {
         KeyCode::Char('\r' | '\n') => Some('\n'),
+        // How a line feed arrives.
+        KeyCode::Char('j') if mods == KeyModifiers::CONTROL => Some('\n'),
         KeyCode::Char(c) if plain || altgr => Some(c),
         KeyCode::Enter if plain => Some('\n'),
         KeyCode::Tab if mods.is_empty() => Some('\t'),
@@ -436,85 +439,9 @@ pub fn key_matches(event: &KeyEvent, code: KeyCode, modifiers: KeyModifiers) -> 
     event.code == code && event.modifiers == modifiers
 }
 
-/// Common key bindings
+/// The keys that edit and move. The shortcuts are in `keymap`.
 pub mod keys {
     use super::*;
-
-    /// Ctrl+C - Quit
-    pub fn is_quit(event: &KeyEvent) -> bool {
-        key_matches(event, KeyCode::Char('c'), KeyModifiers::CONTROL)
-    }
-
-    /// Ctrl+N - New session
-    pub fn is_new_session(event: &KeyEvent) -> bool {
-        key_matches(event, KeyCode::Char('n'), KeyModifiers::CONTROL)
-    }
-
-    /// Ctrl+L - List sessions
-    pub fn is_list_sessions(event: &KeyEvent) -> bool {
-        key_matches(event, KeyCode::Char('l'), KeyModifiers::CONTROL)
-    }
-
-    /// Ctrl+H - Help
-    pub fn is_help(event: &KeyEvent) -> bool {
-        key_matches(event, KeyCode::Char('h'), KeyModifiers::CONTROL) || event.code == KeyCode::F(1)
-    }
-
-    /// Alt+T - Unfold or fold the last reply's thinking
-    pub fn is_toggle_thinking(event: &KeyEvent) -> bool {
-        matches!(event.code, KeyCode::Char('t' | 'T')) && event.modifiers == KeyModifiers::ALT
-    }
-
-    /// Ctrl+K - Clear current session
-    pub fn is_clear_session(event: &KeyEvent) -> bool {
-        key_matches(event, KeyCode::Char('k'), KeyModifiers::CONTROL)
-    }
-
-    /// Ctrl+P - Toggle Plan mode
-    pub fn is_toggle_plan(event: &KeyEvent) -> bool {
-        key_matches(event, KeyCode::Char('p'), KeyModifiers::CONTROL)
-    }
-
-    /// Ctrl+D - Open the Model Download dialog (Ollama)
-    pub fn is_model_download(event: &KeyEvent) -> bool {
-        key_matches(event, KeyCode::Char('d'), KeyModifiers::CONTROL)
-    }
-
-    /// Ctrl+O - Open the Model Info panel
-    pub fn is_model_info(event: &KeyEvent) -> bool {
-        key_matches(event, KeyCode::Char('o'), KeyModifiers::CONTROL)
-    }
-
-    /// Ctrl+W - Open the Provider Switch dialog
-    pub fn is_provider_switch(event: &KeyEvent) -> bool {
-        key_matches(event, KeyCode::Char('w'), KeyModifiers::CONTROL)
-    }
-
-    /// Ctrl+G - Open the llama.cpp Local Models dialog
-    pub fn is_llama_cpp_models(event: &KeyEvent) -> bool {
-        key_matches(event, KeyCode::Char('g'), KeyModifiers::CONTROL)
-    }
-
-    /// Ctrl+Y - Copy the last assistant response (or its last code block,
-    /// if it has one) to the system clipboard.
-    pub fn is_copy_response(event: &KeyEvent) -> bool {
-        key_matches(event, KeyCode::Char('y'), KeyModifiers::CONTROL)
-    }
-
-    /// Ctrl+V - Paste from the system clipboard at the cursor. An explicit
-    /// fallback alongside bracketed paste for terminals/multiplexers where
-    /// bracketed paste is unreliable.
-    pub fn is_paste_clipboard(event: &KeyEvent) -> bool {
-        key_matches(event, KeyCode::Char('v'), KeyModifiers::CONTROL)
-    }
-
-    /// Shift+Tab - Cycle Auto Mode (Interactive -> AutoPlan -> FullAuto ->
-    /// Interactive). Most terminals report Shift+Tab as the distinct
-    /// `KeyCode::BackTab`, not `Tab` with a `SHIFT` modifier bit, so match
-    /// on that rather than `key_matches`.
-    pub fn is_toggle_auto_mode(event: &KeyEvent) -> bool {
-        event.code == KeyCode::BackTab
-    }
 
     /// Enter - Submit (plain Enter sends; Ctrl+Enter, with or without extra
     /// modifiers, is kept as a legacy alias for muscle memory). Shift+Enter
@@ -524,13 +451,16 @@ pub mod keys {
             && (event.modifiers.is_empty() || event.modifiers.contains(KeyModifiers::CONTROL))
     }
 
-    /// Shift+Enter or Alt+Enter - insert a newline in the message input.
+    /// Shift+Enter, Alt+Enter or Ctrl+J - insert a newline in the message input.
     /// Excludes chords that also hold Ctrl (e.g. Ctrl+Shift+Enter), which
     /// `is_submit` claims instead, so the two never disagree. Shift+Enter
     /// only disambiguates from plain Enter on terminals with the Kitty
     /// keyboard protocol enabled; Alt+Enter works everywhere as the
     /// reliable fallback (see `App::kitty_keyboard_protocol_active`).
     pub fn is_newline(event: &KeyEvent) -> bool {
+        if key_matches(event, KeyCode::Char('j'), KeyModifiers::CONTROL) {
+            return true;
+        }
         event.code == KeyCode::Enter
             && !event.modifiers.contains(KeyModifiers::CONTROL)
             && (event.modifiers.contains(KeyModifiers::SHIFT)
@@ -596,15 +526,6 @@ mod tests {
     }
 
     #[test]
-    fn test_quit_key() {
-        let event = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-        assert!(keys::is_quit(&event));
-
-        let event = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::empty());
-        assert!(!keys::is_quit(&event));
-    }
-
-    #[test]
     fn test_submit_key() {
         // Plain Enter sends the message.
         let event = KeyEvent::new(KeyCode::Enter, KeyModifiers::empty());
@@ -633,60 +554,6 @@ mod tests {
         // Not an Enter key at all.
         let event = KeyEvent::new(KeyCode::Char('a'), KeyModifiers::empty());
         assert!(!keys::is_submit(&event));
-    }
-
-    #[test]
-    fn test_model_info_key() {
-        let event = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::CONTROL);
-        assert!(keys::is_model_info(&event));
-
-        let event = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::empty());
-        assert!(!keys::is_model_info(&event));
-    }
-
-    #[test]
-    fn test_provider_switch_key() {
-        let event = KeyEvent::new(KeyCode::Char('w'), KeyModifiers::CONTROL);
-        assert!(keys::is_provider_switch(&event));
-
-        let event = KeyEvent::new(KeyCode::Char('w'), KeyModifiers::empty());
-        assert!(!keys::is_provider_switch(&event));
-    }
-
-    #[test]
-    fn test_llama_cpp_models_key() {
-        let event = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
-        assert!(keys::is_llama_cpp_models(&event));
-
-        let event = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::empty());
-        assert!(!keys::is_llama_cpp_models(&event));
-    }
-
-    #[test]
-    fn test_copy_response_key() {
-        let event = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL);
-        assert!(keys::is_copy_response(&event));
-
-        let event = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::empty());
-        assert!(!keys::is_copy_response(&event));
-    }
-
-    #[test]
-    fn test_paste_clipboard_key() {
-        let event = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL);
-        assert!(keys::is_paste_clipboard(&event));
-
-        let event = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::empty());
-        assert!(!keys::is_paste_clipboard(&event));
-    }
-
-    #[test]
-    fn test_toggle_auto_mode_key() {
-        let event = KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT);
-        assert!(keys::is_toggle_auto_mode(&event));
-
-        let event = KeyEvent::new(KeyCode::Tab, KeyModifiers::empty());
-        assert!(!keys::is_toggle_auto_mode(&event));
     }
 
     #[test]

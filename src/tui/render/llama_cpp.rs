@@ -1,13 +1,13 @@
 //! The dialog of local `.gguf` models.
 
-use super::list::{render_list, List};
-use super::ollama::stop_download_line;
+use super::list::{render_list, Item, List};
+use super::ollama::{field, render_work};
 use crate::tui::app::App;
+use crate::tui::theme::Theme;
 use ratatui::{
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::Color,
     text::{Line, Span},
-    widgets::{Block, Borders, Paragraph, Wrap},
     Frame,
 };
 
@@ -45,6 +45,7 @@ fn format_param_count(n: u64) -> String {
 /// "no tag at all" treatment (see `llama_cpp_model_lines`'s caller).
 #[cfg(feature = "gguf-management")]
 fn llama_cpp_fit_tag(
+    t: &Theme,
     estimated_memory_bytes: Option<u64>,
     estimated_memory_context_length: Option<u64>,
     budget_bytes: Option<u64>,
@@ -54,9 +55,9 @@ fn llama_cpp_fit_tag(
         estimated_memory_bytes,
         budget_bytes,
     ) {
-        HardwareFit::Fits => ("Fits", Color::Green),
-        HardwareFit::Tight => ("Tight", Color::Yellow),
-        HardwareFit::WontFit => ("Won't fit", Color::Red),
+        HardwareFit::Fits => ("Fits", t.success),
+        HardwareFit::Tight => ("Tight", t.warning),
+        HardwareFit::WontFit => ("Won't fit", t.danger),
         HardwareFit::Unknown => return None,
     };
     let label = match estimated_memory_context_length {
@@ -68,6 +69,7 @@ fn llama_cpp_fit_tag(
 
 #[cfg(not(feature = "gguf-management"))]
 fn llama_cpp_fit_tag(
+    _t: &Theme,
     _estimated_memory_bytes: Option<u64>,
     _estimated_memory_context_length: Option<u64>,
     _budget_bytes: Option<u64>,
@@ -92,20 +94,11 @@ fn llama_cpp_fit_tag(
 /// the quantization label (glanceable per-row, not buried in the
 /// selected-only detail line below).
 fn llama_cpp_model_lines(
+    t: &Theme,
     model: &crate::tui::llama_cpp_download::LlamaCppModelSummary,
     is_selected: bool,
     budget_bytes: Option<u64>,
 ) -> Vec<Line<'static>> {
-    let style = if is_selected {
-        Style::default()
-            .fg(Color::Black)
-            .bg(Color::Cyan)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::White)
-    };
-    let prefix = if is_selected { "▶ " } else { "  " };
-
     let mut name = model.display_name.clone().unwrap_or_else(|| {
         model
             .path
@@ -127,24 +120,16 @@ fn llama_cpp_model_lines(
     let quant = model.quantization_hint.as_deref().unwrap_or("unknown");
 
     let mut main_line_spans = vec![
-        Span::styled(prefix, style),
-        Span::styled(format!("{name}  ({size_gb:.2} GB, {quant})"), style),
+        Span::styled(name, t.text()),
+        Span::styled(format!("  {size_gb:.2} GB, {quant}"), t.muted()),
     ];
     if let Some((label, color)) = llama_cpp_fit_tag(
+        t,
         model.estimated_memory_bytes,
         model.estimated_memory_context_length,
         budget_bytes,
     ) {
-        // When selected, keep the row's own highlight styling for the tag
-        // too (bold, same fg/bg) rather than the distinct color - a
-        // differently-colored span would punch an inconsistent-looking
-        // hole in the selection highlight bar.
-        let tag_style = if is_selected {
-            style
-        } else {
-            Style::default().fg(color)
-        };
-        main_line_spans.push(Span::styled(format!("  [{label}]"), tag_style));
+        main_line_spans.push(Span::styled(format!("  {label}"), t.fg(color)));
     }
     let mut lines = vec![Line::from(main_line_spans)];
 
@@ -178,8 +163,8 @@ fn llama_cpp_model_lines(
 
         if !parts.is_empty() {
             lines.push(Line::from(Span::styled(
-                format!("      {}", parts.join(" · ")),
-                Style::default().fg(Color::DarkGray),
+                format!("  {}", parts.join(" · ")),
+                t.muted(),
             )));
         }
     }
@@ -194,9 +179,10 @@ fn llama_cpp_model_lines(
 /// got kicked off - not expected via the normal `open_llama_cpp_models`
 /// path, but a defensive fallback rather than a panic.
 fn llama_cpp_hardware_line(app: &App) -> Line<'static> {
-    let style = Style::default().fg(Color::DarkGray);
+    let t = &app.theme;
+    let style = t.muted();
     if app.llama_cpp_hardware_loading {
-        return Line::from(Span::styled("  detecting hardware…", style));
+        return Line::from(Span::styled("detecting hardware…", style));
     }
     let Some(hardware) = &app.llama_cpp_hardware else {
         return Line::from("");
@@ -204,323 +190,85 @@ fn llama_cpp_hardware_line(app: &App) -> Line<'static> {
     let gpu_part = match (&hardware.gpu_name, hardware.vram_available_bytes) {
         (Some(name), Some(vram)) => {
             format!(
-                "🖥 {name} (~{:.1} GB VRAM free)",
+                "{name} (~{:.1} GB VRAM free)",
                 vram as f64 / 1_073_741_824.0
             )
         }
-        (Some(name), None) => format!("🖥 {name} (VRAM unknown)"),
-        (None, _) => "🖥 CPU-only".to_string(),
+        (Some(name), None) => format!("{name} (VRAM unknown)"),
+        (None, _) => "CPU-only".to_string(),
     };
     let ram_part = match hardware.system_ram_total_bytes {
         Some(bytes) => format!("RAM ~{:.1} GB", bytes as f64 / 1_073_741_824.0),
         None => "RAM unknown".to_string(),
     };
-    Line::from(Span::styled(format!("  {gpu_part} · {ram_part}"), style))
+    Line::from(Span::styled(format!("{gpu_part} · {ram_part}"), style))
 }
 
-/// Render the llama.cpp Local Models dialog (Ctrl+G): pick a locally-present
-/// `.gguf` file to switch to, or type a URL/`hf:org/repo/file.gguf`
-/// shorthand to download a new one.
+/// Pick a local `.gguf` file to load, or type where to download one from.
 pub(super) fn render_llama_cpp_models(f: &mut Frame, app: &App, area: Rect) {
-    if let Some(path) = &app.llama_cpp_confirm_delete {
-        render_llama_cpp_confirm_delete(f, path, area);
-        return;
-    }
+    let t = &app.theme;
+    let name = |path: &std::path::Path| {
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        name.to_string_lossy().into_owned()
+    };
     if let Some(path) = &app.llama_cpp_deleting {
-        render_llama_cpp_deleting(f, path, area);
-        return;
+        let title = format!("Deleting '{}'…", name(path));
+        return render_work(f, app, area, &title, None, None);
     }
     if let Some(path) = &app.llama_cpp_switching {
-        render_llama_cpp_switching(f, path, area);
-        return;
+        let title = format!("Loading '{}'…", name(path));
+        let status = "The whole file is read into memory: a large one takes a while.";
+        return render_work(f, app, area, &title, Some(status), None);
     }
     if app.llama_cpp_download_running {
-        render_llama_cpp_download_progress(f, app, area);
-        return;
+        let title = format!("Downloading '{}'", app.llama_cpp_download_input);
+        let status = app.llama_cpp_download_status.as_deref();
+        let status = status.unwrap_or("working…");
+        let fraction = app.llama_cpp_download_fraction;
+        return render_work(f, app, area, &title, Some(status), fraction);
     }
 
-    let mut lines: Vec<Line> = Vec::new();
-    let mut items: Vec<Vec<Line>> = Vec::new();
-
-    lines.push(Line::from(vec![Span::styled(
-        "⚙️ Local llama.cpp models",
-        Style::default()
-            .fg(Color::Cyan)
-            .add_modifier(Modifier::BOLD),
-    )]));
-    lines.push(llama_cpp_hardware_line(app));
-    lines.push(Line::from(""));
-    lines.push(Line::from(vec![
-        Span::styled("  > ", Style::default().fg(Color::DarkGray)),
-        Span::styled(
-            if app.llama_cpp_download_input.is_empty() {
-                "type a URL or hf:org/repo/file.gguf to download a new model"
-            } else {
-                app.llama_cpp_download_input.as_str()
-            },
-            if app.llama_cpp_download_input.is_empty() {
-                Style::default().fg(Color::DarkGray)
-            } else {
-                Style::default()
-                    .fg(Color::White)
-                    .add_modifier(Modifier::BOLD)
-            },
+    let mut head = vec![
+        llama_cpp_hardware_line(app),
+        Line::default(),
+        field(
+            app,
+            &app.llama_cpp_download_input,
+            "type a URL or hf:org/repo/file.gguf to download a model",
         ),
-    ]));
-    lines.push(Line::from(""));
-
+        Line::default(),
+    ];
+    let mut items = Vec::new();
     if app.llama_cpp_loading {
-        lines.push(Line::from(Span::styled(
-            "Scanning for local models…",
-            Style::default().fg(Color::DarkGray),
-        )));
+        head.push(Line::styled("Scanning for local models…", t.muted()));
     } else if app.llama_cpp_models.is_empty() {
-        lines.push(Line::from(Span::styled(
-            "  No local .gguf models found. Type a URL/hf: shorthand above and press Enter.",
-            Style::default().fg(Color::DarkGray),
-        )));
+        head.push(Line::styled("No local .gguf models found.", t.muted()));
     } else {
-        let budget_bytes = app
-            .llama_cpp_hardware
-            .as_ref()
-            .and_then(crate::tui::llama_cpp_download::HardwareSummary::budget_bytes);
-        for (idx, model) in app.llama_cpp_models.iter().enumerate() {
-            items.push(llama_cpp_model_lines(
-                model,
-                idx == app.llama_cpp_selected,
-                budget_bytes,
-            ));
+        let hardware = app.llama_cpp_hardware.as_ref();
+        let budget =
+            hardware.and_then(crate::tui::llama_cpp_download::HardwareSummary::budget_bytes);
+        for (index, model) in app.llama_cpp_models.iter().enumerate() {
+            let selected = index == app.llama_cpp_selected;
+            items.push(Item {
+                lines: llama_cpp_model_lines(t, model, selected, budget),
+                ..Default::default()
+            });
         }
     }
-
-    let mut foot = vec![Line::from("")];
-    foot.push(Line::from(vec![
-        Span::styled(
-            "[↑↓]",
-            Style::default()
-                .fg(Color::Cyan)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" Navigate  ", Style::default().fg(Color::White)),
-        Span::styled(
-            "[Enter]",
-            Style::default()
-                .fg(Color::Green)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(
-            " Switch (or Download if typing)  ",
-            Style::default().fg(Color::White),
-        ),
-        Span::styled(
-            "[Del]",
-            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" Delete  ", Style::default().fg(Color::White)),
-        Span::styled(
-            "[Esc]",
-            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" Cancel", Style::default().fg(Color::White)),
-    ]));
-    foot.push(Line::from(Span::styled(
-        "Note: switching loads the whole model file - this can take a while, unlike Ollama's instant swap.",
-        Style::default().fg(Color::DarkGray),
-    )));
-
-    render_list(
-        f,
-        area,
-        Block::default()
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Cyan))
-            .title(Span::styled(
-                " Local Models ",
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            )),
-        List {
-            head: lines,
-            items,
-            selected: app.llama_cpp_selected,
-            foot,
-        },
-    );
-}
-
-/// Render the live progress view of an in-flight `.gguf` download.
-fn render_llama_cpp_download_progress(f: &mut Frame, app: &App, area: Rect) {
-    let mut lines: Vec<Line> = Vec::new();
-
-    lines.push(Line::from(vec![Span::styled(
-        format!("⚙️ Downloading '{}'", app.llama_cpp_download_input),
-        Style::default()
-            .fg(Color::Cyan)
-            .add_modifier(Modifier::BOLD),
-    )]));
-    lines.push(Line::from(""));
-
-    let status = app
-        .llama_cpp_download_status
-        .as_deref()
-        .unwrap_or("working…");
-    lines.push(Line::from(vec![Span::styled(
-        format!("  {}", status),
-        Style::default().fg(Color::White),
-    )]));
-
-    if let Some(fraction) = app.llama_cpp_download_fraction {
-        const BAR_WIDTH: usize = 30;
-        let filled = ((fraction * BAR_WIDTH as f64).round() as usize).min(BAR_WIDTH);
-        let bar = format!(
-            "[{}{}] {:>3.0}%",
-            "█".repeat(filled),
-            "░".repeat(BAR_WIDTH - filled),
-            fraction * 100.0
-        );
-        lines.push(Line::from(vec![Span::styled(
-            format!("  {}", bar),
-            Style::default().fg(Color::Green),
-        )]));
-    }
-
-    lines.push(Line::from(""));
-    lines.push(stop_download_line(app));
-
-    let widget = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Yellow))
-                .title(Span::styled(
-                    " Downloading… ",
-                    Style::default()
-                        .fg(Color::Yellow)
-                        .add_modifier(Modifier::BOLD),
-                )),
-        )
-        .wrap(Wrap { trim: false });
-
-    f.render_widget(widget, area);
-}
-
-/// Render the confirmation step before deleting a local model (Del in the
-/// list).
-fn render_llama_cpp_confirm_delete(f: &mut Frame, path: &std::path::Path, area: Rect) {
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string());
-    let lines = vec![
-        Line::from(vec![Span::styled(
-            format!("🗑️ Delete '{}'?", name),
-            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-        )]),
-        Line::from(""),
-        Line::from(Span::styled(
-            "  This removes the file from disk. You can re-download it later.",
-            Style::default().fg(Color::DarkGray),
-        )),
-        Line::from(""),
-        Line::from(vec![
-            Span::styled(
-                "[Y/Enter]",
-                Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+    let list = List {
+        head,
+        items,
+        selected: app.llama_cpp_selected,
+        foot: vec![
+            Line::default(),
+            Line::styled(
+                "Loading reads the whole model file: it can take a while.",
+                t.muted(),
             ),
-            Span::styled(" Confirm delete  ", Style::default().fg(Color::White)),
-            Span::styled(
-                "[N/Esc]",
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(" Cancel", Style::default().fg(Color::White)),
-        ]),
-    ];
-
-    let widget = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Red))
-                .title(Span::styled(
-                    " Confirm Delete ",
-                    Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-                )),
-        )
-        .wrap(Wrap { trim: false });
-
-    f.render_widget(widget, area);
-}
-
-/// Render the brief in-flight state while a delete request is running.
-fn render_llama_cpp_deleting(f: &mut Frame, path: &std::path::Path, area: Rect) {
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string());
-    let lines = vec![Line::from(vec![Span::styled(
-        format!("🗑️ Deleting '{}'…", name),
-        Style::default()
-            .fg(Color::Yellow)
-            .add_modifier(Modifier::BOLD),
-    )])];
-
-    let widget = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Yellow))
-                .title(Span::styled(
-                    " Deleting… ",
-                    Style::default()
-                        .fg(Color::Yellow)
-                        .add_modifier(Modifier::BOLD),
-                )),
-        )
-        .wrap(Wrap { trim: false });
-
-    f.render_widget(widget, area);
-}
-
-/// Render the blocking "Loading model…" state while a picked model is being
-/// loaded as the active provider (`llama-cpp-2-integration-plan.md` §4.5) -
-/// deliberately not instant, unlike Ollama's Ctrl+W swap.
-fn render_llama_cpp_switching(f: &mut Frame, path: &std::path::Path, area: Rect) {
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string());
-    let lines = vec![
-        Line::from(vec![Span::styled(
-            format!("⏳ Loading '{}'…", name),
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        )]),
-        Line::from(""),
-        Line::from(Span::styled(
-            "  This reads the whole model file into memory - it can take a while for large files.",
-            Style::default().fg(Color::DarkGray),
-        )),
-    ];
-
-    let widget = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Yellow))
-                .title(Span::styled(
-                    " Loading Model… ",
-                    Style::default()
-                        .fg(Color::Yellow)
-                        .add_modifier(Modifier::BOLD),
-                )),
-        )
-        .wrap(Wrap { trim: false });
-
-    f.render_widget(widget, area);
+        ],
+        ..Default::default()
+    };
+    render_list(f, app, area, list);
 }
 
 #[cfg(test)]
@@ -550,7 +298,7 @@ mod tests {
         }];
 
         let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("Local llama.cpp models"));
+        assert!(screen.contains("Local .gguf models"));
         assert!(screen.contains("qwen2.5-coder-7b-Q4_K_M.gguf"));
         assert!(screen.contains("Q4_K_M"));
     }
@@ -586,7 +334,7 @@ mod tests {
         let mut model = llama_cpp_model_fixture("/models/sha256-abc123.gguf");
         model.display_name = Some("qwen2.5-coder:7b".to_string());
 
-        let lines = llama_cpp_model_lines(&model, false, None);
+        let lines = llama_cpp_model_lines(&Theme::DARK, &model, false, None);
         let text: String = lines[0].spans.iter().map(|s| s.content.as_ref()).collect();
         assert!(text.contains("qwen2.5-coder:7b"));
         assert!(!text.contains("sha256-abc123"));
@@ -596,7 +344,7 @@ mod tests {
     fn llama_cpp_model_lines_labels_a_paired_and_an_unpaired_mmproj_entry_differently() {
         let mut paired = llama_cpp_model_fixture("/models/a.gguf");
         paired.mmproj_path = Some(std::path::PathBuf::from("/models/mmproj-a.gguf"));
-        let paired_text: String = llama_cpp_model_lines(&paired, false, None)[0]
+        let paired_text: String = llama_cpp_model_lines(&Theme::DARK, &paired, false, None)[0]
             .spans
             .iter()
             .map(|s| s.content.as_ref())
@@ -605,7 +353,7 @@ mod tests {
 
         let mut unpaired = llama_cpp_model_fixture("/models/mmproj-b.gguf");
         unpaired.is_mmproj = true;
-        let unpaired_text: String = llama_cpp_model_lines(&unpaired, false, None)[0]
+        let unpaired_text: String = llama_cpp_model_lines(&Theme::DARK, &unpaired, false, None)[0]
             .spans
             .iter()
             .map(|s| s.content.as_ref())
@@ -617,10 +365,10 @@ mod tests {
     fn llama_cpp_model_lines_shows_a_detail_line_only_when_selected() {
         let model = llama_cpp_model_fixture("/models/a.gguf");
 
-        let unselected = llama_cpp_model_lines(&model, false, None);
+        let unselected = llama_cpp_model_lines(&Theme::DARK, &model, false, None);
         assert_eq!(unselected.len(), 1, "no detail line when not selected");
 
-        let selected = llama_cpp_model_lines(&model, true, None);
+        let selected = llama_cpp_model_lines(&Theme::DARK, &model, true, None);
         assert_eq!(selected.len(), 2, "a detail line appears when selected");
         let detail: String = selected[1]
             .spans
@@ -645,24 +393,26 @@ mod tests {
     #[test]
     fn llama_cpp_model_lines_shows_a_fit_tag_when_budget_is_known() {
         let model = llama_cpp_model_fixture("/models/a.gguf"); // 5.2 GB estimate
-        let text: String = llama_cpp_model_lines(&model, false, Some(10_000_000_000))[0]
-            .spans
-            .iter()
-            .map(|s| s.content.as_ref())
-            .collect();
-        assert!(text.contains("[Fits]"), "got: {text}");
+        let text: String = llama_cpp_model_lines(&Theme::DARK, &model, false, Some(10_000_000_000))
+            [0]
+        .spans
+        .iter()
+        .map(|s| s.content.as_ref())
+        .collect();
+        assert!(text.contains("Fits"), "got: {text}");
     }
 
     #[cfg(feature = "gguf-management")]
     #[test]
     fn llama_cpp_model_lines_shows_wont_fit_when_estimate_exceeds_budget() {
         let model = llama_cpp_model_fixture("/models/a.gguf"); // 5.2 GB estimate
-        let text: String = llama_cpp_model_lines(&model, false, Some(1_000_000_000))[0]
-            .spans
-            .iter()
-            .map(|s| s.content.as_ref())
-            .collect();
-        assert!(text.contains("[Won't fit]"), "got: {text}");
+        let text: String = llama_cpp_model_lines(&Theme::DARK, &model, false, Some(1_000_000_000))
+            [0]
+        .spans
+        .iter()
+        .map(|s| s.content.as_ref())
+        .collect();
+        assert!(text.contains("Won't fit"), "got: {text}");
     }
 
     #[cfg(feature = "gguf-management")]
@@ -670,12 +420,13 @@ mod tests {
     fn llama_cpp_model_lines_shows_the_context_length_the_estimate_used() {
         let mut model = llama_cpp_model_fixture("/models/a.gguf"); // 5.2 GB estimate
         model.estimated_memory_context_length = Some(8_192);
-        let text: String = llama_cpp_model_lines(&model, false, Some(10_000_000_000))[0]
-            .spans
-            .iter()
-            .map(|s| s.content.as_ref())
-            .collect();
-        assert!(text.contains("[Fits (ctx 8192)]"), "got: {text}");
+        let text: String = llama_cpp_model_lines(&Theme::DARK, &model, false, Some(10_000_000_000))
+            [0]
+        .spans
+        .iter()
+        .map(|s| s.content.as_ref())
+        .collect();
+        assert!(text.contains("Fits (ctx 8192)"), "got: {text}");
     }
 
     #[cfg(not(feature = "gguf-management"))]
@@ -687,23 +438,24 @@ mod tests {
         // `llama_cpp_fit_tag`'s `not(feature = ...)` stub always returning
         // `None`.
         let model = llama_cpp_model_fixture("/models/a.gguf"); // 5.2 GB estimate
-        let text: String = llama_cpp_model_lines(&model, false, Some(10_000_000_000))[0]
-            .spans
-            .iter()
-            .map(|s| s.content.as_ref())
-            .collect();
-        assert!(!text.contains('['), "got: {text}");
+        let text: String = llama_cpp_model_lines(&Theme::DARK, &model, false, Some(10_000_000_000))
+            [0]
+        .spans
+        .iter()
+        .map(|s| s.content.as_ref())
+        .collect();
+        assert!(!text.contains("it"), "got: {text}");
     }
 
     #[test]
     fn llama_cpp_model_lines_shows_no_fit_tag_when_budget_is_unknown() {
         let model = llama_cpp_model_fixture("/models/a.gguf");
-        let text: String = llama_cpp_model_lines(&model, false, None)[0]
+        let text: String = llama_cpp_model_lines(&Theme::DARK, &model, false, None)[0]
             .spans
             .iter()
             .map(|s| s.content.as_ref())
             .collect();
-        assert!(!text.contains('['), "got: {text}");
+        assert!(!text.contains("it"), "got: {text}");
     }
 
     #[tokio::test]
@@ -767,17 +519,6 @@ mod tests {
         assert!(screen.contains("Downloading 'hf:org/repo/model.gguf'"));
         assert!(screen.contains("12.0 / 24.0 MB"));
         assert!(screen.contains("50%"));
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_confirm_delete_shows_prompt() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_confirm_delete = Some(std::path::PathBuf::from("/models/qwen.gguf"));
-
-        let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("Delete 'qwen.gguf'?"));
-        assert!(screen.contains("Confirm delete"));
     }
 
     #[tokio::test]

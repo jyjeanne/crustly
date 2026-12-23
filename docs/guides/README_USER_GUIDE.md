@@ -48,11 +48,11 @@ crustly --debug chat
 ```
 
 **Keyboard Shortcuts in TUI:**
-- `Ctrl+Enter` - Send message
+- `Enter` - Send message
 - `Escape` - Clear input/Cancel
 - `Ctrl+N` - New session
 - `Ctrl+L` - List sessions
-- `Ctrl+H` - Show help
+- `F1` - Show help
 - `Ctrl+C` - Cancel the request or clear the input; press twice to quit
 - `Page Up/Down` - Scroll chat history
 - `↑/↓` - Navigate sessions list

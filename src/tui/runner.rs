@@ -5,6 +5,7 @@
 use super::app::App;
 use super::events::EventHandler;
 use super::render;
+use super::theme::Theme;
 use anyhow::Result;
 use crossterm::{
     event::{
@@ -12,6 +13,7 @@ use crossterm::{
         PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
     },
     execute,
+    style::Print,
     terminal::{
         disable_raw_mode, enable_raw_mode, supports_keyboard_enhancement, EnterAlternateScreen,
         LeaveAlternateScreen,
@@ -23,12 +25,22 @@ use ratatui::{
 };
 use std::io;
 
+/// Some terminals turn the mouse wheel into arrow keys on the alternate
+/// screen, which would browse the input history.
+const WHEEL_IS_NOT_ARROWS: &str = "\x1b[?1007l";
+const WHEEL_IS_ARROWS: &str = "\x1b[?1007h";
+
 /// Run the TUI application
 pub async fn run(mut app: App) -> Result<()> {
     // Setup terminal
     enable_raw_mode()?;
     let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
+    execute!(
+        stdout,
+        EnterAlternateScreen,
+        EnableBracketedPaste,
+        Print(WHEEL_IS_NOT_ARROWS)
+    )?;
 
     // Query whether the terminal supports the Kitty keyboard protocol
     // (needed to disambiguate Shift+Enter from plain Enter). Must run after
@@ -57,6 +69,7 @@ pub async fn run(mut app: App) -> Result<()> {
         }
     }
     app.set_kitty_keyboard_protocol_active(kitty_keyboard_supported);
+    app.theme = Theme::detect();
 
     // Run everything else and capture the result instead of using `?`, so
     // the terminal is always restored below regardless of whether setup
@@ -72,6 +85,7 @@ pub async fn run(mut app: App) -> Result<()> {
         io::stdout(),
         LeaveAlternateScreen,
         DisableBracketedPaste,
+        Print(WHEEL_IS_ARROWS),
         crossterm::cursor::Show
     );
 
@@ -120,7 +134,7 @@ where
         if let Ok(Some(event)) = event {
             if let Err(e) = app.handle_event(event).await {
                 // Show error in UI
-                app.error_message = Some(e.to_string());
+                app.tell_error(e.to_string());
             }
 
             // Drain whatever else is already queued before repainting. The loop
@@ -137,7 +151,7 @@ where
                     break;
                 };
                 if let Err(e) = app.handle_event(queued).await {
-                    app.error_message = Some(e.to_string());
+                    app.tell_error(e.to_string());
                 }
                 if app.should_quit {
                     break;

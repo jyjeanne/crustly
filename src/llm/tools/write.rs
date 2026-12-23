@@ -89,7 +89,7 @@ impl Tool for WriteTool {
         if context.read_only_mode {
             return Ok(ToolResult::error(
                 "Write operations are not allowed in Plan mode. \
-                 Please approve the plan and switch to execution mode (Ctrl+A) to write files."
+                 Please approve the plan (y on the Plan screen) to write files."
                     .to_string(),
             ));
         }

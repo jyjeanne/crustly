@@ -1,78 +1,36 @@
 //! The `/skills` screen.
 
-use super::list::{render_list, List};
+use super::list::{filter_line, nothing, render_list, Item, List};
 use crate::tui::app::App;
-use ratatui::{
-    layout::Rect,
-    style::{Color, Modifier, Style},
-    text::{Line, Span},
-    widgets::{Block, Borders},
-    Frame,
-};
+use ratatui::{layout::Rect, text::Line, Frame};
 
-/// Render the `/skills` list view.
 pub(super) fn render_skills(f: &mut Frame, app: &App, area: Rect) {
-    let mut lines: Vec<Line> = Vec::new();
-    let mut items: Vec<Vec<Line>> = Vec::new();
-
-    lines.push(Line::from(Span::styled(
-        "Discoverable skills (↑/↓ to navigate, Esc to close)",
-        Style::default()
-            .fg(Color::Cyan)
-            .add_modifier(Modifier::BOLD),
-    )));
-    lines.push(Line::from(""));
-
-    if app.skills_list.is_empty() {
-        lines.push(Line::from(Span::styled(
-            "No skills found in .crustly/skills, .claude/skills, or their user-global equivalents.",
-            Style::default().fg(Color::DarkGray),
-        )));
-    } else {
-        for (idx, skill) in app.skills_list.iter().enumerate() {
-            let is_selected = idx == app.skills_selected;
-            let prefix = if is_selected { "> " } else { "  " };
-            let style = if is_selected {
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().fg(Color::White)
-            };
-
-            let mut item = vec![Line::from(Span::styled(
-                format!("{prefix}{}", skill.name),
-                style,
-            ))];
-            if let Some(desc) = &skill.description {
-                item.push(Line::from(Span::styled(
-                    format!("      {desc}"),
-                    Style::default().fg(Color::DarkGray),
-                )));
-            }
-            items.push(item);
+    let t = &app.theme;
+    let items = app.shown_skills().into_iter().map(|skill| {
+        let mut lines = vec![Line::styled(skill.name.clone(), t.text())];
+        if let Some(what) = &skill.description {
+            lines.push(Line::styled(what.clone(), t.muted()));
         }
+        Item {
+            lines,
+            ..Default::default()
+        }
+    });
+    let items: Vec<_> = items.collect();
+    let mut head = filter_line(app);
+    if items.is_empty() {
+        head.push(nothing(
+            app,
+            "No skills found in .crustly/skills, .claude/skills, or their user-global equivalents.",
+        ));
     }
-
-    render_list(
-        f,
-        area,
-        Block::default()
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Cyan))
-            .title(Span::styled(
-                " /skills ",
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            )),
-        List {
-            head: lines,
-            items,
-            selected: app.skills_selected,
-            foot: Vec::new(),
-        },
-    );
+    let list = List {
+        head,
+        items,
+        selected: app.skills_selected,
+        ..Default::default()
+    };
+    render_list(f, app, area, list);
 }
 
 #[cfg(test)]

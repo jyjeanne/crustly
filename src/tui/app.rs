@@ -4,7 +4,14 @@
 
 use super::approvals::ApprovalQueue;
 use super::events::{AppMode, EventHandler, TuiEvent};
+use super::keymap::{self, Action};
+use super::layout::{self, Size};
+use super::lists::{Confirm, Confirmed, Filter, SessionView};
+use super::memories::MemoryView;
 use super::prompt_analyzer::PromptAnalyzer;
+use super::render::help::HelpView;
+use super::review::Position;
+use super::theme::Theme;
 use super::transcript::{ChatView, LiveReply, ScrollState, TranscriptBlock};
 use crate::config::PlanExecMode;
 use crate::db::models::{Message, Session};
@@ -56,7 +63,7 @@ pub struct DisplayMessage {
 
 /// Shown under an assistant message whose reply was interrupted.
 pub const INCOMPLETE_NOTICE: &str =
-    "_⚠ Incomplete reply (interrupted before the server finished); not sent back to the model._";
+    "_! Incomplete reply (interrupted before the server finished); not sent back to the model._";
 
 impl From<Message> for DisplayMessage {
     fn from(msg: Message) -> Self {
@@ -95,48 +102,13 @@ pub struct PickerEntry {
     pub is_dir: bool,
 }
 
-/// The memories the `/memories` screen shows: the rows that pass the scope,
-/// category and search filters, in their loaded order.
-pub fn visible_memories(view: &MemoryView) -> Vec<&crate::memory::model::Memory> {
-    use crate::memory::model::MemoryScope;
-    let query = view.query.to_lowercase();
-    view.rows
-        .iter()
-        .filter(|m| match view.scope {
-            1 => matches!(m.scope, MemoryScope::Project(_)),
-            2 => matches!(m.scope, MemoryScope::Global),
-            _ => true,
-        })
-        .filter(|m| view.category.is_none_or(|c| m.category == c))
-        .filter(|m| query.is_empty() || m.content.to_lowercase().contains(&query))
-        .collect()
-}
-
-/// State of the `/memories` screen.
-#[derive(Debug, Default, Clone)]
-pub struct MemoryView {
-    /// Rows loaded from the store: pending first, then active.
-    pub rows: Vec<crate::memory::model::Memory>,
-    /// Index into the visible rows (after filters and search).
-    pub selected: usize,
-    /// 0: all, 1: project, 2: global.
-    pub scope: u8,
-    /// None: any category.
-    pub category: Option<crate::memory::model::MemoryCategory>,
-    /// The applied search text (case-insensitive).
-    pub query: String,
-    /// Some while the user is typing a search.
-    pub typing: Option<String>,
-    /// Whether the selected memory's details are shown.
-    pub detail: bool,
-    /// The selected memory's history: (event, actor, time).
-    pub history: Vec<(String, String, String)>,
-    /// Set after `d`, until the user answers `y` or anything else.
-    pub confirm_forget: bool,
-    /// Status line about the last action.
-    pub note: String,
-    /// Embedding status, for the header.
-    pub embedding: String,
+/// How a reply ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ended {
+    Done,
+    Failed,
+    /// By the user.
+    Stopped,
 }
 
 pub struct App {
@@ -147,6 +119,35 @@ pub struct App {
 
     // UI state
     pub mode: AppMode,
+    /// The colours this terminal can show.
+    pub theme: Theme,
+    /// The time and time zone to show, when they are not the system's.
+    pub clock: Option<(chrono::DateTime<chrono::Utc>, chrono::FixedOffset)>,
+    /// The size of the last frame.
+    pub(super) terminal: std::cell::Cell<ratatui::layout::Rect>,
+    /// Whether the user wants the drawer, once they said so.
+    pub drawer: Option<bool>,
+    /// The filter of the list on screen.
+    pub filter: Filter,
+    /// The question that waits for `y`.
+    pub confirm: Option<Confirm>,
+    pub session_view: SessionView,
+    pub help: HelpView,
+    /// The draft that a text to complete took the place of. It comes back
+    /// once that text is sent or cleared.
+    kept_draft: Option<String>,
+    /// The project has no profile yet: the welcome screen offers `/init`.
+    pub offers_init: bool,
+    /// The most recent other session with messages: its title, when it was.
+    pub last_session: Option<(String, chrono::DateTime<chrono::Utc>)>,
+    /// How the last reply ended, when, and how long it took.
+    pub(super) reply_ended: Option<(Ended, std::time::Instant, std::time::Duration)>,
+    /// When `Shift+Tab` offered FullAuto.
+    full_auto_offered_at: Option<std::time::Instant>,
+    /// When the Plan or Proposal screen opened, and whether the key being
+    /// handled came late enough to decide there (see `tui::review`).
+    pub(super) review_shown_at: Option<std::time::Instant>,
+    pub(super) review_ready: bool,
     /// Chat message input. A `tui-textarea` widget rather than a raw
     /// `String` so the user gets real cursor movement, mid-buffer editing,
     /// and paste-at-cursor instead of append/pop-only editing.
@@ -209,8 +210,8 @@ pub struct App {
 
     // Plan mode state
     pub current_plan: Option<PlanDocument>,
-    pub plan_scroll_offset: usize,
-    pub selected_task_index: Option<usize>,
+    /// The chosen task on the Plan screen; 0 is the overview.
+    pub plan_position: Position,
     pub executing_plan: bool,
     /// What the user approved with Ctrl+A, while that plan runs.
     plan_scope: Option<Arc<EditScope>>,
@@ -240,15 +241,12 @@ pub struct App {
     pub model_download_status: Option<String>,
     pub model_download_fraction: Option<f64>,
     model_download_task: Option<tokio::task::JoinHandle<()>>,
-    /// Installed model awaiting delete confirmation ('Y'/Enter confirms,
-    /// 'N'/Esc cancels back to the suggestion list).
-    pub model_download_confirm_delete: Option<String>,
     /// Installed model currently being deleted, if any.
     pub model_download_deleting: Option<String>,
     model_download_delete_task: Option<tokio::task::JoinHandle<()>>,
     ollama_host: String,
     /// Long-term memory, for announcing saves made during a response.
-    memory: Option<std::sync::Arc<crate::memory::MemoryStore>>,
+    pub(super) memory: Option<std::sync::Arc<crate::memory::MemoryStore>>,
     /// The `[providers.ollama]` config section, applied when the Ctrl+W
     /// switch rebuilds the provider - without it a switched-to model runs
     /// unconfigured (no per-model num_ctx/sampling, no keep_alive).
@@ -270,10 +268,6 @@ pub struct App {
     pub llama_cpp_download_status: Option<String>,
     pub llama_cpp_download_fraction: Option<f64>,
     llama_cpp_download_task: Option<tokio::task::JoinHandle<()>>,
-    /// Local model awaiting delete confirmation ('Y'/Enter confirms,
-    /// 'N'/Esc cancels back to the list) - mirrors
-    /// `model_download_confirm_delete`.
-    pub llama_cpp_confirm_delete: Option<std::path::PathBuf>,
     pub llama_cpp_deleting: Option<std::path::PathBuf>,
     llama_cpp_delete_task: Option<tokio::task::JoinHandle<()>>,
     /// Set while a picked model is being loaded as the active provider
@@ -337,8 +331,8 @@ pub struct App {
 
     // Services
     pub(super) agent_service: Arc<AgentService>,
-    session_service: SessionService,
-    message_service: MessageService,
+    pub(super) session_service: SessionService,
+    pub(super) message_service: MessageService,
     pub(super) plan_service: PlanService,
 
     // Events
@@ -368,7 +362,7 @@ pub struct App {
 
     /// A short confirmation for the status bar ("Copied 12 lines"), and when
     /// it was set. Shown for [`NOTICE_DURATION`].
-    notice: Option<(String, std::time::Instant)>,
+    pub(super) notice: Option<(String, std::time::Instant)>,
 
     /// When Ctrl+C was last pressed without quitting. A second press within
     /// [`QUIT_CONFIRM_WINDOW`] quits.
@@ -384,19 +378,6 @@ pub struct App {
     /// When Ctrl+K was first pressed: it clears the session on the second
     /// press within [`QUIT_CONFIRM_WINDOW`].
     clear_armed_at: Option<std::time::Instant>,
-
-    /// The screen help was opened from, to return to.
-    help_from: Option<AppMode>,
-
-    /// How far the plan can scroll, as of the last frame.
-    pub(super) plan_max_scroll: std::cell::Cell<usize>,
-
-    /// Rows the help screen is scrolled down; it is taller than most
-    /// terminals.
-    pub help_scroll: usize,
-
-    /// How far the help screen can scroll, as of the last frame.
-    pub(super) help_max_scroll: std::cell::Cell<usize>,
 }
 
 /// How long a status-bar notice stays up.
@@ -427,6 +408,7 @@ fn first_line(text: &str) -> &str {
 /// comes back on the next `clear_input()`.
 fn plain_textarea() -> TextArea<'static> {
     let mut textarea = TextArea::default();
+    textarea.set_wrap_mode(ratatui_textarea::WrapMode::WordOrGlyph);
     textarea.set_cursor_line_style(ratatui::style::Style::default());
     textarea
 }
@@ -485,14 +467,25 @@ impl App {
             message_lines: Default::default(),
             clear_armed_at: None,
             model_details: None,
-            help_from: None,
-            plan_max_scroll: std::cell::Cell::new(0),
-            help_scroll: 0,
-            help_max_scroll: std::cell::Cell::new(0),
             current_session: None,
             messages: Vec::new(),
             sessions: Vec::new(),
             mode: AppMode::Chat,
+            theme: Theme::DARK,
+            clock: None,
+            terminal: std::cell::Cell::new(ratatui::layout::Rect::new(0, 0, 80, 24)),
+            drawer: None,
+            filter: Filter::default(),
+            confirm: None,
+            session_view: SessionView::default(),
+            help: HelpView::default(),
+            kept_draft: None,
+            offers_init: false,
+            last_session: None,
+            reply_ended: None,
+            full_auto_offered_at: None,
+            review_shown_at: None,
+            review_ready: true,
             textarea: plain_textarea(),
             input_history: Vec::new(),
             history_pos: None,
@@ -512,8 +505,7 @@ impl App {
             animation_frame: 0,
             approvals: ApprovalQueue::default(),
             current_plan: None,
-            plan_scroll_offset: 0,
-            selected_task_index: None,
+            plan_position: Position::default(),
             executing_plan: false,
             plan_scope: None,
             task_files: FileSnapshot::default(),
@@ -532,7 +524,6 @@ impl App {
             model_download_status: None,
             model_download_fraction: None,
             model_download_task: None,
-            model_download_confirm_delete: None,
             model_download_deleting: None,
             model_download_delete_task: None,
             ollama_host: "http://localhost:11434".to_string(),
@@ -556,7 +547,6 @@ impl App {
             llama_cpp_download_status: None,
             llama_cpp_download_fraction: None,
             llama_cpp_download_task: None,
-            llama_cpp_confirm_delete: None,
             llama_cpp_deleting: None,
             llama_cpp_delete_task: None,
             llama_cpp_switching: None,
@@ -664,6 +654,17 @@ impl App {
     /// Reset the chat input to empty.
     pub(super) fn clear_input(&mut self) {
         self.textarea = plain_textarea();
+        if let Some(draft) = self.kept_draft.take() {
+            self.load_history_entry(&draft);
+        }
+    }
+
+    /// Give the user a text to complete. Their draft comes back after it.
+    pub(super) fn prefill(&mut self, text: &str) {
+        if !self.input_is_blank() {
+            self.kept_draft = Some(self.input_text());
+        }
+        self.set_input_text(text);
     }
 
     /// Replace the chat input's entire contents with `text` (used for the
@@ -687,16 +688,23 @@ impl App {
         self.history_draft = None;
     }
 
-    /// Whether the textarea cursor is on the first / last line. Up recalls
-    /// history only from the first line and Down only from the last, so that
-    /// vertical cursor movement still works inside a multi-line draft (which
-    /// Shift+Enter can create). This is the readline/shell convention.
-    fn cursor_on_first_line(&self) -> bool {
-        self.textarea.cursor().0 == 0
+    /// Whether the cursor is on the first or the last row, as wrapped on
+    /// screen. Up recalls history only from the first and Down only from the
+    /// last, so that they still move the cursor inside a longer draft.
+    fn cursor_on_first_row(&self) -> bool {
+        self.textarea.screen_cursor().row == 0
     }
 
-    fn cursor_on_last_line(&self) -> bool {
-        self.textarea.cursor().0 + 1 >= self.textarea.lines().len()
+    fn cursor_on_last_row(&self) -> bool {
+        self.textarea.screen_cursor().row + 1 >= self.input_rows()
+    }
+
+    /// Rows the text takes at the width it was last drawn with.
+    fn input_rows(&self) -> usize {
+        let mut end = self.textarea.clone();
+        end.move_cursor(CursorMove::Bottom);
+        end.move_cursor(CursorMove::End);
+        end.screen_cursor().row + 1
     }
 
     /// Load `entry` into the input and put the cursor at the very end, so the
@@ -804,6 +812,15 @@ impl App {
     /// in the chat input, or as one line in a download dialog's input. Other
     /// views take no text, and a paste must not press their keys.
     fn paste_text(&mut self, text: &str) {
+        if self.mode != AppMode::Chat && self.filter.typing {
+            self.filter.query.push_str(first_line(text));
+            self.back_to_the_top();
+            return;
+        }
+        if let Some(title) = &mut self.session_view.renaming {
+            title.push_str(first_line(text));
+            return;
+        }
         match self.mode {
             AppMode::Chat => {
                 self.textarea.insert_str(text);
@@ -826,20 +843,17 @@ impl App {
     /// Whether letters are text on the current screen.
     pub(super) fn takes_text(&self) -> bool {
         match self.mode {
+            _ if self.confirm.is_some() => false,
             AppMode::Chat => true,
             AppMode::ModelDownload => {
-                self.model_download_confirm_delete.is_none()
-                    && !self.model_download_running
-                    && self.model_download_deleting.is_none()
+                !self.model_download_running && self.model_download_deleting.is_none()
             }
             AppMode::LlamaCppModelPicker => {
-                self.llama_cpp_confirm_delete.is_none()
-                    && !self.llama_cpp_download_running
+                !self.llama_cpp_download_running
                     && self.llama_cpp_deleting.is_none()
                     && self.llama_cpp_switching.is_none()
             }
-            AppMode::Memory => self.memory_view.typing.is_some(),
-            _ => false,
+            _ => self.filter.typing || self.session_view.renaming.is_some(),
         }
     }
 
@@ -854,6 +868,68 @@ impl App {
             .as_ref()
             .filter(|(_, at)| at.elapsed() < NOTICE_DURATION)
             .map(|(text, _)| text.as_str())
+    }
+
+    pub fn now(&self) -> chrono::DateTime<chrono::Utc> {
+        self.clock.map_or_else(chrono::Utc::now, |(now, _)| now)
+    }
+
+    /// `at` in the user's time zone.
+    pub fn local(
+        &self,
+        at: chrono::DateTime<chrono::Utc>,
+    ) -> chrono::DateTime<chrono::FixedOffset> {
+        match self.clock {
+            Some((_, zone)) => at.with_timezone(&zone),
+            None => at.with_timezone(&chrono::Local).fixed_offset(),
+        }
+    }
+
+    /// How long ago `at` was, roughly.
+    pub(super) fn ago(&self, at: chrono::DateTime<chrono::Utc>) -> String {
+        let since = self.now() - at;
+        match (since.num_days(), since.num_hours(), since.num_minutes()) {
+            (0, 0, ..1) => "just now".to_string(),
+            (0, 0, minutes) => format!("{minutes} min ago"),
+            (0, hours, _) => format!("{hours} h ago"),
+            (days, ..) => format!("{days} d ago"),
+        }
+    }
+
+    /// `path`, from the home directory when it is in there.
+    pub(super) fn directory_shown(&self, path: &std::path::Path) -> String {
+        let home = dirs::home_dir();
+        match home.and_then(|home| path.strip_prefix(home).ok().map(|p| p.to_owned())) {
+            Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
+            Some(rest) => format!("~/{}", rest.display()),
+            None => path.display().to_string(),
+        }
+    }
+
+    /// How the reply that just ended did, and how long it took.
+    pub(super) fn ended(&self) -> Option<(Ended, std::time::Duration)> {
+        const SHOWN: std::time::Duration = std::time::Duration::from_secs(2);
+        self.reply_ended
+            .filter(|(_, at, _)| at.elapsed() < SHOWN)
+            .map(|(ended, _, took)| (ended, took))
+    }
+
+    /// The reply in progress is over.
+    pub(super) fn end_reply(&mut self, ended: Ended) {
+        if let Some(took) = self.processing_elapsed() {
+            self.reply_ended = Some((ended, std::time::Instant::now(), took));
+        }
+        self.is_processing = false;
+    }
+
+    /// Show or hide the drawer.
+    fn toggle_drawer(&mut self) {
+        let terminal = self.terminal.get();
+        if Size::of(terminal) == Size::Small {
+            self.notify("The details need a larger terminal");
+            return;
+        }
+        self.drawer = Some(!layout::drawer_shown(terminal, self.drawer));
     }
 
     /// How long the request in flight has been running.
@@ -903,18 +979,38 @@ impl App {
             self.create_new_session().await?;
         }
 
-        // Load sessions list
         self.load_sessions().await?;
+        self.refresh_welcome().await;
 
         // Printed at startup too, but the TUI covers that.
         if !self.config.ignored_keys.is_empty() {
             let keys = self.config.ignored_keys.join("\n");
-            self.say(format!(
-                "⚠️ Settings of this repository not applied:\n{keys}"
-            ));
+            self.say(format!("Settings of this repository not applied:\n{keys}"));
         }
 
         Ok(())
+    }
+
+    /// Read what the welcome screen says of the project and of the sessions.
+    pub(super) async fn refresh_welcome(&mut self) {
+        let profile = crate::project::init::PROFILE_PATH;
+        let mut directories = self.working_directory.ancestors();
+        self.offers_init = !directories.any(|dir| dir.join(profile).exists());
+
+        self.last_session = None;
+        if !self.messages.is_empty() {
+            return;
+        }
+        let current = self.current_session.as_ref().map(|s| s.id);
+        match self.session_service.last_used_session(current).await {
+            Ok(session) => {
+                self.last_session = session.map(|session| {
+                    let title = session.title.unwrap_or("Untitled".to_string());
+                    (title, session.updated_at)
+                });
+            }
+            Err(e) => tracing::warn!("Could not look for the last session: {e:#}"),
+        }
     }
 
     /// Add a system message to the transcript.
@@ -940,7 +1036,7 @@ impl App {
     /// Tell how something the user started in the background ended, on
     /// whatever screen they are now.
     fn report(&mut self, content: String) {
-        if content.starts_with('❌') {
+        if content.starts_with('✗') {
             self.error_message = Some(content.clone());
         } else {
             self.notify(content.clone());
@@ -1016,19 +1112,19 @@ impl App {
             _ = tokio::signal::ctrl_c() => eprintln!("Skipped."),
         }
         for notice in store.take_notices() {
-            eprintln!("💾 {notice}");
+            eprintln!("{notice}");
         }
     }
 
     /// Show a notice for each memory saved since the last drain.
-    fn announce_memory_saves(&mut self) {
+    pub(super) fn announce_memory_saves(&mut self) {
         let notices = self
             .memory
             .as_ref()
             .map(|store| store.take_notices())
             .unwrap_or_default();
         for notice in notices {
-            self.notify(format!("💾 {notice}"));
+            self.notify(notice);
         }
     }
 
@@ -1129,14 +1225,26 @@ impl App {
             .clone()
     }
 
-    /// Cycle `Interactive -> AutoPlan -> FullAuto -> Interactive`.
+    /// `Interactive`, `AutoPlan` and back. A second press within 2 seconds
+    /// after coming back enters `FullAuto`, where nothing or little asks.
     pub(super) fn cycle_auto_mode(&mut self) {
-        let mut guard = self.auto_mode.lock().expect("auto_mode mutex poisoned");
-        *guard = match *guard {
+        let offered = self
+            .full_auto_offered_at
+            .take()
+            .is_some_and(|at| at.elapsed() < QUIT_CONFIRM_WINDOW);
+        // The offer of the previous press is over.
+        self.notice = None;
+        let next = match self.auto_mode() {
+            PlanExecMode::Interactive if offered => PlanExecMode::FullAuto,
             PlanExecMode::Interactive => PlanExecMode::AutoPlan,
-            PlanExecMode::AutoPlan => PlanExecMode::FullAuto,
+            PlanExecMode::AutoPlan => {
+                self.full_auto_offered_at = Some(std::time::Instant::now());
+                self.notify("Shift+Tab again for FullAuto");
+                PlanExecMode::Interactive
+            }
             PlanExecMode::FullAuto => PlanExecMode::Interactive,
         };
+        *self.auto_mode.lock().expect("auto_mode mutex poisoned") = next;
     }
 
     /// Record the configured MCP servers' connection status, snapshotted
@@ -1227,9 +1335,9 @@ impl App {
                     if self.executing_plan {
                         self.fail_current_plan_task(&error).await?;
                     }
-                    self.show_error(error);
                     self.keep_interrupted_reply(session_id, reply.unwrap_or_default())
                         .await;
+                    self.show_error(error);
                 } else {
                     if self.processing_session == Some(session_id) {
                         self.processing_session = None;
@@ -1304,8 +1412,8 @@ impl App {
                     self.model_download_picked = true;
                 }
                 let content = match error {
-                    None => format!("✅ Pulled '{}' successfully.", model),
-                    Some(e) => format!("❌ Failed to pull '{}': {}", model, e),
+                    None => format!("✓ Pulled '{}' successfully.", model),
+                    Some(e) => format!("✗ Failed to pull '{}': {}", model, e),
                 };
                 self.report(content);
 
@@ -1323,8 +1431,8 @@ impl App {
                 self.model_download_delete_task = None;
 
                 let content = match &error {
-                    None => format!("🗑️ Deleted '{}'.", model),
-                    Some(e) => format!("❌ Failed to delete '{}': {}", model, e),
+                    None => format!("✓ Deleted '{}'.", model),
+                    Some(e) => format!("✗ Failed to delete '{}': {}", model, e),
                 };
                 self.report(content);
 
@@ -1366,8 +1474,8 @@ impl App {
                 self.llama_cpp_download_fraction = None;
 
                 let content = match &error {
-                    None => format!("✅ Downloaded '{}' successfully.", source),
-                    Some(e) => format!("❌ Failed to download '{}': {}", source, e),
+                    None => format!("✓ Downloaded '{}' successfully.", source),
+                    Some(e) => format!("✗ Failed to download '{}': {}", source, e),
                 };
                 self.report(content);
 
@@ -1396,8 +1504,8 @@ impl App {
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_else(|| path.display().to_string());
                 let content = match &error {
-                    None => format!("🗑️ Deleted '{}'.", name),
-                    Some(e) => format!("❌ Failed to delete '{}': {}", name, e),
+                    None => format!("✓ Deleted '{}'.", name),
+                    Some(e) => format!("✗ Failed to delete '{}': {}", name, e),
                 };
                 self.report(content);
 
@@ -1445,21 +1553,21 @@ impl App {
                                             );
                                         }
                                     }
-                                    format!("✅ Switched to '{}'.", name)
+                                    format!("✓ Switched to '{}'.", name)
                                 }
                                 None => {
-                                    "❌ Can't switch provider while a response is in progress - \
+                                    "✗ Can't switch provider while a response is in progress - \
                                      try again once it finishes."
                                         .to_string()
                                 }
                             },
                             None => format!(
-                                "❌ Model '{}' loaded but the result was lost - try again.",
+                                "✗ Model '{}' loaded but the result was lost - try again.",
                                 name
                             ),
                         }
                     }
-                    Some(e) => format!("❌ Failed to load '{}': {}", name, e),
+                    Some(e) => format!("✗ Failed to load '{}': {}", name, e),
                 };
                 self.refresh_model_details();
                 self.report(content);
@@ -1469,24 +1577,17 @@ impl App {
     }
 
     /// Handle keyboard input
-    async fn handle_key_event(&mut self, event: crossterm::event::KeyEvent) -> Result<()> {
-        use super::events::keys;
+    pub(super) async fn handle_key_event(
+        &mut self,
+        event: crossterm::event::KeyEvent,
+    ) -> Result<()> {
+        use crossterm::event::KeyCode;
 
-        // DEBUG: Log key events when in Plan mode
-        if matches!(self.mode, AppMode::Plan) {
-            tracing::debug!(
-                "🔑 Plan Mode Key: code={:?}, modifiers={:?}",
-                event.code,
-                event.modifiers
-            );
-        }
-
-        if !keys::is_clear_session(&event) {
+        if !keymap::CLEAR.pressed(&event) {
             self.clear_armed_at = None;
         }
 
-        // Global shortcuts
-        if keys::is_quit(&event) {
+        if keymap::QUIT.pressed(&event) {
             self.handle_ctrl_c();
             return Ok(());
         }
@@ -1494,99 +1595,109 @@ impl App {
         if !self.approvals.is_empty() {
             return self.handle_approval_key(event).await;
         }
-        self.approvals.note_input();
-
-        if keys::is_new_session(&event) {
-            self.create_new_session().await?;
-            return Ok(());
+        self.review_ready = self.review_armed();
+        // On a review, moving around is not typing.
+        let reviews = matches!(self.mode, AppMode::Plan | AppMode::Proposal);
+        if !reviews || matches!(event.code, KeyCode::Char(_)) {
+            self.approvals.note_input();
         }
 
-        if keys::is_list_sessions(&event) {
-            self.switch_mode(AppMode::Sessions).await?;
-            return Ok(());
+        if self.confirm.is_some() {
+            return self.handle_confirm_key(event).await;
         }
 
-        if keys::is_help(&event) {
-            return self.toggle_help().await;
-        }
-
-        if keys::is_clear_session(&event) {
-            if self.mode == AppMode::Chat {
+        let chat = self.mode == AppMode::Chat;
+        if keymap::NEW_SESSION.pressed(&event) {
+            self.create_new_session().await
+        } else if keymap::SESSIONS.pressed(&event) {
+            self.switch_mode(AppMode::Sessions).await
+        } else if self.is_help_key(&event) {
+            self.toggle_help().await
+        } else if keymap::MODE.pressed(&event) {
+            self.cycle_auto_mode();
+            Ok(())
+        } else if keymap::CLEAR.pressed(&event) {
+            if chat {
                 self.clear_session_on_second_press().await?;
             }
-            return Ok(());
-        }
-
-        if keys::is_toggle_plan(&event) {
-            // Toggle between Chat and Plan modes
+            Ok(())
+        } else if keymap::PLAN.pressed(&event) {
             match self.mode {
-                AppMode::Chat => {
-                    // Try to load any plan (not just PendingApproval)
-                    self.load_plan_for_viewing().await?;
-                    if self.proposal_is_newer().await && self.open_proposal().await? {
-                        return Ok(());
-                    }
-                    // Only switch if a plan was loaded
-                    if self.current_plan.is_some() {
-                        self.plan_scroll_offset = 0;
-                        self.switch_mode(AppMode::Plan).await?;
-                    } else {
-                        tracing::info!("No plan available to display");
-                        self.error_message =
-                            Some("No plan available. Create a plan first.".to_string());
-                    }
-                }
-                AppMode::Plan | AppMode::Proposal => self.switch_mode(AppMode::Chat).await?,
-                _ => {} // Do nothing in other modes
+                AppMode::Chat => self.open_plan().await,
+                AppMode::Plan | AppMode::Proposal => self.switch_mode(AppMode::Chat).await,
+                _ => Ok(()),
             }
-            return Ok(());
+        } else if chat && keymap::PULL.pressed(&event) {
+            self.open_model_download().await
+        } else if chat && keymap::MODEL_INFO.pressed(&event) {
+            self.open_model_info().await
+        } else if chat && keymap::OLLAMA.pressed(&event) {
+            self.open_provider_switch().await
+        } else if chat && keymap::GGUF.pressed(&event) {
+            self.open_llama_cpp_models().await
+        } else {
+            self.handle_mode_key(event).await
         }
-
-        if keys::is_toggle_auto_mode(&event) {
-            self.cycle_auto_mode();
-            return Ok(());
-        }
-
-        if keys::is_model_download(&event) && self.mode == AppMode::Chat {
-            self.open_model_download().await?;
-            return Ok(());
-        }
-
-        if keys::is_model_info(&event) && self.mode == AppMode::Chat {
-            self.model_details = self.llama_cpp_model_details();
-            self.switch_mode(AppMode::ModelInfo).await?;
-            return Ok(());
-        }
-
-        if keys::is_provider_switch(&event) && self.mode == AppMode::Chat {
-            self.open_provider_switch().await?;
-            return Ok(());
-        }
-
-        if keys::is_llama_cpp_models(&event) && self.mode == AppMode::Chat {
-            self.open_llama_cpp_models().await?;
-            return Ok(());
-        }
-
-        self.handle_mode_key(event).await
     }
 
-    /// Open help, or go back to the screen it was opened from.
+    /// `F1`, and `Ctrl+H` where it is not what the terminal sends for
+    /// `Ctrl+Backspace`.
+    fn is_help_key(&self, event: &crossterm::event::KeyEvent) -> bool {
+        let unambiguous = self.kitty_keyboard_protocol_active || cfg!(windows);
+        keymap::HELP.pressed(event) || (unambiguous && keymap::CTRL_H.pressed(event))
+    }
+
+    /// Show the plan or the proposal under review, whichever is newer.
+    async fn open_plan(&mut self) -> Result<()> {
+        // Any plan, not only one that waits for approval.
+        self.load_plan_for_viewing().await?;
+        if self.proposal_is_newer().await && self.open_proposal().await? {
+            return Ok(());
+        }
+        if self.current_plan.is_none() {
+            self.notify("No plan yet. Ask for one, or type /architect");
+            return Ok(());
+        }
+        self.plan_position = Position::default();
+        self.switch_mode(AppMode::Plan).await
+    }
+
+    async fn open_model_info(&mut self) -> Result<()> {
+        self.model_details = self.llama_cpp_model_details();
+        self.switch_mode(AppMode::ModelInfo).await
+    }
+
+    /// Open help on the keys of the current screen, or go back to it.
     pub(super) async fn toggle_help(&mut self) -> Result<()> {
         if self.mode == AppMode::Help {
-            let back = self.help_from.take().unwrap_or(AppMode::Chat);
-            return self.switch_mode(back).await;
+            return self.switch_mode(self.help.from).await;
         }
-        self.help_from = Some(self.mode);
-        self.help_scroll = 0;
+        self.help = HelpView::opened_from(self.mode);
         self.switch_mode(AppMode::Help).await
+    }
+
+    /// `/clear` deletes the conversation, so it asks.
+    fn ask_to_clear(&mut self) {
+        if self.is_busy() {
+            self.notify("Wait for the answer, or press Esc to stop it");
+            return;
+        }
+        self.confirm = Some(Confirm {
+            question: "Clear this session?".to_string(),
+            loses: format!(
+                "Its {} are deleted for good.",
+                plural(self.messages.len(), "message")
+            ),
+            verb: "clear",
+            action: Confirmed::ClearSession,
+        });
     }
 
     /// Clearing deletes the conversation, so it takes two presses.
     async fn clear_session_on_second_press(&mut self) -> Result<()> {
         if self.is_busy() {
             self.error_message =
-                Some("⏳ Wait for the response to finish before clearing.".to_string());
+                Some("Wait for the response to finish before clearing.".to_string());
             return Ok(());
         }
         if self
@@ -1623,20 +1734,7 @@ impl App {
             AppMode::Skills => self.handle_skills_key(event).await?,
             AppMode::Mcp => self.handle_mcp_key(event).await?,
             AppMode::Memory => self.handle_memory_key(event).await?,
-            AppMode::Help => {
-                let max = self.help_max_scroll.get();
-                if keys::is_cancel(&event) {
-                    self.toggle_help().await?;
-                } else if keys::is_up(&event) {
-                    self.help_scroll = self.help_scroll.saturating_sub(1);
-                } else if keys::is_down(&event) {
-                    self.help_scroll = (self.help_scroll + 1).min(max);
-                } else if keys::is_page_up(&event) {
-                    self.help_scroll = self.help_scroll.saturating_sub(10);
-                } else if keys::is_page_down(&event) {
-                    self.help_scroll = (self.help_scroll + 10).min(max);
-                }
-            }
+            AppMode::Help => self.handle_help_key(event).await?,
             AppMode::Settings | AppMode::ModelInfo => {
                 if keys::is_cancel(&event) {
                     self.switch_mode(AppMode::Chat).await?;
@@ -1672,6 +1770,11 @@ impl App {
         } else if keys::is_cancel(&event) {
             // While a reply is being produced, Esc cancels it; otherwise it
             // clears the input. A local model can take minutes per round.
+            let covers = Size::of(self.terminal.get()) == Size::Medium;
+            if covers && self.drawer == Some(true) {
+                self.drawer = Some(false);
+                return Ok(());
+            }
             if self.cancel_request() {
                 return Ok(());
             }
@@ -1681,12 +1784,27 @@ impl App {
             self.scroll_page_up();
         } else if keys::is_page_down(&event) {
             self.scroll_page_down();
-        } else if keys::is_toggle_thinking(&event) {
+        } else if keymap::THINKING.pressed(&event) {
             self.toggle_thinking();
-        } else if keys::is_copy_response(&event) {
+        } else if keymap::COPY.pressed(&event) {
             self.copy_last_response_to_clipboard();
-        } else if keys::is_paste_clipboard(&event) {
+        } else if keymap::PASTE.pressed(&event) {
             self.paste_from_clipboard();
+        } else if keymap::LATEST.pressed(&event) {
+            self.follow_output();
+        } else if keymap::UNDO.pressed(&event) {
+            self.textarea.undo();
+        } else if keymap::REDO.pressed(&event) {
+            self.textarea.redo();
+        } else if event.code == KeyCode::Tab {
+            // In a draft it does nothing: a tab has no use in a message.
+            if self.input_is_blank() {
+                self.toggle_drawer();
+            }
+        } else if keymap::DRAWER.pressed(&event) {
+            self.toggle_drawer();
+        } else if keymap::CTRL_H.pressed(&event) {
+            self.textarea.delete_word();
         } else {
             let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
             match event.code {
@@ -1717,28 +1835,19 @@ impl App {
                 // because its Emacs-style Ctrl+<letter> bindings collide with
                 // crustly's own global shortcuts (Ctrl+W, Ctrl+P, etc.), so
                 // navigation is wired explicitly here instead.
-                // Undo and redo, for a paste or a deletion that went wrong.
-                KeyCode::Char('z' | 'Z') if ctrl => {
-                    if event.modifiers.contains(KeyModifiers::SHIFT) {
-                        self.textarea.redo();
-                    } else {
-                        self.textarea.undo();
-                    }
-                }
                 KeyCode::Left if ctrl => self.textarea.move_cursor(CursorMove::WordBack),
                 KeyCode::Right if ctrl => self.textarea.move_cursor(CursorMove::WordForward),
                 KeyCode::Left => self.textarea.move_cursor(CursorMove::Back),
                 KeyCode::Right => self.textarea.move_cursor(CursorMove::Forward),
-                // Shell-style history recall. Only from the first/last line, so
+                // Shell-style history recall. Only from the first/last row, so
                 // Up/Down still move the cursor inside a multi-line draft; and
                 // only if there is history to recall, so they behave as before
                 // on a fresh session.
-                KeyCode::Up if self.cursor_on_first_line() && self.history_prev() => {}
-                KeyCode::Down if self.cursor_on_last_line() && self.history_next() => {}
+                KeyCode::Up if self.cursor_on_first_row() && self.history_prev() => {}
+                KeyCode::Down if self.cursor_on_last_row() && self.history_next() => {}
                 KeyCode::Up => self.textarea.move_cursor(CursorMove::Up),
                 KeyCode::Down => self.textarea.move_cursor(CursorMove::Down),
                 KeyCode::Home => self.textarea.move_cursor(CursorMove::Head),
-                KeyCode::End if ctrl => self.follow_output(),
                 KeyCode::End => self.textarea.move_cursor(CursorMove::End),
                 KeyCode::Backspace if ctrl => {
                     self.textarea.delete_word();
@@ -1757,7 +1866,7 @@ impl App {
                 // a newline for any Enter unconditionally - resurrecting
                 // the exact bug fixed in Phase 1.
                 KeyCode::Enter => {}
-                // Plain character input, Tab, and Backspace - everything
+                // Plain character input and Backspace - everything
                 // else that needs no app-specific handling.
                 _ => {
                     self.textarea.input_without_shortcuts(event);
@@ -1781,27 +1890,6 @@ impl App {
         }
     }
 
-    /// Handle keys in sessions mode
-    async fn handle_sessions_key(&mut self, event: crossterm::event::KeyEvent) -> Result<()> {
-        use super::events::keys;
-
-        if keys::is_cancel(&event) {
-            self.switch_mode(AppMode::Chat).await?;
-        } else if keys::is_up(&event) {
-            self.selected_session_index = self.selected_session_index.saturating_sub(1);
-        } else if keys::is_down(&event) {
-            self.selected_session_index =
-                (self.selected_session_index + 1).min(self.sessions.len().saturating_sub(1));
-        } else if keys::is_enter(&event) {
-            if let Some(session) = self.sessions.get(self.selected_session_index) {
-                self.load_session(session.id).await?;
-                self.switch_mode(AppMode::Chat).await?;
-            }
-        }
-
-        Ok(())
-    }
-
     /// Open the `/skills` list view. Scans the filesystem synchronously
     /// (cheap - a handful of directory reads, not a network call) rather
     /// than spawning a background task the way the Ollama-backed dialogs
@@ -1812,381 +1900,9 @@ impl App {
         self.switch_mode(AppMode::Skills).await
     }
 
-    /// Handle keys in the `/skills` list view.
-    async fn handle_skills_key(&mut self, event: crossterm::event::KeyEvent) -> Result<()> {
-        use super::events::keys;
-
-        if keys::is_cancel(&event) {
-            self.switch_mode(AppMode::Chat).await?;
-        } else if keys::is_up(&event) {
-            self.skills_selected = self.skills_selected.saturating_sub(1);
-        } else if keys::is_down(&event) && !self.skills_list.is_empty() {
-            self.skills_selected = (self.skills_selected + 1).min(self.skills_list.len() - 1);
-        }
-
-        Ok(())
-    }
-
     /// Add a note from Crustly itself to the chat, as a system message.
     pub(super) fn push_memory_note(&mut self, content: String) {
         self.say(content);
-    }
-
-    /// `/remember [--global] <text>`: save a memory now, without the model.
-    async fn remember_command(&mut self, args: &str) {
-        use crate::memory::model::{
-            MemoryCategory, MemoryScope, MemorySource, NewMemory, SaveOutcome,
-        };
-        let (global, text) = match args.strip_prefix("--global") {
-            Some(rest) => (true, rest.trim()),
-            None => (false, args),
-        };
-        if text.is_empty() {
-            self.push_memory_note("Usage: /remember [--global] <text to remember>".to_string());
-            return;
-        }
-        let Some(store) = self.memory.clone() else {
-            self.push_memory_note(
-                "Long-term memory is off ([memory] long_term in the config).".to_string(),
-            );
-            return;
-        };
-        let project = crate::memory::project::identify(&self.working_directory);
-        if let Err(err) = store.register_project(&project).await {
-            self.push_memory_note(format!("Could not record this project: {err}"));
-            return;
-        }
-        let scope = if global {
-            MemoryScope::Global
-        } else {
-            MemoryScope::Project(project.id.clone())
-        };
-        let category = if global {
-            MemoryCategory::Preference
-        } else {
-            MemoryCategory::Fact
-        };
-        let outcome = store
-            .save(NewMemory {
-                content: text.to_string(),
-                scope,
-                category,
-                source: MemorySource::User,
-                importance: 4,
-                replaces: None,
-                session_id: None,
-                expires_at: None,
-            })
-            .await;
-        match outcome {
-            Ok(SaveOutcome::Created(_)) => self.announce_memory_saves(),
-            Ok(SaveOutcome::Duplicate(_)) => {
-                self.push_memory_note("That is already remembered.".to_string())
-            }
-            Ok(SaveOutcome::Rejected(reason)) => {
-                self.push_memory_note(format!("Not saved: {reason}"))
-            }
-            Err(err) => self.push_memory_note(format!("Could not save: {err}")),
-        }
-    }
-
-    /// `/forget <id> [--yes]`: show the memory, then delete it once confirmed.
-    /// The chat has no modal prompt, so the confirmation is typing `--yes`.
-    async fn forget_command(&mut self, args: &str) {
-        let mut parts = args.split_whitespace();
-        let Some(prefix) = parts.next() else {
-            self.push_memory_note("Usage: /forget <id> [--yes]".to_string());
-            return;
-        };
-        let confirmed = parts.any(|p| p == "--yes");
-        let Some(store) = self.memory.clone() else {
-            self.push_memory_note(
-                "Long-term memory is off ([memory] long_term in the config).".to_string(),
-            );
-            return;
-        };
-        let matches = match store.find(prefix).await {
-            Ok(matches) => matches,
-            Err(err) => {
-                self.push_memory_note(format!("Lookup failed: {err}"));
-                return;
-            }
-        };
-        let [memory] = matches.as_slice() else {
-            self.push_memory_note(if matches.is_empty() {
-                format!("No memory with id {prefix}.")
-            } else {
-                format!(
-                    "The id {prefix} matches {} memories; use a longer prefix.",
-                    matches.len()
-                )
-            });
-            return;
-        };
-        let short = &memory.id.simple().to_string()[..8];
-        if !confirmed {
-            self.push_memory_note(format!(
-                "Forget [m:{short}] \"{}\"? Type /forget {short} --yes to delete it for good.",
-                memory.content
-            ));
-            return;
-        }
-        let content = memory.content.clone();
-        match store.forget(memory.id, "user").await {
-            Ok(()) => self.push_memory_note(format!("Forgot [m:{short}] \"{content}\".")),
-            Err(err) => self.push_memory_note(format!("Could not forget: {err}")),
-        }
-    }
-
-    /// `/memory`: the memories of this project and the global ones.
-    async fn memory_command(&mut self) {
-        let Some(store) = self.memory.clone() else {
-            self.push_memory_note(
-                "Long-term memory is off ([memory] long_term in the config).".to_string(),
-            );
-            return;
-        };
-        let project = crate::memory::project::identify(&self.working_directory);
-        let memories = match store.list(&project, false).await {
-            Ok(memories) => memories,
-            Err(err) => {
-                self.push_memory_note(format!("Could not read memory: {err}"));
-                return;
-            }
-        };
-        if memories.is_empty() {
-            self.push_memory_note("No memories yet. Use /remember <text> to add one.".to_string());
-            return;
-        }
-        const SHOWN: usize = 30;
-        let mut lines = vec![format!(
-            "Memories for {} and global ({})",
-            project.name,
-            memories.len()
-        )];
-        for memory in memories.iter().take(SHOWN) {
-            let scope = match memory.scope {
-                crate::memory::model::MemoryScope::Global => "global",
-                crate::memory::model::MemoryScope::Project(_) => "project",
-            };
-            lines.push(format!(
-                "- [{} · {scope} · m:{}] {}",
-                memory.category.as_str(),
-                &memory.id.simple().to_string()[..8],
-                memory.content
-            ));
-        }
-        if memories.len() > SHOWN {
-            lines.push(format!(
-                "…and {} more: crustly memory list",
-                memories.len() - SHOWN
-            ));
-        }
-        self.push_memory_note(lines.join("\n"));
-    }
-
-    /// Open `/memories`: load this project's memories and the global ones.
-    pub async fn open_memory_view(&mut self) {
-        self.memory_view = MemoryView::default();
-        self.reload_memory_rows().await;
-        let _ = self.switch_mode(AppMode::Memory).await;
-    }
-
-    /// Load the rows and the embedding status from the store.
-    async fn reload_memory_rows(&mut self) {
-        let Some(store) = self.memory.clone() else {
-            self.memory_view.rows.clear();
-            self.memory_view.note =
-                "Long-term memory is off ([memory] long_term in the config).".to_string();
-            return;
-        };
-        let project = crate::memory::project::identify(&self.working_directory);
-        let mut rows = store.pending(&project).await.unwrap_or_default();
-        for memory in store.list(&project, false).await.unwrap_or_default() {
-            if !rows.iter().any(|r| r.id == memory.id) {
-                rows.push(memory);
-            }
-        }
-        self.memory_view.rows = rows;
-        self.memory_view.embedding = match store.embedding_status().await {
-            Ok(Some((model, indexed, active))) => {
-                format!("embeddings: {model}, {indexed} of {active} indexed")
-            }
-            _ => "embeddings: off (keyword recall only)".to_string(),
-        };
-        self.clamp_memory_selection();
-        self.load_memory_history().await;
-    }
-
-    fn clamp_memory_selection(&mut self) {
-        let visible = visible_memories(&self.memory_view).len();
-        self.memory_view.selected = self.memory_view.selected.min(visible.saturating_sub(1));
-    }
-
-    /// The history of the selected memory, when its details are open.
-    async fn load_memory_history(&mut self) {
-        self.memory_view.history.clear();
-        if !self.memory_view.detail {
-            return;
-        }
-        let Some(store) = self.memory.clone() else {
-            return;
-        };
-        let visible = visible_memories(&self.memory_view);
-        let Some(memory) = visible.get(self.memory_view.selected) else {
-            return;
-        };
-        let id = memory.id;
-        if let Ok(events) = store.events(id).await {
-            self.memory_view.history = events
-                .into_iter()
-                .map(|(event, actor, at)| (event, actor, at.format("%Y-%m-%d %H:%M").to_string()))
-                .collect();
-        }
-    }
-
-    /// Keys on the `/memories` screen.
-    async fn handle_memory_key(&mut self, event: crossterm::event::KeyEvent) -> Result<()> {
-        use super::events::keys;
-        use crate::memory::model::{MemoryCategory, MemoryStatus};
-        use crossterm::event::KeyCode;
-
-        // Typing a search: text goes to the query until Enter or Esc.
-        if let Some(typing) = self.memory_view.typing.clone() {
-            let mut text = typing;
-            match event.code {
-                KeyCode::Enter => {
-                    self.memory_view.query = text;
-                    self.memory_view.typing = None;
-                    self.memory_view.selected = 0;
-                    self.clamp_memory_selection();
-                    self.load_memory_history().await;
-                }
-                KeyCode::Esc => self.memory_view.typing = None,
-                KeyCode::Backspace => {
-                    text.pop();
-                    self.memory_view.typing = Some(text);
-                }
-                KeyCode::Char(c) => {
-                    text.push(c);
-                    self.memory_view.typing = Some(text);
-                }
-                _ => {}
-            }
-            return Ok(());
-        }
-
-        // A forget waits for `y`; any other key cancels it.
-        if self.memory_view.confirm_forget {
-            self.memory_view.confirm_forget = false;
-            if event.code == KeyCode::Char('y') {
-                self.forget_selected_memory().await;
-            } else {
-                self.memory_view.note = "Cancelled.".to_string();
-            }
-            return Ok(());
-        }
-
-        if keys::is_cancel(&event) {
-            self.switch_mode(AppMode::Chat).await?;
-            return Ok(());
-        }
-        let visible_count = visible_memories(&self.memory_view).len();
-        match event.code {
-            KeyCode::Up => {
-                self.memory_view.selected = self.memory_view.selected.saturating_sub(1);
-                self.load_memory_history().await;
-            }
-            KeyCode::Down => {
-                if visible_count > 0 {
-                    self.memory_view.selected =
-                        (self.memory_view.selected + 1).min(visible_count - 1);
-                }
-                self.load_memory_history().await;
-            }
-            KeyCode::Enter => {
-                self.memory_view.detail = !self.memory_view.detail;
-                self.load_memory_history().await;
-            }
-            KeyCode::Char('f') => {
-                self.memory_view.scope = (self.memory_view.scope + 1) % 3;
-                self.memory_view.selected = 0;
-                self.clamp_memory_selection();
-                self.load_memory_history().await;
-            }
-            KeyCode::Char('c') => {
-                self.memory_view.category = match self.memory_view.category {
-                    None => Some(MemoryCategory::Preference),
-                    Some(MemoryCategory::Preference) => Some(MemoryCategory::Convention),
-                    Some(MemoryCategory::Convention) => Some(MemoryCategory::Decision),
-                    Some(MemoryCategory::Decision) => Some(MemoryCategory::Fact),
-                    Some(MemoryCategory::Fact) => Some(MemoryCategory::Lesson),
-                    Some(MemoryCategory::Lesson) => Some(MemoryCategory::Episode),
-                    Some(MemoryCategory::Episode) => None,
-                };
-                self.memory_view.selected = 0;
-                self.clamp_memory_selection();
-                self.load_memory_history().await;
-            }
-            KeyCode::Char('/') => self.memory_view.typing = Some(self.memory_view.query.clone()),
-            KeyCode::Char('a') => {
-                if let Some(memory) = self.selected_memory() {
-                    if memory.status == MemoryStatus::Pending {
-                        self.approve_selected_memory().await;
-                    } else {
-                        self.memory_view.note = "Only pending memories need approval.".to_string();
-                    }
-                }
-            }
-            KeyCode::Char('r') => {
-                if let Some(memory) = self.selected_memory() {
-                    if memory.status == MemoryStatus::Pending {
-                        self.forget_selected_memory().await;
-                    } else {
-                        self.memory_view.note =
-                            "Only pending memories can be rejected.".to_string();
-                    }
-                }
-            }
-            KeyCode::Char('d') if self.selected_memory().is_some() => {
-                self.memory_view.confirm_forget = true;
-                self.memory_view.note =
-                    "Forget this memory for good? Press y to confirm, any other key to cancel."
-                        .to_string();
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-
-    /// The memory under the cursor, if any.
-    fn selected_memory(&self) -> Option<crate::memory::model::Memory> {
-        visible_memories(&self.memory_view)
-            .get(self.memory_view.selected)
-            .map(|m| (*m).clone())
-    }
-
-    async fn approve_selected_memory(&mut self) {
-        let (Some(store), Some(memory)) = (self.memory.clone(), self.selected_memory()) else {
-            return;
-        };
-        self.memory_view.note = match store.approve(memory.id).await {
-            Ok(Ok(())) => "Approved: it is recalled from now on.".to_string(),
-            Ok(Err(reason)) => format!("Not approved: {reason}"),
-            Err(err) => format!("Could not approve: {err}"),
-        };
-        self.reload_memory_rows().await;
-    }
-
-    async fn forget_selected_memory(&mut self) {
-        let (Some(store), Some(memory)) = (self.memory.clone(), self.selected_memory()) else {
-            return;
-        };
-        self.memory_view.note = match store.forget(memory.id, "user").await {
-            Ok(()) => "Forgotten.".to_string(),
-            Err(err) => format!("Could not forget: {err}"),
-        };
-        self.reload_memory_rows().await;
     }
 
     /// Open the `/mcp` list view. Shows the status snapshot taken once at
@@ -2196,21 +1912,6 @@ impl App {
     async fn open_mcp(&mut self) -> Result<()> {
         self.mcp_selected = 0;
         self.switch_mode(AppMode::Mcp).await
-    }
-
-    /// Handle keys in the `/mcp` list view.
-    async fn handle_mcp_key(&mut self, event: crossterm::event::KeyEvent) -> Result<()> {
-        use super::events::keys;
-
-        if keys::is_cancel(&event) {
-            self.switch_mode(AppMode::Chat).await?;
-        } else if keys::is_up(&event) {
-            self.mcp_selected = self.mcp_selected.saturating_sub(1);
-        } else if keys::is_down(&event) && !self.mcp_status.is_empty() {
-            self.mcp_selected = (self.mcp_selected + 1).min(self.mcp_status.len() - 1);
-        }
-
-        Ok(())
     }
 
     /// Try to interpret `content` (the just-submitted chat input) as a
@@ -2224,54 +1925,29 @@ impl App {
             return Ok(false);
         }
         let command = trimmed.split_whitespace().next().unwrap_or(trimmed);
-        match command {
-            "/skills" => {
-                self.open_skills().await?;
-                Ok(true)
+        let known = keymap::find_command(command).map(|known| known.action);
+        let args = trimmed[command.len()..].trim();
+        match known {
+            Some(Action::Help) => self.toggle_help().await?,
+            Some(Action::Sessions) => self.switch_mode(AppMode::Sessions).await?,
+            Some(Action::Plan) => self.open_plan().await?,
+            Some(Action::Architect) => self.architect_command(trimmed).await?,
+            Some(Action::Init) => self.init_command(trimmed).await?,
+            Some(Action::Map) => self.map_command(trimmed),
+            Some(Action::Model) if self.provider_name() == "llama-cpp" => {
+                self.open_llama_cpp_models().await?
             }
-            "/init" => {
-                self.init_command(trimmed).await?;
-                Ok(true)
-            }
-            "/architect" => {
-                self.architect_command(trimmed).await?;
-                Ok(true)
-            }
-            "/map" => {
-                self.map_command(trimmed);
-                Ok(true)
-            }
-            "/remember" => {
-                let args = trimmed["/remember".len()..].trim();
-                self.remember_command(args).await;
-                Ok(true)
-            }
-            "/forget" => {
-                let args = trimmed["/forget".len()..].trim();
-                self.forget_command(args).await;
-                Ok(true)
-            }
-            "/memories" => {
-                self.open_memory_view().await;
-                Ok(true)
-            }
-            "/memory" => {
-                self.memory_command().await;
-                Ok(true)
-            }
-            "/mcp" => {
-                self.open_mcp().await?;
-                Ok(true)
-            }
-            "/thinking" => {
-                self.toggle_thinking();
-                Ok(true)
-            }
-            "/help" => {
-                self.toggle_help().await?;
-                Ok(true)
-            }
-            _ => {
+            Some(Action::Model) => self.open_provider_switch().await?,
+            Some(Action::Info) => self.open_model_info().await?,
+            Some(Action::Remember) => self.remember_command(args).await,
+            Some(Action::Memories) => self.open_memory_view().await,
+            Some(Action::Memory) => self.memory_command().await,
+            Some(Action::Forget) => self.forget_command(args).await,
+            Some(Action::Skills) => self.open_skills().await?,
+            Some(Action::Mcp) => self.open_mcp().await?,
+            Some(Action::Thinking) => self.toggle_thinking(),
+            Some(Action::Clear) => self.ask_to_clear(),
+            None => {
                 // Not a built-in UI command - check whether it names a discoverable
                 // skill (project-local, user-global, or a built-in like `/review`)
                 // before giving up and treating it as a plain chat message. When one
@@ -2294,32 +1970,36 @@ impl App {
                 let Some((prompt, _description)) = resolved else {
                     return Ok(false);
                 };
-                let args = trimmed[command.len()..].trim();
                 let message = if args.is_empty() {
                     prompt
                 } else {
                     format!("{prompt}\n\nAdditional arguments: {args}")
                 };
                 self.send_message(message).await?;
-                Ok(true)
             }
         }
+        Ok(true)
     }
 
     /// Handle keys in plan mode
     async fn handle_plan_key(&mut self, event: crossterm::event::KeyEvent) -> Result<()> {
         use super::events::keys;
-        use crossterm::event::{KeyCode, KeyModifiers};
 
-        // Cancel/Escape - return to chat
         if keys::is_cancel(&event) {
-            self.switch_mode(AppMode::Chat).await?;
+            return self.switch_mode(AppMode::Chat).await;
+        }
+        if self.letter_for_the_draft(&event) {
+            return Ok(());
+        }
+        let tasks = self
+            .current_plan
+            .as_ref()
+            .map_or(0, |plan| plan.tasks.len());
+        if self.plan_position.moves(&event, tasks + 1) {
             return Ok(());
         }
 
-        // Ctrl+A - Approve plan
-        if event.code == KeyCode::Char('a') && event.modifiers.contains(KeyModifiers::CONTROL) {
-            tracing::info!("✅ Ctrl+A pressed - Approving plan");
+        if keymap::APPROVE.pressed(&event) {
             if self.executing_plan {
                 return Ok(());
             }
@@ -2360,9 +2040,7 @@ impl App {
             return Ok(());
         }
 
-        // Ctrl+R - Reject plan
-        if event.code == KeyCode::Char('r') && event.modifiers.contains(KeyModifiers::CONTROL) {
-            tracing::info!("❌ Ctrl+R pressed - Rejecting plan");
+        if keymap::REJECT.pressed(&event) && !self.executing_plan {
             if let Some(plan) = &mut self.current_plan {
                 plan.reject();
                 // Save plan to file
@@ -2374,12 +2052,7 @@ impl App {
             return Ok(());
         }
 
-        // Ctrl+I - Request plan revision. Terminals without the enhanced
-        // keyboard protocol send it as Tab.
-        if event.code == KeyCode::Tab
-            || (event.code == KeyCode::Char('i') && event.modifiers.contains(KeyModifiers::CONTROL))
-        {
-            tracing::info!("🔄 Ctrl+I pressed - Requesting plan revision");
+        if keymap::CHANGE.pressed(&event) && !self.executing_plan {
             if let Some(plan) = &self.current_plan {
                 // Build plan summary for context
                 let plan_summary = format!(
@@ -2397,8 +2070,7 @@ impl App {
                 // Switch back to chat mode
                 self.switch_mode(AppMode::Chat).await?;
 
-                // Pre-fill input with revision request
-                self.set_input_text(&format!(
+                self.prefill(&format!(
                     "Please revise this plan:\n\n{}\n\nRequested changes: ",
                     plan_summary
                 ));
@@ -2407,16 +2079,6 @@ impl App {
             }
             return Ok(());
         }
-
-        let max = self.plan_max_scroll.get();
-        self.plan_scroll_offset = match event.code {
-            KeyCode::Up => self.plan_scroll_offset.saturating_sub(1),
-            KeyCode::Down => self.plan_scroll_offset + 1,
-            KeyCode::PageUp => self.plan_scroll_offset.saturating_sub(10),
-            KeyCode::PageDown => self.plan_scroll_offset + 10,
-            _ => self.plan_scroll_offset,
-        }
-        .min(max);
 
         Ok(())
     }
@@ -2445,14 +2107,14 @@ impl App {
         self.mode = AppMode::Chat;
         self.sync_processing_state_for_current_session();
 
-        // Reload sessions list
         self.load_sessions().await?;
+        self.refresh_welcome().await;
 
         Ok(())
     }
 
     /// Load a session and its messages
-    async fn load_session(&mut self, session_id: Uuid) -> Result<()> {
+    pub(super) async fn load_session(&mut self, session_id: Uuid) -> Result<()> {
         let mut session = self
             .session_service
             .get_session(session_id)
@@ -2481,28 +2143,13 @@ impl App {
         self.follow_output();
         self.sync_processing_state_for_current_session();
         self.announce_open_proposal().await;
-
-        Ok(())
-    }
-
-    /// Load all sessions
-    async fn load_sessions(&mut self) -> Result<()> {
-        use crate::db::repository::SessionListOptions;
-
-        self.sessions = self
-            .session_service
-            .list_sessions(SessionListOptions {
-                include_archived: false,
-                limit: Some(100),
-                offset: 0,
-            })
-            .await?;
+        self.refresh_welcome().await;
 
         Ok(())
     }
 
     /// Clear all messages from the current session
-    async fn clear_session(&mut self) -> Result<()> {
+    pub(super) async fn clear_session(&mut self) -> Result<()> {
         // Refuse to clear while a response is still generating for THIS session.
         // The agent call runs as a detached background task that, on completion,
         // creates an assistant message and then updates it (usage/metrics). If we
@@ -2513,7 +2160,7 @@ impl App {
         // concurrency guard `send_message` already uses for a second submission.
         if self.is_busy() {
             self.error_message =
-                Some("⏳ Wait for the response to finish before clearing.".to_string());
+                Some("Wait for the response to finish before clearing.".to_string());
             return Ok(());
         }
 
@@ -2567,7 +2214,7 @@ impl App {
 
             // Log if the prompt was transformed
             if transformed_content != content {
-                tracing::info!("✨ Prompt transformed with tool hints");
+                tracing::info!("Prompt transformed with tool hints");
             }
 
             let session_id = session.id;
@@ -2674,6 +2321,7 @@ impl App {
             self.processing_session = current_id;
         }
         self.live_reply = self.is_processing.then(LiveReply::default);
+        self.reply_ended = None;
     }
 
     /// Complete the streaming response
@@ -2681,7 +2329,7 @@ impl App {
         &mut self,
         response: crate::llm::agent::AgentResponse,
     ) -> Result<()> {
-        self.is_processing = false;
+        self.end_reply(Ended::Done);
         self.processing_session = None;
         // Its anchor stays valid: the message takes the live reply's place.
         let reply = self.live_reply.take().unwrap_or_default();
@@ -2748,7 +2396,7 @@ impl App {
                 self.executing_plan = false;
                 self.plan_scope = None;
                 self.say(
-                    "⚠️ Plan execution stopped due to task failure. \
+                    "Plan execution stopped due to task failure. \
                              Review the error above and decide how to proceed.",
                 );
             } else {
@@ -2800,7 +2448,7 @@ impl App {
         task.notes = Some(notes.clone());
         if failed {
             plan.fail();
-            self.say(format!("⚠️ Task #{order}: {notes}"));
+            self.say(format!("Task #{order}: {notes}"));
         }
 
         // Save updated plan
@@ -2866,17 +2514,11 @@ impl App {
         }) {
             return Ok(());
         }
-        tracing::info!("✅ Plan ready for review!");
+        tracing::info!("✓ Plan ready for review!");
         self.say(format!(
-            "✅ Plan '{}' is ready!\n\n\
-             {} tasks • Press Ctrl+P to review\n\n\
-             Actions:\n\
-             • Ctrl+A: Approve and execute\n\
-             • Ctrl+R: Reject\n\
-             • Ctrl+I: Request changes\n\
-             • Ctrl+P: View plan",
+            "The plan '{}' is ready: {}. Ctrl+P reviews it.",
             plan.title,
-            plan.tasks.len()
+            plural(plan.tasks.len(), "task")
         ));
         self.current_plan = Some(plan);
         Ok(())
@@ -3067,11 +2709,11 @@ impl App {
                 self.executing_plan = false;
                 self.plan_scope = None;
                 self.show_error(
-                    "❌ Cannot Execute Plan\n\n\
+                    "Cannot run this plan\n\n\
                      Circular dependency detected in task graph. Tasks cannot be ordered \
                      because they form a dependency cycle.\n\n\
-                     💡 Fix: Review task dependencies and remove circular references.\n\
-                     You can reject this plan (Ctrl+R) and ask the AI to revise it."
+                     Review task dependencies and remove circular references.\n\
+                     You can reject this plan (n on the Plan screen) and ask the AI to revise it."
                         .to_string(),
                 );
                 return Ok(());
@@ -3118,7 +2760,7 @@ impl App {
         if let Some((title, task_count)) = completion_data {
             // Add completion message
             self.say(format!(
-                "✅ Plan '{}' completed successfully!\n\
+                "✓ Plan '{}' completed successfully!\n\
                      All {} tasks have been executed.",
                 title, task_count
             ));
@@ -3253,19 +2895,44 @@ impl App {
 
     /// Show an error message
     pub(super) fn show_error(&mut self, error: String) {
-        self.is_processing = false;
+        let stopped = error == crate::llm::agent::AgentError::Cancelled.to_string();
+        self.end_reply(if stopped {
+            Ended::Stopped
+        } else {
+            Ended::Failed
+        });
         self.live_reply = None;
         self.processing_session = None;
+        self.tell_error(error);
+    }
+
+    /// Show an error in the status bar, and in the transcript what would not
+    /// fit there.
+    pub(super) fn tell_error(&mut self, error: String) {
+        const ALWAYS_FITS: usize = 20;
+        if error.lines().count() > 1 || error.chars().count() > ALWAYS_FITS {
+            self.say(format!("✗ {error}"));
+        }
         self.error_message = Some(error);
     }
 
     /// Switch to a different mode
     pub(super) async fn switch_mode(&mut self, mode: AppMode) -> Result<()> {
-        tracing::info!("🔄 Switching mode to: {:?}", mode);
+        tracing::info!("Switching mode to: {:?}", mode);
         self.mode = mode;
+        self.filter = Filter::default();
+        self.confirm = None;
+        self.session_view = SessionView::default();
 
-        if mode == AppMode::Sessions {
-            self.load_sessions().await?;
+        match mode {
+            AppMode::Sessions => {
+                self.selected_session_index = 0;
+                self.load_sessions().await?;
+            }
+            AppMode::Plan | AppMode::Proposal => {
+                self.review_shown_at = Some(std::time::Instant::now());
+            }
+            _ => {}
         }
 
         Ok(())
@@ -3370,7 +3037,6 @@ impl App {
     /// immediately; the locally-installed list refreshes in the background
     /// (network call to Ollama) and merges in once it arrives.
     async fn open_model_download(&mut self) -> Result<()> {
-        self.model_download_confirm_delete = None;
         // The dialog can be left while it works; then it goes on.
         if !self.model_download_running && self.model_download_deleting.is_none() {
             self.model_download_input.clear();
@@ -3450,7 +3116,7 @@ impl App {
 
     /// Start deleting `model` in the background. No-op if a pull or delete
     /// is already running (only one operation at a time from this dialog).
-    async fn start_model_delete(&mut self, model: String) {
+    pub(super) async fn start_model_delete(&mut self, model: String) {
         if self.model_download_running || self.model_download_deleting.is_some() {
             return;
         }
@@ -3467,22 +3133,6 @@ impl App {
     async fn handle_model_download_key(&mut self, event: crossterm::event::KeyEvent) -> Result<()> {
         use super::events::keys;
         use crossterm::event::{KeyCode, KeyModifiers};
-
-        // Confirming a delete: only Y/Enter confirms, N/Esc cancels back to
-        // the suggestion list (without closing the whole dialog).
-        if let Some(model) = self.model_download_confirm_delete.clone() {
-            match event.code {
-                KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
-                    self.model_download_confirm_delete = None;
-                    self.start_model_delete(model).await;
-                }
-                KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
-                    self.model_download_confirm_delete = None;
-                }
-                _ => {}
-            }
-            return Ok(());
-        }
 
         // Esc stops a download that may have run for minutes, so it asks.
         if self.confirm_stop_download {
@@ -3543,9 +3193,14 @@ impl App {
         } else if event.code == KeyCode::Delete {
             // Ask for confirmation before deleting the highlighted model -
             // only installed models can be deleted.
-            self.model_download_confirm_delete = self
-                .picked_model()
-                .filter(|name| self.model_download_installed.contains(name));
+            let picked = self.picked_model();
+            let installed = |name: &String| self.model_download_installed.contains(name);
+            self.confirm = picked.filter(installed).map(|model| Confirm {
+                question: format!("Delete the model {model}?"),
+                loses: "It can be downloaded again.".to_string(),
+                verb: "delete",
+                action: Confirmed::DeleteOllamaModel(model),
+            });
         } else if keys::is_enter(&event) {
             let typed = self.model_download_input.trim().to_string();
             let model = self.picked_model().unwrap_or(typed);
@@ -3663,7 +3318,7 @@ impl App {
                         }
                     }
 
-                    self.say(format!("✅ Switched to Ollama model '{model}'."));
+                    self.say(format!("✓ Switched to Ollama model '{model}'."));
                     self.switch_mode(AppMode::Chat).await?;
                 }
                 None => {
@@ -3685,7 +3340,6 @@ impl App {
     /// `llama_cpp_models_dir` in the background; the dialog opens
     /// immediately showing a loading state until the scan completes.
     async fn open_llama_cpp_models(&mut self) -> Result<()> {
-        self.llama_cpp_confirm_delete = None;
         // The dialog can be left while it works; then it goes on.
         if !self.llama_cpp_download_running {
             self.llama_cpp_download_input.clear();
@@ -3745,7 +3399,7 @@ impl App {
 
     /// Start deleting `path` in the background. No-op if a download,
     /// delete, or switch is already in flight.
-    async fn start_llama_cpp_delete(&mut self, path: std::path::PathBuf) {
+    pub(super) async fn start_llama_cpp_delete(&mut self, path: std::path::PathBuf) {
         if self.llama_cpp_download_running
             || self.llama_cpp_deleting.is_some()
             || self.llama_cpp_switching.is_some()
@@ -3788,22 +3442,6 @@ impl App {
     ) -> Result<()> {
         use super::events::keys;
         use crossterm::event::KeyCode;
-
-        // Confirming a delete: only Y/Enter confirms, N/Esc cancels back to
-        // the list (without closing the whole dialog).
-        if let Some(path) = self.llama_cpp_confirm_delete.clone() {
-            match event.code {
-                KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
-                    self.llama_cpp_confirm_delete = None;
-                    self.start_llama_cpp_delete(path).await;
-                }
-                KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
-                    self.llama_cpp_confirm_delete = None;
-                }
-                _ => {}
-            }
-            return Ok(());
-        }
 
         // Esc stops a download that may have run for minutes, so it asks.
         if self.confirm_stop_download {
@@ -3863,7 +3501,13 @@ impl App {
             }
         } else if event.code == KeyCode::Delete {
             if let Some(model) = self.llama_cpp_models.get(self.llama_cpp_selected) {
-                self.llama_cpp_confirm_delete = Some(model.path.clone());
+                let name = model.path.file_name().unwrap_or(model.path.as_os_str());
+                self.confirm = Some(Confirm {
+                    question: format!("Delete the file {}?", name.to_string_lossy()),
+                    loses: "It can be downloaded again.".to_string(),
+                    verb: "delete",
+                    action: Confirmed::DeleteGguf(model.path.clone()),
+                });
             }
         } else if keys::is_enter(&event) {
             if !self.llama_cpp_download_input.trim().is_empty() {
@@ -3894,28 +3538,15 @@ impl App {
 /// not have to wait for the answer in progress.
 fn runs_while_busy(input: &str) -> bool {
     let input = input.trim();
-    match input.split_whitespace().next().unwrap_or_default() {
-        "/architect" => input == "/architect",
-        command => matches!(
-            command,
-            "/help"
-                | "/skills"
-                | "/init"
-                | "/map"
-                | "/remember"
-                | "/forget"
-                | "/memories"
-                | "/memory"
-                | "/mcp"
-                | "/thinking"
-        ),
-    }
+    let name = input.split_whitespace().next().unwrap_or_default();
+    keymap::find_command(name)
+        .is_some_and(|command| command.action != Action::Architect || input == command.name)
 }
 
 /// What the agent is sent for one task of an approved plan.
 fn plan_task_message(task: &crate::plan::PlanTask, total: usize) -> String {
     let mut message = format!(
-        "📋 Executing Plan Task #{}/{}\n\n**{}**\n\n{}\n\n",
+        "Executing Plan Task #{}/{}\n\n**{}**\n\n{}\n\n",
         task.order, total, task.title, task.description
     );
     if !task.files.is_empty() {
@@ -3940,11 +3571,14 @@ fn plan_task_message(task: &crate::plan::PlanTask, total: usize) -> String {
 mod plan_flow_tests;
 
 #[cfg(test)]
+mod look_tests;
+#[cfg(test)]
 mod reliability_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tui::memories::visible_memories;
 
     #[test]
     fn test_display_message_from_db_message() {
@@ -4258,7 +3892,7 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(app.model_download_confirm_delete.is_none());
+        assert!(app.confirm.is_none());
     }
 
     #[tokio::test]
@@ -4281,23 +3915,31 @@ mod tests {
             .await
             .unwrap();
 
+        let asked = app.confirm.as_ref().unwrap();
         assert_eq!(
-            app.model_download_confirm_delete,
-            Some("qwen2.5-coder:7b".to_string())
+            asked.action,
+            Confirmed::DeleteOllamaModel("qwen2.5-coder:7b".to_string())
         );
+    }
+
+    fn delete_model(name: &str) -> Confirm {
+        Confirm {
+            question: format!("Delete the model {name}?"),
+            loses: String::new(),
+            verb: "delete",
+            action: Confirmed::DeleteOllamaModel(name.to_string()),
+        }
     }
 
     #[tokio::test]
     async fn confirm_delete_n_cancels_back_to_list() {
         let mut app = test_app().await;
         app.open_model_download().await.unwrap();
-        app.model_download_confirm_delete = Some("qwen2.5-coder:7b".to_string());
+        app.confirm = Some(delete_model("qwen2.5-coder:7b"));
 
-        app.handle_model_download_key(key(KeyCode::Char('n')))
-            .await
-            .unwrap();
+        app.handle_key_event(key(KeyCode::Char('n'))).await.unwrap();
 
-        assert!(app.model_download_confirm_delete.is_none());
+        assert!(app.confirm.is_none());
         assert!(app.model_download_deleting.is_none());
         assert_eq!(app.mode, AppMode::ModelDownload);
     }
@@ -4306,13 +3948,11 @@ mod tests {
     async fn confirm_delete_esc_cancels_back_to_list_without_closing_dialog() {
         let mut app = test_app().await;
         app.open_model_download().await.unwrap();
-        app.model_download_confirm_delete = Some("qwen2.5-coder:7b".to_string());
+        app.confirm = Some(delete_model("qwen2.5-coder:7b"));
 
-        app.handle_model_download_key(key(KeyCode::Esc))
-            .await
-            .unwrap();
+        app.handle_key_event(key(KeyCode::Esc)).await.unwrap();
 
-        assert!(app.model_download_confirm_delete.is_none());
+        assert!(app.confirm.is_none());
         assert_eq!(
             app.mode,
             AppMode::ModelDownload,
@@ -4324,13 +3964,11 @@ mod tests {
     async fn confirm_delete_y_starts_delete() {
         let mut app = test_app().await;
         app.open_model_download().await.unwrap();
-        app.model_download_confirm_delete = Some("qwen2.5-coder:7b".to_string());
+        app.confirm = Some(delete_model("qwen2.5-coder:7b"));
 
-        app.handle_model_download_key(key(KeyCode::Char('y')))
-            .await
-            .unwrap();
+        app.handle_key_event(key(KeyCode::Char('y'))).await.unwrap();
 
-        assert!(app.model_download_confirm_delete.is_none());
+        assert!(app.confirm.is_none());
         assert_eq!(
             app.model_download_deleting,
             Some("qwen2.5-coder:7b".to_string())
@@ -4879,14 +4517,11 @@ mod tests {
         assert_eq!(app.model_download_input, "qwen2.5-coder:7b");
 
         // While a delete waits for confirmation, a paste must not answer it.
-        app.model_download_confirm_delete = Some("old-model".to_string());
+        app.confirm = Some(delete_model("old-model"));
         app.handle_event(TuiEvent::Paste("yy".to_string()))
             .await
             .unwrap();
-        assert_eq!(
-            app.model_download_confirm_delete.as_deref(),
-            Some("old-model")
-        );
+        assert_eq!(app.confirm, Some(delete_model("old-model")));
         assert_eq!(app.model_download_input, "qwen2.5-coder:7b");
     }
 
@@ -4928,22 +4563,23 @@ mod tests {
 
     #[tokio::test]
     async fn help_scrolls_within_its_height() {
+        use crate::tui::render::tests::render_to_string;
         let mut app = test_app().await;
-        app.mode = AppMode::Help;
-        app.help_max_scroll.set(12);
+        app.toggle_help().await.unwrap();
+        render_to_string(&app, 60, 16);
+        for _ in 0..20 {
+            app.handle_key_event(key(KeyCode::PageDown)).await.unwrap();
+        }
+        let end = app.help.scroll.unwrap();
+        assert!((10..200).contains(&end), "{end}");
 
-        app.handle_event(TuiEvent::Key(key(KeyCode::PageDown)))
-            .await
-            .unwrap();
-        app.handle_event(TuiEvent::Key(key(KeyCode::PageDown)))
-            .await
-            .unwrap();
-        assert_eq!(app.help_scroll, 12);
-
-        app.handle_event(TuiEvent::Key(key(KeyCode::Up)))
-            .await
-            .unwrap();
-        assert_eq!(app.help_scroll, 11);
+        app.help.scroll = None;
+        render_to_string(&app, 60, 16);
+        app.handle_key_event(key(KeyCode::End)).await.unwrap();
+        assert_eq!(app.help.scroll, Some(end));
+        render_to_string(&app, 60, 16);
+        app.handle_key_event(key(KeyCode::Up)).await.unwrap();
+        assert_eq!(app.help.scroll, Some(end - 1));
     }
 
     #[tokio::test]
@@ -4976,18 +4612,21 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn shift_tab_cycles_auto_mode_through_all_three_levels_and_wraps() {
+    async fn shift_tab_enters_full_auto_only_on_a_second_press() {
+        use PlanExecMode::{AutoPlan, FullAuto, Interactive};
         let mut app = test_app().await;
+        for mode in [AutoPlan, Interactive, FullAuto, Interactive, AutoPlan] {
+            app.handle_key_event(key(KeyCode::BackTab)).await.unwrap();
+            assert_eq!(app.auto_mode(), mode);
+        }
+        assert_eq!(app.notice(), None);
 
         app.handle_key_event(key(KeyCode::BackTab)).await.unwrap();
-        assert_eq!(app.auto_mode(), PlanExecMode::AutoPlan);
-
+        assert_eq!(app.notice(), Some("Shift+Tab again for FullAuto"));
+        // Too late: the cycle starts again.
+        app.full_auto_offered_at = Some(std::time::Instant::now() - QUIT_CONFIRM_WINDOW);
         app.handle_key_event(key(KeyCode::BackTab)).await.unwrap();
-        assert_eq!(app.auto_mode(), PlanExecMode::FullAuto);
-
-        // Wraps back to Interactive - Auto Mode is not a one-way ratchet.
-        app.handle_key_event(key(KeyCode::BackTab)).await.unwrap();
-        assert_eq!(app.auto_mode(), PlanExecMode::Interactive);
+        assert_eq!(app.auto_mode(), AutoPlan);
     }
 
     #[tokio::test]
@@ -5823,10 +5462,8 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(
-            app.llama_cpp_confirm_delete,
-            Some(std::path::PathBuf::from("/models/a.gguf"))
-        );
+        let asked = app.confirm.as_ref().unwrap();
+        assert_eq!(asked.action, Confirmed::DeleteGguf("/models/a.gguf".into()));
         // Nothing deleted yet - only asked.
         assert_eq!(app.llama_cpp_models.len(), 1);
     }
@@ -6518,7 +6155,7 @@ mod tests {
         assert_eq!(app.mode, AppMode::Memory);
         assert_eq!(app.memory_view.rows.len(), 3);
         assert_eq!(
-            crate::tui::app::visible_memories(&app.memory_view)[0].content,
+            visible_memories(&app.memory_view, &app.filter.query)[0].content,
             "Use SQLite for the cache"
         );
     }
@@ -6529,7 +6166,7 @@ mod tests {
         let (mut app, _store, _db) = memory_screen_app(dir.path()).await;
         app.try_handle_slash_command("/memories").await.unwrap();
         app.handle_key_event(key(KeyCode::Char('f'))).await.unwrap(); // project
-        let shown: Vec<String> = crate::tui::app::visible_memories(&app.memory_view)
+        let shown: Vec<String> = visible_memories(&app.memory_view, &app.filter.query)
             .iter()
             .map(|m| m.content.clone())
             .collect();
@@ -6538,7 +6175,7 @@ mod tests {
             "{shown:?}"
         );
         app.handle_key_event(key(KeyCode::Char('c'))).await.unwrap(); // preference
-        assert!(crate::tui::app::visible_memories(&app.memory_view).is_empty());
+        assert!(visible_memories(&app.memory_view, &app.filter.query).is_empty());
     }
 
     #[tokio::test]
@@ -6551,7 +6188,7 @@ mod tests {
             app.handle_key_event(key(KeyCode::Char(c))).await.unwrap();
         }
         app.handle_key_event(key(KeyCode::Enter)).await.unwrap();
-        let shown = crate::tui::app::visible_memories(&app.memory_view);
+        let shown = visible_memories(&app.memory_view, &app.filter.query);
         assert_eq!(shown.len(), 1);
         assert!(shown[0].content.contains("Redis"));
     }
@@ -6599,7 +6236,7 @@ mod tests {
             .find(|m| m.content == "Prefers short answers")
             .unwrap()
             .id;
-        app.memory_view.selected = crate::tui::app::visible_memories(&app.memory_view)
+        app.memory_view.selected = visible_memories(&app.memory_view, &app.filter.query)
             .iter()
             .position(|m| m.id == target)
             .unwrap();

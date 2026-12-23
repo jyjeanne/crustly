@@ -1,158 +1,135 @@
 //! The `/memories` screen.
 
-use super::list::{render_list, List};
+use super::list::{filter_line, nothing, render_list, Item, List};
+use crate::memory::model::{MemoryScope, MemoryStatus};
 use crate::tui::app::App;
+use crate::tui::layout::Size;
+use crate::tui::memories::visible_memories;
 use ratatui::{
     layout::Rect,
-    style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders},
     Frame,
 };
 
-/// The `/memories` screen: a filtered list, the selected memory's details
-/// and history, and the status line.
-pub(super) fn render_memory(f: &mut Frame, app: &App, area: Rect) {
-    use crate::memory::model::{MemoryScope, MemoryStatus};
-    use crate::tui::app::visible_memories;
-
+/// What makes the list shorter, and how memories are compared.
+fn filters(app: &App) -> Vec<Line<'static>> {
+    let t = &app.theme;
     let view = &app.memory_view;
-    let visible = visible_memories(view);
-
-    let inner_width = area.width.saturating_sub(2) as usize;
-    let mut lines: Vec<Line> = Vec::new();
-    let mut items: Vec<Vec<Line>> = Vec::new();
-    lines.push(Line::from(Span::styled(
-        "Memories (↑/↓ move · Enter details · f scope · c category · / search · a approve · r reject · d forget · Esc close)",
-        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-    )));
     let scope = ["all", "project", "global"][view.scope as usize % 3];
-    let category = view.category.map(|c| c.as_str()).unwrap_or("any");
-    let search = if let Some(typing) = &view.typing {
-        format!("typing: {typing}_")
-    } else if view.query.is_empty() {
-        "no search".to_string()
-    } else {
-        format!("search: \"{}\"", view.query)
-    };
-    lines.push(Line::from(Span::styled(
-        format!(
-            "scope: {scope} · category: {category} · {search} · {}",
-            view.embedding
-        ),
-        Style::default().fg(Color::DarkGray),
-    )));
-    lines.push(Line::from(""));
+    let category = view.category.map_or("any", |c| c.as_str());
+    let mut filters = vec![Line::from(vec![
+        Span::styled("Scope ", t.muted()),
+        Span::styled(scope, t.bold(t.text)),
+        Span::styled("   Category ", t.muted()),
+        Span::styled(category, t.bold(t.text)),
+    ])];
+    let recall = view.embedding.as_deref().unwrap_or("keyword recall only");
+    filters.push(Line::styled(recall.to_string(), t.muted()));
+    filters
+}
 
-    if visible.is_empty() {
-        lines.push(Line::from(Span::styled(
-            "No memories match. Use /remember <text> to add one.",
-            Style::default().fg(Color::DarkGray),
-        )));
+/// A filtered list, the memories to review first, and the chosen one's text
+/// and history.
+pub(super) fn render_memory(f: &mut Frame, app: &App, area: Rect) {
+    let t = &app.theme;
+    let view = &app.memory_view;
+    if view.off {
+        let says = [
+            "Long-term memory is off.",
+            "To turn it on, set `long_term = true` under [memory] in config.toml, then restart.",
+        ];
+        let head = says.map(|line| Line::styled(line, t.muted())).to_vec();
+        let list = List {
+            head,
+            ..Default::default()
+        };
+        return render_list(f, app, area, list);
     }
-    // Id, scope, category and status take this many columns before the text.
-    const ROW_PREFIX: usize = 2 + 8 + 1 + 7 + 1 + 10 + 1 + 8 + 1;
-    let text_width = inner_width.saturating_sub(ROW_PREFIX).max(10);
-    for (idx, memory) in visible.iter().enumerate() {
-        let selected = idx == view.selected;
-        let prefix = if selected { "> " } else { "  " };
-        let scope_name = match memory.scope {
+
+    let visible = visible_memories(view, &app.filter.query);
+    let mut head = filters(app);
+    head.push(Line::default());
+    head.extend(filter_line(app));
+    if visible.is_empty() {
+        let narrowed = view.scope != 0 || view.category.is_some();
+        head.push(nothing(
+            app,
+            if narrowed {
+                "Nothing in this scope and category. f and c change them."
+            } else {
+                "No memories yet. Press n, or type /remember in the chat."
+            },
+        ));
+    }
+    let items = visible.iter().map(|memory| {
+        let group = match memory.status {
+            MemoryStatus::Pending => "To review: not used until you approve",
+            _ => "In use",
+        };
+        let scope = match memory.scope {
             MemoryScope::Global => "global",
             MemoryScope::Project(_) => "project",
         };
-        let status = memory.status.as_str();
-        let style = if selected {
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD)
-        } else if memory.status == MemoryStatus::Pending {
-            Style::default().fg(Color::Magenta)
-        } else {
-            Style::default().fg(Color::White)
+        let about = format!("{scope:<8}{:<11}", memory.category.as_str());
+        let room = (area.width as usize).saturating_sub(about.len() + 3);
+        let room = match Size::of(f.area()) {
+            // The details are beside the list.
+            Size::Wide => (area.width - area.width * 2 / 5) as usize - about.len() - 3,
+            _ => room,
         };
-        items.push(vec![Line::from(Span::styled(
-            format!(
-                "{prefix}{} {:<7} {:<10} {:<8} {}",
-                &memory.id.simple().to_string()[..8],
-                scope_name,
-                memory.category.as_str(),
-                status,
-                one_line(&memory.content, text_width)
-            ),
-            style,
-        ))]);
-    }
-
-    let mut foot: Vec<Line> = Vec::new();
-    if view.detail {
-        if let Some(memory) = visible.get(view.selected) {
-            foot.push(Line::from(""));
-            foot.push(Line::from(Span::styled(
-                format!(
-                    "Id {} · importance {}/5 · source {:?} · created {} · updated {} · recalled {} times",
-                    memory.id,
-                    memory.importance,
-                    memory.source,
-                    memory.created_at.format("%Y-%m-%d %H:%M"),
-                    memory.updated_at.format("%Y-%m-%d %H:%M"),
-                    memory.recall_count
+        Item {
+            group: Some(group.to_string()),
+            lines: vec![Line::from(vec![
+                Span::styled(about, t.muted()),
+                Span::styled(
+                    crate::tui::text::cut(&memory.content, room.max(5)),
+                    t.text(),
                 ),
-                Style::default().fg(Color::DarkGray),
-            )));
-            foot.push(Line::from(memory.content.clone()));
-            for (event, actor, at) in &view.history {
-                foot.push(Line::from(Span::styled(
-                    format!("  {at}  {event} by {actor}"),
-                    Style::default().fg(Color::DarkGray),
-                )));
-            }
+            ])],
+            ..Default::default()
+        }
+    });
+    let items: Vec<_> = items.collect();
+
+    let mut details = Vec::new();
+    let chosen = visible.get(view.selected);
+    let shown = view.detail || Size::of(f.area()) == Size::Wide;
+    if let Some(memory) = chosen.filter(|_| shown) {
+        let content = memory.content.lines();
+        details.extend(content.map(|line| Line::styled(line.to_string(), t.text())));
+        details.push(Line::default());
+        let day = |at| app.local(at).format("%Y-%m-%d %H:%M");
+        let times = match memory.recall_count {
+            1 => "once".to_string(),
+            n => format!("{n} times"),
+        };
+        for line in [
+            format!("Importance {}/5, recalled {times}", memory.importance),
+            format!("From {}", format!("{:?}", memory.source).to_lowercase()),
+            format!("Updated {}", day(memory.updated_at)),
+            format!("Id {}", memory.id),
+        ] {
+            details.push(Line::styled(line, t.muted()));
+        }
+        for (event, actor, at) in &view.history {
+            let line = format!("{}  {event} by {actor}", day(*at));
+            details.push(Line::styled(line, t.muted()));
         }
     }
-
+    let mut foot = Vec::new();
     if !view.note.is_empty() {
-        let colour = if view.confirm_forget {
-            Color::Red
-        } else {
-            Color::Green
-        };
-        foot.push(Line::from(""));
-        foot.push(Line::from(Span::styled(
-            view.note.clone(),
-            Style::default().fg(colour),
-        )));
+        foot.push(Line::default());
+        foot.push(Line::styled(view.note.clone(), t.fg(t.danger)));
     }
-
-    render_list(
-        f,
-        area,
-        Block::default()
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Cyan))
-            .title(Span::styled(
-                " /memories ",
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            )),
-        List {
-            head: lines,
-            items,
-            selected: view.selected,
-            foot,
-        },
-    );
-}
-
-/// `text` on one line of at most `width` characters, cut with "…".
-fn one_line(text: &str, width: usize) -> String {
-    let flat = text.replace(['\n', '\r'], " ");
-    if flat.chars().count() <= width {
-        flat
-    } else {
-        let mut cut: String = flat.chars().take(width.saturating_sub(1)).collect();
-        cut.push('…');
-        cut
-    }
+    let list = List {
+        head,
+        items,
+        selected: view.selected,
+        foot,
+        details,
+        ..Default::default()
+    };
+    render_list(f, app, area, list);
 }
 
 #[cfg(test)]
@@ -182,10 +159,9 @@ mod tests {
             recall_count: 0,
             expires_at: None,
         }];
-        app.memory_view.embedding = "embeddings: off (keyword recall only)".to_string();
         let screen = render_to_string(&app, 160, 30);
-        assert!(screen.contains("/memories"), "{screen}");
-        assert!(screen.contains("scope: all"), "{screen}");
+        assert!(screen.contains("Memories"), "{screen}");
+        assert!(screen.contains("Scope all"), "{screen}");
         assert!(screen.contains("Prefers short answers"), "{screen}");
         assert!(screen.contains("keyword recall only"), "{screen}");
     }

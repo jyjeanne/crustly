@@ -44,7 +44,7 @@ cargo bench --bench memory_recall                         # criterion; also `dat
 
 ### One request, end to end
 
-1. The TUI (`src/tui/app.rs` holds state and key handling, `render/` draws, one module per zone and per screen, `runner.rs` owns the terminal loop) or `crustly run` (`src/cli/mod.rs`, which also builds the services from config) calls `AgentService` (`src/llm/agent/service.rs`).
+1. The TUI (`src/tui/app.rs` holds state and key handling; `render/` draws, one module per zone and per screen; `runner.rs` owns the terminal loop) or `crustly run` (`src/cli/mod.rs`, which also builds the services from config) calls `AgentService` (`src/llm/agent/service.rs`).
 2. `service/run.rs` (`AgentRun`) runs rounds: call the model, consult the `RoundMiddleware` chain (`middleware.rs`: limits, loop guards, verification of the final answer), run the requested tools in `service/tool_round.rs` (approval gate, independent calls in parallel via `join_all`), feed the results back.
 3. Before each call, `budget.rs` measures the fixed cost (system prompt plus tool schemas, tiktoken `cl100k`, calibrated from the provider's counts) against the window; `compaction.rs` frees room in two tiers: elide old tool output, then drop older messages (keeping the last 10) behind a summary and a `CompactionRecord`.
 4. `tool_profile.rs` decides which tool schemas a request carries: `[tools] profile = core | full | auto` (auto is full from 32k-token windows), plus `[[mcp.servers]] expose` per MCP server.
@@ -74,7 +74,7 @@ Each provider converts `ContentBlock`s to its own wire format (`openai.rs`, `oll
 - **Authorization:** every tool call passes `gate` in `llm/agent/authorization.rs`, with the run's `RunAuthority` (chat, approved plan, approved proposal). Never decide approvals elsewhere, and never read a scope back from a file or the database.
 - **Architect / Editor** (`docs/architect-editor.md`, ADR 0010): `llm/agent/proposal.rs` (validation, hash, `ApprovedProposal`), `llm/agent/architect.rs` (`Workflow`), `tools/submit_proposal.rs`; entry points `tui/architect.rs` and `cli/architect.rs`. A proposal is a `PlanDocument` with `architect` set; it is never written to the project directory.
 - **Security:** `src/llm/tools/sandbox.rs` (path boundaries, symlink and `..` escapes, `security.allow_bash`, composable `AndPolicy`), `ssrf_guard.rs` (private and loopback targets refused by `web_fetch` and `http`), and the approval callback (`build_approval_callback` in `cli/mod.rs`).
-- **Approvals in the TUI:** `tui/approvals.rs`, a queue shown over any screen, not an `AppMode` (ADR 0011). `tui/transcript.rs` holds the live reply (from `AgentEvent`s) and the scroll anchor.
+- **Approvals in the TUI:** `tui/approvals.rs`, a queue shown over any screen, not an `AppMode` (ADR 0011). The keys and `/` commands are the table in `tui/keymap.rs`, from which the help and the status bar are made; colours come from `tui/theme.rs` only (a test refuses `Color::` in `render/`); `tui/layout.rs` gives the zones for a terminal size. `tui/transcript.rs` holds the live reply (from `AgentEvent`s) and the scroll anchor.
 - **MCP:** `src/mcp/client.rs`, JSON-RPC over stdio; `[[mcp.servers]]` tools are registered as `mcp__<server>__<tool>`.
 
 ## Database and migrations

@@ -7,36 +7,34 @@
 
 use super::app::App;
 use super::events::{keys, AppMode, ToolApprovalRequest, ToolApprovalResponse};
+use super::keymap;
+use super::text::{cut, visible, wrap};
+use super::theme::Theme;
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{
     layout::{Alignment, Rect},
-    style::{Color, Modifier, Style},
+    style::{Color, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph},
+    widgets::{Block, BorderType, Clear, Paragraph},
     Frame,
 };
 use serde_json::Value;
 use std::cell::Cell;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
-use unicode_width::UnicodeWidthChar;
 use uuid::Uuid;
 
 /// Letters answer only once the request has been on screen this long, and no
 /// key was pressed for as long: what is typed when it appears was meant for
 /// something else.
-const TYPING_DELAY: Duration = Duration::from_millis(500);
+pub(super) const TYPING_DELAY: Duration = Duration::from_millis(500);
 
 /// A request nobody answers is denied after this long on screen.
 const TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Borders, the tool, its subject, the keys.
 const MIN_CARD_HEIGHT: u16 = 5;
-
-/// Smaller terminals cannot show what is to be approved.
-pub(super) const MIN_WIDTH: u16 = 40;
-pub(super) const MIN_HEIGHT: u16 = 10;
 
 /// How much of the request the last frame showed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -105,11 +103,21 @@ impl ApprovalQueue {
 
     /// Whether letters answer by now.
     fn armed(&self) -> bool {
-        self.shown_at
-            .into_iter()
-            .chain(self.last_input)
-            .all(|at| at.elapsed() >= TYPING_DELAY)
+        self.quiet()
+            && self.shown_at.is_some_and(|at| at.elapsed() >= TYPING_DELAY)
             && !self.is_empty()
+    }
+
+    /// Whether no key was pressed for a while.
+    pub(super) fn quiet(&self) -> bool {
+        self.last_input
+            .is_none_or(|at| at.elapsed() >= TYPING_DELAY)
+    }
+
+    pub(super) fn waits_for(&self, session: Uuid) -> bool {
+        self.waiting
+            .iter()
+            .any(|request| request.requester.session_id == session)
     }
 
     pub(super) fn note_input(&mut self) {
@@ -192,11 +200,11 @@ impl App {
             }
             return Ok(());
         }
-        if event.code == KeyCode::F(1) {
+        if keymap::HELP.pressed(&event) {
             self.approvals.details = false;
             return self.toggle_help().await;
         }
-        if keys::is_toggle_auto_mode(&event) {
+        if keymap::MODE.pressed(&event) {
             // For the next call, not for this one.
             self.cycle_auto_mode();
             return Ok(());
@@ -295,67 +303,6 @@ impl App {
     }
 }
 
-/// `text` with everything a terminal would drop, reorder or act on written
-/// out: the text comes from a model, and what is approved is what is read.
-fn visible(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '\n' => out.push('\n'),
-            '\t' => out.push_str("    "),
-            c if hides(c) => out.extend(c.escape_unicode()),
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-fn hides(c: char) -> bool {
-    c.is_control()
-        || matches!(c,
-            // Soft hyphen, fillers, zero-width, bidirectional marks,
-            // separators, invisible operators.
-            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
-            | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-            | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}'
-            | '\u{fff9}'..='\u{fffb}'
-            // Tags and variation selectors, which can carry hidden text.
-            | '\u{e0000}'..='\u{e0fff}')
-}
-
-/// `text` in rows of at most `width` columns, with nothing left out.
-fn wrap(text: &str, width: usize) -> Vec<String> {
-    let mut rows = Vec::new();
-    for line in visible(text).split('\n') {
-        let mut row = String::new();
-        let mut used = 0;
-        for c in line.chars() {
-            let columns = c.width().unwrap_or(0);
-            if used + columns > width && !row.is_empty() {
-                rows.push(std::mem::take(&mut row));
-                used = 0;
-            }
-            row.push(c);
-            used += columns;
-        }
-        rows.push(row);
-    }
-    rows
-}
-
-/// `text` as one row of at most `width` columns.
-fn cut(text: &str, width: usize) -> String {
-    let flat = visible(&text.replace('\n', " "));
-    let mut rows = wrap(&flat, width);
-    if rows.len() <= 1 {
-        return flat;
-    }
-    let mut row = wrap(&flat, width.saturating_sub(1)).swap_remove(0);
-    rows.clear();
-    row.push('…');
-    row
-}
-
 /// What the call acts on, in full, and the inputs that say it.
 fn subject(request: &ToolApprovalRequest) -> (String, Vec<&'static str>) {
     let input = &request.tool_input;
@@ -435,11 +382,7 @@ fn directory(app: &App, request: &ToolApprovalRequest) -> String {
         Some(dir) => app.working_directory.join(dir),
         None => app.working_directory.clone(),
     };
-    match dirs::home_dir().and_then(|home| path.strip_prefix(home).ok().map(|p| p.to_owned())) {
-        Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
-        Some(rest) => format!("~/{}", rest.display()),
-        None => path.display().to_string(),
-    }
+    app.directory_shown(&path)
 }
 
 fn plain(rows: Vec<String>, color: Color) -> Vec<Line<'static>> {
@@ -450,7 +393,7 @@ fn plain(rows: Vec<String>, color: Color) -> Vec<Line<'static>> {
 }
 
 /// Why the call asks and what it will do, when that is known.
-fn reasons(request: &ToolApprovalRequest, width: usize) -> Vec<Line<'static>> {
+fn reasons(t: &Theme, request: &ToolApprovalRequest, width: usize) -> Vec<Line<'static>> {
     let mut rows = Vec::new();
     if let Some(why) = &request.outside_proposal {
         rows.extend(wrap(&format!("Outside the approval: {why}."), width));
@@ -459,28 +402,29 @@ fn reasons(request: &ToolApprovalRequest, width: usize) -> Vec<Line<'static>> {
         rows.push("What will happen:".to_string());
         rows.extend(wrap(preview, width));
     }
-    plain(rows, Color::Yellow)
+    plain(rows, t.warning)
 }
 
 /// The keys. Dimmed while letters do not answer yet.
 fn actions(app: &App, request: &ToolApprovalRequest, part: bool, width: usize) -> Line<'static> {
+    let t = &app.theme;
     let details = app.approvals.details;
     let mut keys = vec![
         match part {
-            true => ("y", "show all", "all", Color::Green),
-            false => ("y", "allow once", "allow", Color::Green),
+            true => ("y", "show all", "all", t.success),
+            false => ("y", "allow once", "allow", t.success),
         },
-        ("n", "deny", "deny", Color::Red),
+        ("n", "deny", "deny", t.danger),
         match details {
-            true => ("v", "back", "back", Color::Cyan),
-            false => ("v", "details", "more", Color::Cyan),
+            true => ("v", "back", "back", t.accent),
+            false => ("v", "details", "more", t.accent),
         },
     ];
     if details {
-        keys.push(("j", "raw JSON", "JSON", Color::Cyan));
+        keys.push(("j", "raw JSON", "JSON", t.accent));
     }
     if request.outside_proposal.is_some() {
-        keys.push(("r", "stop and revise", "revise", Color::Yellow));
+        keys.push(("r", "stop and revise", "revise", t.warning));
     }
     let needed: usize = keys.iter().map(|(_, long, ..)| long.len() + 5).sum();
     let fits = needed <= width + 3;
@@ -488,12 +432,9 @@ fn actions(app: &App, request: &ToolApprovalRequest, part: bool, width: usize) -
     let mut spans = Vec::new();
     for (key, long, short, color) in keys {
         let (key_style, style) = if armed {
-            (
-                Style::default().fg(color).add_modifier(Modifier::BOLD),
-                Style::default().fg(Color::White),
-            )
+            (t.bold(color), t.text())
         } else {
-            let dim = Style::default().fg(Color::DarkGray);
+            let dim = t.muted();
             (dim, dim)
         };
         let what = if fits {
@@ -515,10 +456,9 @@ fn card(
     width: usize,
     height: usize,
 ) -> (Vec<Line<'static>>, usize) {
-    let bold = Style::default()
-        .fg(Color::Cyan)
-        .add_modifier(Modifier::BOLD);
-    let gray = Style::default().fg(Color::DarkGray);
+    let t = &app.theme;
+    let bold = t.bold(t.accent);
+    let gray = t.muted();
     let tool = cut(&request.tool_name, width);
     let by = cut(
         &format!("  requested by {}", app.requested_by(request)),
@@ -527,8 +467,8 @@ fn card(
     let title = Line::from(vec![Span::styled(tool, bold), Span::styled(by, gray)]);
 
     let (subject, mut said) = subject(request);
-    let mut body = plain(wrap(&subject, width), Color::White);
-    body.extend(reasons(request, width));
+    let mut body = plain(wrap(&subject, width), t.text);
+    body.extend(reasons(t, request, width));
 
     // The tool and the keys always have their rows.
     let room = height.saturating_sub(2);
@@ -564,7 +504,7 @@ fn card(
         if free > shown && shown > 0 {
             body.push(Line::from(""));
         }
-        body.extend(plain(extra, Color::DarkGray));
+        body.extend(plain(extra, t.text_muted));
         if room > body.len() {
             body.push(Line::from(""));
         }
@@ -591,16 +531,13 @@ pub(super) fn card_height(app: &App, width: u16, terminal: u16) -> u16 {
 }
 
 fn frame(app: &App, title: &str) -> Block<'static> {
+    let t = &app.theme;
     let left = app.approvals.time_left().as_secs();
-    let red = Style::default().fg(Color::Red);
-    Block::default()
-        .borders(Borders::ALL)
-        .border_style(red)
+    Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(t.fg(t.danger))
         .padding(ratatui::widgets::Padding::horizontal(1))
-        .title(Span::styled(
-            format!(" {title} "),
-            red.add_modifier(Modifier::BOLD),
-        ))
+        .title(Span::styled(format!(" {title} "), t.bold(t.danger)))
         .title(
             Line::from(format!(" auto-deny in {}:{:02} ", left / 60, left % 60))
                 .alignment(Alignment::Right),
@@ -633,44 +570,39 @@ pub(super) fn render_details(f: &mut Frame, app: &App, area: Rect) {
     let Some(request) = app.approvals.front() else {
         return;
     };
+    let t = &app.theme;
     let width = area.width.saturating_sub(4) as usize;
     let mut rows = plain(
         wrap(
             &format!("Requested by {}", app.requested_by(request)),
             width,
         ),
-        Color::DarkGray,
+        t.text_muted,
     );
     let mut section = |title: &str, text: Vec<Line<'static>>| {
         rows.push(Line::from(""));
-        rows.push(Line::from(Span::styled(
-            visible(title),
-            Style::default().fg(Color::Cyan),
-        )));
+        rows.push(Line::from(Span::styled(visible(title), t.fg(t.accent))));
         rows.extend(text);
     };
     if app.approvals.json {
         let json = serde_json::to_string_pretty(&request.tool_input).unwrap_or_default();
-        section("Tool input (JSON)", plain(wrap(&json, width), Color::White));
+        section("Tool input (JSON)", plain(wrap(&json, width), t.text));
     } else {
         let (subject, said) = subject(request);
-        section("Call", plain(wrap(&subject, width), Color::White));
-        let reasons = reasons(request, width);
+        section("Call", plain(wrap(&subject, width), t.text));
+        let reasons = reasons(t, request, width);
         if !reasons.is_empty() {
             section("Why it asks", reasons);
         }
         for (key, value) in parameters(request, &said) {
-            section(&key, plain(wrap(&value, width), Color::White));
+            section(&key, plain(wrap(&value, width), t.text));
         }
         let about = [
             format!("Directory {}", directory(app, request)),
             format!("Scope {}", scope(request)),
             request.tool_description.clone(),
         ];
-        section(
-            "About",
-            plain(wrap(&about.join("\n"), width), Color::DarkGray),
-        );
+        section("About", plain(wrap(&about.join("\n"), width), t.text_muted));
     }
 
     f.render_widget(Clear, area);
@@ -709,6 +641,3 @@ pub(super) fn render_too_small(f: &mut Frame, app: &App) {
         f.area(),
     );
 }
-
-#[cfg(test)]
-mod tests;

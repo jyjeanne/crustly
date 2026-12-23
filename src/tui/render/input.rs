@@ -1,94 +1,98 @@
 //! The input box.
 
 use crate::tui::app::App;
+use crate::tui::keymap;
 use ratatui::{
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::Style,
     text::Span,
-    widgets::{Block, Borders},
+    widgets::{Block, BorderType, Borders},
     Frame,
 };
 
-/// Rows the chat input box takes: its text, from 3 lines up to 10, plus
-/// borders. It grows as a message gets longer, so a pasted block shows.
-pub(super) fn input_box_height(app: &App) -> u16 {
-    app.textarea.lines().len().clamp(3, 10) as u16 + 2
+/// The keys worth recalling, as many as fit in the border.
+fn hints(app: &App, width: u16) -> String {
+    let newline = if app.kitty_keyboard_protocol_active {
+        keymap::NEWLINE_KITTY
+    } else {
+        keymap::NEWLINE
+    };
+    let hints = [
+        "/ commands".to_string(),
+        format!("@ {}", keymap::ATTACH.short),
+        format!("{} {}", newline.first(), newline.short),
+    ];
+    let mut line = String::new();
+    for hint in hints {
+        if line.len() + hint.len() + 6 > width as usize {
+            break;
+        }
+        line.push_str("  ");
+        line.push_str(&hint);
+    }
+    if line.is_empty() {
+        line
+    } else {
+        format!("{} ", &line[1..])
+    }
 }
 
-/// Render the input box. Clones `app.textarea` rather than mutating it in
-/// place, since every other `render_*` function takes `app: &App` and this
-/// keeps that read-only convention intact (`TextArea::set_block`/
-/// `set_cursor_style` need `&mut self`, but only to apply per-frame
-/// styling, not to change the actual buffer contents).
 pub(super) fn render_input(f: &mut Frame, app: &App, area: Rect) {
-    let title = if app.is_processing {
-        Span::styled(
-            " ⏸️  Input (waiting for response...) ",
-            Style::default().fg(Color::DarkGray),
-        )
+    let t = &app.theme;
+    // Typing goes on during a reply, but nothing is sent.
+    let color = if app.is_processing {
+        t.border
     } else {
-        let newline_hint = if app.kitty_keyboard_protocol_active {
-            "Shift+Enter for newline"
-        } else {
-            "Alt+Enter for newline"
-        };
-        Span::styled(
-            format!(
-                " ✏️  Type your message (Enter to send, {newline_hint}, ↑ history, Esc to clear) "
-            ),
-            Style::default()
-                .fg(Color::Cyan)
-                .add_modifier(Modifier::BOLD),
-        )
+        t.accent
     };
-
-    let border_style = if app.is_processing {
-        Style::default().fg(Color::DarkGray)
-    } else {
-        Style::default().fg(Color::Cyan)
-    };
-
-    let mut textarea = app.textarea.clone();
-    textarea.set_style(Style::default().fg(Color::White));
-    if app.is_processing {
-        // No visible cursor while a response is in flight, matching the
-        // previous behavior of not appending a cursor glyph.
-        textarea.set_cursor_style(Style::default());
-    }
-    textarea.set_block(
-        Block::default()
-            .borders(Borders::ALL)
-            .title(title)
-            .border_style(border_style),
-    );
-
-    f.render_widget(&textarea, area);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(t.fg(color))
+        .title_bottom(Span::styled(hints(app, area.width), t.muted()));
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    f.buffer_mut().set_style(inner, Style::new().fg(t.text));
+    // Itself, not a clone: it learns its width, by which ↑ and ↓ move.
+    f.render_widget(&app.textarea, inner);
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::tui::events::AppMode;
     use crate::tui::render::tests::{render_to_string, test_app};
+    use ratatui::style::Modifier;
 
     #[tokio::test]
     async fn chat_input_renders_textarea_contents_and_hint() {
         let mut app = test_app().await;
-        app.mode = AppMode::Chat;
         app.textarea.insert_str("hi");
-
         let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("hi"));
-        assert!(screen.contains("Enter to send"));
+        assert!(screen.contains("│hi"), "{screen}");
+        assert!(screen.contains("Alt+Enter newline"), "{screen}");
+        app.kitty_keyboard_protocol_active = true;
+        let screen = render_to_string(&app, 100, 20);
+        assert!(screen.contains("Shift+Enter newline"), "{screen}");
     }
 
     #[tokio::test]
-    async fn the_input_box_grows_with_its_text() {
+    async fn at_23_a_long_line_enlarges_the_input_and_keeps_the_cursor() {
         let mut app = test_app().await;
-        assert_eq!(input_box_height(&app), 5);
-        app.textarea.insert_str("1\n2\n3\n4\n5\n6");
-        assert_eq!(input_box_height(&app), 8);
-        app.textarea.insert_str("\nmore".repeat(30));
-        assert_eq!(input_box_height(&app), 12);
+        app.textarea.insert_str("word ".repeat(80) + "THE-END");
+        for (width, height, rows) in [(80, 24, 6), (40, 10, 1), (140, 42, 3), (60, 16, 3)] {
+            let mut terminal =
+                ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+            let frame = terminal
+                .draw(|f| crate::tui::render::render(f, &app))
+                .unwrap();
+            let boxed = (0..height).filter(|y| {
+                frame.buffer[(0, *y)].symbol() == "│"
+                    && frame.buffer[(width - 1, *y)].symbol() == "│"
+            });
+            assert_eq!(boxed.count(), rows, "{width}×{height}");
+            let cursor = |cell: &ratatui::buffer::Cell| cell.modifier.contains(Modifier::REVERSED);
+            assert!(frame.buffer.content.iter().any(cursor), "{width}×{height}");
+            let screen = render_to_string(&app, width, height);
+            assert!(screen.contains("THE-END"), "{screen}");
+        }
     }
 }

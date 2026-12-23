@@ -35,7 +35,7 @@ impl EditScope {
         Self::new(proposal.plan(), proposal.hash(), root)
     }
 
-    /// The scope of a plan the user approved with `Ctrl+A`, whose hash was
+    /// The scope of a plan the user approved, whose hash was
     /// `approved_sha256`. `None` when the plan is not in execution.
     pub fn of_plan(plan: &PlanDocument, approved_sha256: &str, root: &Path) -> Option<Self> {
         matches!(plan.status, PlanStatus::Approved | PlanStatus::InProgress)
@@ -85,7 +85,7 @@ impl EditScope {
 pub enum RunAuthority {
     #[default]
     Chat,
-    /// A task of a plan approved with `Ctrl+A`.
+    /// A task of a plan approved.
     Plan(Arc<EditScope>),
     /// A step of an approved Architect / Editor proposal.
     Proposal(Arc<EditScope>),
@@ -184,6 +184,66 @@ pub fn gate(auth: &ExecutionAuthorization, op: Operation, trusted: bool) -> Gate
     } else {
         Gate::Ask
     }
+}
+
+/// What the user is about to approve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Approving {
+    Plan,
+    Proposal,
+}
+
+/// Which calls of an approved plan or proposal would run in `mode` and which
+/// would ask, in a sentence for the user. It is made of the answers of
+/// [`gate`], so it cannot say anything else. `trusts_some`: `allow_bash` is
+/// not empty.
+pub fn what_asks(approving: Approving, mode: &PlanExecMode, trusts_some: bool) -> String {
+    let scope = Arc::new(EditScope {
+        files: BTreeMap::new(),
+        approved_sha256: String::new(),
+    });
+    let authority = match approving {
+        Approving::Plan => RunAuthority::Plan(scope),
+        Approving::Proposal => RunAuthority::Proposal(scope),
+    };
+    let auth = ExecutionAuthorization::resolve(&authority, mode);
+    let operations = [
+        (Operation::PlannedEdit, "edits to these files"),
+        (Operation::UnplannedEdit, "other edits"),
+        (Operation::Destructive, "destructive operations"),
+        (Operation::Other, "other commands"),
+    ];
+    let (run, ask): (Vec<_>, Vec<_>) = operations
+        .into_iter()
+        .partition(|(operation, _)| gate(&auth, *operation, false) == Gate::Run);
+    let list = |calls: Vec<(Operation, &'static str)>| {
+        let names: Vec<_> = calls.into_iter().map(|(_, name)| name).collect();
+        names.join(", ")
+    };
+    let trusted = ask
+        .iter()
+        .any(|(op, _)| gate(&auth, *op, true) == Gate::Run);
+    let spared = if trusts_some && trusted {
+        " Commands in allow_bash run without asking"
+    } else {
+        ""
+    };
+    let still_asks = gate(&auth, Operation::Destructive, true) == Gate::Ask;
+    let unless = match (spared.is_empty(), still_asks) {
+        (true, _) => "",
+        (_, true) => ", unless destructive.",
+        _ => ".",
+    };
+    let sentence = match (run.is_empty(), ask.is_empty()) {
+        (true, _) => "Once approved, every edit and command asks.".to_string(),
+        (_, true) => "Once approved, nothing asks: every edit and command runs.".to_string(),
+        _ => format!(
+            "Once approved, runs without asking: {}. Asks: {}.",
+            list(run),
+            list(ask)
+        ),
+    };
+    format!("{sentence}{spared}{unless}")
 }
 
 /// What a call of `tool` with `input` does. `created` holds the files this

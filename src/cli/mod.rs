@@ -87,28 +87,28 @@ Mandatory steps for plan creation:
 3. Call plan tool with operation='finalize' to present the plan for user approval
 4. **STOP CALLING TOOLS** - After 'finalize', DO NOT call any more plan operations!
 5. INFORM the user that the plan is ready for review:
-   "✅ Plan finalized! The plan is now displayed in Plan Mode for your review.
+   "Plan finalized! Press Ctrl+P to review it.
 
    To proceed:
-   • Press Ctrl+A to approve and execute the plan
-   • Press Ctrl+R to reject and revise the plan
-   • Press Esc to cancel and return to chat
+   • Press y to approve and execute the plan
+   • Press n to reject it, or e to ask for changes
+   • Press Esc to return to chat
 
    When you approve, the plan will be automatically exported to PLAN.md and execution will begin."
-6. WAIT for the user to approve the plan via Ctrl+A before execution begins
-   - The TUI will automatically switch to Plan Mode and display the plan
+6. WAIT for the user to approve the plan before execution begins
+   - The user opens the plan with Ctrl+P
    - User controls the approval through keyboard shortcuts, not text responses
    - Your job is DONE after calling finalize and informing the user
 
 IMPORTANT: Do NOT call plan tool with operation='export_markdown' after finalize.
-The markdown export happens automatically when the user presses Ctrl+A to approve the plan.
+The markdown export happens automatically when the user approves the plan.
 
 Example: If user says "create a plan to implement a login page"
 - FIRST TOOL CALL: plan(operation="create", title="Implement Login Page", description="Build a React login page with email/password authentication", context="React app needs user authentication. Backend API endpoint /auth/login exists.")
 - NEXT TOOL CALL: plan(operation="add_task", title="Create Login Component", description="1. Create src/components/Login.jsx file\n2. Add email input field with type='email' validation\n3. Add password input field with type='password'\n4. Add submit button that calls handleSubmit()\n5. Import useState for form state management\n6. Add basic CSS styling for form layout", task_type="create", complexity=2)
 - NEXT TOOL CALL: plan(operation="add_task", title="Implement Authentication Logic", description="1. Create handleSubmit() function in Login.jsx\n2. Validate email format using regex\n3. Make POST request to /auth/login endpoint\n4. Include email/password in request body\n5. Handle success response - store JWT token in localStorage\n6. Handle error response - display error message to user\n7. Redirect to dashboard on successful login", task_type="edit", complexity=3, dependencies=[1])
 - TOOL CALL: plan(operation="finalize")
-- THEN SAY: "✅ Plan finalized! The plan is now displayed in Plan Mode. Press Ctrl+A to approve and execute, Ctrl+R to reject, or Esc to cancel. The plan will be exported to PLAN.md when you approve it."
+- THEN SAY: "Plan finalized! Press Ctrl+P to review it, then y to approve and execute, n to reject, or Esc to return to chat. The plan will be exported to PLAN.md when you approve it."
 
 TASK DESCRIPTION QUALITY REQUIREMENTS:
 - Each task description MUST be detailed enough to execute without further clarification

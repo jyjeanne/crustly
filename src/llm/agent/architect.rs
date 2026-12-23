@@ -315,7 +315,7 @@ impl Workflow {
         let mut profile = self.profile(&template, ARCHITECT_PROFILE)?;
         for tool in keep_reading_tools(&template, &mut profile) {
             control.say(format!(
-                "⚠ [subagents.profiles.architect] tools: '{tool}' does more than read files, so \
+                "! [subagents.profiles.architect] tools: '{tool}' does more than read files, so \
                  the architect does not get it."
             ));
         }
@@ -659,7 +659,7 @@ impl Workflow {
         if let Some(warning) =
             leaves_machine_warning(self.agent.provider(), name, provider.as_ref())
         {
-            control.say(format!("⚠ {warning}"));
+            control.say(format!("! {warning}"));
         }
         // The router's tiers are models of the active provider.
         let model = profile.model.clone().or_else(|| {
@@ -672,9 +672,9 @@ impl Workflow {
         control.say(format!(
             "{}: {} ({})",
             if name == ARCHITECT_PROFILE {
-                "🏛 Architect"
+                "Architect"
             } else {
-                "✏ Editor"
+                "Editor"
             },
             model.as_deref().unwrap_or(provider.default_model()),
             provider.name()

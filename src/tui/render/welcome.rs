@@ -1,103 +1,96 @@
 //! What an empty chat shows.
 
-use super::chat::chat_block;
 use crate::tui::app::App;
 use crate::tui::components::ferris;
 use ratatui::{
-    layout::{Alignment, Rect},
-    style::{Color, Modifier, Style},
+    layout::Rect,
     text::{Line, Span},
-    widgets::Paragraph,
     Frame,
 };
 
-/// The empty chat: Ferris strolling above a welcome and the shortcuts worth
-/// knowing first.
+/// The empty chat: Ferris strolling above where to start.
 pub(super) fn render_welcome(f: &mut Frame, app: &App, area: Rect) {
-    let inner_width = area.width.saturating_sub(2) as usize;
-    // On a small terminal the text needs the rows more.
-    let mut lines = if f.area().height < 20 {
+    let t = &app.theme;
+    const WIDTH: u16 = 48;
+    let width = area.width.min(WIDTH);
+    // On a small terminal the text needs the rows more, and half blocks are
+    // nothing without colour.
+    let mut lines = if f.area().height < 20 || t.depth == crate::tui::theme::Depth::None {
         Vec::new()
     } else {
-        ferris::walking_lines(app.animation_frame, inner_width.min(40), ferris::Mood::Idle)
+        ferris::walking_lines(app.animation_frame, width as usize, ferris::Mood::Idle)
     };
-    lines.push(Line::from(""));
+    if !lines.is_empty() {
+        lines.push(Line::default());
+    }
     lines.push(Line::from(vec![
-        Span::styled(
-            "Welcome to Crustly ",
-            Style::default()
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(
-            format!("v{}", env!("CARGO_PKG_VERSION")),
-            Style::default()
-                .fg(ferris::SHELL)
-                .add_modifier(Modifier::BOLD),
-        ),
+        Span::styled("Welcome to Crustly ", t.bold(t.text)),
+        Span::styled(format!("v{}", env!("CARGO_PKG_VERSION")), t.muted()),
     ]));
-    lines.push(Line::from(Span::styled(
-        "Ask a question, or describe a change to make.",
-        Style::default()
-            .fg(Color::DarkGray)
-            .add_modifier(Modifier::ITALIC),
-    )));
-    lines.push(Line::from(""));
+    lines.push(Line::styled(
+        "Ask a question, or describe a change.",
+        t.muted(),
+    ));
+    lines.push(Line::default());
 
-    let newline_key = if app.kitty_keyboard_protocol_active {
-        "Shift+Enter"
-    } else {
-        "Alt+Enter"
-    };
-    let tips = [
-        ("Enter", "send your message"),
-        (newline_key, "start a new line"),
+    let init = ("/init", "write a guide to this project");
+    let entries = [
+        ("/", "every command"),
         ("@", "attach a file"),
-        ("/review /spec", "run a built-in skill"),
-        ("Ctrl+Y", "copy the last answer"),
-        ("Ctrl+H", "every shortcut"),
+        ("F1", "every key"),
     ];
-    // Padded to one width so the centered rows line up as a column.
-    for (key, what) in tips {
+    let entries = app.offers_init.then_some(init).into_iter().chain(entries);
+    for (key, what) in entries {
         lines.push(Line::from(vec![
-            Span::styled(
-                format!("{key:<15}"),
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(format!("{what:<22}"), Style::default().fg(Color::Gray)),
+            Span::styled(format!("{key:<8}"), t.bold(t.accent)),
+            Span::styled(what, t.text()),
         ]));
     }
+    if let Some((title, at)) = &app.last_session {
+        lines.push(Line::default());
+        lines.push(Line::styled(
+            format!("Last session: {title} · {} · Ctrl+L", app.ago(*at)),
+            t.muted(),
+        ));
+    }
 
-    let free_rows = (area.height.saturating_sub(2) as usize).saturating_sub(lines.len());
-    let mut centered = vec![Line::from(""); free_rows / 2];
-    centered.extend(lines);
-
-    let welcome = Paragraph::new(centered)
-        .block(chat_block(false, false))
-        .alignment(Alignment::Center);
-    f.render_widget(welcome, area);
+    let top = area.height.saturating_sub(lines.len() as u16) / 2;
+    let x = area.x + (area.width - width) / 2;
+    let buffer = f.buffer_mut();
+    for (y, line) in (area.y + top..area.bottom()).zip(&lines) {
+        buffer.set_line(x, y, line, area.right() - x);
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::tui::events::AppMode;
     use crate::tui::render::tests::{assistant_message, render_to_string, test_app};
 
     #[tokio::test]
-    async fn an_empty_chat_shows_ferris_and_a_welcome() {
+    async fn an_empty_chat_shows_ferris_and_where_to_start() {
         let mut app = test_app().await;
-        app.mode = AppMode::Chat;
-
+        app.offers_init = true;
+        app.last_session = Some((
+            "Parser errors".into(),
+            app.now() - chrono::Duration::hours(2),
+        ));
         let screen = render_to_string(&app, 100, 30);
-        assert!(screen.contains("Welcome to Crustly"));
+        for text in [
+            "Welcome to Crustly",
+            "/init",
+            "attach a file",
+            "F1",
+            "Last session: Parser errors · 2 h ago · Ctrl+L",
+        ] {
+            assert!(screen.contains(text), "{text}:\n{screen}");
+        }
         assert!(screen.contains('▀'), "Ferris is on screen:\n{screen}");
         let small = render_to_string(&app, 100, 19);
         assert!(!small.contains('▀'), "no room for Ferris:\n{small}");
         assert!(small.contains("Welcome to Crustly"), "{small}");
-        assert!(screen.contains("attach a file"));
 
+        app.offers_init = false;
+        assert!(!render_to_string(&app, 100, 30).contains("/init"));
         app.messages.push(assistant_message("hello"));
         let screen = render_to_string(&app, 100, 30);
         assert!(!screen.contains("Welcome to Crustly"));

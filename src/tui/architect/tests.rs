@@ -4,6 +4,7 @@ use crate::llm::agent::proposal::StepDraft;
 use crate::llm::agent::test_support::{self, draft, read, step, write, Say, Scripted};
 use crate::llm::agent::AgentService;
 use crate::plan::FileOperation::{Create, Modify};
+use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{backend::TestBackend, Terminal};
 
 struct Fixture {
@@ -121,11 +122,11 @@ async fn a_request_is_reviewed_approved_and_applied() {
     for expected in [
         "Change a",
         "modify a.txt",
-        "This proposal also changes",
+        "can run code later",
         "build.rs",
         "scripted-model",
-        "[Ctrl+A]",
-        "[Tab]",
+        "y approve",
+        "e ask for changes",
     ] {
         assert!(screen.contains(expected), "{expected}\n{screen}");
     }
@@ -196,7 +197,10 @@ async fn a_stale_proposal_asks_again() {
     f.settle().await;
     assert_eq!(f.app.mode, AppMode::Proposal);
     assert!(f.screen().contains("Changed since the proposal"));
+    // The key that approves does not decide this one.
+    f.app.wait(std::time::Duration::from_secs(1));
     f.ctrl('a').await;
+    f.press(KeyCode::Char('y'), KeyModifiers::NONE).await;
     assert!(!f.app.is_processing);
     assert_eq!(f.model.requests().len(), 1);
 
@@ -205,7 +209,8 @@ async fn a_stale_proposal_asks_again() {
         write("a.txt", "two\n"),
         Say::Text("ok"),
     ]);
-    f.press(KeyCode::Char('y'), KeyModifiers::NONE).await;
+    f.app.wait(std::time::Duration::from_secs(1));
+    f.press(KeyCode::Char('g'), KeyModifiers::NONE).await;
     f.settle().await;
     assert_eq!(f.text("a.txt"), "two\n");
 }

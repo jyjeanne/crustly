@@ -214,7 +214,7 @@ impl Tool for EditTool {
         if context.read_only_mode {
             return Ok(ToolResult::error(
                 "Edit operations are not allowed in Plan mode. \
-                 Please approve the plan and switch to execution mode (Ctrl+A) to edit files."
+                 Please approve the plan (y on the Plan screen) to edit files."
                     .to_string(),
             ));
         }

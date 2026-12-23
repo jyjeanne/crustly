@@ -1,83 +1,50 @@
 //! The `/mcp` screen.
 
-use super::list::{render_list, List};
+use super::list::{filter_line, nothing, render_list, Item, List};
 use crate::tui::app::App;
 use ratatui::{
     layout::Rect,
-    style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders},
     Frame,
 };
 
-/// Render the `/mcp` list view.
 pub(super) fn render_mcp(f: &mut Frame, app: &App, area: Rect) {
-    let mut lines: Vec<Line> = Vec::new();
-    let mut items: Vec<Vec<Line>> = Vec::new();
-
-    lines.push(Line::from(Span::styled(
-        "Configured MCP servers (↑/↓ to navigate, Esc to close)",
-        Style::default()
-            .fg(Color::Cyan)
-            .add_modifier(Modifier::BOLD),
-    )));
-    lines.push(Line::from(""));
-
-    if app.mcp_status.is_empty() {
-        lines.push(Line::from(Span::styled(
-            "No MCP servers configured. Add entries under [[mcp.servers]] in config.toml.",
-            Style::default().fg(Color::DarkGray),
-        )));
-    } else {
-        for (idx, server) in app.mcp_status.iter().enumerate() {
-            let is_selected = idx == app.mcp_selected;
-            let prefix = if is_selected { "> " } else { "  " };
-            let style = if is_selected {
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().fg(Color::White)
-            };
-            let status = if server.connected {
-                format!("connected, {} tools", server.tool_count)
-            } else {
-                "not connected".to_string()
-            };
-
-            let mut item = vec![Line::from(Span::styled(
-                format!("{prefix}{} — {} ({status})", server.name, server.command),
-                style,
-            ))];
-            if let Some(err) = &server.error {
-                item.push(Line::from(Span::styled(
-                    format!("      {err}"),
-                    Style::default().fg(Color::Red),
-                )));
-            }
-            items.push(item);
+    let t = &app.theme;
+    let items = app.shown_mcp_servers().into_iter().map(|server| {
+        let (mark, color, state) = if server.connected {
+            let state = format!("connected, {} tools", server.tool_count);
+            ("✓ ", t.success, state)
+        } else {
+            ("✗ ", t.danger, "not connected".to_string())
+        };
+        let mut lines = vec![Line::from(vec![
+            Span::styled(mark, t.fg(color)),
+            Span::styled(server.name.clone(), t.text()),
+            Span::styled(format!("  {}  {state}", server.command), t.muted()),
+        ])];
+        if let Some(error) = &server.error {
+            lines.push(Line::styled(format!("  {error}"), t.fg(t.danger)));
         }
+        Item {
+            lines,
+            ..Default::default()
+        }
+    });
+    let items: Vec<_> = items.collect();
+    let mut head = filter_line(app);
+    if items.is_empty() {
+        head.push(nothing(
+            app,
+            "No MCP servers configured. Add entries under [[mcp.servers]] in config.toml.",
+        ));
     }
-
-    render_list(
-        f,
-        area,
-        Block::default()
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Cyan))
-            .title(Span::styled(
-                " /mcp ",
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            )),
-        List {
-            head: lines,
-            items,
-            selected: app.mcp_selected,
-            foot: Vec::new(),
-        },
-    );
+    let list = List {
+        head,
+        items,
+        selected: app.mcp_selected,
+        ..Default::default()
+    };
+    render_list(f, app, area, list);
 }
 
 #[cfg(test)]

@@ -331,7 +331,7 @@ impl Tool for BashTool {
             return Ok(ToolResult::error(format!(
                 "Command '{}' is not allowed in Plan mode (read-only). \
                  Only safe read-only commands are permitted (git status, ls, cat, grep, etc.). \
-                 Please approve the plan and switch to execution mode (Ctrl+A) to run write commands.",
+                 Please approve the plan (y on the Plan screen) to run write commands.",
                 input.command
             )));
         }

@@ -163,7 +163,7 @@ impl Tool for NotebookEditTool {
         if context.read_only_mode {
             return Ok(ToolResult::error(
                 "Notebook editing is not allowed in Plan mode. \
-                 Please approve the plan and switch to execution mode (Ctrl+A) to edit notebooks."
+                 Please approve the plan (y on the Plan screen) to edit notebooks."
                     .to_string(),
             ));
         }

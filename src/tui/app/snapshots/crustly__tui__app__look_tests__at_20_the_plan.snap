@@ -1,0 +1,162 @@
+---
+source: src/tui/app/look_tests.rs
+expression: at_every_size(&app)
+---
+── 40×10
+ ◆ crustly › Plan      Pending Approval
+ ▌ Accept a trailing comma  2 tasks
+   Description
+   The parser refuses the last comma of
+ Once approved, runs without asking:
+ edits to these files. Asks: other
+ edits, destructive operations, other
+ commands.
+ y approve   n reject   e change
+ AutoPlan            Esc back   ↑↓ move
+── 60×16
+ ◆ crustly › Plan                          Pending Approval
+ ▌ Accept a trailing comma  2 tasks
+   Description
+   The parser refuses the last comma of a list.
+   Files
+   - modify src/parser.rs
+   Risks
+   - Older files may parse differently.
+
+ Tasks
+   ○ 1. Parse the comma
+
+ Once approved, runs without asking: edits to these files.
+ Asks: other edits, destructive operations, other commands.
+ y approve and run   n reject   e ask for changes
+ AutoPlan  Shift+Tab mode      Esc back   ↑↓ move   F1 help
+── 80×24
+ ◆ crustly › Plan                                              Pending Approval
+
+ ▌ Accept a trailing comma  2 tasks
+   Description
+   The parser refuses the last comma of a list.
+   Files
+   - modify src/parser.rs
+   Risks
+   - Older files may parse differently.
+
+ Tasks
+   ○ 1. Parse the comma
+   ○ 2. Test it
+
+ Once approved, runs without asking: edits to these files. Asks: other edits,
+ destructive operations, other commands.
+ y approve and run   n reject   e ask for changes
+
+
+
+
+
+
+ AutoPlan  Shift+Tab mode                          Esc back   ↑↓ move   F1 help
+── 109×30
+ ◆ crustly › Plan                                                                           Pending Approval
+
+ ▌ Accept a trailing comma  2 tasks
+   Description
+   The parser refuses the last comma of a list.
+   Files
+   - modify src/parser.rs
+   Risks
+   - Older files may parse differently.
+
+ Tasks
+   ○ 1. Parse the comma
+   ○ 2. Test it
+
+ Once approved, runs without asking: edits to these files. Asks: other edits, destructive operations, other
+ commands.
+ y approve and run   n reject   e ask for changes
+
+
+
+
+
+
+
+
+
+
+
+
+ AutoPlan  Shift+Tab mode                                                       Esc back   ↑↓ move   F1 help
+── 110×30
+ ◆ crustly › Plan                                                                            Pending Approval
+
+ ▌ Accept a trailing comma  2 tasks
+   Description
+   The parser refuses the last comma of a list.
+   Files
+   - modify src/parser.rs
+   Risks
+   - Older files may parse differently.
+
+ Tasks
+   ○ 1. Parse the comma
+   ○ 2. Test it
+
+ Once approved, runs without asking: edits to these files. Asks: other edits, destructive operations, other
+ commands.
+ y approve and run   n reject   e ask for changes
+
+
+
+
+
+
+
+
+
+
+
+
+ AutoPlan  Shift+Tab mode                                                        Esc back   ↑↓ move   F1 help
+── 140×42
+ ◆ crustly › Plan                                                                                                          Pending Approval
+
+ ▌ Accept a trailing comma  2 tasks
+   Description
+   The parser refuses the last comma of a list.
+   Files
+   - modify src/parser.rs
+   Risks
+   - Older files may parse differently.
+
+ Tasks
+   ○ 1. Parse the comma
+   ○ 2. Test it
+
+ Once approved, runs without asking: edits to these files. Asks: other edits, destructive operations, other commands.
+ y approve and run   n reject   e ask for changes
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ AutoPlan  Shift+Tab mode                                                                                      Esc back   ↑↓ move   F1 help

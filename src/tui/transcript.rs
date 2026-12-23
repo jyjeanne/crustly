@@ -3,15 +3,13 @@
 
 use super::app::{App, DisplayMessage};
 use crate::llm::agent::AgentEvent;
-use ratatui::text::Line;
-use ratatui::widgets::{Paragraph, Wrap};
+use ratatui::style::Style;
+use ratatui::text::{Line, Span};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use unicode_width::UnicodeWidthStr;
 use uuid::Uuid;
-
-/// How far Page Up and Page Down move, in rows.
-const PAGE: usize = 10;
 
 /// A part of a reply, in the order it was produced.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -106,37 +104,94 @@ pub enum ScrollState {
     },
 }
 
-/// An entry's lines, and the rows each takes once wrapped.
+/// `line` in rows of at most `width` columns, broken after a space when there
+/// is one. Styles are kept; a tab becomes four spaces.
+pub(super) fn wrap_line(line: &Line<'_>, width: usize) -> Vec<Line<'static>> {
+    let spans = line.spans.iter().map(|span| {
+        let text = span.content.replace('\t', "    ");
+        Span::styled(text, line.style.patch(span.style))
+    });
+    let spans: Vec<_> = spans.collect();
+    let cells: Vec<_> = spans
+        .iter()
+        .flat_map(|span| span.styled_graphemes(Style::default()))
+        .collect();
+    let width = width.max(1);
+    let row = |cells: &[ratatui::text::StyledGrapheme<'_>]| {
+        let mut row: Vec<Span<'static>> = Vec::new();
+        for cell in cells {
+            match row.last_mut() {
+                Some(last) if last.style == cell.style => {
+                    last.content.to_mut().push_str(cell.symbol)
+                }
+                _ => row.push(Span::styled(cell.symbol.to_string(), cell.style)),
+            }
+        }
+        Line::from(row)
+    };
+    let is_space = |i: usize| cells[i].symbol.chars().all(char::is_whitespace);
+
+    let mut rows = Vec::new();
+    let (mut start, mut used) = (0, 0);
+    // Where the row can end: after a word, never inside the indentation.
+    let mut after_word = None;
+    let mut i = 0;
+    while i < cells.len() {
+        let columns = cells[i].symbol.width();
+        if i > start && is_space(i) && !is_space(i - 1) {
+            after_word = Some(i);
+        }
+        if used + columns <= width || i == start {
+            used += columns;
+            i += 1;
+            continue;
+        }
+        let end = after_word.take().unwrap_or(i);
+        rows.push(row(&cells[start..end]));
+        start = end;
+        while start < cells.len() && start < i.max(end + 1) && is_space(start) {
+            start += 1;
+        }
+        i = start;
+        used = 0;
+    }
+    if start < cells.len() || rows.is_empty() {
+        rows.push(row(&cells[start..]));
+    }
+    rows
+}
+
+/// An entry's lines, wrapped, under a blank row and beside a bar.
 #[derive(Debug)]
 pub(super) struct Rendered {
-    lines: Vec<Line<'static>>,
-    /// Lines above the text: the title, the thinking block.
+    /// The rows each line takes.
+    lines: Vec<Vec<Line<'static>>>,
+    /// Lines above the text: the blank one, the title, the thinking block.
     head: usize,
-    rows: Vec<usize>,
     width: u16,
 }
 
 impl Rendered {
-    pub fn new(lines: Vec<Line<'static>>, head: usize, width: u16) -> Arc<Self> {
-        let rows = lines
-            .iter()
-            .map(|line| {
-                Paragraph::new(line.clone())
-                    .wrap(Wrap { trim: false })
-                    .line_count(width.max(1))
-                    .max(1)
-            })
-            .collect();
+    /// `head`: how many of `lines` are above the text.
+    pub fn new(lines: Vec<Line<'static>>, head: usize, width: u16, bar: Style) -> Arc<Self> {
+        let room = width.saturating_sub(2) as usize;
+        let mut wrapped = vec![vec![Line::default()]];
+        wrapped.extend(lines.iter().map(|line| {
+            let mut rows = wrap_line(line, room);
+            for row in &mut rows {
+                row.spans.insert(0, Span::styled("▎ ", bar));
+            }
+            rows
+        }));
         Arc::new(Self {
-            lines,
-            head,
-            rows,
+            lines: wrapped,
+            head: head + 1,
             width,
         })
     }
 
     fn height(&self) -> usize {
-        self.rows.iter().sum()
+        self.lines.iter().map(Vec::len).sum()
     }
 }
 
@@ -158,6 +213,7 @@ impl MessageLineCache {
         id: Uuid,
         key: u64,
         width: u16,
+        bar: Style,
         render: impl FnOnce() -> (Vec<Line<'static>>, usize),
     ) -> Arc<Rendered> {
         let mut entries = self.entries.borrow_mut();
@@ -167,7 +223,7 @@ impl MessageLineCache {
             }
         }
         let (lines, head) = render();
-        let rendered = Rendered::new(lines, head, width);
+        let rendered = Rendered::new(lines, head, width, bar);
         entries.insert(id, (key, rendered.clone()));
         rendered
     }
@@ -225,10 +281,10 @@ impl ChatView {
         for (id, rendered) in &self.entries {
             if *id == entry {
                 let line = (line + rendered.head as isize)
-                    .clamp(0, rendered.rows.len().saturating_sub(1) as isize)
+                    .clamp(0, rendered.lines.len().saturating_sub(1) as isize)
                     as usize;
-                let rows = rendered.rows.get(line).copied().unwrap_or(1);
-                let before: usize = rendered.rows[..line].iter().sum();
+                let rows = rendered.lines[line].len();
+                let before: usize = rendered.lines[..line].iter().map(Vec::len).sum();
                 return Some(above + before + row.min(rows - 1));
             }
             above += rendered.height();
@@ -239,8 +295,9 @@ impl ChatView {
     /// What is at `top`, to stay there.
     fn anchor(&self, mut top: usize) -> ScrollState {
         for (id, rendered) in &self.entries {
-            for (line, rows) in rendered.rows.iter().enumerate() {
-                if top < *rows {
+            for (line, rows) in rendered.lines.iter().enumerate() {
+                let rows = rows.len();
+                if top < rows {
                     return ScrollState::Anchored {
                         entry: *id,
                         line: line as isize - rendered.head as isize,
@@ -253,30 +310,29 @@ impl ChatView {
         ScrollState::Follow
     }
 
-    /// The lines on screen, and the rows of the first one to skip.
-    pub fn visible(&self) -> (Vec<Line<'static>>, u16) {
+    /// The rows on screen.
+    pub fn visible(&self) -> Vec<Line<'static>> {
         let mut skip = self.top;
-        let mut left = self.height;
-        let mut lines = Vec::new();
+        let mut rows = Vec::with_capacity(self.height);
         for (_, rendered) in &self.entries {
-            if lines.is_empty() && skip >= rendered.height() {
+            if skip >= rendered.height() {
                 skip -= rendered.height();
                 continue;
             }
-            for (line, rows) in rendered.lines.iter().zip(&rendered.rows) {
-                if left == 0 {
-                    break;
-                }
-                if lines.is_empty() && skip >= *rows {
-                    skip -= rows;
-                    continue;
-                }
-                let shown = if lines.is_empty() { rows - skip } else { *rows };
-                left = left.saturating_sub(shown);
-                lines.push(line.clone());
+            let entry = rendered.lines.iter().flatten().skip(skip);
+            rows.extend(entry.take(self.height - rows.len()).cloned());
+            skip = 0;
+            if rows.len() == self.height {
+                break;
             }
         }
-        (lines, u16::try_from(skip).unwrap_or(u16::MAX))
+        rows
+    }
+
+    /// How far Page Up and Page Down move: what was at the edge stays on
+    /// screen.
+    fn page(&self) -> usize {
+        self.height.saturating_sub(2).max(1)
     }
 }
 
@@ -295,13 +351,13 @@ impl App {
     pub(super) fn scroll_page_up(&mut self) {
         let view = self.chat_view.borrow();
         if view.max_top() > 0 {
-            self.scroll = view.anchor(view.top.saturating_sub(PAGE));
+            self.scroll = view.anchor(view.top.saturating_sub(view.page()));
         }
     }
 
     pub(super) fn scroll_page_down(&mut self) {
         let view = self.chat_view.borrow();
-        let top = view.top + PAGE;
+        let top = view.top + view.page();
         if top >= view.max_top() {
             drop(view);
             self.follow_output();
@@ -369,41 +425,60 @@ mod tests {
         );
     }
 
-    fn view(lines: &[&'static str], width: u16, height: usize, scroll: ScrollState) -> ChatView {
+    fn entry(lines: &[&'static str], head: usize, width: u16) -> (Uuid, Arc<Rendered>) {
         let lines = lines.iter().map(|l| Line::from(*l)).collect();
-        ChatView::new(
-            vec![(Uuid::nil(), Rendered::new(lines, 1, width))],
-            height,
-            scroll,
-        )
+        // Two more columns for the bar.
+        let rendered = Rendered::new(lines, head, width + 2, Style::default());
+        (Uuid::nil(), rendered)
     }
 
-    fn first(view: &ChatView) -> (String, u16) {
-        let (lines, skip) = view.visible();
-        (lines[0].to_string(), skip)
+    fn view(lines: &[&'static str], width: u16, height: usize, scroll: ScrollState) -> ChatView {
+        ChatView::new(vec![entry(lines, 1, width)], height, scroll)
+    }
+
+    fn first(view: &ChatView) -> String {
+        view.visible()[0].to_string()
     }
 
     #[test]
     fn an_anchor_survives_a_resize_and_a_change_above_the_text() {
         let text = ["title", "aaaa bbbb cccc dddd", "", "the end", "x", "y"];
         let wide = view(&text, 40, 3, ScrollState::Follow);
-        assert_eq!(first(&wide), ("the end".into(), 0));
-        let scroll = wide.anchor(3);
+        assert_eq!(first(&wide), "▎ the end");
+        let scroll = wide.anchor(4);
 
         let narrow = view(&text, 5, 3, scroll);
-        assert_eq!(first(&narrow), ("the end".into(), 0));
+        assert_eq!(first(&narrow), "▎ the");
 
         let lines = ["title", "thinking", "aaaa bbbb cccc dddd", "", "the end"];
-        let lines = lines.iter().map(|l| Line::from(*l)).collect();
-        let taller = ChatView::new(vec![(Uuid::nil(), Rendered::new(lines, 2, 40))], 3, scroll);
-        assert_eq!(first(&taller), ("the end".into(), 0));
+        let taller = ChatView::new(vec![entry(&lines, 2, 40)], 1, scroll);
+        assert_eq!(first(&taller), "▎ the end");
     }
 
     #[test]
     fn a_view_can_start_inside_a_wrapped_line() {
         let text = ["title", "aaaa bbbb cccc dddd", "end"];
         let narrow = view(&text, 5, 3, ScrollState::Follow);
-        assert_eq!(first(&narrow), ("aaaa bbbb cccc dddd".into(), 2));
+        assert_eq!(first(&narrow), "▎ cccc");
         assert_eq!(narrow.row_of(narrow.anchor(narrow.top)), Some(narrow.top));
+    }
+
+    #[test]
+    fn every_wrapped_row_has_the_bar_and_fits() {
+        let line = "    let x = 漢字漢字 + \tsomething_much_longer_than_the_row; // end";
+        for width in 3..60 {
+            let (_, rendered) = entry(&[line], 0, width);
+            let rows: Vec<String> = rendered.lines[1].iter().map(Line::to_string).collect();
+            for row in &rows {
+                assert!(row.starts_with("▎ "), "{rows:?}");
+                assert!(row.width() <= width as usize + 2, "{width}: {rows:?}");
+            }
+            let words = |text: &str| -> String { text.split_whitespace().collect() };
+            let text: String = rows.iter().map(|r| &r["▎ ".len()..]).collect();
+            assert_eq!(words(&text), words(line), "{width}");
+        }
+        let rows = wrap_line(&Line::from("    indented words"), 14);
+        assert_eq!(rows[0].to_string(), "    indented");
+        assert_eq!(wrap_line(&Line::default(), 10).len(), 1);
     }
 }

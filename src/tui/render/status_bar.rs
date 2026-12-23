@@ -1,117 +1,210 @@
-//! The status bar.
+//! The status bar: the mode, what just happened, and the keys that matter.
 
-use super::chat::format_elapsed;
 use crate::config::PlanExecMode;
 use crate::tui::app::App;
 use crate::tui::events::AppMode;
+use crate::tui::keymap::{self, Key};
+use crate::tui::layout::Size;
+use crate::tui::text::cut;
+use crate::tui::transcript::ScrollState;
 use ratatui::{
     layout::Rect,
-    style::{Color, Style},
-    widgets::Paragraph,
+    style::Style,
+    text::{Line, Span},
     Frame,
 };
+use unicode_width::UnicodeWidthStr;
 
-/// Render the status bar
-pub(super) fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
-    let mode_text = match app.mode {
-        AppMode::Chat => "CHAT",
-        AppMode::Plan => "PLAN",
-        AppMode::Proposal => "PROPOSAL",
-        AppMode::Sessions => "SESSIONS",
-        AppMode::Help => "HELP",
-        AppMode::Settings => "SETTINGS",
-        AppMode::FilePicker => "FILE PICKER",
-        AppMode::ModelDownload => "MODEL DOWNLOAD",
-        AppMode::ModelInfo => "MODEL INFO",
-        AppMode::ProviderSwitch => "SWITCH PROVIDER",
-        AppMode::LlamaCppModelPicker => "LOCAL MODELS",
-        AppMode::ProjectInit => "/INIT",
-        AppMode::ProjectText => "PROJECT",
-        AppMode::Skills => "/SKILLS",
-        AppMode::Mcp => "/MCP",
-        AppMode::Memory => "MEMORIES",
-    };
+type Hint = (&'static str, &'static str);
 
-    let auto_mode = app.auto_mode();
-    let auto_mode_label = match auto_mode {
-        PlanExecMode::Interactive => "⚙ Interactive",
-        PlanExecMode::AutoPlan => "⚡ AutoPlan",
-        PlanExecMode::FullAuto => "⚡⚡ FullAuto",
-    };
+fn hint(key: Key) -> Hint {
+    (key.first(), key.short)
+}
 
-    let notice = app.notice();
-    let status = if let Some(ref error) = app.error_message {
-        format!(" [{}] {} │ ERROR: {}", mode_text, auto_mode_label, error)
-    } else if let Some(notice) = notice {
-        format!(" [{}] {} │ ✓ {}", mode_text, auto_mode_label, notice)
-    } else if !app.approvals.is_empty() {
-        format!(" [{mode_text}] {auto_mode_label} │ Permission needed │ Esc: Deny")
-    } else if app.is_processing {
-        let elapsed = app
-            .processing_elapsed()
-            .map(|d| format!(" {}", format_elapsed(d)))
-            .unwrap_or_default();
-        format!(
-            " [{}] {} │ Processing...{} (Esc to cancel)",
-            mode_text, auto_mode_label, elapsed
-        )
+/// The keys of the chat, the most useful first.
+fn chat_keys(app: &App) -> Vec<Hint> {
+    use keymap::*;
+    if app.is_processing {
+        [INTERRUPT, HELP, DRAWER].map(hint).to_vec()
+    } else if app.scroll != ScrollState::Follow {
+        vec![hint(LATEST), ("PgDn", "down"), hint(HELP)]
     } else {
-        format!(
-            " [{}] {} │ Shift+Tab: Auto Mode │ Ctrl+H: Help │ Ctrl+Y: Copy │ Ctrl+D: Download Model │ Ctrl+G: Local Models │ Ctrl+O: Model Info │ Ctrl+W: Switch Model │ Ctrl+K: Clear │ Ctrl+L: Sessions │ Ctrl+N: New │ Ctrl+C twice: Quit",
-            mode_text, auto_mode_label
-        )
-    };
+        [HELP, SEND, DRAWER, COPY].map(hint).to_vec()
+    }
+}
 
-    let status_color = if app.error_message.is_some() {
-        Color::Red
-    } else if notice.is_some() {
-        Color::Cyan
-    } else if app.is_processing || !app.approvals.is_empty() {
-        Color::Yellow
-    } else {
-        match auto_mode {
-            PlanExecMode::Interactive => Color::Green,
-            PlanExecMode::AutoPlan => Color::Yellow,
-            PlanExecMode::FullAuto => Color::Red,
+/// The keys of the other screens.
+fn screen_keys(app: &App) -> Vec<Hint> {
+    use keymap::*;
+    if app.filter.typing {
+        return vec![("Enter", "keep"), ("Esc", "clear")];
+    }
+    let mut keys = match app.mode {
+        AppMode::Chat => return chat_keys(app),
+        AppMode::Sessions if app.session_view.renaming.is_some() => {
+            return vec![("Enter", "rename"), ("Esc", "cancel")];
         }
+        AppMode::Sessions if app.session_view.archived => vec![
+            hint(BACK),
+            hint(RESTORE),
+            (REMOVE.first(), "delete"),
+            hint(FILTER),
+        ],
+        AppMode::Sessions => {
+            let keys = [OPEN, BACK, ADD, RENAME, REMOVE, ARCHIVES, FILTER];
+            keys.map(hint).to_vec()
+        }
+        AppMode::Memory => {
+            let mut keys = if app.memory_view.to_review() > 0 {
+                [ACCEPT, REFUSE].map(hint).to_vec()
+            } else {
+                Vec::new()
+            };
+            keys.extend([BACK, REMEMBER, FORGET, SCOPE, CATEGORY, FILTER].map(hint));
+            keys
+        }
+        AppMode::Skills | AppMode::Mcp => [BACK, FILTER].map(hint).to_vec(),
+        AppMode::Help => vec![hint(BACK), hint(TABS), hint(FILTER)],
+        AppMode::FilePicker => vec![("Enter", "attach"), hint(BACK)],
+        AppMode::ProviderSwitch => vec![("Enter", "use"), hint(BACK), hint(REFRESH)],
+        AppMode::ModelDownload => vec![
+            ("Enter", "download"),
+            hint(BACK),
+            hint(COMPLETE),
+            hint(DELETE_MODEL),
+        ],
+        AppMode::LlamaCppModelPicker => {
+            vec![
+                ("Enter", "load or download"),
+                hint(BACK),
+                hint(DELETE_MODEL),
+            ]
+        }
+        AppMode::ProjectInit => [WRITE, BACK, TOGGLE, EDIT].map(hint).to_vec(),
+        // Its actions are on the screen.
+        AppMode::Plan | AppMode::Proposal => vec![hint(BACK), ("↑↓", "move")],
+        AppMode::ProjectText | AppMode::ModelInfo | AppMode::Settings => vec![hint(BACK)],
     };
+    if app.mode != AppMode::Help {
+        keys.push(hint(HELP));
+    }
+    keys
+}
 
-    let status_bar =
-        Paragraph::new(status).style(Style::default().fg(Color::Black).bg(status_color));
+pub(super) fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
+    let t = &app.theme;
+    let (name, color) = match app.auto_mode() {
+        PlanExecMode::Interactive => ("Interactive", t.success),
+        PlanExecMode::AutoPlan => ("AutoPlan", t.warning),
+        PlanExecMode::FullAuto => ("FullAuto", t.danger),
+    };
+    f.buffer_mut().set_style(area, Style::new().bg(t.surface));
+    let mut left = vec![Span::styled(format!(" {name} "), t.badge(color))];
+    let mut room = (area.width as usize).saturating_sub(name.len() + 2);
 
-    f.render_widget(status_bar, area);
+    let mut keys = if !app.approvals.is_empty() {
+        vec![("Esc", "deny")]
+    } else if app.confirm.is_some() {
+        vec![("y", "confirm"), ("n", "keep")]
+    } else {
+        screen_keys(app)
+    };
+    if app.mode == AppMode::Chat && app.approvals.is_empty() && app.confirm.is_none() {
+        let most = match Size::of(f.area()) {
+            Size::Small => {
+                keys.retain(|key| *key == hint(keymap::HELP));
+                1
+            }
+            Size::Medium => 2,
+            Size::Wide => 4,
+        };
+        keys.truncate(most);
+    }
+
+    // A notice answers the last key and goes by itself: the error waits.
+    let said = match (app.notice(), &app.error_message) {
+        (Some(notice), _) => Some(("", notice, t.accent_soft)),
+        (None, Some(error)) => Some(("✗ ", error.as_str(), t.danger)),
+        (None, None) => None,
+    };
+    let width = |key: &Hint| key.0.width() + key.1.width() + 4;
+    let total = |keys: &[Hint]| keys.iter().map(width).sum::<usize>();
+    // What is said comes before the keys, but for the first one.
+    let wanted = said.map_or(0, |(mark, text, _)| {
+        mark.width() + text.lines().next().unwrap_or_default().width() + 2
+    });
+    let small = Size::of(f.area()) == Size::Small;
+    let least = usize::from(!app.approvals.is_empty() || !small);
+    while keys.len() > least && total(&keys) + wanted > room {
+        keys.pop();
+    }
+    let keys_width = total(&keys);
+    room = room.saturating_sub(keys_width);
+    if let Some((mark, text, color)) = said {
+        let first = text.lines().next().unwrap_or_default();
+        let text = cut(&format!("{mark}{first}"), room.saturating_sub(2).max(1));
+        left.push(Span::styled(format!(" {text}"), t.fg(color)));
+    } else if room >= 18 {
+        let mode = keymap::MODE;
+        left.push(Span::styled(
+            format!(" {} {}", mode.first(), mode.short),
+            t.muted(),
+        ));
+    }
+
+    let mut right = Vec::new();
+    for (key, what) in keys {
+        right.push(Span::styled(format!("  {key}"), t.bold(t.text)));
+        right.push(Span::styled(format!(" {what} "), t.muted()));
+    }
+    let x = area.right() - (keys_width as u16).min(area.width);
+    let buffer = f.buffer_mut();
+    buffer.set_line(area.x, area.y, &Line::from(left), area.width);
+    buffer.set_line(x, area.y, &Line::from(right), keys_width as u16);
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::tui::events::AppMode;
+    use crate::config::PlanExecMode;
     use crate::tui::render::tests::{render_to_string, test_app};
 
-    #[tokio::test]
-    async fn status_bar_shows_interactive_by_default() {
-        let mut app = test_app().await;
-        app.mode = AppMode::Chat;
-
-        let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("Interactive"));
+    fn last_row(screen: &str) -> &str {
+        screen.lines().last().unwrap()
     }
 
     #[tokio::test]
-    async fn status_bar_shows_full_auto_when_active() {
-        use crate::config::PlanExecMode;
-
+    async fn the_mode_stays_whatever_is_said() {
         let mut app = test_app().await;
-        app.mode = AppMode::Chat;
-        app.set_auto_mode_state(std::sync::Arc::new(std::sync::Mutex::new(
-            PlanExecMode::FullAuto,
-        )));
+        *app.auto_mode.lock().unwrap() = PlanExecMode::FullAuto;
+        for width in [40, 60, 80, 110, 140] {
+            app.error_message = None;
+            let screen = render_to_string(&app, width, 20);
+            assert!(last_row(&screen).contains("FullAuto"), "{screen}");
+            assert!(last_row(&screen).contains("F1 help"), "{screen}");
+            app.error_message = Some("the provider failed ".repeat(20));
+            // Over the error, for as long as it lasts.
+            app.notify("Shift+Tab again for FullAuto");
+            let screen = render_to_string(&app, width, 20);
+            assert!(last_row(&screen).contains("FullAuto"), "{screen}");
+            assert!(last_row(&screen).contains("Shift+Tab again"), "{screen}");
+            app.notice = None;
+            let screen = render_to_string(&app, width, 20);
+            assert!(last_row(&screen).contains("FullAuto"), "{screen}");
+            assert!(last_row(&screen).contains("✗ the provider"), "{screen}");
+            assert!(last_row(&screen).contains('…'), "{screen}");
+        }
+    }
 
-        let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("FullAuto"));
-        // The persistent indicator must survive an error state too - Auto
-        // Mode being active should never become invisible.
-        app.error_message = Some("boom".to_string());
-        let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("FullAuto"));
+    #[tokio::test]
+    async fn the_keys_follow_what_is_going_on() {
+        let mut app = test_app().await;
+        let keys = |app: &_, width| last_row(&render_to_string(app, width, 24)).to_string();
+        for key in ["F1 help", "Enter send", "Ctrl+T details", "Ctrl+Y copy"] {
+            assert!(keys(&app, 120).contains(key), "{key}");
+        }
+        assert!(!keys(&app, 80).contains("Ctrl+T"), "two keys");
+        app.is_processing = true;
+        assert!(keys(&app, 80).contains("Esc interrupt"));
+        assert!(!keys(&app, 80).contains("Enter send"));
     }
 }

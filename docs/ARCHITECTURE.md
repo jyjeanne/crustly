@@ -402,19 +402,21 @@ pub struct App {
 
 Permission requests are not a mode: they wait in a queue (`tui/approvals.rs`) whose first one is shown over any screen (ADR 0011).
 
-**Keyboard Shortcuts:**
+**Keyboard Shortcuts** (the whole table is `tui/keymap.rs`, from which the help and the status bar are made):
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+Enter` | Submit message |
+| `Enter` | Submit message |
 | `Ctrl+C` | Cancel the request or clear the input; twice to quit |
 | `Ctrl+N` | New session |
 | `Ctrl+L` | List sessions |
-| `Ctrl+P` | Toggle plan mode |
-| `Ctrl+A` | Approve plan (Plan mode) |
-| `Ctrl+R` | Reject plan (Plan mode) |
-| `Ctrl+I` | Request revision (Plan mode) |
-| `t` | Toggle thinking panel on focused message |
+| `Ctrl+P` | Plan or proposal under review |
+| `y` | Approve (Plan mode) |
+| `n` | Reject (Plan mode) |
+| `e` | Request revision (Plan mode) |
+| `Ctrl+T` | Show or hide the drawer |
+| `Alt+T` | Unfold the last reply's thinking |
+| `F1` | Every key and command |
 | `@` | Open file picker |
 | `Esc` | Cancel/Back |
 
@@ -609,7 +611,7 @@ User: "make a plan for implementing login"
     ┌─────┼─────┬─────────┐
     │     │     │         │
     ▼     ▼     ▼         ▼
-Ctrl+A  Ctrl+R  Ctrl+I    Esc
+  y       n       e       Esc
 Approve  Reject  Revise   Cancel
     │     │       │         │
     ▼     ▼       ▼         ▼

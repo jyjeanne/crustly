@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Lots 1 and 2a implemented, lots 2b to 4 proposed |
-| Version | 5.2 (lot 1 delivered; Ferris in red) |
+| Status | Lots 1 and 2 implemented, lots 3 and 4 proposed |
+| Version | 5.3 (lot 2 delivered) |
 | Date | 23 December 2026 |
 | Target project | Crustly 0.6.0, baseline `13ac497b` |
 | Supersedes | "Refonte de l'interface TUI — Crustly (v4)", a PDF written against `e662ae5` |
@@ -257,7 +257,7 @@ Until the queue ships (lot 4), `Enter` during a reply keeps the text and shows `
 | Anchored view | `Ctrl+End latest`, `PgDn down`, `F1 help` |
 | Approval | `Esc deny`; the others are on the card |
 
-A notice lasts 3 seconds. An error stays until `Esc` or the next message. Neither ever hides the mode. An error longer than the bar ends with `…` and is written in full in the transcript.
+A notice lasts 3 seconds. An error stays until `Esc` or the next message. A notice shows over an error, which comes back after it: it may ask for a second press. Neither ever hides the mode. An error longer than the bar ends with `…` and is written in full in the transcript.
 
 ## 6. Approvals and modes
 
@@ -333,7 +333,7 @@ What asks, for a tool that requires approval and that `[security]` did not deny 
 - A command listed in `security.allow_bash` does not ask, except a destructive one under a proposal.
 - `FullAuto` does not ask before a destructive command such as `rm`, in chat and in plans. This is intended and stays (Q-1).
 - The refusals of `[security]` apply in every mode.
-- `Shift+Tab` cycles the modes, on every screen. Entering `FullAuto` needs a second press within 2 seconds. A change applies to the next call, not to the request on screen.
+- `Shift+Tab` goes from `Interactive` to `AutoPlan` and back, on every screen. A second press within 2 seconds of coming back enters `FullAuto`, so that the mode where nothing asks is never one press too many away. From there, `Shift+Tab` returns to `Interactive`. A change applies to the next call, not to the request on screen.
 
 A single function next to `gate` returns the sentence shown on the Plan and Proposal screens. The interface holds no copy of the rule. **[Decision]**
 
@@ -747,16 +747,16 @@ D-17 is only fully solved in lot 4. In lot 1, `Esc` during a download asks for c
 
 ### Lot 2
 
-- [ ] AT-20 `insta` snapshots with `TestBackend` at 40×10, 60×16, 80×24, 109×30, 110×30 and 140×42, with a fixed clock and time zone.
-- [ ] AT-21 The drawer is absent at 109 columns and docked at 110; absent at 110×15.
-- [ ] AT-22 Context percentage and mode are visible from 40 columns.
-- [ ] AT-23 A line of 400 characters enlarges the input up to its limit, and the cursor stays visible.
-- [ ] AT-24 No literal `Color::` in `src/tui/render/`.
-- [ ] AT-25 The contrast test of §9 passes for both themes.
-- [ ] AT-26 The key table and the help match: no key or command is missing.
-- [ ] AT-27 For each mode and authority, the sentence of §6.4 agrees with the result of `gate`, and promises no git confirmation while the git policy layer does not exist.
-- [ ] AT-28 On a proposal whose files changed, `y` approves nothing and `g` goes on.
-- [ ] AT-29 The activity row shows the mood that matches its text, takes no row of the transcript, and clears 2 seconds after the end of a reply.
+- [x] AT-20 `insta` snapshots with `TestBackend` at 40×10, 60×16, 80×24, 109×30, 110×30 and 140×42, with a fixed clock and time zone.
+- [x] AT-21 The drawer is absent at 109 columns and docked at 110; absent at 110×15.
+- [x] AT-22 Context percentage and mode are visible from 40 columns.
+- [x] AT-23 A line of 400 characters enlarges the input up to its limit, and the cursor stays visible.
+- [x] AT-24 No literal `Color::` in `src/tui/render/`.
+- [x] AT-25 The contrast test of §9 passes for both themes.
+- [x] AT-26 The key table and the help match: no key or command is missing.
+- [x] AT-27 For each mode and authority, the sentence of §6.4 agrees with the result of `gate`, and promises no git confirmation while the git policy layer does not exist.
+- [x] AT-28 On a proposal whose files changed, `y` approves nothing and `g` goes on.
+- [x] AT-29 The activity row shows the mood that matches its text, takes no row of the transcript, and clears 2 seconds after the end of a reply.
 
 v4 asked for the whole 400-character line to be readable. At 80×24 the input has at most 6 rows of about 76 columns, so it fits there, but not on a smaller terminal: hence the wording of AT-23.
 

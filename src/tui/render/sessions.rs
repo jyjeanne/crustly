@@ -1,71 +1,90 @@
 //! The sessions screen.
 
-use super::list::{render_list, List};
+use super::header::short_count;
+use super::list::{filter_line, nothing, render_list, Item, List};
 use crate::tui::app::App;
+use crate::tui::layout::Size;
+use crate::tui::text::{cut, fit};
 use ratatui::{
     layout::Rect,
-    style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders},
     Frame,
 };
 
-/// Render the sessions list
 pub(super) fn render_sessions(f: &mut Frame, app: &App, area: Rect) {
-    let mut lines: Vec<Line> = Vec::new();
-    let mut items: Vec<Vec<Line>> = Vec::new();
-
-    lines.push(Line::from(Span::styled(
-        "Sessions (↑/↓ to navigate, Enter to select, Esc to cancel)",
-        Style::default()
-            .fg(Color::Cyan)
-            .add_modifier(Modifier::BOLD),
-    )));
-    lines.push(Line::from(""));
-
-    for (idx, session) in app.sessions.iter().enumerate() {
-        let is_selected = idx == app.selected_session_index;
-        let is_current = app
-            .current_session
-            .as_ref()
-            .map(|s| s.id == session.id)
-            .unwrap_or(false);
-
-        let prefix = if is_selected { "> " } else { "  " };
-        let suffix = if is_current { " [current]" } else { "" };
-
-        let name = session.title.as_deref().unwrap_or("Untitled");
-        // UTC in the DB -> local for display (see render_message_lines).
-        let created = session
-            .created_at
-            .with_timezone(&chrono::Local)
-            .format("%Y-%m-%d %H:%M");
-
-        let style = if is_selected {
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD)
-        } else if is_current {
-            Style::default().fg(Color::Green)
-        } else {
-            Style::default().fg(Color::White)
+    let t = &app.theme;
+    let size = Size::of(f.area());
+    let today = app.local(app.now()).date_naive();
+    let current = app.current_session.as_ref().map(|s| s.id);
+    let mut items = Vec::new();
+    for (index, session) in app.shown_sessions().into_iter().enumerate() {
+        let at = app.local(session.updated_at);
+        let days = (today - at.date_naive()).num_days();
+        let (group, at) = match days {
+            ..=0 => ("Today", at.format("%H:%M")),
+            1 => ("Yesterday", at.format("%H:%M")),
+            _ => ("Older", at.format("%Y-%m-%d")),
         };
-
-        items.push(vec![Line::from(Span::styled(
-            format!("{}{} - {}{}", prefix, name, created, suffix),
-            style,
-        ))]);
+        let mut about = format!("{:>10}", at.to_string());
+        if size != Size::Small {
+            let tokens = short_count(session.token_count.into());
+            about = format!("{tokens:>7} tok  {about}");
+        }
+        // The title comes first.
+        if area.width >= 78 {
+            let model = session.model.as_deref().unwrap_or_default();
+            about = format!("{}  {about}", fit(model, 20));
+        }
+        let renaming = app.session_view.renaming.as_ref();
+        let renaming = renaming.filter(|_| index == app.selected_session_index);
+        let mark = if Some(session.id) == current {
+            "● "
+        } else {
+            "  "
+        };
+        let room = (area.width as usize)
+            .saturating_sub(about.chars().count() + 7)
+            .max(4);
+        let title = match renaming {
+            Some(title) => {
+                // The end is where the user types.
+                let skip = title.chars().count().saturating_sub(room - 1);
+                let end: String = title.chars().skip(skip).collect();
+                Span::styled(format!("{end}█"), t.bold(t.accent))
+            }
+            None => {
+                let title = session.title.as_deref().unwrap_or("Untitled");
+                Span::styled(cut(title, room), t.text())
+            }
+        };
+        let gap = " ".repeat(room.saturating_sub(title.width()) + 2);
+        items.push(Item {
+            group: Some(group.to_string()),
+            lines: vec![Line::from(vec![
+                Span::styled(mark, t.fg(t.success)),
+                title,
+                Span::raw(gap),
+                Span::styled(about, t.muted()),
+            ])],
+            ..Default::default()
+        });
     }
-
-    render_list(
-        f,
-        area,
-        Block::default().borders(Borders::ALL).title(" Sessions "),
-        List {
-            head: lines,
-            items,
-            selected: app.selected_session_index,
-            foot: Vec::new(),
-        },
-    );
+    let mut head = filter_line(app);
+    if items.is_empty() {
+        head.push(nothing(
+            app,
+            if app.session_view.archived {
+                "No archived sessions."
+            } else {
+                "No sessions yet. Press n to start one."
+            },
+        ));
+    }
+    let list = List {
+        head,
+        items,
+        selected: app.selected_session_index,
+        ..Default::default()
+    };
+    render_list(f, app, area, list);
 }

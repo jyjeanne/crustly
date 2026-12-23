@@ -453,12 +453,12 @@ mod tests {
 
     #[test]
     fn test_task_status_icons() {
-        assert_eq!(TaskStatus::Pending.icon(), "⏸️");
-        assert_eq!(TaskStatus::InProgress.icon(), "▶️");
-        assert_eq!(TaskStatus::Completed.icon(), "✅");
-        assert_eq!(TaskStatus::Skipped.icon(), "⏭️");
-        assert_eq!(TaskStatus::Failed.icon(), "❌");
-        assert_eq!(TaskStatus::Blocked("".to_string()).icon(), "🚫");
+        assert_eq!(TaskStatus::Pending.icon(), "○");
+        assert_eq!(TaskStatus::InProgress.icon(), "⠹");
+        assert_eq!(TaskStatus::Completed.icon(), "✓");
+        assert_eq!(TaskStatus::Skipped.icon(), "–");
+        assert_eq!(TaskStatus::Failed.icon(), "✗");
+        assert_eq!(TaskStatus::Blocked("".to_string()).icon(), "!");
     }
 
     #[test]

@@ -17,13 +17,15 @@ is opt-in, and ordinary requests are unaffected.
 
    | Key | Action |
    |---|---|
-   | `Ctrl+A` | Approve and apply; or continue a proposal that stopped |
-   | `Ctrl+R` | Reject |
-   | `Tab` (or `Ctrl+I`) | Request changes: type them after `/architect --revise` |
+   | `y` | Approve and apply; or continue a proposal that stopped |
+   | `n` | Reject |
+   | `e` | Request changes: type them after `/architect --revise` |
    | `Esc` | Close; the proposal keeps waiting |
 
-   Look at "This proposal also changes": it lists the files that can run code
-   later or change permissions, such as `build.rs` or `.github/`.
+   These letters decide only after half a second without typing. `Ctrl+A`,
+   `Ctrl+R` and `Tab` still work in this version.
+
+   Look at "These files can run code later or change permissions": it lists files such as `build.rs` or `.github/`.
 3. **Apply.** The editor works through the steps in order. `Esc` cancels. When
    the last step is done, Crustly runs the project's check itself
    (`[verification]`; with `enabled = false`, none) and gives the editor one round to correct a failure.
@@ -48,10 +50,11 @@ and lets you revise the proposal; edits already made stay on disk.
 overrides them. `.git/` and `.crustly/` cannot be part of a proposal.
 
 **If files changed since the proposal**, Crustly lists them and asks again:
-`Enter` has the proposal revised, `Y` applies it to the files as they are.
+`e` has the proposal revised, `g` applies it to the files as they are, and `y`
+does nothing.
 
 **If Crustly stopped in the middle**, it says so when you open the session.
-`/architect`, then `Ctrl+A`, continues from the first unfinished step.
+`/architect`, then `y`, continues from the first unfinished step.
 
 ## On the command line
 

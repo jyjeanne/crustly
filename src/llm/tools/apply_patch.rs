@@ -344,7 +344,7 @@ impl Tool for ApplyPatchTool {
         if context.read_only_mode {
             return Ok(ToolResult::error(
                 "apply_patch is not allowed in Plan mode. Please approve the plan and switch to \
-                 execution mode (Ctrl+A) to modify files."
+                 execution mode (y on the Plan screen) to modify files."
                     .to_string(),
             ));
         }

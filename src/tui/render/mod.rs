@@ -1,14 +1,16 @@
-//! TUI Rendering
-//!
-//! Main rendering logic for the terminal interface.
-//! `render` lays the zones out; each zone and each screen has a module.
+//! Drawing: `render` lays the zones out; each zone and each screen has a
+//! module. It reads the `App` and nothing else, neither the clock nor the
+//! disk (docs/tui-redesign.md §8.3).
 
+mod activity;
 mod chat;
+mod confirm;
+mod drawer;
 mod file_picker;
 mod header;
-mod help;
+pub(super) mod help;
 mod input;
-mod list;
+pub(super) mod list;
 mod llama_cpp;
 mod mcp;
 mod memory;
@@ -21,123 +23,123 @@ mod skills;
 mod status_bar;
 mod welcome;
 
-use super::approvals;
+use super::{approvals, layout};
 use crate::tui::app::App;
 use crate::tui::events::AppMode;
-use chat::render_chat;
-use file_picker::render_file_picker;
-use header::render_header;
-use help::render_help;
-use input::{input_box_height, render_input};
-use llama_cpp::render_llama_cpp_models;
-use mcp::render_mcp;
-use memory::render_memory;
-use model_info::render_model_info;
-use ollama::{render_model_download, render_provider_switch};
-use plan::{plan_help_height, render_plan, render_plan_help};
 use ratatui::{
-    layout::{Constraint, Direction, Layout, Rect},
+    buffer::Buffer,
+    layout::Rect,
+    widgets::{Paragraph, Widget, Wrap},
     Frame,
 };
-use sessions::render_sessions;
-use settings::render_settings;
-use skills::render_skills;
-use status_bar::render_status_bar;
+use ratatui_textarea::CursorMove;
 
 /// Render the entire UI
 pub fn render(f: &mut Frame, app: &App) {
-    let size = f.area();
+    app.terminal.set(f.area());
+    draw(f, app);
+    app.theme.finish(f.buffer_mut());
+}
+
+fn draw(f: &mut Frame, app: &App) {
+    let area = f.area();
     let asking = !app.approvals.is_empty();
-    if asking && (size.width < approvals::MIN_WIDTH || size.height < approvals::MIN_HEIGHT) {
-        approvals::render_too_small(f, app);
+    if layout::too_small(area) {
+        if asking {
+            approvals::render_too_small(f, app);
+        } else {
+            let says = format!(
+                "Terminal too small. Crustly needs {}×{}.",
+                layout::MIN_WIDTH,
+                layout::MIN_HEIGHT
+            );
+            f.render_widget(Paragraph::new(says).wrap(Wrap { trim: true }), area);
+        }
         return;
     }
 
-    let dock_height = match app.mode {
-        _ if asking => approvals::card_height(app, size.width, size.height),
-        AppMode::Chat => input_box_height(app),
-        AppMode::Plan => plan_help_height(size.width),
-        _ => 0,
+    let chat = app.mode == AppMode::Chat;
+    let dock = if asking {
+        approvals::card_height(app, area.width, area.height)
+    } else if app.confirm.is_some() {
+        confirm::confirm_height(app, area.width)
+    } else if chat {
+        layout::input_rows(visual_rows(app, area.width), area.height)
+    } else {
+        0
     };
-    // On a small terminal the transcript needs the header's rows more.
-    let header_height = if size.height < 16 { 0 } else { 4 };
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(header_height), // Header (2 lines)
-            Constraint::Min(3),                // Main content
-            Constraint::Length(dock_height),   // Input, or what asks for one
-            Constraint::Length(1),             // Status bar
-        ])
-        .split(size);
+    let drawer = chat && layout::drawer_shown(area, app.drawer);
+    let zones = layout::zones(area, dock, chat, drawer);
 
-    render_status_bar(f, app, chunks[3]);
+    status_bar::render_status_bar(f, app, zones.status);
     if app.approvals.shows_details() {
-        let area = Rect {
-            height: size.height - 1,
-            ..size
+        let above = Rect {
+            height: area.height - zones.status.height,
+            ..area
         };
-        approvals::render_details(f, app, area);
-        return;
+        return approvals::render_details(f, app, above);
     }
 
-    // Render components based on mode
-    render_header(f, app, chunks[0]);
-
-    match app.mode {
-        AppMode::Chat => {
-            render_chat(f, app, chunks[1]);
-            if !asking {
-                render_input(f, app, chunks[2]);
-            }
+    if chat {
+        header::render_header(f, app, zones.header);
+        chat::render_chat(f, app, zones.transcript);
+        activity::render_activity(f, app, zones.activity);
+        if let Some(drawer) = zones.drawer {
+            drawer::render_drawer(f, app, drawer);
         }
-        AppMode::Plan => {
-            render_plan(f, app, chunks[1]);
-            if !asking {
-                render_plan_help(f, chunks[2]);
-            }
-        }
-        AppMode::Sessions => {
-            render_sessions(f, app, chunks[1]);
-        }
-        AppMode::Help => {
-            render_help(f, app, chunks[1]);
-        }
-        AppMode::Settings => {
-            render_settings(f, app, chunks[1]);
-        }
-        AppMode::FilePicker => {
-            render_file_picker(f, app, chunks[1]);
-        }
-        AppMode::ModelDownload => {
-            render_model_download(f, app, chunks[1]);
-        }
-        AppMode::ModelInfo => {
-            render_model_info(f, app, chunks[1]);
-        }
-        AppMode::ProviderSwitch => {
-            render_provider_switch(f, app, chunks[1]);
-        }
-        AppMode::LlamaCppModelPicker => {
-            render_llama_cpp_models(f, app, chunks[1]);
-        }
-        AppMode::Proposal => super::architect::render_proposal(f, app, chunks[1]),
-        AppMode::ProjectInit => super::project::render_init(f, app, chunks[1]),
-        AppMode::ProjectText => super::project::render_text(f, app, chunks[1]),
-        AppMode::Skills => {
-            render_skills(f, app, chunks[1]);
-        }
-        AppMode::Mcp => {
-            render_mcp(f, app, chunks[1]);
-        }
-        AppMode::Memory => {
-            render_memory(f, app, chunks[1]);
-        }
+    } else {
+        header::render_title(f, app, zones.header);
+        // A margin on the sides, and a blank row under the title when there
+        // is room for one.
+        let above = u16::from(area.height >= 20 && app.mode != AppMode::Help);
+        let screen = Rect {
+            x: zones.transcript.x + 1,
+            y: zones.transcript.y + above,
+            width: zones.transcript.width - 2,
+            height: zones.transcript.height - above,
+        };
+        render_screen(f, app, screen);
     }
 
     if asking {
-        approvals::render_card(f, app, chunks[2]);
+        approvals::render_card(f, app, zones.dock);
+    } else if app.confirm.is_some() {
+        confirm::render_confirm(f, app, zones.dock);
+    } else if chat {
+        input::render_input(f, app, zones.dock);
     }
+}
+
+fn render_screen(f: &mut Frame, app: &App, area: Rect) {
+    match app.mode {
+        AppMode::Chat => {}
+        AppMode::Plan => plan::render_plan(f, app, area),
+        AppMode::Proposal => super::architect::render_proposal(f, app, area),
+        AppMode::Sessions => sessions::render_sessions(f, app, area),
+        AppMode::Help => help::render_help(f, app, area),
+        AppMode::Settings => settings::render_settings(f, app, area),
+        AppMode::FilePicker => file_picker::render_file_picker(f, app, area),
+        AppMode::ModelDownload => ollama::render_model_download(f, app, area),
+        AppMode::ModelInfo => model_info::render_model_info(f, app, area),
+        AppMode::ProviderSwitch => ollama::render_provider_switch(f, app, area),
+        AppMode::LlamaCppModelPicker => llama_cpp::render_llama_cpp_models(f, app, area),
+        AppMode::ProjectInit => super::project::render_init(f, app, area),
+        AppMode::ProjectText => super::project::render_text(f, app, area),
+        AppMode::Skills => skills::render_skills(f, app, area),
+        AppMode::Mcp => mcp::render_mcp(f, app, area),
+        AppMode::Memory => memory::render_memory(f, app, area),
+    }
+}
+
+/// Rows the draft takes in an input box as wide as the terminal. The widget
+/// wraps the text itself and only says so once drawn: a copy is.
+fn visual_rows(app: &App, width: u16) -> u16 {
+    let mut draft = app.textarea.clone();
+    let inside = Rect::new(0, 0, width.saturating_sub(2), 1);
+    (&draft).render(inside, &mut Buffer::empty(inside));
+    draft.move_cursor(CursorMove::Bottom);
+    draft.move_cursor(CursorMove::End);
+    u16::try_from(draft.screen_cursor().row + 1).unwrap_or(u16::MAX)
 }
 
 #[cfg(test)]
@@ -185,7 +187,7 @@ pub(crate) mod tests {
         }
     }
 
-    pub(super) async fn test_app() -> App {
+    pub(crate) async fn test_app() -> App {
         let db = Database::connect_in_memory().await.expect("in-memory db");
         db.run_migrations().await.expect("run migrations");
         let context = ServiceContext::new(db.pool().clone());

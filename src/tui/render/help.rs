@@ -1,383 +1,343 @@
-//! The help screen.
+//! The help screen, made of the table of `keymap`.
 
 use crate::tui::app::App;
+use crate::tui::events::AppMode;
+use crate::tui::keymap::{self, Group, Key, COMMANDS, KEYS};
+use crate::tui::lists::holds;
+use anyhow::Result;
+use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{
-    layout::{Alignment, Rect},
-    style::{Color, Modifier, Style},
+    layout::Rect,
     text::{Line, Span},
-    widgets::{Block, Borders, Paragraph},
+    widgets::Paragraph,
     Frame,
 };
+use std::cell::Cell;
+use unicode_width::UnicodeWidthStr;
 
-/// A single "key → description" row, the recurring building block of the help screen.
-fn help_row(key: &'static str, desc: impl Into<String>, key_color: Color) -> Line<'static> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Page {
+    #[default]
+    Keys,
+    Commands,
+    About,
+}
+
+const PAGES: [(Page, &str); 3] = [
+    (Page::Keys, "Keys"),
+    (Page::Commands, "Commands"),
+    (Page::About, "About"),
+];
+
+/// State of the help screen.
+#[derive(Debug, Clone, Default)]
+pub struct HelpView {
+    /// The screen to go back to.
+    pub(in crate::tui) from: AppMode,
+    pub page: Page,
+    /// Rows scrolled down. None: to the keys of the screen it came from.
+    pub scroll: Option<usize>,
+    /// The first row, the last there can be and the rows there are, as of
+    /// the last frame.
+    shown: Cell<(usize, usize, usize)>,
+}
+
+impl HelpView {
+    pub(in crate::tui) fn opened_from(from: AppMode) -> Self {
+        Self {
+            from,
+            ..Default::default()
+        }
+    }
+}
+
+impl App {
+    pub(in crate::tui) async fn handle_help_key(&mut self, event: KeyEvent) -> Result<()> {
+        if self.filter_key(&event) {
+            return Ok(());
+        }
+        if keymap::BACK.pressed(&event) {
+            return self.toggle_help().await;
+        }
+        if keymap::TABS.pressed(&event) {
+            let now = PAGES.iter().position(|(page, _)| *page == self.help.page);
+            let step = if event.code == KeyCode::Left { 2 } else { 1 };
+            self.help.page = PAGES[(now.unwrap_or(0) + step) % PAGES.len()].0;
+            self.help.scroll = Some(0);
+            return Ok(());
+        }
+        let (top, max, height) = self.help.shown.get();
+        // Several keys can come between two frames.
+        let top = self.help.scroll.unwrap_or(top).min(max);
+        let page = height.saturating_sub(2).max(1);
+        let to = match event.code {
+            KeyCode::Up => top.saturating_sub(1),
+            KeyCode::Down => top + 1,
+            KeyCode::PageUp => top.saturating_sub(page),
+            KeyCode::PageDown => top + page,
+            KeyCode::Home => 0,
+            KeyCode::End => max,
+            _ => return Ok(()),
+        };
+        self.help.scroll = Some(to.min(max));
+        Ok(())
+    }
+}
+
+/// The names of the pages, the one on screen in brackets.
+pub(super) fn tabs(app: &App) -> String {
+    let names = PAGES.map(|(page, name)| {
+        if page == app.help.page {
+            format!("[{name}]")
+        } else {
+            name.to_string()
+        }
+    });
+    names.join("  ")
+}
+
+/// The keys to list, by group: those this terminal can send and the search
+/// leaves.
+fn keys(app: &App, group: Group) -> Vec<&'static Key> {
+    let query = &app.filter.query;
+    let keys = KEYS.iter().filter(|key| {
+        key.group == group
+            && key.works(app.kitty_keyboard_protocol_active)
+            && holds(query, &[key.label, key.help, group.title()])
+    });
+    keys.collect()
+}
+
+fn title(app: &App, group: Group) -> Line<'static> {
+    let t = &app.theme;
+    let from_there = Group::of(app.help.from) == Some(group);
+    let color = if from_there { t.accent } else { t.accent_soft };
+    Line::styled(group.title(), t.bold(color))
+}
+
+/// A name and what it is, the second from column `column` on.
+fn entry(app: &App, name: &str, what: &str, column: usize) -> Line<'static> {
+    let t = &app.theme;
+    let gap = column.saturating_sub(name.width()).max(1);
     Line::from(vec![
-        Span::styled(
-            key,
-            Style::default().fg(key_color).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled("→ ", Style::default().fg(Color::DarkGray)),
-        Span::styled(desc.into(), Style::default().fg(Color::White)),
+        Span::styled(name.to_string(), t.bold(t.text)),
+        Span::raw(" ".repeat(gap)),
+        Span::styled(what.to_string(), t.muted()),
     ])
 }
 
-/// A single "✓ Name - description" row used in the FEATURES section.
-fn feature_row(name: &'static str, desc: &'static str) -> Line<'static> {
-    Line::from(vec![
-        Span::styled("  ✓ ", Style::default().fg(Color::Green)),
-        Span::styled(
-            name,
-            Style::default()
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(desc, Style::default().fg(Color::DarkGray)),
-    ])
+/// One key per row, and the row the group in focus starts at.
+fn long_list(app: &App) -> (Vec<Line<'static>>, usize) {
+    let mut lines = Vec::new();
+    let mut focus = 0;
+    for group in Group::ALL {
+        let keys = keys(app, group);
+        if keys.is_empty() {
+            continue;
+        }
+        if !lines.is_empty() {
+            lines.push(Line::default());
+        }
+        if Group::of(app.help.from) == Some(group) {
+            focus = lines.len();
+        }
+        lines.push(title(app, group));
+        lines.extend(keys.iter().map(|key| entry(app, key.label, key.help, 13)));
+    }
+    (lines, focus)
 }
 
-/// Blank line + boxed section title + blank line, shared by every help section.
-fn help_section_header(title: &'static str) -> [Line<'static>; 3] {
-    [
-        Line::from(""),
-        Line::from(Span::styled(title, Style::default().fg(Color::Cyan))),
-        Line::from(""),
-    ]
-}
-
-fn help_global_commands() -> Vec<Line<'static>> {
-    let mut lines =
-        help_section_header("╭─ GLOBAL COMMANDS ─────────────────────────────────────────╮")
-            .to_vec();
-    lines.extend([
-        help_row(
-            "  Ctrl+C       ",
-            "Cancel the request or clear the input; press twice to quit",
-            Color::Yellow,
-        ),
-        help_row("  Ctrl+N       ", "Create new chat session", Color::Yellow),
-        help_row(
-            "  Ctrl+L       ",
-            "List all sessions (switch sessions)",
-            Color::Yellow,
-        ),
-        help_row("  Ctrl+H, F1   ", "Show or leave this help", Color::Yellow),
-        help_row(
-            "  Ctrl+K       ",
-            "Delete the session's messages; press twice",
-            Color::Yellow,
-        ),
-        help_row(
-            "  Ctrl+O       ",
-            "Show Model Info panel (provider, model, context, perf)",
-            Color::Yellow,
-        ),
-        help_row(
-            "  Ctrl+W       ",
-            "Switch to a different local Ollama model",
-            Color::Yellow,
-        ),
-        help_row(
-            "  Ctrl+G       ",
-            "Local llama.cpp models: switch, download, or delete",
-            Color::Yellow,
-        ),
-        help_row(
-            "  Shift+Tab    ",
-            "Cycle Auto Mode: Interactive → AutoPlan → FullAuto",
-            Color::Yellow,
-        ),
-    ]);
+/// The keys in 80 columns and 22 rows: those of the chat in two columns, the
+/// other groups a row each.
+fn compact(app: &App) -> Vec<Line<'static>> {
+    let t = &app.theme;
+    let mut chat = Vec::new();
+    for group in [Group::Global, Group::Chat] {
+        chat.push(title(app, group));
+        let keys = keys(app, group).into_iter();
+        chat.extend(keys.map(|key| entry(app, key.label, key.help, 13)));
+    }
+    let right = chat.split_off(chat.len().div_ceil(2));
+    let mut right = right.into_iter();
+    let mut lines: Vec<Line<'static>> = Vec::new();
+    for mut line in chat {
+        line.spans = line
+            .spans
+            .into_iter()
+            .map(|span| span.patch_style(line.style))
+            .collect();
+        line.style = Default::default();
+        let gap = 39usize.saturating_sub(line.width());
+        line.spans.push(Span::raw(" ".repeat(gap)));
+        if let Some(right) = right.next() {
+            let spans = right.spans.into_iter();
+            line.spans
+                .extend(spans.map(|span| span.patch_style(right.style)));
+        }
+        lines.push(line);
+    }
+    let rest = Group::ALL.into_iter().filter(|group| {
+        // Help has a place at the end of a shorter row.
+        !matches!(group, Group::Global | Group::Chat | Group::Help)
+    });
+    for group in rest {
+        let mut spans = Vec::new();
+        let mut row = |group: Group| {
+            let title = title(app, group);
+            spans.extend(title.spans.into_iter().map(|s| s.patch_style(title.style)));
+            for key in keys(app, group) {
+                spans.push(Span::styled(format!("  {}", key.label), t.bold(t.text)));
+                spans.push(Span::styled(format!(" {}", key.short), t.muted()));
+            }
+        };
+        row(group);
+        if group == Group::Init {
+            spans.push(Span::raw("   "));
+            let mut row = |group: Group| {
+                let title = title(app, group);
+                spans.extend(title.spans.into_iter().map(|s| s.patch_style(title.style)));
+                for key in keys(app, group) {
+                    spans.push(Span::styled(format!("  {}", key.label), t.bold(t.text)));
+                    spans.push(Span::styled(format!(" {}", key.short), t.muted()));
+                }
+            };
+            row(Group::Help);
+        }
+        lines.push(Line::from(spans));
+    }
     lines
 }
 
-fn help_chat_mode(app: &App) -> Vec<Line<'static>> {
-    let newline_key = if app.kitty_keyboard_protocol_active {
-        "  Shift+Enter  "
-    } else {
-        "  Alt+Enter    "
-    };
-
-    let mut lines =
-        help_section_header("╭─ CHAT MODE ───────────────────────────────────────────────╮")
-            .to_vec();
-    lines.extend([
-        help_row("  Enter        ", "Send message to LLM", Color::Green),
-        help_row(
-            newline_key,
-            "New line in message (multi-line input)",
-            Color::Green,
-        ),
-        help_row(
-            "  ↑ / ↓        ",
-            "Recall previous messages (edit and resend; moves the cursor in a multi-line draft)",
-            Color::Green,
-        ),
-        help_row(
-            "  Ctrl+Enter   ",
-            "Send message (legacy alias)",
-            Color::Green,
-        ),
-        help_row(
-            "  ←/→/↑/↓      ",
-            "Move cursor (Ctrl+←/→ jumps by word)",
-            Color::Green,
-        ),
-        help_row("  Home/End     ", "Jump to start/end of line", Color::Green),
-        help_row(
-            "  Backspace    ",
-            "Delete character at cursor (Ctrl+Backspace/Delete: whole word)",
-            Color::Green,
-        ),
-        help_row(
-            "  Ctrl+Y       ",
-            "Copy last response (or its code block) to clipboard",
-            Color::Green,
-        ),
-        help_row(
-            "  Ctrl+V       ",
-            "Paste from system clipboard at cursor",
-            Color::Green,
-        ),
-        help_row(
-            "  Ctrl+Z       ",
-            "Undo the last edit to the input (Ctrl+Shift+Z: redo)",
-            Color::Green,
-        ),
-        help_row(
-            "  /init        ",
-            "Write a project guide to AGENTS.md, after a review",
-            Color::Green,
-        ),
-        help_row(
-            "  /architect   ",
-            "Design a change for review, then apply it: /architect <request>",
-            Color::Green,
-        ),
-        help_row(
-            "  /map [focus] ",
-            "Outline of the repository, around files or symbols",
-            Color::Green,
-        ),
-        help_row(
-            "  Escape       ",
-            "Clear input buffer, or cancel the request in flight",
-            Color::Green,
-        ),
-        help_row("  Page Up      ", "Scroll chat history up", Color::Green),
-        help_row(
-            "  Page Down    ",
-            "Scroll chat history down, back to the newest output",
-            Color::Green,
-        ),
-        help_row("  Ctrl+End     ", "Back to the newest output", Color::Green),
-        help_row(
-            "  @            ",
-            "Attach a file to the message",
-            Color::Green,
-        ),
-        help_row(
-            "  Alt+T        ",
-            "Expand or collapse the last reply's thinking (or /thinking)",
-            Color::Green,
-        ),
-    ]);
-    lines
+fn commands(app: &App) -> Vec<Line<'static>> {
+    let query = &app.filter.query;
+    let commands = COMMANDS
+        .iter()
+        .filter(|command| holds(query, &[command.name, command.help, command.arguments]));
+    let lines = commands.map(|command| {
+        let name = format!("{} {}", command.name, command.arguments);
+        entry(app, name.trim_end(), command.help, 22)
+    });
+    lines.collect()
 }
 
-fn help_session_list() -> Vec<Line<'static>> {
-    let mut lines =
-        help_section_header("╭─ SESSION LIST ────────────────────────────────────────────╮")
-            .to_vec();
-    lines.extend([
-        help_row(
-            "  ↑/↓          ",
-            "Navigate through sessions",
-            Color::Magenta,
+fn about(app: &App) -> Vec<Line<'static>> {
+    let t = &app.theme;
+    let mut lines = vec![
+        Line::styled(
+            format!("Crustly {}", env!("CARGO_PKG_VERSION")),
+            t.bold(t.accent),
         ),
-        help_row("  Enter        ", "Load selected session", Color::Magenta),
-        help_row("  Escape       ", "Return to chat", Color::Magenta),
-    ]);
-    lines
-}
-
-fn help_plan_mode() -> Vec<Line<'static>> {
-    let mut lines =
-        help_section_header("╭─ PLAN MODE ───────────────────────────────────────────────╮")
-            .to_vec();
-    lines.extend([
-        help_row("  Ctrl+P       ", "Toggle Plan Mode view", Color::Blue),
-        help_row(
-            "  Ctrl+A       ",
-            "Approve plan and start execution",
-            Color::Blue,
-        ),
-        help_row(
-            "  Ctrl+R       ",
-            "Reject plan and return to chat",
-            Color::Blue,
-        ),
-        help_row("  ↑/↓          ", "Scroll through plan tasks", Color::Blue),
-        help_row("  Page Up/Down ", "Scroll plan tasks faster", Color::Blue),
-    ]);
-    lines
-}
-
-fn help_features() -> Vec<Line<'static>> {
-    let mut lines =
-        help_section_header("╭─ FEATURES ────────────────────────────────────────────────╮")
-            .to_vec();
-    lines.extend([
-        feature_row(
-            "Markdown Rendering",
-            " - Rich text with headings, lists, code",
-        ),
-        feature_row("Syntax Highlighting", " - 100+ languages supported"),
-        feature_row("Multi-line Input", " - Write long messages with ease"),
-        feature_row("Session Management", " - Persistent conversation history"),
-        feature_row(
-            "Streaming Responses",
-            " - See responses as they're generated",
-        ),
-        feature_row("Token & Cost Tracking", " - Monitor usage in real-time"),
-        feature_row("Plan Mode", " - Structured task planning with approval"),
-    ]);
-    lines
-}
-
-/// "About" section: version, author, and tagline that used to live on the
-/// startup splash screen (removed - it just delayed getting to the chat).
-fn help_about() -> Vec<Line<'static>> {
-    let mut lines =
-        help_section_header("╭─ ABOUT ───────────────────────────────────────────────────╮")
-            .to_vec();
-    lines.extend([
-        Line::from(vec![
-            Span::styled("  🥐 Crustly ", Style::default().fg(Color::White)),
-            Span::styled(
-                format!("v{}", env!("CARGO_PKG_VERSION")),
-                Style::default()
-                    .fg(Color::Rgb(184, 134, 11))
-                    .add_modifier(Modifier::BOLD),
-            ),
-        ]),
-        Line::from(vec![
-            Span::styled("  Author: ", Style::default().fg(Color::DarkGray)),
-            Span::styled("Jeremy JEANNE", Style::default().fg(Color::White)),
-        ]),
-        Line::from(vec![Span::styled(
-            "  High-performance terminal AI assistant",
-            Style::default()
-                .fg(Color::DarkGray)
-                .add_modifier(Modifier::ITALIC),
-        )]),
-    ]);
-    lines
-}
-
-fn help_footer() -> Vec<Line<'static>> {
-    vec![
-        Line::from(""),
-        Line::from(""),
-        Line::from(vec![
-            Span::styled(
-                "                    Press ",
-                Style::default().fg(Color::DarkGray),
-            ),
-            Span::styled(
-                "Esc",
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(
-                " to return to chat, ↑/↓ or Page Up/Down to scroll",
-                Style::default().fg(Color::DarkGray),
-            ),
-        ]),
-    ]
-}
-
-/// Render the help screen
-pub(super) fn render_help(f: &mut Frame, app: &App, area: Rect) {
-    let mut help_text = vec![
-        Line::from(vec![
-            Span::styled("🥐 ", Style::default().fg(Color::Rgb(218, 165, 32))),
-            Span::styled(
-                "Crustly Help",
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
-            ),
-        ]),
-        Line::from(""),
+        Line::styled(env!("CARGO_PKG_DESCRIPTION"), t.text()),
+        Line::default(),
     ];
-    help_text.extend(help_global_commands());
-    help_text.extend(help_chat_mode(app));
-    help_text.extend(help_session_list());
-    help_text.extend(help_plan_mode());
-    help_text.extend(help_features());
-    help_text.extend(help_about());
-    help_text.extend(help_footer());
+    for (name, what) in [
+        ("License", env!("CARGO_PKG_LICENSE")),
+        ("Source", env!("CARGO_PKG_REPOSITORY")),
+        ("Provider", app.provider_name()),
+        ("Model", app.provider_model()),
+    ] {
+        lines.push(entry(app, name, what, 13));
+    }
+    lines
+}
 
-    // Taller than most terminals: scroll with ↑/↓ and Page Up/Down, never
-    // past the last row.
-    let visible = area.height.saturating_sub(2) as usize;
-    let max_scroll = help_text.len().saturating_sub(visible);
-    app.help_max_scroll.set(max_scroll);
-    let scroll = app.help_scroll.min(max_scroll).min(u16::MAX as usize) as u16;
-
-    let help = Paragraph::new(help_text)
-        .scroll((scroll, 0))
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title(Span::styled(
-                    " 📚 Help & Commands ",
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::BOLD),
-                ))
-                .border_style(Style::default().fg(Color::Cyan)),
-        )
-        .alignment(Alignment::Left);
-
-    f.render_widget(help, area);
+pub(super) fn render_help(f: &mut Frame, app: &App, area: Rect) {
+    let mut lines = super::list::filter_line(app);
+    let mut focus = 0;
+    if !lines.is_empty() {
+        // A search looks everywhere.
+        let (keys, _) = long_list(app);
+        let commands = commands(app);
+        let nothing = keys.is_empty() && commands.is_empty();
+        lines.extend(keys);
+        if !commands.is_empty() {
+            let t = &app.theme;
+            lines.push(Line::default());
+            lines.push(Line::styled("Commands", t.bold(t.accent_soft)));
+            lines.extend(commands);
+        }
+        if nothing {
+            lines.push(super::list::nothing(app, ""));
+        }
+    } else {
+        match app.help.page {
+            Page::Keys if area.width >= 78 => lines = compact(app),
+            Page::Keys => (lines, focus) = long_list(app),
+            Page::Commands => {
+                lines = commands(app);
+                lines.push(Line::default());
+                lines.push(Line::styled(
+                    "A skill runs with /<its name>.",
+                    app.theme.muted(),
+                ));
+            }
+            Page::About => lines = about(app),
+        }
+    }
+    let height = area.height as usize;
+    let max = lines.len().saturating_sub(height);
+    let top = app.help.scroll.unwrap_or(focus).min(max);
+    app.help.shown.set((top, max, height));
+    let lines: Vec<_> = lines.into_iter().skip(top).take(height).collect();
+    f.render_widget(Paragraph::new(lines), area);
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::tui::events::AppMode;
+    use super::*;
     use crate::tui::render::tests::{render_to_string, test_app};
 
-    #[tokio::test]
-    async fn help_screen_lists_commands_from_every_section() {
+    async fn help(kitty: bool) -> App {
         let mut app = test_app().await;
-        app.mode = AppMode::Help;
-
-        let screen = render_to_string(&app, 100, 100);
-        // GLOBAL COMMANDS
-        assert!(screen.contains("Ctrl+C"));
-        assert!(screen.contains("press twice to quit"));
-        // CHAT MODE (non-kitty terminal falls back to Alt+Enter)
-        assert!(screen.contains("Alt+Enter"));
-        assert!(screen.contains("New line in message"));
-        // SESSION LIST
-        assert!(screen.contains("Navigate through sessions"));
-        // PLAN MODE
-        assert!(screen.contains("Approve plan and start execution"));
-        // FEATURES
-        assert!(screen.contains("Syntax Highlighting"));
-        // Footer
-        assert!(screen.contains("to return to chat"));
+        app.kitty_keyboard_protocol_active = kitty;
+        app.toggle_help().await.unwrap();
+        app
     }
 
     #[tokio::test]
-    async fn help_screen_shows_shift_enter_when_kitty_protocol_active() {
-        let mut app = test_app().await;
-        app.mode = AppMode::Help;
-        app.kitty_keyboard_protocol_active = true;
+    async fn at_26_the_help_lists_every_key_and_command() {
+        for (kitty, width, height) in [
+            (false, 80, 24),
+            (true, 80, 24),
+            (true, 140, 42),
+            (true, 60, 200),
+        ] {
+            let mut app = help(kitty).await;
+            let screen = render_to_string(&app, width, height);
+            for key in KEYS {
+                let listed = screen.contains(&format!("{} ", key.label))
+                    && (screen.contains(key.help) || screen.contains(key.short));
+                assert_eq!(listed, key.works(kitty), "{key:?}\n{screen}");
+            }
+            app.help.page = Page::Commands;
+            let screen = render_to_string(&app, width, height);
+            for command in COMMANDS {
+                assert!(screen.contains(command.name), "{command:?}\n{screen}");
+                assert!(screen.contains(command.help), "{command:?}\n{screen}");
+            }
+        }
+    }
 
-        let screen = render_to_string(&app, 100, 100);
-        assert!(screen.contains("Shift+Enter"));
+    #[tokio::test]
+    async fn a_search_looks_in_every_page() {
+        let mut app = help(false).await;
+        app.filter.query = "memor".to_string();
+        let screen = render_to_string(&app, 80, 24);
+        assert!(screen.contains("/remember"), "{screen}");
+        assert!(screen.contains("x, d, Delete"), "{screen}");
+        assert!(!screen.contains("Ctrl+N"), "{screen}");
+        app.filter.query = "parsr".to_string();
+        let screen = render_to_string(&app, 80, 24);
+        assert!(screen.contains("Nothing matches \"parsr\". Esc clears the filter."));
+    }
+
+    #[tokio::test]
+    async fn help_opens_on_the_keys_of_the_screen() {
+        let mut app = test_app().await;
+        app.mode = AppMode::Memory;
+        app.toggle_help().await.unwrap();
+        let screen = render_to_string(&app, 60, 16);
+        assert!(screen.contains("Memories"), "{screen}");
+        assert!(!screen.contains("Everywhere"), "{screen}");
     }
 }

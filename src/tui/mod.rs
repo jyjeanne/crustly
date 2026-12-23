@@ -17,7 +17,14 @@ pub mod transcript;
 
 // Enhanced rendering modules
 pub mod highlight;
+pub mod keymap;
+pub mod layout;
+mod lists;
 pub mod markdown;
+mod memories;
+mod review;
+pub mod text;
+pub mod theme;
 
 pub mod components;
 

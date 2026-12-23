@@ -130,7 +130,7 @@ impl Tool for CodeExecTool {
         if context.read_only_mode {
             return Ok(ToolResult::error(
                 "Code execution is not allowed in Plan mode. \
-                 Please approve the plan and switch to execution mode (Ctrl+A) to execute code."
+                 Please approve the plan (y on the Plan screen) to execute code."
                     .to_string(),
             ));
         }

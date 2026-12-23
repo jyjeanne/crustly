@@ -1,217 +1,164 @@
-//! The Model Info panel.
+//! The Model info screen: the context first, then the model and its last
+//! answer. What the engine does not measure is left out.
 
-use super::header::{context_usage_color, provider_icon};
+use super::header::{context_color, short_count};
 use crate::tui::app::App;
 use ratatui::{
     layout::Rect,
-    style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Paragraph, Wrap},
+    widgets::{Paragraph, Wrap},
     Frame,
 };
 
-/// Render the Model Info panel (Ctrl+O): active provider/model, context
-/// window, and the last response's performance metrics, if any.
-pub(super) fn render_model_info(f: &mut Frame, app: &App, area: Rect) {
-    let mut lines: Vec<Line> = Vec::new();
-
-    lines.push(Line::from(vec![
-        Span::styled("Provider: ", Style::default().fg(Color::DarkGray)),
-        Span::styled(
+/// The window, split between what every request carries, the messages and
+/// what is left.
+fn context(app: &App, width: usize) -> Vec<Line<'static>> {
+    let t = &app.theme;
+    let Some(usage) = app.context_usage() else {
+        return Vec::new();
+    };
+    let messages = usage.used.saturating_sub(usage.fixed_overhead);
+    let free = usage.window.saturating_sub(usage.used);
+    let columns = width.clamp(10, 60);
+    let part = |tokens: u32| {
+        let part = f64::from(tokens) / f64::from(usage.window.max(1));
+        // Little is not nothing.
+        ((part * columns as f64).round() as usize).clamp(usize::from(tokens > 0), columns)
+    };
+    let fixed = part(usage.fixed_overhead);
+    let said = part(messages).min(columns - fixed);
+    let percent = 100.0 * f64::from(usage.used) / f64::from(usage.window.max(1));
+    let profile = if usage.core_tools_only {
+        "core"
+    } else {
+        "full"
+    };
+    let legend = |mark: &'static str, color, what: String| {
+        Line::from(vec![
+            Span::styled(mark, t.fg(color)),
+            Span::styled(what, t.text()),
+        ])
+    };
+    vec![
+        Line::from(vec![
+            Span::styled("Context  ", t.bold(t.accent_soft)),
+            Span::styled(
+                format!(
+                    "{} of {} tokens, {percent:.0}%",
+                    short_count(usage.used.into()),
+                    short_count(usage.window.into())
+                ),
+                t.fg(context_color(t, &usage)),
+            ),
+        ]),
+        Line::from(vec![
+            Span::styled("█".repeat(fixed), t.fg(t.accent_soft)),
+            Span::styled("▓".repeat(said), t.fg(t.accent)),
+            Span::styled("░".repeat(columns - fixed - said), t.muted()),
+        ]),
+        legend(
+            "█ ",
+            t.accent_soft,
             format!(
-                "{} {}",
-                provider_icon(app.provider_name()),
-                app.provider_name()
+                "{} fixed: instructions and {} tools ({profile} profile)",
+                short_count(usage.fixed_overhead.into()),
+                usage.tool_count
             ),
-            Style::default()
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD),
         ),
-    ]));
-    lines.push(Line::from(vec![
-        Span::styled("Model:    ", Style::default().fg(Color::DarkGray)),
-        Span::styled(app.provider_model(), Style::default().fg(Color::White)),
-    ]));
-    let context_window = app
-        .provider_context_window()
-        .map(|n| format!("{n} tokens"))
-        .unwrap_or_else(|| "unknown".to_string());
-    lines.push(Line::from(vec![
-        Span::styled("Context:  ", Style::default().fg(Color::DarkGray)),
-        Span::styled(context_window, Style::default().fg(Color::White)),
-    ]));
-    if let Some(usage) = app.context_usage() {
-        lines.push(Line::from(vec![
-            Span::styled("Tools:    ", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                format!(
-                    "{} profile, {} tools",
-                    if usage.core_tools_only {
-                        "core"
-                    } else {
-                        "full"
-                    },
-                    usage.tool_count
-                ),
-                Style::default().fg(Color::White),
-            ),
-        ]));
-        lines.push(Line::from(vec![
-            Span::styled("Overhead: ", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                format!(
-                    "{} tokens per request (system prompt + tool schemas), {} used last",
-                    usage.fixed_overhead, usage.used
-                ),
-                Style::default().fg(context_usage_color(&usage)),
-            ),
-        ]));
-    }
+        legend(
+            "▓ ",
+            t.accent,
+            format!("{} messages", short_count(messages.into())),
+        ),
+        legend(
+            "░ ",
+            t.text_muted,
+            format!("{} free", short_count(free.into())),
+        ),
+    ]
+}
 
+pub(super) fn render_model_info(f: &mut Frame, app: &App, area: Rect) {
+    let t = &app.theme;
+    let row = |name: &str, value: String| {
+        Line::from(vec![
+            Span::styled(format!("{name:<14}"), t.muted()),
+            Span::styled(value, t.text()),
+        ])
+    };
+    let mut lines = context(app, area.width as usize);
+
+    lines.push(Line::default());
+    lines.push(Line::styled("Model", t.bold(t.accent_soft)));
+    lines.push(row("Name", app.provider_model().to_string()));
+    lines.push(row("Provider", app.provider_name().to_string()));
     if let Some(details) = &app.model_details {
-        lines.push(Line::from(vec![
-            Span::styled("GPU:      ", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                if details.n_gpu_layers > 0 {
-                    format!("{} layers offloaded", details.n_gpu_layers)
-                } else {
-                    "CPU only".to_string()
-                },
-                Style::default().fg(Color::White),
-            ),
-        ]));
-        lines.push(Line::from(vec![
-            Span::styled("Quant:    ", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                details
-                    .quantization_hint
-                    .clone()
-                    .unwrap_or_else(|| "unknown".to_string()),
-                Style::default().fg(Color::White),
-            ),
-        ]));
-        if let Some(native_ctx) = details.context_length {
-            lines.push(Line::from(vec![
-                Span::styled("Nat. ctx: ", Style::default().fg(Color::DarkGray)),
-                Span::styled(
-                    format!("{native_ctx} tokens"),
-                    Style::default().fg(Color::White),
-                ),
-            ]));
+        let gpu = match details.n_gpu_layers {
+            0 => "none, CPU only".to_string(),
+            n => format!("{n} layers"),
+        };
+        lines.push(row("On the GPU", gpu));
+        if let Some(quantization) = &details.quantization_hint {
+            lines.push(row("Quantization", quantization.clone()));
         }
-        lines.push(Line::from(vec![
-            Span::styled("Chat tmpl:", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                if details.has_chat_template {
-                    " yes"
-                } else {
-                    " no"
-                },
-                Style::default().fg(Color::White),
-            ),
-        ]));
+        if let Some(trained) = details.context_length {
+            lines.push(row("Trained for", format!("{trained} tokens")));
+        }
+        let template = if details.has_chat_template {
+            "yes"
+        } else {
+            "no"
+        };
+        lines.push(row("Chat template", template.to_string()));
     }
 
-    lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        "Last response performance",
-        Style::default()
-            .fg(Color::Cyan)
-            .add_modifier(Modifier::BOLD),
-    )));
-
-    // Look up the last assistant message once and reuse it, rather than
-    // scanning app.messages twice (once for perf_metrics, once for
-    // tokens_per_second) on every render.
-    let last_msg = app.last_assistant_message();
-    match last_msg.and_then(|m| m.perf_metrics.as_ref()) {
-        Some(perf) => {
-            // Matches the `{ms}ms` (no space) convention used by the
-            // per-message performance footer in render_chat.
-            let ms = |v: Option<u64>| {
-                v.map(|ms| format!("{ms}ms"))
-                    .unwrap_or_else(|| "n/a".to_string())
-            };
-            let start = match perf.model_was_loaded {
-                Some(true) => " · 🔥 warm start",
-                Some(false) => " · 🧊 cold start",
-                None => "",
-            };
-            lines.push(Line::from(format!(
-                "  Load: {}{}",
-                ms(perf.load_duration_ms),
-                start
-            )));
-            let mut prefill_detail = Vec::new();
-            if let Some(n) = perf.prompt_eval_count {
-                prefill_detail.push(format!("{n} tokens"));
-            }
-            if let Some(tps) = perf.prompt_tokens_per_second() {
-                prefill_detail.push(format!("{tps:.0} tok/s"));
-            }
-            if let Some(cached) = perf.cached_prompt_tokens {
-                prefill_detail.push(format!("{cached} cached"));
-            }
-            lines.push(Line::from(if prefill_detail.is_empty() {
-                format!("  Prefill: {}", ms(perf.prompt_eval_duration_ms))
-            } else {
-                format!(
-                    "  Prefill: {} ({})",
-                    ms(perf.prompt_eval_duration_ms),
-                    prefill_detail.join(", ")
-                )
-            }));
-            if let Some(first) = perf.time_to_first_token_ms() {
-                lines.push(Line::from(format!(
-                    "  First token: {first}ms (server side)"
-                )));
-            }
-            lines.push(Line::from(format!(
-                "  Generation: {}",
-                ms(perf.eval_duration_ms)
-            )));
-            lines.push(Line::from(format!(
-                "  Total: {}",
-                ms(perf.total_duration_ms)
-            )));
-            if let Some(tps) = last_msg.and_then(|m| m.tokens_per_second) {
-                // Matches the integer-precision convention used by the
-                // header and per-message footer for tokens/sec.
-                lines.push(Line::from(format!("  Throughput: {tps:.0} tok/s")));
+    let message = app.last_assistant_message();
+    if let Some((message, perf)) = message.and_then(|m| Some((m, m.perf_metrics.as_ref()?))) {
+        lines.push(Line::default());
+        lines.push(Line::styled("Last answer", t.bold(t.accent_soft)));
+        let start = match perf.model_was_loaded {
+            Some(true) => ", warm start",
+            Some(false) => ", cold start",
+            None => "",
+        };
+        let mut prefill = Vec::new();
+        if let Some(n) = perf.prompt_eval_count {
+            prefill.push(format!("{n} tokens"));
+        }
+        if let Some(speed) = perf.prompt_tokens_per_second() {
+            prefill.push(format!("{speed:.0} tok/s"));
+        }
+        if let Some(cached) = perf.cached_prompt_tokens {
+            prefill.push(format!("{cached} cached"));
+        }
+        let prefill = match prefill.is_empty() {
+            true => String::new(),
+            false => format!(" ({})", prefill.join(", ")),
+        };
+        for (name, time, more) in [
+            ("Load", perf.load_duration_ms, start.to_string()),
+            ("Prefill", perf.prompt_eval_duration_ms, prefill),
+            (
+                "First token",
+                perf.time_to_first_token_ms(),
+                " (server side)".to_string(),
+            ),
+            ("Generation", perf.eval_duration_ms, String::new()),
+            ("Total", perf.total_duration_ms, String::new()),
+        ] {
+            if let Some(ms) = time {
+                lines.push(row(name, format!("{ms}ms{more}")));
             }
         }
-        None => {
-            lines.push(Line::from(Span::styled(
-                "  No performance metrics yet — send a message to see stats.",
-                Style::default().fg(Color::DarkGray),
-            )));
+        if let Some(speed) = message.tokens_per_second {
+            lines.push(row("Speed", format!("{speed:.0} tok/s")));
         }
     }
-
-    lines.push(Line::from(""));
-    lines.push(Line::from(vec![
-        Span::styled(
-            "[Esc]",
-            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" Close", Style::default().fg(Color::White)),
-    ]));
-
-    let widget = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Cyan))
-                .title(Span::styled(
-                    " Model Info ",
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::BOLD),
-                )),
-        )
-        .wrap(Wrap { trim: false });
-
-    f.render_widget(widget, area);
+    if app.total_cost() > 0.0 {
+        lines.push(Line::default());
+        lines.push(row("Session cost", format!("${:.4}", app.total_cost())));
+    }
+    f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), area);
 }
 
 #[cfg(test)]
@@ -228,8 +175,8 @@ mod tests {
         let screen = render_to_string(&app, 100, 20);
         assert!(screen.contains("dummy"));
         assert!(screen.contains("dummy-model"));
-        assert!(screen.contains("4096 tokens"));
-        assert!(screen.contains("No performance metrics yet"));
+        assert!(screen.contains("of 4.1k"));
+        assert!(!screen.contains("n/a"));
     }
 
     #[tokio::test]
@@ -309,13 +256,10 @@ mod tests {
         app.mode = AppMode::ModelInfo;
         let screen = render_to_string(&app, 120, 30);
         assert!(
-            screen.contains("Prefill: 250ms (500 tokens, 2000 tok/s, 1024 cached)"),
+            screen.contains("250ms (500 tokens, 2000 tok/s, 1024 cached)"),
             "{screen}"
         );
-        assert!(
-            screen.contains("First token: 250ms (server side)"),
-            "{screen}"
-        );
+        assert!(screen.contains("250ms (server side)"), "{screen}");
 
         // Without a prompt count nothing is guessed.
         let mut app = test_app().await;

@@ -399,9 +399,9 @@ The `Ctrl+P` view gains the request, summary, steps with their files and operati
 
 | Action | Key | Result |
 |---|---|---|
-| Approve | `Ctrl+A` | Creates `ApprovedProposal`, starts the editor |
-| Reject | `Ctrl+R` | Status `Rejected`; kept for reference |
-| Request changes | `Ctrl+I` or `Tab` | Prompts for text, then continues the architect's session |
+| Approve | `y` (or `Ctrl+A`) | Creates `ApprovedProposal`, starts the editor |
+| Reject | `n` (or `Ctrl+R`) | Status `Rejected`; kept for reference |
+| Request changes | `e` (or `Ctrl+I`, `Tab`) | Prompts for text, then continues the architect's session |
 
 `Tab` is needed because terminals without the enhanced keyboard protocol send `Ctrl+I` as `Tab`.
 

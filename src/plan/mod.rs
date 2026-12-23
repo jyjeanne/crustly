@@ -845,12 +845,12 @@ impl TaskStatus {
     /// Get status icon for UI display
     pub fn icon(&self) -> &str {
         match self {
-            TaskStatus::Pending => "⏸️",
-            TaskStatus::InProgress => "▶️",
-            TaskStatus::Completed => "✅",
-            TaskStatus::Skipped => "⏭️",
-            TaskStatus::Failed => "❌",
-            TaskStatus::Blocked(_) => "🚫",
+            TaskStatus::Pending => "○",
+            TaskStatus::InProgress => "⠹",
+            TaskStatus::Completed => "✓",
+            TaskStatus::Skipped => "–",
+            TaskStatus::Failed => "✗",
+            TaskStatus::Blocked(_) => "!",
         }
     }
 }
