@@ -17,7 +17,35 @@ use tree_sitter::{Node, ParseOptions, Parser};
 /// A safety net; the file size limit is what normally excludes a file.
 const PARSE_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// Steps of the parser and nodes visited before the time counts. On a machine
+/// that is busy, or under a coverage tool, two seconds can pass over a file of
+/// a few lines, and it would be missing from the map until its next edit.
+const MIN_STEPS: u32 = 10_000;
+
+/// When to give up on a file: late, and after real work.
+struct Limit {
+    deadline: Instant,
+    steps: u32,
+}
+
+impl Limit {
+    /// Count a step. True when the file has taken too long.
+    fn step(&mut self) -> bool {
+        self.steps = self.steps.saturating_add(1);
+        self.steps > MIN_STEPS && Instant::now() > self.deadline
+    }
+}
+
 pub fn extract(path: &str, language: Language, text: &str) -> Result<FileSymbols, ExtractError> {
+    extract_until(path, language, text, Instant::now() + PARSE_TIMEOUT)
+}
+
+fn extract_until(
+    path: &str,
+    language: Language,
+    text: &str,
+    deadline: Instant,
+) -> Result<FileSymbols, ExtractError> {
     let grammar = match language {
         Language::Rust => tree_sitter_rust::LANGUAGE,
         Language::Python => tree_sitter_python::LANGUAGE,
@@ -32,9 +60,9 @@ pub fn extract(path: &str, language: Language, text: &str) -> Result<FileSymbols
     parser
         .set_language(&grammar.into())
         .map_err(|_| ExtractError::Failed)?;
-    let deadline = Instant::now() + PARSE_TIMEOUT;
+    let mut limit = Limit { deadline, steps: 0 };
     let mut check = |_: &tree_sitter::ParseState| {
-        if Instant::now() > deadline {
+        if limit.step() {
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())
@@ -68,7 +96,7 @@ pub fn extract(path: &str, language: Language, text: &str) -> Result<FileSymbols
         },
     )];
     while let Some((node, scope)) = stack.pop() {
-        if Instant::now() > deadline {
+        if limit.step() {
             return Err(ExtractError::Timeout);
         }
         let Some(inner) = walk.visit(node, &scope) else {
@@ -863,6 +891,18 @@ mod tests {
             ));
         }
         out
+    }
+
+    #[test]
+    fn only_a_file_that_costs_work_times_out() {
+        let late = Instant::now();
+        let functions = |count: usize| "fn f(a: u32) -> u32 { a + 1 }\n".repeat(count);
+        let extract = |text: &str| extract_until("src/a.rs", Language::Rust, text, late);
+        assert_eq!(extract(&functions(3)).unwrap().symbols.len(), 3);
+        assert_eq!(
+            extract(&functions(5_000)).unwrap_err(),
+            ExtractError::Timeout
+        );
     }
 
     fn refs(path: &str, text: &str) -> Vec<String> {
