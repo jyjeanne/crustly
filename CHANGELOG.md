@@ -27,6 +27,7 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - Lists and plans scroll to their last row, whatever wraps. In the download dialog, `Enter` pulls the highlighted model, and `Esc` asks before stopping a download.
 - A stopped Ollama is reported with its address, not as an empty list. The end of a download or a model switch no longer changes the screen.
 - `Esc` stops the reply of the session on screen when several are running.
+- Ferris is now drawn in red pixels.
 
 #### Architect / Editor
 

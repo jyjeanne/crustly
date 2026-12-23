@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
-| Version | 5.1 (answers to Q-1, Q-2 and Q-3) |
+| Status | Lot 1 implemented, lots 2 to 4 proposed |
+| Version | 5.2 (lot 1 delivered; Ferris in red) |
 | Date | 23 December 2026 |
 | Target project | Crustly 0.6.0, baseline `13ac497b` |
 | Supersedes | "Refonte de l'interface TUI — Crustly (v4)", a PDF written against `e662ae5` |
@@ -150,7 +150,7 @@ pub const DRAWER_MIN_HEIGHT: u16 = 16; // absent from v4's code, present in its 
 When room is short, elements go in this order: engine, session title, git branch, gauge bar, end of the model name. The percentage and the activity always stay.
 
 - **Gauge:** green below 70 %, yellow from 70 %, red from 90 % or when `overhead_is_tight()`. These are today's thresholds.
-- **Activity:** spinner and elapsed time during a reply; `● waiting for you` during an approval; nothing at rest.
+- **Activity:** elapsed time during a reply; `● waiting for you` during an approval; nothing at rest.
 - **Cost:** only when above zero, in the drawer and in Model info.
 - **Download:** `↓ 41%` from 60 columns; two downloads show `↓2` and the combined percentage; a failure shows `↓ !`.
 - **Mode, working directory, tokens per second:** not in the header. The status bar, the drawer and Model info carry them.
@@ -176,7 +176,17 @@ enum TranscriptBlock {
 - A finished tool takes one row: symbol, name, target, result. A failed tool shows `✗` and the last 3 lines of its output. A denied tool shows `✗ denied`.
 - More than three consecutive successful reads or searches merge: `✓ 6 reads · 2 searches`. A call in progress is never merged.
 - `MessageLineCache` stays. Its key gains the width and the theme.
-- Ferris stays on the welcome screen. During a reply one activity row replaces its four animated rows.
+- Ferris, Rust's crab, is drawn in red (226, 58, 42) by `components/ferris.rs`. The red is for the drawing only; errors keep `danger`. The large sprite walks on the welcome screen.
+- During a reply, one activity row replaces today's four animated rows. It is fixed above the input, outside the scrolling transcript, and starts with `ferris::mini()` instead of a spinner. The text beside it always says the same thing:
+
+| Mood | When | Drawing |
+|---|---|---|
+| `Working` | During a reply | `V(o o)v`, waving |
+| `Asking` | An approval waits | `V(o o)V`, still |
+| `Happy` | 2 seconds after a reply | `\(^ ^)/` |
+| `Sad` | 2 seconds after a failure | `v(x x)v` |
+
+  Then the row clears. It uses the existing 100 ms `Tick`, with no timer of its own.
 
 **Scrolling.**
 
@@ -185,11 +195,11 @@ enum ScrollState {
     /// Follows the newest output.
     Follow,
     /// Keeps this place at the top of the view.
-    Anchored { entry: Uuid, line: usize, row: usize },
+    Anchored { entry: Uuid, line: isize, row: usize },
 }
 ```
 
-- `line` is a line before wrapping and `row` a wrapped row inside it, so the anchor survives a resize. v4's single `row` did not. **[Decision]**
+- `line` is a line before wrapping, counted from the first line of the entry's text, so that a thinking line added above it at the end of a reply does not move the view, and `row` a wrapped row inside it, so the anchor survives a resize. v4's single `row` did not. **[Decision]**
 - `PgUp` anchors. `PgDn` down to the end, `Ctrl+End` or sending a message follows again.
 - An anchored view does not move for a fragment, a system note, an approval, an error or the end of a reply. `↓ new output` appears at the bottom of the transcript.
 - If the anchored entry no longer exists (session cleared or changed), the view follows.
@@ -667,6 +677,7 @@ The dark values are v4's, plus `selection`. v4 announced a light theme without a
 - Without 24-bit colours (`COLORTERM` absent), a 16-colour variant keeps the terminal's background.
 - `NO_COLOR` wins over `[ui] theme` and removes every colour. The mode badge and the chosen row use reverse video.
 - Symbols of one column replace emoji: `✓ ✗ ● ◆ ▎`. This includes the notes Crustly writes in the transcript (`✅`, `❌`, `🏛`).
+- `animations = false` gives Ferris a constant tick of 3 (0 is a frame of its blink). With `ascii = true` or `NO_COLOR`, only `mini()` is used, without colour for `NO_COLOR`.
 - `ascii = true` replaces symbols, borders and spinner with ASCII. It does not touch the text of messages or files.
 
 ## 10. Keyboard
@@ -717,22 +728,22 @@ D-17 is only fully solved in lot 4. In lot 1, `Esc` during a download asks for c
 
 ### Lot 1
 
-- [ ] AT-01 At 80×24, a `bash` request with two capabilities and three parameters shows the command and the actions. Same at 40×10.
-- [ ] AT-02 `y`, `a`, `n` or `d` received within 500 ms of the card, or of the last key, answers nothing and is found in the draft.
-- [ ] AT-03 Two simultaneous requests each get their own answer; the second one's 5 minutes start when it is shown.
-- [ ] AT-04 With a request pending, `Ctrl+H`, `Ctrl+L`, `Ctrl+N`, the end of a download and a change of screen leave it visible.
-- [ ] AT-05 A request received on the Memories screen returns there after the answer.
-- [ ] AT-06 Cancelling the run removes its request. `Ctrl+C` on a card denies it and cancels the run.
-- [ ] AT-07 A subject too long for the card cannot be approved from the card. A bidirectional character in a command is shown escaped.
-- [ ] AT-08 `Enter` during a reply keeps the text and says why; same for `/review`.
-- [ ] AT-09 Anchored view: the first visible row is the same before and after 100 fragments, a system note and the end of a reply **that used tools**.
-- [ ] AT-10 One `Ctrl+K` deletes nothing; outside the chat, two delete nothing.
-- [ ] AT-11 Typing "the" in an empty input gives "the".
-- [ ] AT-12 With 100 items at 80×24, the chosen row is visible after every key, in every list.
-- [ ] AT-13 A plan of 20 tasks can be read to the last one, its actions always visible.
-- [ ] AT-14 A stopped Ollama shows the error and the address, never an empty list.
-- [ ] AT-15 `r` on a request outside a proposal still stops the editor and opens the revision.
-- [ ] AT-16 In `FullAuto`, a request that reaches the interface shows the card and waits for an answer, in chat, in a plan and under a proposal.
+- [x] AT-01 At 80×24, a `bash` request with two capabilities and three parameters shows the command and the actions. Same at 40×10.
+- [x] AT-02 `y`, `a`, `n` or `d` received within 500 ms of the card, or of the last key, answers nothing and is found in the draft.
+- [x] AT-03 Two simultaneous requests each get their own answer; the second one's 5 minutes start when it is shown.
+- [x] AT-04 With a request pending, `Ctrl+H`, `Ctrl+L`, `Ctrl+N`, the end of a download and a change of screen leave it visible.
+- [x] AT-05 A request received on the Memories screen returns there after the answer.
+- [x] AT-06 Cancelling the run removes its request. `Ctrl+C` on a card denies it and cancels the run.
+- [x] AT-07 A subject too long for the card cannot be approved from the card. A bidirectional character in a command is shown escaped.
+- [x] AT-08 `Enter` during a reply keeps the text and says why; same for `/review`.
+- [x] AT-09 Anchored view: the first visible row is the same before and after 100 fragments, a system note and the end of a reply **that used tools**.
+- [x] AT-10 One `Ctrl+K` deletes nothing; outside the chat, two delete nothing.
+- [x] AT-11 Typing "the" in an empty input gives "the".
+- [x] AT-12 With 100 items at 80×24, the chosen row is visible after every key, in every list.
+- [x] AT-13 A plan of 20 tasks can be read to the last one, its actions always visible.
+- [x] AT-14 A stopped Ollama shows the error and the address, never an empty list.
+- [x] AT-15 `r` on a request outside a proposal still stops the editor and opens the revision.
+- [x] AT-16 In `FullAuto`, a request that reaches the interface shows the card and waits for an answer, in chat, in a plan and under a proposal.
 
 ### Lot 2
 
@@ -745,6 +756,7 @@ D-17 is only fully solved in lot 4. In lot 1, `Esc` during a download asks for c
 - [ ] AT-26 The key table and the help match: no key or command is missing.
 - [ ] AT-27 For each mode and authority, the sentence of §6.4 agrees with the result of `gate`, and promises no git confirmation while the git policy layer does not exist.
 - [ ] AT-28 On a proposal whose files changed, `y` approves nothing and `g` goes on.
+- [ ] AT-29 The activity row shows the mood that matches its text, takes no row of the transcript, and clears 2 seconds after the end of a reply.
 
 v4 asked for the whole 400-character line to be readable. At 80×24 the input has at most 6 rows of about 76 columns, so it fits there, but not on a smaller terminal: hence the wording of AT-23.
 

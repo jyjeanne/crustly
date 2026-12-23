@@ -547,11 +547,13 @@ fn render_processing_indicator(app: &App, model_name: &str) -> Vec<Line<'static>
         .unwrap_or_default();
 
     let mut lines = vec![Line::from("")];
-    lines.extend(ferris::walking_lines(
-        app.animation_frame,
-        36,
-        ferris::Mood::Thinking,
-    ));
+    // Still while the user has something to read.
+    let (tick, mood) = if asks {
+        (3, ferris::Mood::Asking)
+    } else {
+        (app.animation_frame, ferris::Mood::Working)
+    };
+    lines.extend(ferris::walking_lines(tick, 36, mood));
     lines.push(Line::from(vec![
         Span::styled(
             format!("{} ", frame),
@@ -661,8 +663,12 @@ fn render_chat(f: &mut Frame, app: &App, area: Rect) {
 /// knowing first.
 fn render_welcome(f: &mut Frame, app: &App, area: Rect) {
     let inner_width = area.width.saturating_sub(2) as usize;
-    let mut lines =
-        ferris::walking_lines(app.animation_frame, inner_width.min(40), ferris::Mood::Idle);
+    // On a small terminal the text needs the rows more.
+    let mut lines = if f.area().height < 20 {
+        Vec::new()
+    } else {
+        ferris::walking_lines(app.animation_frame, inner_width.min(40), ferris::Mood::Idle)
+    };
     lines.push(Line::from(""));
     lines.push(Line::from(vec![
         Span::styled(
@@ -674,7 +680,7 @@ fn render_welcome(f: &mut Frame, app: &App, area: Rect) {
         Span::styled(
             format!("v{}", env!("CARGO_PKG_VERSION")),
             Style::default()
-                .fg(ferris::FERRIS_ORANGE)
+                .fg(ferris::SHELL)
                 .add_modifier(Modifier::BOLD),
         ),
     ]));
@@ -3943,7 +3949,10 @@ pub(crate) mod tests {
 
         let screen = render_to_string(&app, 100, 30);
         assert!(screen.contains("Welcome to Crustly"));
-        assert!(screen.contains("_~^~^~_"), "Ferris is on screen:\n{screen}");
+        assert!(screen.contains('▀'), "Ferris is on screen:\n{screen}");
+        let small = render_to_string(&app, 100, 19);
+        assert!(!small.contains('▀'), "no room for Ferris:\n{small}");
+        assert!(small.contains("Welcome to Crustly"), "{small}");
         assert!(screen.contains("attach a file"));
 
         app.messages.push(assistant_message("hello"));
@@ -3959,7 +3968,7 @@ pub(crate) mod tests {
         app.is_processing = true;
 
         let screen = render_to_string(&app, 100, 30);
-        assert!(screen.contains("_~^~^~_"));
+        assert!(screen.contains('▀'));
         assert!(screen.contains("Esc to cancel"));
     }
 
