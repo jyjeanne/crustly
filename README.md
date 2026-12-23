@@ -1,7 +1,7 @@
 <h1 align="center">Crustly 🥐</h1>
 
 <p align="center">
-  <img src="docs/images/crustly-badge.png" alt="Crustly, an AI coding assistant built with Rust" width="280">
+  <img src="docs/images/crustly-logo.png" alt="Crustly logo: a croissant around a terminal prompt, with the Rust gear" width="480">
 </p>
 
 <p align="center">
