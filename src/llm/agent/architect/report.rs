@@ -2,40 +2,9 @@
 
 use crate::llm::agent::proposal::is_sensitive;
 use crate::plan::{PlanDocument, RoleUsage, TaskStatus};
+use crate::verification::Verdict;
 use serde::Serialize;
 use std::fmt;
-
-/// The result of the project's check, which Crustly runs itself.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case", tag = "result")]
-pub enum Check {
-    Passed {
-        command: String,
-    },
-    Failed {
-        command: String,
-    },
-    /// Denied, not installed, or it did not end in time.
-    NotVerified {
-        command: String,
-        why: String,
-    },
-    NotConfigured,
-    /// A step failed first.
-    NotRun,
-}
-
-impl fmt::Display for Check {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Passed { command } => write!(f, "{command}: passed"),
-            Self::Failed { command } => write!(f, "{command}: FAILED"),
-            Self::NotVerified { command, why } => write!(f, "{command}: not verified ({why})"),
-            Self::NotConfigured => f.write_str("none configured"),
-            Self::NotRun => f.write_str("not run"),
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -92,7 +61,9 @@ pub struct Report {
     pub outside: Option<Vec<String>>,
     /// Calls the user or the policy refused.
     pub denied: Vec<String>,
-    pub check: Check,
+    /// What Crustly's checks found. `None` when verification is off, or a
+    /// step failed first.
+    pub check: Option<crate::verification::Report>,
     pub architect: RoleUsage,
     pub editor: RoleUsage,
     /// Acceptance criteria. Crustly never marks one as met.
@@ -102,10 +73,10 @@ pub struct Report {
 impl Report {
     /// The exit code of `crustly architect apply`.
     pub fn exit_code(&self) -> i32 {
-        match (self.outcome, &self.check) {
+        let checked = self.check.as_ref().map(|c| c.verdict);
+        match (self.outcome, checked) {
             (Outcome::Cancelled | Outcome::Revise, _) => 1,
-            (_, Check::Failed { .. }) => 3,
-            (Outcome::Completed, Check::NotVerified { .. }) => 3,
+            (_, Some(Verdict::Failed | Verdict::Inconclusive)) => 3,
             (Outcome::Completed, _) => 0,
             _ => 1,
         }
@@ -142,7 +113,14 @@ impl fmt::Display for Report {
         if !self.denied.is_empty() {
             writeln!(f, "  Denied     {}", list(&self.denied))?;
         }
-        writeln!(f, "  Check      {}", self.check)?;
+        match &self.check {
+            Some(check) => writeln!(
+                f,
+                "  Check      {}",
+                check.to_string().replace('\n', "\n  ")
+            )?,
+            None => writeln!(f, "  Check      not run")?,
+        }
         write!(
             f,
             "  Cost       architect {} | editor {} | total ${:.3}, {} tokens",

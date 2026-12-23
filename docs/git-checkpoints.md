@@ -452,7 +452,7 @@ Commit on feature/strata                       Verified: check, clippy, test
 ```
 
 - **GIT-50** The plan's hash is SHA-256 over: `HEAD`, branch, sorted paths with modes and blob ids, message, and active hooks with their content hashes. It is computed again under the lock just before committing. Any difference returns to the review.
-- **GIT-51** The review names the verification verdict. `Failed`, `NotRun` or a verdict for an older source state is a warning in a manual commit, not a refusal.
+- **GIT-51** The review names the verification verdict. `Failed`, `NotRun`, an open verdict or one for an older source state is a warning in a manual commit, not a refusal.
 - **GIT-52** Checks ran on the working tree, not on the commit. If files are left out, the review says "verified together with uncommitted changes".
 
 ### 7.5 Execution
@@ -858,7 +858,8 @@ Consequences: the command guard became a policy layer with a wrapper for indirec
 
 ## Appendix C. Differences in the implementation
 
-- **No verdict yet.** The Verification Engine does not exist, so every caller passes `NotRun` and `auto` only offers, with the reason. The conditions of GIT-59 are implemented and tested with a given verdict.
+- **The verdict** is that of the last verification report, if its source state is that of the files now; otherwise `NotRun`. `Partial` and `Inconclusive` are named in the review, and `auto` then only offers.
+- **What checks write.** The files that a check's `fix` formats are recorded with the request, so undo and commits cover them. A check that declares `writes` is compared like a shell command. If the state before cannot be kept, nothing is formatted.
 - **MCP servers run without the wrapper.** They live as long as the session, so an operation the user approved would be blocked too. Their git tools are matched by name (GIT-72), and references are compared after each call (GIT-61).
 - **Tool names.** `code_exec` and `notebook` are `execute_code` and `notebook_edit` in the code.
 - **A process killed during a call** leaves the content from before in the `before` ref, but no row: `/git undo` does not know that call.

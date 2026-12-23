@@ -76,6 +76,7 @@ pub fn render(f: &mut Frame, app: &App) {
         AppMode::LlamaCppModelPicker => {
             render_llama_cpp_models(f, app, chunks[1]);
         }
+        AppMode::Verify => super::verify::render(f, app, chunks[1]),
         AppMode::Proposal => super::architect::render_proposal(f, app, chunks[1]),
         AppMode::GitReview => super::git::render_git(f, app, chunks[1]),
         AppMode::ProjectInit => super::project::render_init(f, app, chunks[1]),
@@ -635,6 +636,7 @@ fn render_chat(f: &mut Frame, app: &App, area: Rect) {
         }
         lines.extend(render_streaming_response(app, model_name));
         lines.extend(render_processing_indicator(app, model_name));
+        lines.extend(app.verify_progress());
         lines
     };
 
@@ -1268,6 +1270,11 @@ fn help_chat_mode(app: &App) -> Vec<Line<'static>> {
         help_row(
             "  /git         ",
             "Crustly's changes; also /git diff, undo, commit, revert, checkpoints",
+            Color::Green,
+        ),
+        help_row(
+            "  /verify      ",
+            "Run the project's checks; also fix, status, trust, init",
             Color::Green,
         ),
         help_row(
@@ -3227,6 +3234,7 @@ fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
         AppMode::Help => "HELP",
         AppMode::Settings => "SETTINGS",
         AppMode::ToolApproval => "PERMISSION",
+        AppMode::Verify => "CHECKS",
         AppMode::FilePicker => "FILE PICKER",
         AppMode::ModelDownload => "MODEL DOWNLOAD",
         AppMode::ModelInfo => "MODEL INFO",

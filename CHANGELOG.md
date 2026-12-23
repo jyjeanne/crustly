@@ -5,7 +5,7 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
-### Unreleased — Git Undo & Commits, Architect / Editor, Project Guide & Repo Map
+### Unreleased — Verification, Git Undo & Commits, Architect / Editor, Project Guide & Repo Map
 
 #### ⚠️ Before You Upgrade
 - **`AutoPlan` asks less for planned files.** Once you approve a plan, changes to the files it lists run without asking. Without an approved plan, or for other files, writes ask as before.
@@ -18,6 +18,9 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **`deny_paths` also matches other spellings of a denied path**, so it can refuse calls it used to miss.
 - An older Crustly cannot read a plan with the new status `Failed`.
 - **Git commands that can lose work now ask every time**, in `FullAuto`, with `allow_bash = ["git"]` and in an approved plan too, and are refused when nobody can answer (`crustly run`, sub-agents in the background). This covers `reset`, `clean`, `restore`, `rebase`, `commit --amend`, `branch -D`, `push` and others. **Forced pushes are refused**; `[git.safety] forced_push = "ask"` in your user configuration allows them one by one.
+- **`crustly run` and `crustly auto-plan` exit 20 when the project's checks fail and 21 when they are inconclusive**, for example because nobody trusted them. Pass `--trust-verification` to run them in CI, or set `[verification] enabled = false` to keep the old exit codes. Progress and warnings now go to stderr.
+- **`[verification] command` runs without a shell.** A command with `&&`, `|`, `$` or `*` is not used; write it in `.crustly/verification.toml` as `run = ["sh", "-c", "…"]`.
+- **`[verification]` in a repository's own configuration can only lower limits.** Its `command` runs only once you trust it.
 
 #### Git: Checkpoints, Undo & Commits
 
@@ -28,6 +31,17 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - The confirmation of a destructive git command says what would be lost. Scripts the agent starts cannot run one in your repository without you.
 
 See the [guide](docs/guides/GIT_GUIDE.md).
+
+#### Verification
+
+- **After a request changed files, Crustly runs the project's checks itself** and writes the verdict under the answer: Verified, Partial, Failed or Inconclusive. Before, it asked the model to do so and believed it.
+- **`.crustly/verification.toml`** lists the checks; `/verify init` proposes one from what `/init` found. Each command asks for your trust once, and again when it or the script behind it changes.
+- **`/verify` and `crustly verify`** run checks on demand; `/verify fix` has the model correct what they report.
+- **`auto_correct = true`** does that after every request, within limits, and flags corrections that weaken tests or rules. Off by default.
+- A plan task whose checks fail stops the plan, and a plan is completed only if its checks do not fail at the end.
+- `crustly run --format json` has a `verification` object.
+
+See the [guide](docs/guides/VERIFICATION_GUIDE.md).
 
 #### Architect / Editor
 

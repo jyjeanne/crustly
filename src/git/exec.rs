@@ -102,7 +102,7 @@ async fn run(git: &Path, top: &Path, args: &[&str], timeout: Duration) -> Result
         for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"] {
             command.env_remove(name);
         }
-        let output = crate::llm::tools::process::output_within(&mut command, timeout).await?;
+        let output = crate::process::output_within(&mut command, timeout).await?;
         let output = match output {
             Some(output) => output,
             None => {

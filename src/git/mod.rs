@@ -1,4 +1,4 @@
-//! Checkpoints, undo and commits (docs/git-checkpoints.md, ADR 0011).
+//! Checkpoints, undo and commits (docs/git-checkpoints.md, ADR 0012).
 //!
 //! [`GitService`] is the entry point. Everything read or stored goes through
 //! libgit2; the `git` program is started in one place only, `exec`, for the

@@ -78,6 +78,9 @@ pub enum TuiEvent {
     /// `/git` working in the background.
     Git(super::git::GitEvent),
 
+    /// The project's checks: progress, a question, a result.
+    Verify(super::verify::VerifyEvent),
+
     /// Progress update for an in-flight Ollama model pull.
     OllamaPullProgress(super::ollama_download::ModelPullProgress),
 
@@ -212,6 +215,8 @@ pub enum AppMode {
     Settings,
     /// Tool approval dialog
     ToolApproval,
+    /// A question about the project's checks
+    Verify,
     /// File picker dialog (triggered by @)
     FilePicker,
     /// Model download dialog (triggered by Ctrl+D) - pick/type an Ollama

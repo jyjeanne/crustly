@@ -49,8 +49,8 @@ pub fn commit_class(change: &Change, facts: &FileFacts) -> CommitClass {
     }
 }
 
-/// What the project's checks said about the files as they are. There is no
-/// verification engine yet, so every caller passes `NotRun`.
+/// What the project's checks said about the files as they are
+/// (`AgentService::verdict`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
@@ -58,6 +58,8 @@ pub enum Verdict {
     NotRun,
     /// The checks that passed.
     Verified(String),
+    /// They settled it in part or not at all, and why.
+    Open(String),
     Failed,
 }
 
@@ -66,6 +68,7 @@ impl std::fmt::Display for Verdict {
         match self {
             Self::NotRun => write!(f, "not run"),
             Self::Verified(checks) => write!(f, "passed ({checks})"),
+            Self::Open(why) => write!(f, "not conclusive ({why})"),
             Self::Failed => write!(f, "failed"),
         }
     }
@@ -163,8 +166,9 @@ impl CommitPlan {
             }
             HeadState::Branch { .. } => {}
         }
-        match self.verdict {
+        match &self.verdict {
             Verdict::NotRun => warnings.push("no check was run on these files".to_string()),
+            Verdict::Open(why) => warnings.push(format!("the checks are not conclusive: {why}")),
             Verdict::Failed => warnings.push("the checks failed".to_string()),
             Verdict::Verified(_) => {
                 if self.others_changed || self.files.iter().any(|f| !f.selected) {

@@ -301,7 +301,7 @@ impl Tool for PowerShellTool {
                 })?;
 
             // The process keeps running independently.
-            let pid = super::process::leave_running(child);
+            let pid = crate::process::leave_running(child);
 
             return Ok(
                 ToolResult::success(format!("Command started in background (PID: {pid})."))
@@ -320,7 +320,7 @@ impl Tool for PowerShellTool {
             .arg(&input.command)
             .envs(&context.env_vars)
             .current_dir(&working_dir);
-        let command_future = super::process::output(&mut command);
+        let command_future = crate::process::output(&mut command);
 
         let output = match timeout(Duration::from_secs(timeout_secs), command_future).await {
             Ok(Ok(out)) => out,

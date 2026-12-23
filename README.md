@@ -269,7 +269,7 @@ For model choices and memory needs, see
 - **Plan mode:** review and approve a step-by-step plan before anything runs. [Guide](docs/PLAN_MODE_USER_GUIDE.md)
 - **Skills:** `/review` checks a diff or PR in several passes; `/spec` goes from a specification to tested code. Add your own as Markdown files. [Guide](docs/guides/SKILLS_GUIDE.md)
 - **Sub-agents:** explorer, implementer and reviewer profiles work on a task and report back.
-- **Checks its own work:** after editing, it must see a check command pass, such as `cargo check`, before it answers.
+- **Checks the work:** after a change, Crustly runs the project's checks itself and shows the verdict ([guide](docs/guides/VERIFICATION_GUIDE.md)).
 - **Project guide:** `/init` finds how the project is built and tested, says where each fact comes from, and writes it to `AGENTS.md` after your review. `/map` outlines the code that matters. [Guide](docs/guides/PROJECT_GUIDE.md)
 - **Project notes:** reads `AGENTS.md`, `CLAUDE.md` and `CRUSTLY.md`.
 - **Comfortable terminal UI:** streaming, syntax highlighting, visible reasoning, saved sessions, token and cost tracking.

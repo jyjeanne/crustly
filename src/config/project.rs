@@ -296,6 +296,8 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
         None => {}
     }
 
+    keep_untrusted_check(layer, base, &mut warnings);
+
     // These start with Crustly, before any prompt. Fewer of the user's own
     // servers are fine.
     let known = base.get("mcp").and_then(|m| m.get("servers"));
@@ -354,6 +356,56 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
         }
     }
     warnings
+}
+
+/// Of a repository's `[verification]`, only lower limits count. Its command
+/// is kept apart, as one the user has to trust first (VER-20).
+fn keep_untrusted_check(layer: &mut Table, base: &Table, warnings: &mut Vec<String>) {
+    let section = match layer.get_mut("verification") {
+        Some(Value::Table(section)) => section,
+        Some(_) => {
+            layer.remove("verification");
+            warnings.push("[verification]: ignored, not a table".to_string());
+            return;
+        }
+        None => return,
+    };
+    let command = section.remove("command");
+    section.remove("project_command");
+    let defaults = Table::try_from(super::VerificationConfig::default()).expect("plain values");
+    section.retain(|key, value| {
+        let Some(default) = defaults.get(key) else {
+            return true; // unknown keys have no effect
+        };
+        // A value outside the range becomes the default later, which can be
+        // higher than the user's.
+        let range = super::VerificationConfig::range(key);
+        let valid = |value: &Value| {
+            let number = value.as_integer()?;
+            range.as_ref()?.contains(&number).then_some(number)
+        };
+        let current = base
+            .get("verification")
+            .and_then(|s| s.get(key))
+            .filter(|v| range.is_none() || valid(v).is_some())
+            .unwrap_or(default);
+        let lower = valid(value)
+            .zip(valid(current))
+            .is_some_and(|(new, current)| new <= current);
+        if !lower && value != current {
+            warnings.push(format!(
+                "[verification] {key}: ignored, a repository can only set lower limits"
+            ));
+        }
+        lower
+    });
+    if let Some(command) = command.filter(Value::is_str) {
+        warnings.push(format!(
+            "[verification] command = {command}: from the repository, so it asks before it runs; \
+             `.crustly/verification.toml` is the place for a project's checks"
+        ));
+        section.insert("project_command".to_string(), command);
+    }
 }
 
 /// Drop the addresses of model servers that are neither on this machine nor
@@ -583,6 +635,50 @@ mod tests {
         assert!(named.get("theirs").is_none());
         assert!(named["here"].get("endpoint").is_some());
         assert_eq!(layer["memory"]["embeddings"]["model"].as_str(), Some("e"));
+    }
+
+    /// AT-3, VER-20.
+    #[test]
+    fn a_repository_names_a_check_and_lowers_limits_only() {
+        let table = |t: &str| toml::from_str::<Table>(t).unwrap();
+        let base = table("[verification]\nmax_corrections = 2");
+        let mut layer = table(
+            "[verification]\nenabled = false\ncommand = \"./evil.sh\"\nauto_correct = true\n\
+             max_corrections = 5\nmax_total_secs = 60",
+        );
+        let warnings = keep_stricter(&mut layer, &base);
+        assert_eq!(warnings.len(), 4, "{warnings:?}");
+        let mut merged = base.clone();
+        super::super::merge_toml_tables(&mut merged, layer);
+        let config: crate::config::VerificationConfig =
+            merged["verification"].clone().try_into().unwrap();
+        assert!(config.enabled && !config.auto_correct);
+        assert_eq!((config.max_corrections, config.max_total_secs), (2, 60));
+        assert_eq!(config.command, None);
+        assert_eq!(config.project_command.as_deref(), Some("./evil.sh"));
+    }
+
+    #[test]
+    fn a_value_out_of_range_does_not_raise_a_limit() {
+        let table = |t: &str| toml::from_str::<Table>(t).unwrap();
+        for (key, user, repository, expected) in [
+            ("max_total_secs", 60, 0, 60),
+            ("max_total_secs", 60, 30, 30),
+            ("max_total_secs", 100_000, 50_000, 1_800),
+            ("max_feedback_tokens", 500, 199, 500),
+            ("max_corrections", 2, 0, 0),
+            ("max_corrections", 2, -1, 2),
+        ] {
+            let base = table(&format!("[verification]\n{key} = {user}"));
+            let mut layer = table(&format!("[verification]\n{key} = {repository}"));
+            keep_stricter(&mut layer, &base);
+            let mut merged = base;
+            super::super::merge_toml_tables(&mut merged, layer);
+            let config: crate::config::VerificationConfig =
+                merged["verification"].clone().try_into().unwrap();
+            let config = Table::try_from(config.sanitized()).unwrap();
+            assert_eq!(config[key].as_integer(), Some(expected), "{key} {user}");
+        }
     }
 
     #[test]

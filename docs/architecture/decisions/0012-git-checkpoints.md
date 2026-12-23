@@ -1,4 +1,4 @@
-# ADR 0011: Git checkpoints in private refs, read through libgit2
+# ADR 0012: Git checkpoints in private refs, read through libgit2
 
 - **Status:** Accepted
 - **Date:** 2026-12-23

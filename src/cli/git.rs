@@ -164,7 +164,12 @@ async fn execute(config: &Config, args: GitArgs) -> Result<u8> {
             json,
         } => {
             let plan = match session {
-                Some(session) => git.commit_plan(session, None, Verdict::NotRun).await?,
+                Some(session) => {
+                    let verifier = super::verify::verifier(config, &db, false)?;
+                    let report = verifier.current_report().await;
+                    let verdict = report.as_ref().map(Verdict::from).unwrap_or_default();
+                    git.commit_plan(session, None, verdict).await?
+                }
                 None => None,
             };
             let Some(plan) = plan.filter(|plan| plan.selected().next().is_some()) else {

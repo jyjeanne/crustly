@@ -68,8 +68,9 @@ message, `r` asks for another.
   `[router] fast` model when the router is on, on the provider you use.
 
 `[git.commit] mode` sets what happens after a task: `manual` nothing, `offer`
-(default) one line. `auto` is meant to commit verified work, but Crustly has no
-verdict on a task yet, so it only offers and says why.
+(default) one line. `auto` commits without asking, but only when the project's
+[checks](VERIFICATION_GUIDE.md) passed on the files as they are, and nothing
+else speaks against it; otherwise it offers and says why.
 
 ## Git commands of the agent
 

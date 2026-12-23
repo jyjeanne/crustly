@@ -24,7 +24,6 @@ use crate::llm::agent::tool_profile::ToolSelection;
 use crate::llm::provider::ContentBlock;
 use crate::llm::tools::cache::CacheKey;
 use crate::llm::tools::git_adapter;
-use crate::llm::tools::process;
 use crate::llm::tools::schema_check::{check_arguments, describe_arguments};
 use crate::llm::tools::{ToolCapability, ToolError, ToolExecutionContext, ToolResult};
 use futures::future::join_all;
@@ -463,7 +462,7 @@ impl AgentService {
             }
             let running = outcome.as_ref().ok().and_then(|result| {
                 result.metadata.get("background")?;
-                process::ended(result.metadata.get("pid")?.parse().ok()?)
+                crate::process::ended(result.metadata.get("pid")?.parse().ok()?)
             });
             let notes = match (recording, running) {
                 (Some(recording), Some(ended)) => {

@@ -94,6 +94,21 @@ fn scripts_cannot_destroy_work_in_the_users_repository() {
     };
     assert!(status.success(), "{status:?}");
 
+    // Nor can one of the project's checks (AT-48).
+    let checks =
+        "version = 1\n[[check]]\nid = \"x\"\nkind = \"test\"\nrun = [\"sh\", \"release.sh\"]\n";
+    std::fs::create_dir(users.path().join(".crustly")).unwrap();
+    std::fs::write(users.path().join(".crustly/verification.toml"), checks).unwrap();
+    std::fs::write(users.path().join("a"), "again\n").unwrap();
+    let database = cache.path().join("crustly.db").display().to_string();
+    let settings = HashMap::from([("CRUSTLY_DB_PATH".to_string(), database)]);
+    let verify = ["verify", "--trust-verification"];
+    let checked = run(&program.to_string_lossy(), &verify, users.path(), &settings);
+    assert_eq!(checked.status.code(), Some(20), "{checked:?}");
+    let said = String::from_utf8_lossy(&checked.stdout).into_owned();
+    assert!(said.contains("refused `git reset -q --hard`"), "{said}");
+    assert_eq!(text(users.path()), "again\n");
+
     // Another repository is none of our business.
     let other = project();
     let done = run("sh", &["release.sh"], other.path(), &env);

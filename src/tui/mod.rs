@@ -13,6 +13,7 @@ pub mod project;
 pub mod prompt_analyzer;
 pub mod render;
 pub mod runner;
+pub mod verify;
 
 // Enhanced rendering modules
 pub mod highlight;

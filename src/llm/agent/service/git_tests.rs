@@ -389,7 +389,7 @@ impl crate::llm::tools::Tool for Later {
             .current_dir(&context.working_directory)
             .spawn()
             .unwrap();
-        let id = crate::llm::tools::process::leave_running(child);
+        let id = crate::process::leave_running(child);
         Ok(
             crate::llm::tools::ToolResult::success("started".to_string())
                 .with_metadata("background".to_string(), "true".to_string())

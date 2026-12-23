@@ -13,6 +13,7 @@
 //! sub-agents of its own. Each one leaves `.crustly/agents/<id>.md` (task and
 //! answer) and `<id>.json` (its report) in the working directory.
 
+use super::gate::{GateMode, Verifier};
 use super::{
     AgentService, ApprovalCallback, Fallback, ProviderFactory, RequestOptions, ToolApprovalInfo,
 };
@@ -59,8 +60,8 @@ pub(crate) struct ChildTemplate {
     pub auto_mode: Option<Arc<Mutex<PlanExecMode>>>,
     /// What the parent's request runs on; the sub-agent's does too.
     pub authority: RunAuthority,
-    pub verification: bool,
-    pub verification_command: Option<String>,
+    /// The parent's, when verification is on.
+    pub verifier: Option<Arc<Verifier>>,
     pub project_notes: bool,
     pub profiles: Arc<BTreeMap<String, AgentProfile>>,
     pub provider_factory: Option<ProviderFactory>,
@@ -123,10 +124,7 @@ impl ChildTemplate {
                     .as_ref()
                     .map(|callback| labelled(callback, &task.description)),
             )
-            .with_verification(
-                self.verification && !read_only,
-                self.verification_command.clone(),
-            )
+            .with_verifier(self.verifier.clone().filter(|_| !read_only))
             .with_project_notes(self.project_notes)
             .with_git_config(self.git_config.clone())
             .with_git(self.git.clone());
@@ -196,6 +194,7 @@ impl SubAgentManager {
             error: None,
             tools_used: None,
             usage: None,
+            verification: None,
         };
         self.agents().insert(
             task.id,
@@ -343,6 +342,7 @@ async fn execute(
         error: None,
         tools_used: None,
         usage: None,
+        verification: None,
     });
 
     // The two roles of `/architect` edit on the user's approval of a
@@ -391,6 +391,12 @@ async fn execute(
     );
 
     let service = template.build(&task, &profile, provider);
+    let read_only = task.read_only || profile.read_only;
+    let _editor = template
+        .verifier
+        .as_ref()
+        .filter(|_| !read_only)
+        .map(Verifier::editor);
     let session = SessionService::new(template.context.clone())
         .create_session(Some(format!("sub-agent: {}", task.description)))
         .await;
@@ -402,7 +408,8 @@ async fn execute(
                     task.prompt.clone(),
                     profile.model.clone(),
                     RequestOptions {
-                        read_only: task.read_only || profile.read_only,
+                        read_only,
+                        verify: GateMode::Fast,
                         cancel: cancel.clone(),
                         authority: template.authority.clone(),
                         background,
@@ -427,6 +434,7 @@ async fn execute(
                 output_tokens: response.usage.output_tokens,
                 cost: response.cost,
             });
+            report.verification = response.verification;
             write_answer(&template, &task, &response.content);
         }
         Err(AgentError::Cancelled) => report.status = SubAgentStatus::Cancelled,

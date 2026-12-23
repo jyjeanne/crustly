@@ -9,6 +9,7 @@ use crate::git::plan::{CommitPlan, CommitResult, Verdict};
 use crate::git::GitService;
 use crate::llm::provider::router::ModelTier;
 use crate::llm::provider::{extract_think_tags, ContentBlock, LLMRequest, Message};
+use crate::verification::{Report, Verdict as Checked};
 use anyhow::{bail, Context, Result};
 use std::sync::Arc;
 use std::time::Duration;
@@ -25,7 +26,25 @@ pub struct TaskChanges {
     pub files: usize,
 }
 
+impl From<&Report> for Verdict {
+    fn from(report: &Report) -> Self {
+        let why = report.reason.clone();
+        match report.verdict {
+            Checked::Verified => Self::Verified(why),
+            Checked::Failed => Self::Failed,
+            Checked::Partial | Checked::Inconclusive => Self::Open(why),
+            Checked::NotRun => Self::NotRun,
+        }
+    }
+}
+
 impl AgentService {
+    /// What the project's checks said about the files as they are now.
+    pub async fn verdict(&self) -> Verdict {
+        let report = self.verifier().current_report().await;
+        report.as_ref().map(Verdict::from).unwrap_or_default()
+    }
+
     /// The message for `plan`, by a model of the session's provider, or one
     /// made without it and why (GIT-44, GIT-49).
     pub async fn commit_message(&self, plan: &CommitPlan) -> (CommitMessage, Option<String>) {
@@ -116,6 +135,7 @@ impl AgentService {
         let checks = match &plan.verdict {
             Verdict::NotRun => "",
             Verdict::Verified(_) => ", verified",
+            Verdict::Open(_) => ", not fully verified",
             Verdict::Failed => ", checks failed. /git undo or",
         };
         let stop = if plan.verdict == Verdict::Failed {
@@ -253,5 +273,61 @@ mod tests {
         let request = bench.model.requests().pop().unwrap();
         assert!(request.tools.unwrap_or_default().is_empty());
         assert_eq!(request.messages.len(), 1);
+    }
+
+    /// GIT-59 with real checks: a formatter rewrites what the model wrote,
+    /// and the whole is verified, committed, or taken back.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn checked_and_formatted_work_is_committed_or_undone() {
+        let checks = r#"version = 1
+[[check]]
+id = "format"
+kind = "format"
+run = ["sh", "-c", "! grep -l '  ' *.txt"]
+fix = ["sh", "-c", "for f in *.txt; do t=$(tr -s ' ' < $f); echo \"$t\" > $f; done"]
+parser = "file-list"
+[[check]]
+id = "lint"
+kind = "lint"
+run = ["true"]
+"#;
+        for commits in [true, false] {
+            let mut bench = bench(CommitMode::Auto, Vec::new()).await;
+            bench.repo.write(".crustly/verification.toml", checks);
+            bench.repo.git(&["add", "-A"]);
+            bench.repo.git(&["commit", "-qm", "checks"]);
+            bench.service = bench
+                .service
+                .with_verification(Default::default(), Vec::new())
+                .with_check_trust(None, true);
+            bench.model.say(vec![
+                read("a.txt"),
+                write("a.txt", "two  words\n"),
+                Say::Text("done"),
+                Say::Text("feat: write two words"),
+            ]);
+            assert_eq!(bench.work().await.unwrap().files, 1);
+            let formatted = || bench.repo.read("a.txt").unwrap();
+            assert_eq!(formatted(), "two words\n");
+            let verdict = bench.service.verdict().await;
+            assert_eq!(verdict, Verdict::Verified("format, lint".to_string()));
+
+            if commits {
+                let said = bench.service.after_task(bench.session, verdict).await;
+                assert!(said.as_ref().unwrap().contains("Committed"), "{said:?}");
+                assert_eq!(bench.repo.git(&["show", "HEAD:a.txt"]), "two words");
+                continue;
+            }
+            // What was checked is not what is there.
+            bench.repo.write("b.txt", "mine\n");
+            assert_eq!(bench.service.verdict().await, Verdict::NotRun);
+            let git = bench.service.git().unwrap();
+            let preview = git.undo_preview(bench.session, None).await.unwrap();
+            let preview = preview.unwrap();
+            let all = preview.selected(false);
+            git.undo(&preview, &all, false).await.unwrap();
+            assert_eq!(formatted(), "one\n");
+        }
     }
 }

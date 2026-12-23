@@ -6,7 +6,7 @@ use super::app::App;
 use super::events::{keys, AppMode, TuiEvent};
 use super::project::TextView;
 use crate::git::message::Message;
-use crate::git::plan::{CommitClass, CommitPlan, CommitResult, Verdict};
+use crate::git::plan::{CommitClass, CommitPlan, CommitResult};
 use crate::git::report::find_checkpoint;
 use crate::git::revert::RevertPreview;
 use crate::git::undo::UndoPreview;
@@ -233,7 +233,9 @@ impl App {
                 return Ok(());
             }
         };
-        let plan = git.commit_plan(session, None, Verdict::NotRun).await?;
+        let plan = git
+            .commit_plan(session, None, self.agent_service.verdict().await)
+            .await?;
         let Some(plan) = plan else {
             self.say("Nothing to commit: Crustly has no uncommitted changes in this session.");
             return Ok(());
@@ -508,7 +510,7 @@ impl App {
     pub(super) fn offer_commit(&self, session: Uuid) {
         let (agent, sender) = (self.agent_service.clone(), self.event_sender());
         tokio::spawn(async move {
-            if let Some(text) = agent.after_task(session, Verdict::NotRun).await {
+            if let Some(text) = agent.after_task(session, agent.verdict().await).await {
                 let _ = sender.send(TuiEvent::Git(GitEvent::Said(text)));
             }
         });
