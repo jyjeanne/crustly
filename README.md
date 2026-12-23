@@ -29,10 +29,10 @@
 ![Crustly analysing a project](docs/screenshots/deeply-analyse.png)
 
 Crustly reads your code, edits files and runs commands from a chat in your
-terminal, and asks before doing anything risky. It is a Rust reimplementation
-of Crush, focused on low resource use and on working well with local models.
+terminal, and asks before doing anything risky.
 
-> **Status:** under active development, not yet production-ready.
+> **Status:** the project is under active development, and not yet
+> production-ready.
 
 ## Quick start
 
@@ -341,6 +341,7 @@ Avoid `--all-features`: it also turns on GPU backends that each need their own S
 [FSL-1.1-MIT](LICENSE.md): the Functional Source License, which becomes MIT two
 years after each release.
 
-Thanks to Crush, the original Go project, and to the Ratatui community.
+Thanks to Crush, which inspired the first versions of Crustly, and to the
+Ratatui community.
 
 *Why "Crustly"? Like a croissant: flaky layers, crusty outside, soft inside.* 🥐
