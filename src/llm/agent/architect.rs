@@ -359,7 +359,7 @@ impl Workflow {
             .await?;
         self.count(origin.session, &response).await?;
         let mut draft = submission.take_accepted();
-        if draft.is_none() && submission.gave_up().is_none() && response.stopped.is_none() {
+        if draft.is_none() && !submission.gave_up() && response.stopped.is_none() {
             // It answered in prose. Once more, then its answer stands.
             let answer = response.content.clone();
             response = role
@@ -376,10 +376,11 @@ impl Workflow {
             draft = submission.take_accepted();
             response.content = answer;
         }
-        if let Some(errors) = submission.gave_up() {
-            return Err(WorkflowError::Refused(errors));
-        }
         let Some(draft) = draft else {
+            // Refused drafts explain the outcome better than its last words.
+            if let Some(errors) = submission.last_errors() {
+                return Err(WorkflowError::Refused(errors));
+            }
             return Ok(Proposed::Answer(response.content));
         };
 
@@ -749,6 +750,10 @@ fn state(task: &PlanTask) -> &'static str {
     }
 }
 
+/// The event with the planned files' hashes after a fix round or a cancelled
+/// step, so that continuing does not take the editor's work for the user's.
+const FILES_LEFT: &str = "files_left";
+
 /// What earlier runs recorded about the files of a proposal.
 #[derive(Default)]
 struct History {
@@ -781,7 +786,7 @@ impl History {
                         history.before.entry(step).or_insert(files);
                     }
                 }
-                "step_done" | "step_failed" => {
+                "step_done" | "step_failed" | FILES_LEFT => {
                     history.expected.extend(files.clone());
                     history.left.extend(files);
                 }
@@ -892,6 +897,7 @@ impl ApplyRun<'_> {
             Err(AgentError::Cancelled) => {
                 // Not started, as far as the plan goes; what it changed is
                 // still on disk.
+                self.record_files(&task.files).await?;
                 self.set(index, TaskStatus::Pending, None).await?;
                 return Ok(Some(Ended::Cancelled));
             }
@@ -930,6 +936,16 @@ impl ApplyRun<'_> {
         self.role.ask(self.session, message, options).await
     }
 
+    /// Record the state the editor left `files` in.
+    async fn record_files(
+        &self,
+        files: impl IntoIterator<Item = &crate::plan::PlannedFile>,
+    ) -> Result<()> {
+        let now = FileSnapshot::take(files, &self.root);
+        self.event(FILES_LEFT, json!({ "files": now.hashes() }))
+            .await
+    }
+
     fn note_denied(&mut self, response: &AgentResponse) {
         for record in response.tool_log.iter().filter(|r| r.denied) {
             let key = if is_file_edit(&record.name) {
@@ -951,6 +967,10 @@ impl ApplyRun<'_> {
 
     /// Run the project's check, and let the editor correct what it reports.
     async fn verify(&mut self) -> Result<Ended> {
+        if !self.workflow.agent.verification_enabled() {
+            self.check = Check::NotConfigured;
+            return Ok(Ended::Completed);
+        }
         let configured = self.template.verification_command.clone();
         let Some(command) = Verification::detect_command(&self.root, configured.as_deref()) else {
             self.check = Check::NotConfigured;
@@ -962,13 +982,16 @@ impl ApplyRun<'_> {
                 return Ok(Ended::Cancelled);
             }
             self.control.say(format!("🔎 Check: {command}"));
-            let output = match self.run_check(&command).await {
+            // An earlier result says nothing about the files as they are now.
+            self.check = Check::NotRun;
+            let result = self.run_check(&command).await;
+            if self.cancelled_with(&result).await {
+                return Ok(Ended::Cancelled);
+            }
+            let output = match result {
                 CheckRun::Passed => {
                     self.check = Check::Passed { command };
                     return Ok(Ended::Completed);
-                }
-                CheckRun::NotRun(_) if self.control.cancel.is_cancelled() => {
-                    return Ok(Ended::Cancelled)
                 }
                 CheckRun::NotRun(why) => {
                     self.check = Check::NotVerified { command, why };
@@ -998,7 +1021,11 @@ impl ApplyRun<'_> {
                  output:\n\n```\n{}\n```",
                 &output[start..]
             );
-            match self.ask(message).await {
+            let answer = self.ask(message).await;
+            // However it ended, the editor may have changed files.
+            let files: Vec<_> = self.plan.tasks.iter().flat_map(|t| &t.files).collect();
+            self.record_files(files).await?;
+            match answer {
                 Ok(response) => {
                     self.workflow.count(self.plan.session_id, &response).await?;
                     self.note_denied(&response);
@@ -1011,6 +1038,21 @@ impl ApplyRun<'_> {
                 }
             }
         }
+    }
+
+    /// Whether the check ended because the user cancelled. Ctrl+C in a terminal
+    /// also reaches the command, which can end before the cancellation is
+    /// noticed here, so a failure waits for it a moment.
+    async fn cancelled_with(&self, result: &CheckRun) -> bool {
+        let cancel = &self.control.cancel;
+        match result {
+            CheckRun::Passed => return false,
+            CheckRun::Failed(_) => {
+                let _ = tokio::time::timeout(Duration::from_millis(200), cancel.cancelled()).await;
+            }
+            CheckRun::NotRun(_) => {}
+        }
+        cancel.is_cancelled()
     }
 
     /// Run `command` as the bash tool would for the editor, with the same
@@ -1036,9 +1078,13 @@ impl ApplyRun<'_> {
         };
         let provider = self.template.provider.clone();
         let service = self.template.build(&task, &profile, provider);
-        let (record, output) = service
-            .run_tool(self.session, "bash", input, &options)
-            .await;
+        // Dropping the call kills the command, which may run for minutes.
+        let (record, output) = tokio::select! {
+            result = service.run_tool(self.session, "bash", input, &options) => result,
+            () = self.control.cancel.cancelled() => {
+                return CheckRun::NotRun("cancelled".to_string());
+            }
+        };
         let first = output.lines().next().unwrap_or_default().to_string();
         if record.success {
             CheckRun::Passed

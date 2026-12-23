@@ -649,6 +649,28 @@ mod tests {
         }
     }
 
+    /// So does one that names a directory through a symlink.
+    #[cfg(unix)]
+    #[test]
+    fn a_denied_symlink_denies_its_target() {
+        use crate::llm::tools::sandbox::DenyPathPrefixRule;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("real")).unwrap();
+        std::os::unix::fs::symlink(root.join("real"), root.join("link")).unwrap();
+        let mut registry = ToolRegistry::new();
+        let rule = root.join("link").display().to_string();
+        registry.set_policy(Arc::new(DenyPathPrefixRule::new(&rule)));
+        for path in ["real/a", "link/a"] {
+            let input = serde_json::json!({ "path": path });
+            assert!(
+                registry.denial("read_file", &input, &root).is_some(),
+                "{path}"
+            );
+        }
+    }
+
     #[test]
     fn nothing_is_denied_without_a_policy() {
         let registry = ToolRegistry::new();

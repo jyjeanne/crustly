@@ -103,6 +103,7 @@ impl Report {
     /// The exit code of `crustly architect apply`.
     pub fn exit_code(&self) -> i32 {
         match (self.outcome, &self.check) {
+            (Outcome::Cancelled | Outcome::Revise, _) => 1,
             (_, Check::Failed { .. }) => 3,
             (Outcome::Completed, Check::NotVerified { .. }) => 3,
             (Outcome::Completed, _) => 0,

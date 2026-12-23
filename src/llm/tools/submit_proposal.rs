@@ -45,12 +45,16 @@ impl Submission {
             .take()
     }
 
-    /// The last errors, once too many drafts were refused.
-    pub fn gave_up(&self) -> Option<Vec<String>> {
+    /// Whether too many drafts were refused to accept another one.
+    pub fn gave_up(&self) -> bool {
         let rejected = self.rejected.lock().unwrap_or_else(|e| e.into_inner());
-        (rejected.len() >= MAX_REJECTIONS)
-            .then(|| rejected.last().cloned())
-            .flatten()
+        rejected.len() >= MAX_REJECTIONS
+    }
+
+    /// Why the last refused draft was refused, if any was.
+    pub fn last_errors(&self) -> Option<Vec<String>> {
+        let rejected = self.rejected.lock().unwrap_or_else(|e| e.into_inner());
+        rejected.last().cloned()
     }
 }
 

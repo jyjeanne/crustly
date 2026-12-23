@@ -208,8 +208,8 @@ fn the_widest_operation_on_a_file_counts() {
         root,
         &[("a", Delete), ("a", Create), ("b", Modify), ("b", Delete)],
     );
-    assert_eq!(scope.operation(&root.join("a")), Some(Create));
-    assert_eq!(scope.operation(&root.join("b")), Some(Modify));
+    assert_eq!(scope.operation(&resolve_in("a", root)), Some(Create));
+    assert_eq!(scope.operation(&resolve_in("b", root)), Some(Modify));
     assert_eq!(scope.approved_sha256(), "h");
 }
 
@@ -253,6 +253,9 @@ fn destructive_commands_are_recognised() {
         "git checkout -- a.rs",
         "git checkout .",
         "git checkout HEAD a.rs",
+        "git checkout src/lib.rs",
+        "git checkout main",
+        "git checkout --pathspec-from-file=list",
         "git checkout -f main",
         "git restore a.rs",
         "git restore --staged --worktree a.rs",
@@ -286,7 +289,8 @@ fn destructive_commands_are_recognised() {
         "git log --format=%H",
         "git diff -- a.rs",
         "git checkout -b topic main",
-        "git checkout main",
+        "git checkout",
+        "git switch main",
         "git clean -nfd",
         "git restore --staged a.rs",
         "git push origin main",

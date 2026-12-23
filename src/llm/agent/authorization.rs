@@ -472,14 +472,15 @@ fn git_destroys(args: &[String]) -> bool {
         "reset" => long("--hard"),
         "clean" => !(short('n') || long("--dry-run")),
         "checkout" => {
-            // `git checkout <branch>` keeps local changes; with paths or
-            // `--force` it discards them.
-            let operands = args.iter().filter(|a| !a.starts_with('-')).count();
+            // With a path or `--force` it discards local changes, and only
+            // Git can tell a path from a branch: `git checkout notes`.
+            let operand = args.iter().any(|a| !a.starts_with('-'));
             let creates = short('b') || short('B') || long("--orphan");
             args.iter().any(|a| a == "--" || a == ".")
                 || short('f')
                 || long("--force")
-                || (operands > 1 && !creates)
+                || long("--pathspec-from-file")
+                || (operand && !creates)
         }
         "switch" => short('f') || long("--force") || long("--discard-changes"),
         // Unstaging alone changes no file.

@@ -140,13 +140,20 @@ impl App {
     }
 
     /// Whether `Ctrl+P` should show the proposal rather than the plan: the
-    /// one touched last.
+    /// one that waits for approval, else the one touched last.
     pub(super) async fn proposal_is_newer(&self) -> bool {
         if self.executing_plan {
             return false;
         }
         match (self.newest_proposal().await, &self.current_plan) {
-            (Some(proposal), Some(plan)) => proposal.updated_at >= plan.updated_at,
+            (Some(proposal), Some(plan)) => {
+                let waits = |plan: &PlanDocument| plan.status == PlanStatus::PendingApproval;
+                match (waits(&proposal), waits(plan)) {
+                    (true, false) => true,
+                    (false, true) => false,
+                    _ => proposal.updated_at >= plan.updated_at,
+                }
+            }
             (proposal, None) => proposal.is_some(),
             (None, _) => false,
         }

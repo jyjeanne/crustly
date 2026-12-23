@@ -1471,6 +1471,11 @@ impl AgentService {
         )
     }
 
+    /// Whether edits are to be checked (`[verification] enabled`).
+    pub(crate) fn verification_enabled(&self) -> bool {
+        self.verification
+    }
+
     /// Run one tool as if the model had called it: same policy, same
     /// approval. Returns its record and what the model would have read.
     pub(crate) async fn run_tool(
