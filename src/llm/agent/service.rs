@@ -1461,6 +1461,7 @@ impl AgentService {
             context: Some(budget.usage(false)),
             tool_summary: None,
             tool_log: Vec::new(),
+            task: None,
             stopped: None,
         })
     }
@@ -1801,8 +1802,15 @@ impl AgentService {
         }
         .run()
         .await;
+        let mut task = None;
         if let Some(recorder) = options.recorder.as_ref().filter(|_| own_recorder) {
             recorder.close().await;
+            if let Some(checkpoint) = recorder.checkpoint().await {
+                task = Some(super::commit::TaskChanges {
+                    checkpoint: checkpoint.id,
+                    files: recorder.changes().await.len(),
+                });
+            }
         }
         let outcome = match outcome {
             Ok(outcome) => outcome,
@@ -1909,6 +1917,7 @@ impl AgentService {
                 .map(|b| b.usage(selection.is_core_only())),
             tool_summary,
             tool_log: outcome.tool_log,
+            task,
             stopped: outcome.stopped,
         })
     }
@@ -2176,6 +2185,9 @@ pub struct AgentResponse {
 
     /// Every tool call behind this answer, in order.
     pub tool_log: Vec<ToolCallRecord>,
+
+    /// What the request changed, when it has a checkpoint of its own.
+    pub task: Option<super::commit::TaskChanges>,
 
     /// Why the model was told to stop, when a limit or a loop guard did.
     pub stopped: Option<String>,

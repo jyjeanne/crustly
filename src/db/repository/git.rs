@@ -154,15 +154,13 @@ impl GitRepository {
 
     /// The checkpoints of a working tree, oldest first.
     pub async fn checkpoints(&self, worktree: &Path) -> Result<Vec<Checkpoint>> {
-        sqlx::query(
-            "SELECT * FROM git_checkpoints WHERE worktree = ? ORDER BY created_at, rowid",
-        )
-        .bind(worktree.to_string_lossy().into_owned())
-        .fetch_all(&self.pool)
-        .await?
-        .iter()
-        .map(checkpoint)
-        .collect()
+        sqlx::query("SELECT * FROM git_checkpoints WHERE worktree = ? ORDER BY created_at, rowid")
+            .bind(worktree.to_string_lossy().into_owned())
+            .fetch_all(&self.pool)
+            .await?
+            .iter()
+            .map(checkpoint)
+            .collect()
     }
 
     /// The changes recorded with the checkpoints of a session in a working
@@ -213,7 +211,8 @@ impl GitRepository {
             .bind(plan.to_string())
             .fetch_optional(&self.pool)
             .await?;
-        Ok(status.is_some_and(|s| matches!(s.as_str(), "PendingApproval" | "Approved" | "InProgress")))
+        Ok(status
+            .is_some_and(|s| matches!(s.as_str(), "PendingApproval" | "Approved" | "InProgress")))
     }
 
     pub async fn delete(&self, id: Uuid) -> Result<()> {

@@ -140,7 +140,9 @@ pub(super) fn diff(repo: &Repo, path: &str, before: &Content) -> Result<String> 
     let old = match before {
         Content::Absent => Vec::new(),
         Content::NotKept { why, .. } => {
-            return Ok(format!("# {path}: its earlier content was not kept ({why})\n"))
+            return Ok(format!(
+                "# {path}: its earlier content was not kept ({why})\n"
+            ))
         }
         Content::File { blob, .. } | Content::Link { blob } => repo.blob(blob)?,
     };
@@ -241,7 +243,10 @@ impl CheckpointInfo {
             line.push_str("  [undone]");
         }
         if !checkpoint.missing.is_empty() {
-            line.push_str(&format!("  [partial: {} missing]", checkpoint.missing.len()));
+            line.push_str(&format!(
+                "  [partial: {} missing]",
+                checkpoint.missing.len()
+            ));
         }
         line
     }
@@ -250,9 +255,10 @@ impl CheckpointInfo {
 /// The checkpoint a user means by the start of its id.
 pub fn find_checkpoint(all: &[CheckpointInfo], prefix: &str) -> Result<Uuid> {
     let prefix = prefix.replace('-', "").to_ascii_lowercase();
-    let mut matching = all.iter().map(|c| c.checkpoint.id).filter(|id| {
-        !prefix.is_empty() && id.simple().to_string().starts_with(&prefix)
-    });
+    let mut matching = all
+        .iter()
+        .map(|c| c.checkpoint.id)
+        .filter(|id| !prefix.is_empty() && id.simple().to_string().starts_with(&prefix));
     match (matching.next(), matching.next()) {
         (Some(id), None) => Ok(id),
         (None, _) => Err(anyhow!("there is no checkpoint {prefix} here")),

@@ -52,7 +52,12 @@ fn scripts_cannot_destroy_work_in_the_users_repository() {
     // The rest is git as ever: output, input, exit code.
     let log = run("git", &["log", "--format=%s"], users.path(), &env);
     assert_eq!(log.stdout, b"first\n");
-    let failed = run("git", &["rev-parse", "--verify", "-q", "nope"], users.path(), &env);
+    let failed = run(
+        "git",
+        &["rev-parse", "--verify", "-q", "nope"],
+        users.path(),
+        &env,
+    );
     assert_eq!(failed.status.code(), Some(1));
     let commit = run("git", &["commit", "-aqm", "second"], users.path(), &env);
     assert!(commit.status.success(), "{commit:?}");

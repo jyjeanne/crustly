@@ -77,6 +77,7 @@ pub fn render(f: &mut Frame, app: &App) {
             render_llama_cpp_models(f, app, chunks[1]);
         }
         AppMode::Proposal => super::architect::render_proposal(f, app, chunks[1]),
+        AppMode::GitReview => super::git::render_git(f, app, chunks[1]),
         AppMode::ProjectInit => super::project::render_init(f, app, chunks[1]),
         AppMode::ProjectText => super::project::render_text(f, app, chunks[1]),
         AppMode::Skills => {
@@ -1262,6 +1263,11 @@ fn help_chat_mode(app: &App) -> Vec<Line<'static>> {
         help_row(
             "  /architect   ",
             "Design a change for review, then apply it: /architect <request>",
+            Color::Green,
+        ),
+        help_row(
+            "  /git         ",
+            "Crustly's changes; also /git diff, undo, commit, revert, checkpoints",
             Color::Green,
         ),
         help_row(
@@ -3181,6 +3187,7 @@ fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
         AppMode::Chat => "CHAT",
         AppMode::Plan => "PLAN",
         AppMode::Proposal => "PROPOSAL",
+        AppMode::GitReview => "GIT",
         AppMode::Sessions => "SESSIONS",
         AppMode::Help => "HELP",
         AppMode::Settings => "SETTINGS",

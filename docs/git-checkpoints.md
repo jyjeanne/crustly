@@ -852,3 +852,12 @@ Consequences: the command guard became a policy layer with a wrapper for indirec
 - [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)
 - [git-commit](https://git-scm.com/docs/git-commit), option `--only`
 - [`git2` documentation](https://docs.rs/git2)
+
+## Appendix C. Differences in the implementation
+
+- **No verdict yet.** The Verification Engine does not exist, so every caller passes `NotRun` and `auto` only offers, with the reason. The conditions of GIT-59 are implemented and tested with a given verdict.
+- **MCP servers run without the wrapper.** They live as long as the session, so an operation the user approved would be blocked too. Their git tools are matched by name (GIT-72), and references are compared after each call (GIT-61).
+- **Tool names.** `code_exec` and `notebook` are `execute_code` and `notebook_edit` in the code.
+- **A process killed during a call** leaves the content from before in the `before` ref, but no row: `/git undo` does not know that call.
+- **Two columns were added** to the tables of §5.6: `git_changes.outside_scope` and `git_operations.worktree`.
+- **Added on the command line:** `crustly git undo --observed`, `crustly git commit --message` and `--session`.

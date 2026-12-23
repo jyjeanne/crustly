@@ -151,11 +151,7 @@ impl AgentService {
                 Some(_) => "The repository changed while you were deciding.\n",
                 None => "",
             };
-            let warning = format!(
-                "{again}{}\n{}\n{way_back}",
-                call.display(),
-                loss.describe()
-            );
+            let warning = format!("{again}{}\n{}\n{way_back}", call.display(), loss.describe());
             match self.ask(request, Some(warning)).await {
                 Answer::Yes => approval = Some(DestructiveApproval::answered(&operation)),
                 other => return none(other),

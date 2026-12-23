@@ -6,8 +6,8 @@ use crate::git::policy::GitClass;
 use crate::git::repo::{Refs, Repo};
 use crate::git::snapshot::{self, Cache, Capture, Stamp};
 use crate::git::{
-    lock as lock_std,
-    lock_worktree, Checkpoint, CheckpointStatus, GitService, PlanStep, RecordedChange, WorktreeLock,
+    lock as lock_std, lock_worktree, Checkpoint, CheckpointStatus, GitService, PlanStep,
+    RecordedChange, WorktreeLock,
 };
 use crate::llm::agent::authorization::EditScope;
 use anyhow::{anyhow, Result};
@@ -210,7 +210,9 @@ impl TaskRecorder {
                 state.checkpoint = None;
                 state.lock = None;
                 let id = checkpoint.id;
-                let removed = self.git.with_repo(move |repo| Ok(snapshot::remove(repo, id)?));
+                let removed = self
+                    .git
+                    .with_repo(move |repo| Ok(snapshot::remove(repo, id)?));
                 let _ = removed.await;
                 return Err(e);
             }
@@ -320,7 +322,8 @@ impl TaskRecorder {
                         at: start.at,
                         clock: start.clock,
                     };
-                    let changes = observed(&repo, &mut state, seen, limits.max_total, git, &mut notes)?;
+                    let changes =
+                        observed(&repo, &mut state, seen, limits.max_total, git, &mut notes)?;
                     let kept = changes.iter();
                     let kept = kept.map(|c| (c.path.clone(), c.before.clone())).collect();
                     keep(&repo, &mut state, checkpoint.id, session, kept)?;
@@ -464,7 +467,9 @@ fn observed(
         let stamp = Stamp::of(repo, path);
         let before = seen.capture.files.get(path);
         let content = match before {
-            Some(file) if file.stamp == stamp && matches!(file.content, Content::NotKept { .. }) => {
+            Some(file)
+                if file.stamp == stamp && matches!(file.content, Content::NotKept { .. }) =>
+            {
                 continue
             }
             _ if stamp.is_some_and(|s| s.is_larger_than(max_read)) => Content::NotKept {
@@ -566,7 +571,10 @@ fn compare_refs(
     let ordinary = git == Some(GitClass::Write);
     let now = repo.refs()?;
     let mut tips = Vec::new();
-    for (name, old) in before.iter().filter(|(name, old)| now.get(*name) != Some(old)) {
+    for (name, old) in before
+        .iter()
+        .filter(|(name, old)| now.get(*name) != Some(old))
+    {
         let new = now.get(name);
         if name == "HEAD" {
             if !ordinary {

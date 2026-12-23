@@ -123,7 +123,11 @@ mod tests {
         // The user wrote 9 in between; what follows does not mend it.
         let broken = first.then(change(file("9"), file("2"), Source::Tool));
         assert!(broken.broken);
-        assert!(broken.then(change(file("2"), file("3"), Source::Tool)).broken);
+        assert!(
+            broken
+                .then(change(file("2"), file("3"), Source::Tool))
+                .broken
+        );
     }
 
     #[test]

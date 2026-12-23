@@ -267,18 +267,17 @@ impl Repo {
 
     /// The bytes of a stored blob.
     pub fn blob(&self, id: &str) -> Result<Vec<u8>, git2::Error> {
-        Ok(self
-            .inner
-            .find_blob(Oid::from_str(id)?)?
-            .content()
-            .to_vec())
+        Ok(self.inner.find_blob(Oid::from_str(id)?)?.content().to_vec())
     }
 
     /// The program git runs to convert `path`, when there is one: its
     /// content cannot be produced here.
-    fn external_filter(&self, path: &str) -> Option<String> {
+    pub(super) fn external_filter(&self, path: &str) -> Option<String> {
         let flags = git2::AttrCheckFlags::FILE_THEN_INDEX;
-        let name = self.inner.get_attr(Path::new(path), "filter", flags).ok()??;
+        let name = self
+            .inner
+            .get_attr(Path::new(path), "filter", flags)
+            .ok()??;
         (!matches!(name, "" | "false" | "true")).then(|| name.to_string())
     }
 
@@ -291,11 +290,21 @@ impl Repo {
         paths: &[String],
         store: bool,
     ) -> Result<BTreeMap<String, Content>, String> {
+        match self.tree(commit).map_err(|e| e.message().to_string())? {
+            Some(tree) => self.checked_out_tree(&tree, paths, store),
+            None => Ok(paths.iter().map(|p| (p.clone(), Content::Absent)).collect()),
+        }
+    }
+
+    /// The same, from a tree.
+    pub(super) fn checked_out_tree(
+        &self,
+        tree: &git2::Tree<'_>,
+        paths: &[String],
+        store: bool,
+    ) -> Result<BTreeMap<String, Content>, String> {
         let error = |e: git2::Error| e.message().to_string();
         let mut found = BTreeMap::new();
-        let Some(tree) = self.tree(commit).map_err(error)? else {
-            return Ok(paths.iter().map(|p| (p.clone(), Content::Absent)).collect());
-        };
         let mut files = Vec::new();
         for path in paths {
             let content = match tree.get_path(Path::new(path)) {
@@ -371,12 +380,12 @@ fn link_bytes(target: &Path) -> Vec<u8> {
 }
 
 #[cfg(unix)]
-fn is_executable(metadata: &std::fs::Metadata) -> bool {
+pub(super) fn is_executable(metadata: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::PermissionsExt;
     metadata.permissions().mode() & 0o100 != 0
 }
 
 #[cfg(not(unix))]
-fn is_executable(_: &std::fs::Metadata) -> bool {
+pub(super) fn is_executable(_: &std::fs::Metadata) -> bool {
     false
 }

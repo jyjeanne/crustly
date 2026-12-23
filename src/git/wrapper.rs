@@ -146,8 +146,10 @@ fn refusal(
             Some((name, value)) => (name, Some(value.to_string())),
             None => (word.as_str(), None),
         };
-        if matches!(name, "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace")
-            && value.is_none()
+        if matches!(
+            name,
+            "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace"
+        ) && value.is_none()
         {
             value = words.next().cloned();
         }
@@ -256,7 +258,11 @@ mod tests {
         let others = there.join(".git");
         let others = [("GIT_DIR", others.to_str().unwrap())];
         assert!(!refused(&reset, there, &others));
-        assert!(refused(&["--work-tree", here_text, "reset", "--hard"], there, &others));
+        assert!(refused(
+            &["--work-tree", here_text, "reset", "--hard"],
+            there,
+            &others
+        ));
 
         // A linked worktree is the same repository.
         let linked = tempfile::tempdir().unwrap();

@@ -141,7 +141,12 @@ async fn a_checkpoint_holds_every_file_and_changes_nothing() {
     // Nothing of it is lost to git's clean-up.
     project.git(&["gc", "-q", "--prune=now"]);
     assert_eq!(bench.show(id, "start", "dir/new"), b"new\n");
-    let author = project.git(&["log", "-1", "--format=%an <%ae>", &format!("refs/crustly/{id}/start")]);
+    let author = project.git(&[
+        "log",
+        "-1",
+        "--format=%an <%ae>",
+        &format!("refs/crustly/{id}/start"),
+    ]);
     assert_eq!(author, "Crustly <crustly@localhost>");
 }
 
@@ -153,7 +158,10 @@ async fn no_program_of_the_repository_runs() {
     let evil = format!("touch {}/ran", project.path().display());
     let script = project.path().join(".git/evil.sh");
     std::fs::write(&script, format!("#!/bin/sh\n{evil}\n")).unwrap();
-    let status = std::process::Command::new("chmod").arg("+x").arg(&script).status();
+    let status = std::process::Command::new("chmod")
+        .arg("+x")
+        .arg(&script)
+        .status();
     assert!(status.unwrap().success());
     project.git(&["config", "core.fsmonitor", script.to_str().unwrap()]);
     project.git(&["config", "filter.evil.clean", &evil]);
@@ -289,7 +297,9 @@ async fn clean_files_come_back_as_they_were_checked_out() {
     assert_eq!(project.read("a.crlf").unwrap(), "1\r\n");
     let bench = Bench::new(project).await;
     let task = bench.task("t");
-    bench.shell(&task, "echo 2 > a.crlf; echo 2 > a.big", None).await;
+    bench
+        .shell(&task, "echo 2 > a.crlf; echo 2 > a.big", None)
+        .await;
     let id = task.checkpoint().await.unwrap().id;
     assert_eq!(bench.show(id, "before", "a.crlf"), b"1\r\n");
     let changes = task.changes().await;
@@ -312,7 +322,9 @@ async fn unapproved_changes_of_references_are_reported() {
     assert!(notes[0].contains(&format!("git branch recovered-{} {old}", &old[..10])));
     // Pinned, whatever git cleans up.
     let id = task.checkpoint().await.unwrap().id;
-    let pinned = bench.project.git(&["rev-parse", &format!("refs/crustly/{id}/tips/0")]);
+    let pinned = bench
+        .project
+        .git(&["rev-parse", &format!("refs/crustly/{id}/tips/0")]);
     assert_eq!(pinned, old);
 
     let commit = "git commit -q --allow-empty -m x";

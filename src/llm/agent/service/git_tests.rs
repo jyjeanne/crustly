@@ -357,7 +357,10 @@ async fn a_failed_checkpoint_asks_or_refuses() {
             Some(true) => 1,
         };
         assert_eq!(ran.asked.len(), prompts);
-        assert!(ran.asked.iter().all(|(_, w)| w.as_ref().unwrap().contains("no way back")));
+        assert!(ran
+            .asked
+            .iter()
+            .all(|(_, w)| w.as_ref().unwrap().contains("no way back")));
     }
 }
 

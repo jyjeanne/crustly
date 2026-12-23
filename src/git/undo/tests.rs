@@ -72,7 +72,11 @@ async fn bytes_modes_and_links_are_exact() {
     // By path and not through the link, as `apply_patch` deletes.
     let top = resolve_in(".", bench.project.path());
     let paths = paths.map(|p| top.join(p.file_name().unwrap())).collect();
-    let recording = task.begin(Writes::Files(paths), None).await.unwrap().unwrap();
+    let recording = task
+        .begin(Writes::Files(paths), None)
+        .await
+        .unwrap()
+        .unwrap();
     for name in names {
         std::fs::remove_file(root.join(name)).unwrap();
         bench.project.write(name, "crustly\n");
@@ -82,8 +86,14 @@ async fn bytes_modes_and_links_are_exact() {
     let report = bench.undo(None, false).await;
     assert_eq!(report.restored, names);
     assert_eq!(std::fs::read(root.join("crlf")).unwrap(), b"a\r\nb\r\n");
-    assert_eq!(std::fs::read(root.join("bin")).unwrap(), b"\x00\xff\r\n\x00");
-    assert_eq!(std::fs::read_link(root.join("link")).unwrap(), Path::new("t"));
+    assert_eq!(
+        std::fs::read(root.join("bin")).unwrap(),
+        b"\x00\xff\r\n\x00"
+    );
+    assert_eq!(
+        std::fs::read_link(root.join("link")).unwrap(),
+        Path::new("t")
+    );
     let run = root.join("run.sh").metadata().unwrap();
     assert_eq!(run.permissions().mode() & 0o777, 0o755);
 }
@@ -207,8 +217,7 @@ async fn an_undo_that_was_killed_is_reported() {
         std::fs::remove_file(bench.abs("x")).unwrap();
         json!(content)
     };
-    let entry =
-        |path: &str| json!({ "path": path, "from": content("1\n"), "to": content("2\n") });
+    let entry = |path: &str| json!({ "path": path, "from": content("1\n"), "to": content("2\n") });
     let detail = json!({ "paths": [entry("a"), entry("b"), entry("c")] });
     let store = bench.git.store();
     store
@@ -294,7 +303,10 @@ async fn sessions_and_working_trees_are_apart() {
     bench.project.write("a", "2\n");
     bench.undo(None, false).await;
     assert_eq!(bench.text("a").unwrap(), "1\n");
-    assert_eq!(std::fs::read_to_string(linked.join("a")).unwrap(), "there\n");
+    assert_eq!(
+        std::fs::read_to_string(linked.join("a")).unwrap(),
+        "there\n"
+    );
     task.close().await;
 }
 

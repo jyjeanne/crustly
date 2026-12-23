@@ -283,6 +283,8 @@ pub struct App {
     pub(super) config: Arc<crate::config::Config>,
     /// The `/architect` proposal under review (see `tui::architect`).
     pub(super) proposal: Option<super::architect::ProposalView>,
+    /// The undo, commit or revert under review (see `tui::git`).
+    pub(super) git_review: Option<super::git::GitReview>,
     /// Set to have the editor stopped for a revision, not cancelled.
     pub(super) architect_revise: Arc<std::sync::atomic::AtomicBool>,
     pub(super) init_review: Option<Box<super::project::InitReview>>,
@@ -490,6 +492,7 @@ impl App {
             config: Arc::default(),
             proposal: None,
             architect_revise: Arc::default(),
+            git_review: None,
             init_review: None,
             text_view: Default::default(),
             project_job: false,
@@ -825,6 +828,7 @@ impl App {
 
         // Load sessions list
         self.load_sessions().await?;
+        self.start_git();
 
         // Printed at startup too, but the TUI covers that.
         if !self.config.ignored_keys.is_empty() {
@@ -1097,6 +1101,11 @@ impl App {
             }
             TuiEvent::ResponseComplete(session_id, response) => {
                 if self.event_belongs_to_current_session(session_id) {
+                    let changed = response.task.as_ref().is_some_and(|task| task.files > 0);
+                    // Within a plan, once it is done.
+                    if changed && !self.executing_plan {
+                        self.offer_commit(session_id);
+                    }
                     self.complete_response(response).await?;
                     self.announce_memory_saves();
                 } else {
@@ -1196,6 +1205,7 @@ impl App {
             }
             TuiEvent::ProjectResult(delivery) => self.project_result(delivery).await?,
             TuiEvent::Architect(session, event) => self.architect_event(session, event).await?,
+            TuiEvent::Git(event) => self.git_event(event).await?,
             TuiEvent::OllamaModelsListed(models) => {
                 self.model_download_installed = models;
                 self.refresh_model_download_suggestions();
@@ -1540,6 +1550,7 @@ impl App {
             AppMode::Chat => self.handle_chat_key(event).await?,
             AppMode::Plan => self.handle_plan_key(event).await?,
             AppMode::Proposal => self.handle_proposal_key(event).await?,
+            AppMode::GitReview => self.handle_git_key(event).await?,
             AppMode::Sessions => self.handle_sessions_key(event).await?,
             AppMode::ToolApproval => self.handle_approval_key(event).await?,
             AppMode::FilePicker => self.handle_file_picker_key(event).await?,
@@ -2171,6 +2182,10 @@ impl App {
                 self.architect_command(trimmed).await?;
                 Ok(true)
             }
+            "/git" => {
+                self.git_command(trimmed).await?;
+                Ok(true)
+            }
             "/map" => {
                 self.map_command(trimmed);
                 Ok(true)
@@ -2481,12 +2496,18 @@ impl App {
     }
 
     /// Send a message to the agent
-    async fn send_message(&mut self, content: String) -> Result<()> {
-        self.send_message_on(content, RunAuthority::Chat).await
+    pub(super) async fn send_message(&mut self, content: String) -> Result<()> {
+        self.send_message_on(content, RunAuthority::Chat, Default::default())
+            .await
     }
 
     /// Send a message for a request that runs on `authority`.
-    async fn send_message_on(&mut self, content: String, authority: RunAuthority) -> Result<()> {
+    async fn send_message_on(
+        &mut self,
+        content: String,
+        authority: RunAuthority,
+        step: crate::git::PlanStep,
+    ) -> Result<()> {
         // Guard against a second concurrent request against the same session:
         // without this, submitting again while a response is still streaming
         // spawns a duplicate `send_message_with_tools_and_mode_streaming` call
@@ -2551,6 +2572,7 @@ impl App {
                             chunk_tx: Some(chunk_tx),
                             cancel,
                             authority,
+                            step,
                             ..Default::default()
                         },
                     )
@@ -3105,6 +3127,9 @@ impl App {
                 tokens_per_second: None,
             };
             self.messages.push(completion_msg);
+            if let Some(session) = &self.current_session {
+                self.offer_commit(session.id);
+            }
         } else if let Some((message, task, plan_id, hash)) = next {
             self.task_files = self.files_before_task(plan_id, &hash, &task).await;
             // Send task message to agent
@@ -3112,7 +3137,11 @@ impl App {
                 Some(scope) => RunAuthority::Plan(scope.clone()),
                 None => RunAuthority::Chat,
             };
-            self.send_message_on(message, authority).await?;
+            let step = crate::git::PlanStep {
+                plan_id: Some(plan_id),
+                task_id: Some(task.id),
+            };
+            self.send_message_on(message, authority, step).await?;
         }
 
         Ok(())
@@ -6038,6 +6067,7 @@ mod tests {
             context: None,
             tool_summary: None,
             tool_log: Vec::new(),
+            task: None,
             stopped: None,
         };
 

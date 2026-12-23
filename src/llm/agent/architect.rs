@@ -881,6 +881,9 @@ impl ApplyRun<'_> {
             }
         };
         self.set(index, TaskStatus::InProgress, None).await?;
+        if let Some(recorder) = &self.template.recorder {
+            recorder.set_task(task.id);
+        }
         let message = step_message(&self.plan, task, again.is_some());
         let answer = self.ask(message).await;
         let failure = match answer {
@@ -1127,6 +1130,9 @@ impl ApplyRun<'_> {
         }
         let report = self.report(outcome, failure);
         self.workflow.plans.update(&self.plan).await?;
+        if let Some(recorder) = &self.template.recorder {
+            recorder.close().await;
+        }
         let mut detail = serde_json::to_value(&report).unwrap_or_default();
         if let Some(detail) = detail.as_object_mut() {
             // Free text, and already in the proposal.

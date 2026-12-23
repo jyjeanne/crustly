@@ -75,6 +75,9 @@ pub enum TuiEvent {
     /// `/architect` working in the background, for the given session.
     Architect(Uuid, super::architect::ArchitectEvent),
 
+    /// `/git` working in the background.
+    Git(super::git::GitEvent),
+
     /// Progress update for an in-flight Ollama model pull.
     OllamaPullProgress(super::ollama_download::ModelPullProgress),
 
@@ -199,6 +202,8 @@ pub enum AppMode {
     Plan,
     /// Review of an `/architect` proposal
     Proposal,
+    /// Review of `/git undo`, `commit` or `revert`
+    GitReview,
     /// Session list/management
     Sessions,
     /// Help screen

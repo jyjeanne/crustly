@@ -5,7 +5,7 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
-### Unreleased — Architect / Editor, Project Guide & Repo Map
+### Unreleased — Git Undo & Commits, Architect / Editor, Project Guide & Repo Map
 
 #### ⚠️ Before You Upgrade
 - **`AutoPlan` asks less for planned files.** Once you approve a plan, changes to the files it lists run without asking. Without an approved plan, or for other files, writes ask as before.
@@ -17,6 +17,17 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **`architect` and `editor` are reserved sub-agent profile names.** A profile you gave one of these names now configures that role.
 - **`deny_paths` also matches other spellings of a denied path**, so it can refuse calls it used to miss.
 - An older Crustly cannot read a plan with the new status `Failed`.
+- **Git commands that can lose work now ask every time**, in `FullAuto`, with `allow_bash = ["git"]` and in an approved plan too, and are refused when nobody can answer (`crustly run`, sub-agents in the background). This covers `reset`, `clean`, `restore`, `rebase`, `commit --amend`, `branch -D`, `push` and others. **Forced pushes are refused**; `[git.safety] forced_push = "ask"` in your user configuration allows them one by one.
+
+#### Git: Checkpoints, Undo & Commits
+
+- **`/git undo` takes back what the last task changed**, and `/git undo <id>` everything since a checkpoint. A file you edited since is never overwritten. Undoing twice redoes.
+- **A checkpoint is taken before a task's first change**, uncommitted and untracked files included. It is a private ref: your branch, index and stash are not touched.
+- **`/git commit` commits Crustly's changes only**, with a message the model writes and you can edit. Files that also hold your edits are left out unless you add them, what you staged stays staged, your hooks run, and lines that look like API keys are refused. `/git revert <commit>` takes such a commit back.
+- `/git`, `/git diff`, `/git checkpoint`, `/git checkpoints`, and `crustly git status|diff|checkpoints|undo|commit` for scripts.
+- The confirmation of a destructive git command says what would be lost. Scripts the agent starts cannot run one in your repository without you.
+
+See the [guide](docs/guides/GIT_GUIDE.md).
 
 #### Architect / Editor
 

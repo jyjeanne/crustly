@@ -6,6 +6,7 @@
 pub mod architect;
 pub mod authorization;
 pub mod budget;
+pub mod commit;
 pub mod compaction;
 pub mod context;
 pub mod edit_set;

@@ -6,7 +6,7 @@
 
 use super::repo::Repo;
 use super::{lock_worktree, snapshot, Checkpoint, CheckpointStatus, GitService};
-use super::{OperationKind, RecordedChange};
+use super::{OperationKind, RecordedChange, WorktreeLock};
 use crate::llm::agent::edit_set::{Change, Content, Source};
 use crate::llm::tools::sandbox::resolve_in;
 use anyhow::{anyhow, bail, Context, Result};
@@ -97,6 +97,47 @@ impl UndoPreview {
     }
 }
 
+impl UndoItem {
+    pub fn describe(&self) -> String {
+        let kind = match &self.step {
+            UndoStep::Nothing => "as before",
+            UndoStep::Write(_) => "restore",
+            UndoStep::Delete => "delete",
+            UndoStep::Conflict(_) => "keep",
+        };
+        let mut line = format!("{kind:<8} {}", shown(std::slice::from_ref(&self.path)));
+        if let UndoStep::Conflict(why) = self.step {
+            line.push_str(&format!("  ({why})"));
+        } else if self.observed {
+            line.push_str("  (changed while a command ran: it may be yours)");
+        }
+        line
+    }
+}
+
+impl std::fmt::Display for UndoPreview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.checkpoints.len() {
+            0 | 1 => writeln!(f, "Undo: {}", self.label)?,
+            n => writeln!(f, "Undo {n} tasks, back to before: {}", self.label)?,
+        }
+        if let Some(moved) = &self.head_moved {
+            writeln!(f, "HEAD moved since: {moved}. It stays where it is.")?;
+        }
+        for item in &self.items {
+            writeln!(f, "  {}", item.describe())?;
+        }
+        if !self.committed.is_empty() {
+            let names = shown(&self.committed);
+            writeln!(
+                f,
+                "Already committed, so left alone (`/git revert`): {names}"
+            )?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct UndoReport {
     pub restored: Vec<String>,
@@ -109,11 +150,39 @@ pub struct UndoReport {
     pub files: Vec<PathBuf>,
 }
 
+impl std::fmt::Display for UndoReport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.restored.is_empty() {
+            write!(f, "Nothing was restored.")?;
+        } else {
+            let (count, names) = (self.restored.len(), shown(&self.restored));
+            write!(f, "Restored {count} file(s): {names}.")?;
+        }
+        for (path, why) in &self.not_restored {
+            let path = shown(std::slice::from_ref(path));
+            write!(f, "\n  not restored: {path} ({why})")?;
+        }
+        if self.checkpoint.is_some() && !self.restored.is_empty() {
+            write!(f, "\nUndo again to take this back.")?;
+        }
+        Ok(())
+    }
+}
+
 /// One file about to be written.
-struct Job {
-    path: String,
-    from: Content,
-    to: Content,
+#[derive(Debug, Clone)]
+pub(super) struct Job {
+    pub path: String,
+    pub from: Content,
+    pub to: Content,
+}
+
+pub(super) struct Applied {
+    pub checkpoint: Uuid,
+    pub operation: Uuid,
+    pub detail: serde_json::Value,
+    pub written: Written,
+    pub lock: WorktreeLock,
 }
 
 impl GitService {
@@ -138,9 +207,9 @@ impl GitService {
                 .with_context(|| format!("this session has no checkpoint {id} here"))?,
             None => {
                 let changed: BTreeSet<Uuid> = changes.iter().map(|c| c.checkpoint).collect();
-                let last = all.iter().rposition(|c| {
-                    c.status != CheckpointStatus::Undone && changed.contains(&c.id)
-                });
+                let last = all
+                    .iter()
+                    .rposition(|c| c.status != CheckpointStatus::Undone && changed.contains(&c.id));
                 match last {
                     Some(last) => last,
                     None => return Ok(None),
@@ -196,7 +265,9 @@ impl GitService {
     ) -> Result<UndoReport> {
         let mut report = UndoReport::default();
         for (path, why) in preview.conflicts() {
-            report.not_restored.push((path.to_string(), why.to_string()));
+            report
+                .not_restored
+                .push((path.to_string(), why.to_string()));
         }
         let jobs: Vec<Job> = preview
             .items
@@ -250,61 +321,14 @@ impl GitService {
 
         // An undo can be undone: it has a checkpoint of its own.
         let label = format!("undo of: {}", preview.label);
-        let (session, limits, root) = (preview.session, self.limits(), self.root.clone());
-        let (checkpoint, jobs) = self
-            .with_repo(move |repo| {
-                let scope = repo.scope(&root);
-                let mut cache = snapshot::Cache::new();
-                let checkpoint =
-                    snapshot::take(repo, session, &label, &scope, limits, &mut cache)?;
-                let mut before = BTreeMap::new();
-                for job in &jobs {
-                    let content =
-                        snapshot::before_edit(repo, &job.path).map_err(|e| anyhow!(e))?;
-                    before.insert(job.path.clone(), content);
-                }
-                snapshot::write(repo, checkpoint.id, session, "before", None, &before)?;
-                let jobs: Vec<(Job, Content)> = jobs
-                    .into_iter()
-                    .map(|job| {
-                        let kept = before.remove(&job.path).unwrap_or(Content::Absent);
-                        (job, kept)
-                    })
-                    .collect();
-                Ok((checkpoint, jobs))
-            })
+        let applied = self
+            .apply(OperationKind::Undo, preview.session, label, lock, jobs)
             .await?;
-        self.store.insert(&checkpoint).await?;
-        report.checkpoint = Some(checkpoint.id);
-        let detail = json!({
-            "paths": jobs
-                .iter()
-                .map(|(job, _)| json!({ "path": job.path, "from": job.from, "to": job.to }))
-                .collect::<Vec<_>>(),
-        });
-        let operation = self
-            .store
-            .start_operation(
-                OperationKind::Undo,
-                Some(checkpoint.id),
-                &checkpoint.worktree,
-                &detail,
-            )
-            .await?;
-
-        let (id, root) = (checkpoint.id, self.root.clone());
-        let written = self
-            .with_repo(move |repo| {
-                // Held to the end, whatever happens to the caller.
-                let _lock = lock;
-                Ok(write_all(repo, &root, id, jobs))
-            })
-            .await?;
-        self.store.save_changes(&written.changes).await?;
+        let written = applied.written;
+        report.checkpoint = Some(applied.checkpoint);
         let done = written.failed.is_none();
-        self.store.end_operation(operation, done, &detail).await?;
         self.store
-            .set_status(checkpoint.id, CheckpointStatus::Closed)
+            .end_operation(applied.operation, done, &applied.detail)
             .await?;
         if done && whole && report.not_restored.is_empty() {
             for id in &preview.checkpoints {
@@ -330,6 +354,68 @@ impl GitService {
         Ok(report)
     }
 
+    /// Write `jobs`, with a checkpoint of their own and as an operation that
+    /// the caller ends. The lock is given back when all is written.
+    pub(super) async fn apply(
+        &self,
+        kind: OperationKind,
+        session: Uuid,
+        label: String,
+        lock: WorktreeLock,
+        jobs: Vec<Job>,
+    ) -> Result<Applied> {
+        let (limits, root) = (self.limits(), self.root.clone());
+        let (checkpoint, jobs) = self
+            .with_repo(move |repo| {
+                let scope = repo.scope(&root);
+                let mut cache = snapshot::Cache::new();
+                let checkpoint = snapshot::take(repo, session, &label, &scope, limits, &mut cache)?;
+                let mut before = BTreeMap::new();
+                for job in &jobs {
+                    let content = snapshot::before_edit(repo, &job.path).map_err(|e| anyhow!(e))?;
+                    before.insert(job.path.clone(), content);
+                }
+                snapshot::write(repo, checkpoint.id, session, "before", None, &before)?;
+                let jobs: Vec<(Job, Content)> = jobs
+                    .into_iter()
+                    .map(|job| {
+                        let kept = before.remove(&job.path).unwrap_or(Content::Absent);
+                        (job, kept)
+                    })
+                    .collect();
+                Ok((checkpoint, jobs))
+            })
+            .await?;
+        self.store.insert(&checkpoint).await?;
+        let detail = json!({
+            "paths": jobs
+                .iter()
+                .map(|(job, _)| json!({ "path": job.path, "from": job.from, "to": job.to }))
+                .collect::<Vec<_>>(),
+        });
+        let operation = self
+            .store
+            .start_operation(kind, Some(checkpoint.id), &checkpoint.worktree, &detail)
+            .await?;
+        let (id, root) = (checkpoint.id, self.root.clone());
+        let (written, lock) = self
+            .with_repo(move |repo| {
+                // Held to the end, whatever happens to the caller.
+                let written = write_all(repo, &root, id, jobs);
+                Ok((written, lock))
+            })
+            .await?;
+        self.store.save_changes(&written.changes).await?;
+        self.store.set_status(id, CheckpointStatus::Closed).await?;
+        Ok(Applied {
+            checkpoint: id,
+            operation,
+            detail,
+            written,
+            lock,
+        })
+    }
+
     /// Say what an operation left that never ended (GIT-25). Nothing is
     /// resumed.
     pub(super) async fn report_unfinished(&self) -> Result<Vec<String>> {
@@ -347,13 +433,21 @@ impl GitService {
             let lines = self
                 .with_repo(move |repo| {
                     let mut lines = Vec::new();
+                    // A commit is there or it is not.
+                    if let Some(old) = copy.get("head") {
+                        let moved = repo.head()?.commit() != old.as_str();
+                        lines.push(if moved {
+                            "  HEAD has moved since: look at `git log`".to_string()
+                        } else {
+                            "  no commit was made; look at `git status`".to_string()
+                        });
+                    }
                     for entry in copy["paths"].as_array().into_iter().flatten() {
                         let Some(path) = entry["path"].as_str() else {
                             continue;
                         };
-                        let content = |key: &str| {
-                            serde_json::from_value::<Content>(entry[key].clone()).ok()
-                        };
+                        let content =
+                            |key: &str| serde_json::from_value::<Content>(entry[key].clone()).ok();
                         let now = repo.content(path, false)?;
                         let state = match (content("from"), content("to")) {
                             (_, Some(to)) if now.is(&to) => "done",
@@ -401,20 +495,14 @@ fn steps(
     let mut committed = Vec::new();
     for (path, rows) in chains {
         let marked = rows.last().is_some_and(|row| row.committed_in.is_some());
-        let Some(change) = rows
-            .into_iter()
-            .map(|row| row.change)
-            .reduce(Change::then)
-        else {
+        let Some(change) = rows.into_iter().map(|row| row.change).reduce(Change::then) else {
             continue;
         };
         let current = repo.content(&path, false)?;
         // What the last commit holds now and did not hold then.
-        let holds = |commit: &BTreeMap<String, Content>| {
-            commit.get(&path).is_some_and(|c| c.is(&current))
-        };
-        let in_head =
-            current.is(&change.after) && holds(&is_committed) && !holds(&was_committed);
+        let holds =
+            |commit: &BTreeMap<String, Content>| commit.get(&path).is_some_and(|c| c.is(&current));
+        let in_head = current.is(&change.after) && holds(&is_committed) && !holds(&was_committed);
         if (marked || in_head) && !current.is(&change.before) {
             committed.push(path);
             continue;
@@ -434,7 +522,7 @@ fn steps(
 }
 
 /// Why a job cannot be done now.
-fn obstacle(repo: &Repo, root: &Path, job: &Job) -> Option<String> {
+pub(super) fn obstacle(repo: &Repo, root: &Path, job: &Job) -> Option<String> {
     let file = repo.absolute(&job.path);
     let parent = file.parent().unwrap_or(repo.top());
     let root = resolve_in(".", root);
@@ -452,11 +540,11 @@ fn obstacle(repo: &Repo, root: &Path, job: &Job) -> Option<String> {
 }
 
 #[derive(Default)]
-struct Written {
-    changes: Vec<RecordedChange>,
-    files: Vec<PathBuf>,
-    failed: Option<(String, String)>,
-    left: Vec<String>,
+pub(super) struct Written {
+    pub changes: Vec<RecordedChange>,
+    pub files: Vec<PathBuf>,
+    pub failed: Option<(String, String)>,
+    pub left: Vec<String>,
 }
 
 fn write_all(repo: &Repo, root: &Path, checkpoint: Uuid, jobs: Vec<(Job, Content)>) -> Written {

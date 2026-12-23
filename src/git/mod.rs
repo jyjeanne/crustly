@@ -4,10 +4,14 @@
 //! libgit2; the `git` program is started in one place only, `exec`, for the
 //! final `git commit`. Nothing here calls a model.
 
+pub mod exec;
 pub mod loss;
+pub mod message;
+pub mod plan;
 pub mod policy;
 pub mod repo;
 pub mod report;
+pub mod revert;
 pub mod snapshot;
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -145,6 +149,10 @@ impl GitService {
         &self.config
     }
 
+    pub fn checkpoints_on(&self) -> bool {
+        self.config.checkpoints_enabled()
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -183,7 +191,9 @@ impl GitService {
     pub(crate) fn tell_unavailable(&self, why: &str) {
         tracing::info!("No checkpoints: {why}");
         if !self.told.swap(true, Ordering::Relaxed) {
-            self.notify(format!("No checkpoints here: {why}. Changes cannot be undone."));
+            self.notify(format!(
+                "No checkpoints here: {why}. Changes cannot be undone."
+            ));
         }
     }
 
@@ -351,7 +361,11 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// Lock the files of a working tree: shared by the tasks that write there,
 /// held alone by undo and commit (GIT-23). `Ok(None)` when it is taken.
-pub(crate) fn lock_worktree(repo: &Repo, alone: bool, wait: Duration) -> Result<Option<WorktreeLock>> {
+pub(crate) fn lock_worktree(
+    repo: &Repo,
+    alone: bool,
+    wait: Duration,
+) -> Result<Option<WorktreeLock>> {
     let path = repo.git_dir().join("crustly.lock");
     let file = OpenOptions::new()
         .create(true)

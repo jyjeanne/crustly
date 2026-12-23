@@ -276,8 +276,7 @@ pub fn pin<'a>(
             continue;
         }
         let name = format!("{prefix}{}", known.len());
-        repo.inner
-            .reference(&name, Oid::from_str(tip)?, true, "")?;
+        repo.inner.reference(&name, Oid::from_str(tip)?, true, "")?;
         known.push(tip.clone());
     }
     Ok(())

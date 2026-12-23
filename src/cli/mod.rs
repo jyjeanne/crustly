@@ -3,6 +3,7 @@
 //! Command-line interface for Crustly using Clap v4.
 
 pub mod architect;
+pub mod git;
 pub mod project;
 
 use anyhow::{Context, Result};
@@ -204,17 +205,8 @@ fn configure_agent(
         }));
 
     if config.router.enabled {
-        let provider = service.provider_name().to_string();
-        let default = service.provider_model().to_string();
-        let model = |tier: &Option<String>| tier.clone().unwrap_or_else(|| default.clone());
-        service = service.with_model_router(crate::llm::provider::router::ModelRouter::new(
-            &provider,
-            &model(&config.router.fast),
-            &provider,
-            &model(&config.router.balanced),
-            &provider,
-            &model(&config.router.powerful),
-        ));
+        let router = model_router(config, service.provider());
+        service = service.with_model_router(router);
     }
 
     if let Some(name) = &config.fallback.provider {
@@ -301,6 +293,26 @@ fn build_memory_store(
             store
         }
     }
+}
+
+/// `[router]`: every tier is on the provider in use.
+fn model_router(
+    config: &crate::config::Config,
+    provider: &dyn crate::llm::provider::Provider,
+) -> crate::llm::provider::router::ModelRouter {
+    let name = provider.name();
+    let model = |tier: &Option<String>| {
+        tier.clone()
+            .unwrap_or_else(|| provider.default_model().to_string())
+    };
+    crate::llm::provider::router::ModelRouter::new(
+        name,
+        &model(&config.router.fast),
+        name,
+        &model(&config.router.balanced),
+        name,
+        &model(&config.router.powerful),
+    )
 }
 
 fn configure_agent_loop(
@@ -450,6 +462,11 @@ pub enum Commands {
     ///
     /// Example: crustly architect "Support several inference providers"
     Architect(architect::ArchitectArgs),
+
+    /// See, undo or commit what Crustly changed in this git repository
+    ///
+    /// Exit codes: 0 done, 1 error, 2 refused or conflict, 3 nothing to do
+    Git(git::GitArgs),
 
     /// Run a goal in FullAuto: no approval gates. Despite the name, this is
     /// not the AutoPlan mode, which only allows the edits of an approved plan
@@ -1070,6 +1087,11 @@ pub async fn run() -> Result<std::process::ExitCode> {
         return Ok(std::process::ExitCode::from(code));
     }
 
+    if let Some(Commands::Git(args)) = cli.command {
+        let code = git::run(&config, args).await;
+        return Ok(std::process::ExitCode::from(code));
+    }
+
     let result: Result<()> = match cli.command {
         None | Some(Commands::Chat { session: _ }) => {
             // Default: Interactive TUI mode
@@ -1098,7 +1120,12 @@ pub async fn run() -> Result<std::process::ExitCode> {
         Some(Commands::OpenaiCompatible { operation }) => {
             cmd_openai_compatible(&config, operation).await
         }
-        Some(Commands::LlamaCpp { .. } | Commands::Project { .. } | Commands::Architect(_)) => {
+        Some(
+            Commands::LlamaCpp { .. }
+            | Commands::Project { .. }
+            | Commands::Architect(_)
+            | Commands::Git(_),
+        ) => {
             unreachable!("handled by the early returns above")
         }
     };
@@ -2496,9 +2523,30 @@ async fn cmd_run(
     // none of which `send_message` consults - it would send `tools=0` and the
     // model could never call anything.
     println!("🤔 Processing...\n");
+    if let Some(git) = agent_service.git() {
+        match git.startup().await {
+            Ok(reports) => reports.iter().for_each(|report| eprintln!("⚠️  {report}")),
+            Err(e) => tracing::warn!("Could not look after the checkpoints: {e:#}"),
+        }
+    }
     let response = agent_service
         .send_message_with_tools(session.id, prompt, None)
         .await?;
+
+    // On stderr, so --format json output stays clean.
+    if let Some(task) = response.task.as_ref().filter(|task| task.files > 0) {
+        let id = crate::git::report::short_id(&task.checkpoint);
+        eprintln!(
+            "↩️  Checkpoint {id}: {} file(s) changed. `crustly git undo {id}` takes them back.",
+            task.files
+        );
+        if config.git.commit.mode == crate::config::CommitMode::Auto {
+            let said = agent_service
+                .after_task(session.id, crate::git::plan::Verdict::NotRun)
+                .await;
+            said.iter().for_each(|text| eprintln!("{text}"));
+        }
+    }
 
     // A one-shot run is a whole session: extract at its end, in the foreground,
     // so the saves are made before the process exits (§12.1, session end).
