@@ -51,6 +51,14 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-26-intel]
         rust: [stable]
+    # A cold run takes about 30 minutes. The default limit is 6 hours.
+    timeout-minutes: 60
+    env:
+      # Enough for file and line in backtraces. Full debug info makes `target`
+      # nearly three times larger (20 GB against 7 GB on Linux), and a macOS
+      # runner was lost while restoring it from the cache.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v7
 
@@ -89,11 +97,20 @@ jobs:
         shell: bash
         run: echo "version=${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
 
+      # Only saves time: when it is stuck or fails, build from nothing.
       - name: Cache target
+        id: target-cache
         uses: actions/cache@v6
+        timeout-minutes: 8
+        continue-on-error: true
         with:
           path: target
-          key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.runner-image.outputs.version }}-target-${{ matrix.rust }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.runner-image.outputs.version }}-target-lines-${{ matrix.rust }}-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Drop a partly restored target
+        if: steps.target-cache.outcome != 'success'
+        shell: bash
+        run: rm -rf target
 
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
