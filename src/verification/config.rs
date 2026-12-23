@@ -1,7 +1,7 @@
 //! Which checks a project has (§5): `.crustly/verification.toml`, or what
 //! the user's configuration, the project profile or the build files say.
 
-use super::check::{Check, Kind};
+use super::check::{self, Check, Kind};
 use super::diagnostics::Parser;
 use crate::project::profile::Profile;
 use crate::project::{dangerous, text_filter};
@@ -36,7 +36,7 @@ impl Checks {
     fn from_first_source(root: &Path, command: Option<(&str, &str)>) -> Self {
         let mut checks = Self::default();
         if let Some((command, source)) = command {
-            checks.add("command", Kind::Custom, command, ".", source);
+            checks.add(root, "command", Kind::Custom, command, ".", source);
             for check in &mut checks.all {
                 check.auto = true;
             }
@@ -66,7 +66,7 @@ impl Checks {
         ];
         for (file, kind, command) in inferred {
             if root.join(file).is_file() {
-                checks.add(kind.as_str(), kind, command, ".", file);
+                checks.add(root, kind.as_str(), kind, command, ".", file);
                 break;
             }
         }
@@ -78,7 +78,7 @@ impl Checks {
         let found = profile_commands(root);
         for (name, kind, run, cwd) in &found {
             let id = self.free_id(name, cwd);
-            self.add(&id, *kind, run, cwd, PROFILE);
+            self.add(root, &id, *kind, run, cwd, PROFILE);
         }
         !found.is_empty()
     }
@@ -96,14 +96,14 @@ impl Checks {
     }
 
     /// Add a command written as text (VER-21).
-    fn add(&mut self, id: &str, kind: Kind, command: &str, cwd: &str, source: &str) {
+    fn add(&mut self, root: &Path, id: &str, kind: Kind, command: &str, cwd: &str, source: &str) {
         let checked = split(command).and_then(|(env, run)| {
             let mut check = Check::new(id, kind, run);
-            if writes_files(&check.run) {
-                return Err("it changes files, and a check only reads".to_string());
-            }
             if !inside(cwd) {
                 return Err(format!("its directory `{cwd}` is outside the project"));
+            }
+            if writes_files(&check.run, &root.join(cwd), root) {
+                return Err("it changes files, and a check only reads".to_string());
             }
             check.env = env;
             check.cwd = cwd.to_string();
@@ -196,31 +196,99 @@ pub fn split(command: &str) -> Result<(Env, Vec<String>), String> {
 }
 
 /// Whether a command found by itself is one that rewrites files: formatters
-/// do unless told to only check.
-pub(super) fn writes_files(run: &[String]) -> bool {
+/// do unless told to only check. `dir` is where it runs.
+pub(super) fn writes_files(run: &[String], dir: &Path, root: &Path) -> bool {
+    rewrites(run, dir, root, 0)
+}
+
+const FORMATTERS: &[&str] = &[
+    "fmt",
+    "format",
+    "prettier",
+    "black",
+    "gofmt",
+    "rustfmt",
+    "spotlessApply",
+];
+
+fn rewrites(run: &[String], dir: &Path, root: &Path, depth: usize) -> bool {
     let has = |words: &[&str]| run.iter().any(|a| words.contains(&a.as_str()));
     if has(&["--fix", "--write"]) {
         return true;
     }
-    let formats = |a: &String| {
-        let name = a.rsplit('/').next().unwrap_or(a);
-        matches!(
-            name,
-            "fmt" | "format" | "prettier" | "black" | "gofmt" | "rustfmt" | "spotlessApply"
-        )
+    let only_checks = has(&[
+        "--check",
+        "-c",
+        "-l",
+        "--list-different",
+        "--diff",
+        "-d",
+        "--dry-run",
+    ]);
+    if run.first().is_some_and(|p| check::runs_node_scripts(p)) {
+        return script_rewrites(run, dir, root, depth, only_checks);
+    }
+    let name = |a: &String| FORMATTERS.contains(&a.rsplit('/').next().unwrap_or(a));
+    run.iter().take(4).any(name) && !only_checks
+}
+
+/// Whether the script that `npm run ...` names changes files. The name alone
+/// decides when its text is not found.
+fn script_rewrites(
+    run: &[String],
+    dir: &Path,
+    root: &Path,
+    depth: usize,
+    only_checks: bool,
+) -> bool {
+    // Scripts that run each other in a circle: nothing is known.
+    if depth > 5 {
+        return true;
+    }
+    let scripts: Vec<_> = check::packages(run, dir, root)
+        .into_iter()
+        .filter_map(|file| Some((file.parent()?.to_path_buf(), check::scripts(&file)?)))
+        .collect();
+    let mut found = false;
+    for (at, name) in run.iter().enumerate().skip(1) {
+        for (directory, scripts) in &scripts {
+            if !scripts.contains_key(name) {
+                continue;
+            }
+            found = true;
+            for hook in ["pre", "", "post"] {
+                let Some(text) = scripts.get(&format!("{hook}{name}")) else {
+                    continue;
+                };
+                let separate = ["&&", "||", ";", "|", "&"]
+                    .iter()
+                    .fold(text.clone(), |text, mark| text.replace(mark, "\n"));
+                let mut commands: Vec<Vec<String>> = separate
+                    .lines()
+                    .map(|line| {
+                        shell_words::split(line)
+                            .unwrap_or_else(|_| line.split_whitespace().map(Into::into).collect())
+                    })
+                    .collect();
+                // Further arguments go to the last command of the script.
+                if let (true, Some(last)) = (hook.is_empty(), commands.last_mut()) {
+                    let more = run[at + 1..].iter().filter(|a| *a != "--");
+                    last.extend(more.cloned());
+                }
+                let writes = |c: &Vec<String>| rewrites(c, directory, root, depth + 1);
+                if commands.iter().any(writes) {
+                    return true;
+                }
+            }
+        }
+    }
+    let formats = |name: &String| {
+        let mut parts = name.split([':', '-', '_']);
+        !name.starts_with('-')
+            && parts.clone().any(|p| FORMATTERS.contains(&p) || p == "fix")
+            && !parts.any(|p| matches!(p, "check" | "verify" | "ci"))
     };
-    let script = has(&["run"]) && has(&["npm", "pnpm", "yarn", "bun"]);
-    run.iter().take(4).any(formats)
-        && !script
-        && !has(&[
-            "--check",
-            "-c",
-            "-l",
-            "--list-different",
-            "--diff",
-            "-d",
-            "--dry-run",
-        ])
+    !found && !only_checks && run.iter().skip(1).any(formats)
 }
 
 /// Whether a relative directory stays in the project.
@@ -430,6 +498,8 @@ parser = "file-list"
 
     #[test]
     fn a_text_command_that_needs_a_shell_is_not_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
         for bad in [
             "cargo test && x",
             "echo $HOME",
@@ -438,22 +508,52 @@ parser = "file-list"
             "cargo publish",
             "cargo fmt --all",
             "eslint --fix .",
+            "npm run format",
+            "yarn lint:fix",
             "",
         ] {
             let mut checks = Checks::default();
-            checks.add("x", Kind::Lint, bad, ".", "test");
+            checks.add(root, "x", Kind::Lint, bad, ".", "test");
             assert!(checks.all.is_empty(), "{bad}");
             assert_eq!(checks.unusable.len(), 1);
         }
         let mut checks = Checks::default();
         for ok in [
             "cargo fmt --all -- --check",
-            "npm run format",
+            "npm run format:check",
             "go vet ./...",
         ] {
-            checks.add("x", Kind::Lint, ok, ".", "test");
+            checks.add(root, "x", Kind::Lint, ok, ".", "test");
         }
         assert_eq!(checks.all.len(), 3);
+    }
+
+    #[test]
+    fn a_script_is_judged_by_its_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let web = dir.path().join("web");
+        std::fs::create_dir(&web).unwrap();
+        let scripts = r#"{"scripts":{
+            "format": "prettier --check .", "style": "tsc && prettier --write .",
+            "all": "npm run style", "lint": "eslint .", "prelint": "gofmt -w .",
+            "ring": "npm run ring", "test": "jest"}}"#;
+        std::fs::write(web.join("package.json"), scripts).unwrap();
+        let writes = |command: &str, dir: &Path, root: &Path| {
+            let run: Vec<String> = command.split(' ').map(String::from).collect();
+            writes_files(&run, dir, root)
+        };
+        for (command, expected) in [
+            ("npm run format", false),
+            ("npm run format -- --write", true),
+            ("yarn style", true),
+            ("npm run all", true),
+            ("npm run lint", true),
+            ("npm run ring", true),
+            ("npm test", false),
+        ] {
+            assert_eq!(writes(command, &web, dir.path()), expected, "{command}");
+        }
+        assert!(writes("npm --prefix web run style", dir.path(), dir.path()));
     }
 
     #[test]

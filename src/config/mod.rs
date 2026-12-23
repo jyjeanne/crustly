@@ -702,32 +702,37 @@ impl Default for VerificationConfig {
 }
 
 impl VerificationConfig {
+    /// The values a limit can have. `None` for what is not a limit.
+    fn range(key: &str) -> Option<std::ops::RangeInclusive<i64>> {
+        match key {
+            "max_corrections" => Some(0..=10),
+            "max_total_secs" => Some(1..=86_400),
+            "max_feedback_tokens" => Some(200..=50_000),
+            _ => None,
+        }
+    }
+
     /// Replace out-of-range values with their defaults, logging each one.
     pub fn sanitized(mut self) -> Self {
         let default = Self::default();
-        let warn = |key: &str, value: u64, range: &str, used: u64| {
-            tracing::warn!("verification.{key} {value} is outside {range}; using {used}");
+        let bad = |key: &str, value: u64| {
+            let range = Self::range(key).expect("a limit");
+            let bad = !i64::try_from(value).is_ok_and(|v| range.contains(&v));
+            if bad {
+                tracing::warn!(
+                    "verification.{key} {value} is outside {range:?}; using the default"
+                );
+            }
+            bad
         };
-        if self.max_corrections > 10 {
-            let used = default.max_corrections;
-            warn(
-                "max_corrections",
-                self.max_corrections.into(),
-                "0-10",
-                used.into(),
-            );
-            self.max_corrections = used;
+        if bad("max_corrections", self.max_corrections.into()) {
+            self.max_corrections = default.max_corrections;
         }
-        if !(1..=86_400).contains(&self.max_total_secs) {
-            let used = default.max_total_secs;
-            warn("max_total_secs", self.max_total_secs, "1-86400", used);
-            self.max_total_secs = used;
+        if bad("max_total_secs", self.max_total_secs) {
+            self.max_total_secs = default.max_total_secs;
         }
-        if !(200..=50_000).contains(&self.max_feedback_tokens) {
-            let used = default.max_feedback_tokens;
-            let value = self.max_feedback_tokens as u64;
-            warn("max_feedback_tokens", value, "200-50000", used as u64);
-            self.max_feedback_tokens = used;
+        if bad("max_feedback_tokens", self.max_feedback_tokens as u64) {
+            self.max_feedback_tokens = default.max_feedback_tokens;
         }
         let blank = |c: &String| c.trim().is_empty();
         self.command = self.command.filter(|c| !blank(c));

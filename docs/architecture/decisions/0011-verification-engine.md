@@ -47,6 +47,10 @@ The specification was checked against an older commit.
 - A continued proposal has no baseline: what fails when the editor goes on can
   come from its own earlier steps.
 
+- When a check, or a script it runs, changes after it was allowed and before it
+  runs, it is asked about again. That question can hold up other verifications
+  of the same files.
+
 ## Consequences
 
 - `crustly run` exits 20 or 21 when the checks fail or are inconclusive.

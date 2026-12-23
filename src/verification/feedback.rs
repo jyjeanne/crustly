@@ -55,7 +55,7 @@ impl Feedback<'_> {
             problems.extend(to_fix.map(|d| (index, d)));
             let unexplained = !result.output.is_empty() && result.origin != Origin::PreExisting;
             // An output beside old problems only is about those.
-            if unexplained && (problems.len() > before || result.failures().next().is_none()) {
+            if unexplained && (problems.len() > before || result.is_unexplained()) {
                 raw.push(index);
             }
         }
@@ -116,7 +116,7 @@ impl Feedback<'_> {
         let new = self.failed().all(|(_, r)| {
             let mut failures = r.failures().filter(|d| Report::attributable(d, self.edits));
             failures.all(|d| d.origin == Origin::New)
-                && (r.failures().next().is_some() || r.origin == Origin::New)
+                && (!r.is_unexplained() || r.origin == Origin::New)
         });
         let mut text = format!(
             "Crustly ran the project's checks on your changes. {}.\nCorrection {} of {}.\n",

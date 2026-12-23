@@ -2275,6 +2275,7 @@ impl App {
                 self.notify("Wait for the current request to finish, or cancel it, then approve");
                 return Ok(());
             }
+            self.plan_checks_begin();
             if let Some(plan) = &mut self.current_plan {
                 plan.approve();
                 plan.start_execution();
@@ -3042,7 +3043,6 @@ impl App {
     /// Execute plan tasks sequentially
     async fn execute_plan_tasks(&mut self) -> Result<()> {
         self.executing_plan = true;
-        self.plan_checks_begin();
         self.execute_next_plan_task().await
     }
 
@@ -3169,6 +3169,7 @@ impl App {
     async fn fail_current_plan_task(&mut self, error: &str) -> Result<()> {
         self.executing_plan = false;
         self.plan_scope = None;
+        self.plan_changes_unknown();
 
         let Some(plan) = &mut self.current_plan else {
             return Ok(());

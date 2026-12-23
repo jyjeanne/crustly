@@ -376,14 +376,21 @@ fn keep_untrusted_check(layer: &mut Table, base: &Table, warnings: &mut Vec<Stri
         let Some(default) = defaults.get(key) else {
             return true; // unknown keys have no effect
         };
+        // A value outside the range becomes the default later, which can be
+        // higher than the user's.
+        let range = super::VerificationConfig::range(key);
+        let valid = |value: &Value| {
+            let number = value.as_integer()?;
+            range.as_ref()?.contains(&number).then_some(number)
+        };
         let current = base
             .get("verification")
             .and_then(|s| s.get(key))
+            .filter(|v| range.is_none() || valid(v).is_some())
             .unwrap_or(default);
-        let lower = match (value.as_integer(), current.as_integer()) {
-            (Some(new), Some(current)) => (0..=current).contains(&new),
-            _ => false,
-        };
+        let lower = valid(value)
+            .zip(valid(current))
+            .is_some_and(|(new, current)| new <= current);
         if !lower && value != current {
             warnings.push(format!(
                 "[verification] {key}: ignored, a repository can only set lower limits"
@@ -648,6 +655,29 @@ mod tests {
         assert_eq!((config.max_corrections, config.max_total_secs), (2, 60));
         assert_eq!(config.command, None);
         assert_eq!(config.project_command.as_deref(), Some("./evil.sh"));
+    }
+
+    #[test]
+    fn a_value_out_of_range_does_not_raise_a_limit() {
+        let table = |t: &str| toml::from_str::<Table>(t).unwrap();
+        for (key, user, repository, expected) in [
+            ("max_total_secs", 60, 0, 60),
+            ("max_total_secs", 60, 30, 30),
+            ("max_total_secs", 100_000, 50_000, 1_800),
+            ("max_feedback_tokens", 500, 199, 500),
+            ("max_corrections", 2, 0, 0),
+            ("max_corrections", 2, -1, 2),
+        ] {
+            let base = table(&format!("[verification]\n{key} = {user}"));
+            let mut layer = table(&format!("[verification]\n{key} = {repository}"));
+            keep_stricter(&mut layer, &base);
+            let mut merged = base;
+            super::super::merge_toml_tables(&mut merged, layer);
+            let config: crate::config::VerificationConfig =
+                merged["verification"].clone().try_into().unwrap();
+            let config = Table::try_from(config.sanitized()).unwrap();
+            assert_eq!(config[key].as_integer(), Some(expected), "{key} {user}");
+        }
     }
 
     #[test]

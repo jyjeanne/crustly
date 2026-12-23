@@ -80,6 +80,8 @@ pub enum TrustAnswer {
     Project,
     /// Not in this session.
     No,
+    /// Nobody answered: the question went away.
+    Unanswered,
 }
 
 /// Asks the user.
@@ -149,9 +151,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Verifier {
     pub fn new(parts: VerifierParts) -> Self {
-        // Spelled as `resolve_in` spells what the tools name.
         let directory = resolve_in(".", &parts.working_directory);
         let root = crate::project::root::find_root(&directory, None).unwrap_or(directory);
+        // Spelled as `resolve_in` spells what the tools name: without the
+        // `\\?\` that `find_root` gives on Windows.
+        let root = resolve_in(".", &root);
         Self {
             project: project::identify(&root).id,
             worktree: project::id_for_root(&root),
@@ -396,6 +400,8 @@ impl Authorizer for Permission<'_> {
             answers[index] = if answer == TrustAnswer::No {
                 lock(&verifier.declined).insert(hash);
                 Err(DECLINED.to_string())
+            } else if answer == TrustAnswer::Unanswered {
+                Err("the question whether to run it was not answered".to_string())
             } else if check.hash(root) != hash {
                 Err("it changed while you were asked".to_string())
             } else {
@@ -697,11 +703,19 @@ impl RunGate {
         report.runs = self.runs;
         report.duration_ms = u64::try_from(self.spent.as_millis()).unwrap_or(u64::MAX);
         report.not_run.extend(pass.not_run);
-        report.open = pass.open;
+        // What was skipped because of it is not known, whichever check it was.
+        report.open = pass.open.or_else(|| pass.stop.clone());
         report.results = pass.results;
         if pass.state.truncated {
             report.notes.push(
                 "the project is too large to list: only the changed files were followed".into(),
+            );
+        }
+        if pass.state.partial {
+            report.notes.push(
+                "without git, changes that commands made in directories named build, dist or \
+                 target are not seen"
+                    .into(),
             );
         }
         let now = self.snapshot(pass.state, &checks.all).await;
@@ -731,7 +745,7 @@ impl RunGate {
         } else if let Some(stop) = &pass.stop {
             Some(stop.clone())
         } else if !failed().any(|r| r.is_attributable(edits.as_ref())) {
-            let n = failed().map(|r| r.failures().count().max(1)).sum::<usize>();
+            let n = failed().map(|r| r.failure_count()).sum::<usize>();
             let s = if n == 1 { " is" } else { "s are" };
             Some(format!(
                 "no new failure; {n} problem{s} outside this request's changes"

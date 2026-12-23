@@ -144,6 +144,28 @@ async fn a_question_nobody_waits_for_closes() {
     assert_eq!(f.app.mode, AppMode::Chat);
 }
 
+/// A second question waits; the first is still answered.
+#[tokio::test]
+async fn questions_wait_for_each_other() {
+    let mut f = fixture("true", vec![]).await;
+    f.command("/verify").await;
+    f.settle().await;
+    let proposal = Proposal {
+        text: "PROPOSED".into(),
+        warnings: vec![],
+    };
+    let event = VerifyEvent::Proposed(Box::new(proposal));
+    f.app.verify_event(event).await.unwrap();
+    assert!(!f.screen().contains("PROPOSED"));
+    f.press('y').await;
+    assert_eq!(f.app.mode, AppMode::Verify);
+    assert!(f.screen().contains("PROPOSED"));
+    f.press('n').await;
+    assert_eq!(f.app.mode, AppMode::Chat);
+    f.settle().await;
+    assert!(f.last().contains("Verified"), "{}", f.last());
+}
+
 #[tokio::test]
 async fn trust_can_be_given_and_withdrawn() {
     let mut f = fixture("true", vec![]).await;
@@ -220,4 +242,42 @@ async fn a_plan_that_ends_broken_is_not_completed() {
     assert_eq!(f.plan_state(), state, "{}", f.last());
     assert!(!f.last().contains("completed successfully"), "{}", f.last());
     assert!(f.last().contains("check failed"), "{}", f.last());
+}
+
+/// The files of a failed task are still the plan's when it runs again.
+#[tokio::test]
+async fn a_failed_first_task_is_not_forgotten() {
+    let mut script = edit("bad\n", "Done.");
+    script.push(Say::Text("The change is already there."));
+    let mut f = fixture("grep -q good [a].txt", script).await;
+    f.plan(1).await;
+    f.press('t').await;
+    f.settle().await;
+    assert_eq!(f.plan_state().1, [TaskStatus::Failed]);
+    f.approve().await;
+    let (plan, _) = f.plan_state();
+    assert_eq!(plan, PlanStatus::Failed, "{}", f.last());
+    assert!(!f.last().contains("completed successfully"), "{}", f.last());
+}
+
+/// After a restart the plan's files are not known: nothing is corrected.
+#[tokio::test]
+async fn a_plan_with_unknown_files_corrects_nothing() {
+    let mut f = fixture("exit 1", vec![Say::Text("Nothing to do.")]).await;
+    let mut config = crate::config::Config::default();
+    config.verification.auto_correct = true;
+    f.app.set_config(Arc::new(config));
+    let session = f.app.current_session.as_ref().unwrap().id;
+    let mut plan = PlanDocument::new(session, "P".into(), "d".into());
+    for (order, status) in [(1, TaskStatus::Completed), (2, TaskStatus::Pending)] {
+        let mut task = PlanTask::new(order, "t".into(), "do".into(), TaskType::Edit);
+        task.status = status;
+        plan.add_task(task);
+    }
+    f.app.current_plan = Some(plan);
+    f.approve().await;
+    f.press('y').await;
+    f.settle().await;
+    assert_eq!(f.plan_state().0, PlanStatus::Failed, "{}", f.last());
+    assert_eq!(f.model.requests().len(), 1, "no correction was asked for");
 }

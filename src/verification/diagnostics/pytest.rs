@@ -4,10 +4,27 @@ use super::Found;
 use regex::Regex;
 use std::sync::LazyLock;
 
+/// Whether more failed than [`parse`] finds in the summary.
+pub(super) fn is_incomplete(stdout: &str) -> bool {
+    static TOTAL: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b(\d+) (?:failed|errors?)\b").expect("valid pattern"));
+    let summary = stdout
+        .rsplit_once(" short test summary info ")
+        .map_or("", |(_, rest)| rest);
+    let lines = summary
+        .lines()
+        .filter(|l| l.starts_with("FAILED ") || l.starts_with("ERROR "))
+        .count();
+    let last = stdout.lines().rev().find(|l| !l.trim().is_empty());
+    let numbers = TOTAL.captures_iter(last.unwrap_or_default());
+    let total: usize = numbers.filter_map(|c| c[1].parse::<usize>().ok()).sum();
+    parse(stdout).len() < lines.max(total)
+}
+
 pub(super) fn parse(stdout: &str) -> Vec<Found> {
     static SUMMARY: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-            r"(?m)^(?:FAILED|ERROR) (?P<file>[^\s:]+)(?:::(?P<test>\S+))?(?: - (?P<message>.*))?$",
+            r"(?m)^(?:FAILED|ERROR) (?P<file>[^\s:]+)(?:::(?P<test>[^\s\[]+(?:\[.*?\])?))?(?: - (?P<message>.*))?$",
         )
         .expect("valid pattern")
     });
@@ -81,5 +98,22 @@ ERROR test_a.py - ImportError: no module
         );
         assert!(all[0].message.starts_with("assert 2 == 3\n"));
         assert_eq!(all[1].message, "ImportError: no module");
+    }
+
+    #[test]
+    fn a_name_with_spaces_is_read_and_a_lost_one_is_known() {
+        let summary = "=== short test summary info ===\n";
+        let out = format!(
+            "{summary}FAILED test_a.py::test_b[a b] - assert 0\n\
+             FAILED test_a.py::test_b[a - [b]]\n2 failed in 0.1s\n"
+        );
+        let all = parsed(Parser::Pytest, &out, "");
+        let codes: Vec<_> = all.iter().filter_map(|d| d.code.as_deref()).collect();
+        assert_eq!(codes, ["test_b[a b]", "test_b[a - [b]]"]);
+        assert!(!super::is_incomplete(&out));
+        let odd = format!("{out}FAILED odd name.py::test - x\n");
+        assert!(super::is_incomplete(&odd));
+        let error = format!("{summary}FAILED test_a.py::t - x\n1 failed, 1 error in 0.1s\n");
+        assert!(super::is_incomplete(&error));
     }
 }

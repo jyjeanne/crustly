@@ -239,8 +239,7 @@ async fn a_check_that_may_not_run_is_no_success() {
 async fn a_request_that_ends_at_a_limit_is_checked_once() {
     let mut f = fixture("echo ran >> .crustly/lo''g; exit 1", vec![]).await;
     f.max_rounds = 1;
-    f.model
-        .say(vec![bash("sed -i s/one/two/ a.txt"), read("a.txt")]);
+    f.model.say(vec![bash("echo two > a.txt"), read("a.txt")]);
     let report = f.report().await;
     assert_eq!(report.verdict, Verdict::Failed, "{report}");
     assert_eq!(report.changed, ["a.txt"]);
@@ -406,4 +405,49 @@ async fn a_command_that_needs_a_shell_is_named() {
     let report = f.report().await;
     assert_eq!(report.verdict, Verdict::NotRun);
     assert!(report.to_string().contains("needs a shell"), "{report}");
+}
+
+/// An optional formatter that wrote elsewhere: what it kept from running is
+/// not known to be good.
+#[tokio::test]
+async fn an_optional_formatter_that_overruns_is_not_conclusive() {
+    let mut f = fixture("true", edit("a  b\n")).await;
+    std::fs::write(f.path("b.txt"), "mine\n").unwrap();
+    let file = r#"version = 1
+[[check]]
+id = "format"
+kind = "format"
+run = ["sh", "-c", "! grep -l '  ' *.txt"]
+fix = ["sh", "-c", "for f in *.txt; do echo x > $f; done"]
+parser = "file-list"
+required = false
+[[check]]
+id = "lint"
+kind = "lint"
+run = ["true"]
+"#;
+    std::fs::write(f.path(".crustly/verification.toml"), file).unwrap();
+    f.config.auto_correct = false;
+    let report = f.report().await;
+    assert_eq!(report.verdict, Verdict::Inconclusive, "{report}");
+    assert!(report.reason.contains("b.txt"), "{report}");
+    assert!(report.reason.contains("/verify restore"), "{report}");
+}
+
+/// A question that went away is asked again.
+#[tokio::test]
+async fn an_unanswered_question_is_no_refusal() {
+    let mut f = fixture("true", vec![]).await;
+    let asked = f.ask(TrustAnswer::Unanswered);
+    let agent = f.agent();
+    for _ in 0..2 {
+        f.model.say(edit("x\n"));
+        let response = agent
+            .send_message_with_tools(f.session, "Edit".to_string(), None)
+            .await
+            .unwrap();
+        let report = response.verification.unwrap();
+        assert_eq!(report.verdict, Verdict::Inconclusive, "{report}");
+    }
+    assert_eq!(asked.lock().unwrap().len(), 2);
 }

@@ -1,6 +1,7 @@
 //! What a formatter overwrote outside the request (VER-29): kept until the
 //! user asks for it back. Never put back by itself, and never with git.
 
+use crate::project::inventory::{file_name, is_secret_name};
 use crate::project::{sha256_hex, write};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,38 +17,74 @@ const MANIFEST: &str = "manifest.json";
 pub struct Saved(BTreeMap<String, Vec<u8>>);
 
 impl Saved {
-    /// Read `paths`. `None` when they are too large together.
-    pub fn read<'a>(root: &Path, paths: impl IntoIterator<Item = &'a String>) -> Option<Self> {
+    /// Read `needed`, and as many of `others` as there is room for. `None`
+    /// when a needed one cannot be kept.
+    pub fn read(root: &Path, needed: &BTreeSet<String>, others: &BTreeSet<String>) -> Option<Self> {
         let mut files = BTreeMap::new();
         let mut room = MAX_BYTES;
-        for path in paths {
-            let bytes = std::fs::read(root.join(path)).ok()?;
+        let mut add = |path: &String| -> Option<()> {
+            let file = root.join(path);
+            let size = usize::try_from(std::fs::metadata(&file).ok()?.len()).ok()?;
+            if size > room || is_secret_name(file_name(path)) {
+                return None;
+            }
+            let bytes = std::fs::read(&file).ok()?;
             room = room.checked_sub(bytes.len())?;
             files.insert(path.clone(), bytes);
+            Some(())
+        };
+        for path in needed {
+            add(path)?;
+        }
+        for path in others.difference(needed) {
+            let _ = add(path);
         }
         Some(Self(files))
     }
 
-    /// Store the content of `paths` as it was, for [`restore`].
-    pub fn keep(&self, root: &Path, paths: &BTreeSet<String>) -> io::Result<()> {
+    /// Store the content of `paths` as it was, for [`restore`], beside what
+    /// is kept already. Gives the paths whose content is not known.
+    pub fn keep(&self, root: &Path, paths: &BTreeSet<String>) -> io::Result<Vec<String>> {
+        let (known, unknown): (Vec<_>, Vec<_>) =
+            paths.iter().cloned().partition(|p| self.0.contains_key(p));
+        if known.is_empty() {
+            return Ok(unknown);
+        }
         let dir = write::ensure_private_dir(root, "cache")?.join(DIR);
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir)?;
-        }
-        std::fs::create_dir(&dir)?;
-        let mut entries = Vec::new();
-        for (index, path) in paths.iter().enumerate() {
-            let Some(bytes) = self.0.get(path) else {
-                continue;
-            };
-            std::fs::write(dir.join(index.to_string()), bytes)?;
+        std::fs::create_dir_all(&dir)?;
+        let mut entries: Vec<Entry> = match std::fs::read(dir.join(MANIFEST)) {
+            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => return Err(e),
+        };
+        let mut next = entries.iter().map(|e| e.index + 1).max().unwrap_or(0);
+        for path in known {
+            let bytes = &self.0[&path];
+            let after = std::fs::read(root.join(&path)).ok().map(|b| sha256_hex(&b));
+            let before = Some(sha256_hex(bytes));
+            // Only formatters wrote it since: the oldest content is the
+            // user's. Otherwise the user has changed it meanwhile.
+            let old = entries.iter().position(|e| e.path == path);
+            if let Some(old) = old {
+                if entries[old].after == before {
+                    entries[old].after = after;
+                    continue;
+                }
+                entries.remove(old);
+            }
+            std::fs::write(dir.join(next.to_string()), bytes)?;
             entries.push(Entry {
-                path: path.clone(),
-                index,
-                after: std::fs::read(root.join(path)).ok().map(|b| sha256_hex(&b)),
+                path,
+                index: next,
+                after,
             });
+            next += 1;
         }
-        std::fs::write(dir.join(MANIFEST), serde_json::to_vec(&entries)?)
+        // A manifest cut short would lose what was kept before.
+        let new = dir.join("manifest.new");
+        std::fs::write(&new, serde_json::to_vec(&entries)?)?;
+        std::fs::rename(new, dir.join(MANIFEST))?;
+        Ok(unknown)
     }
 }
 
@@ -83,4 +120,39 @@ pub fn restore(root: &Path) -> io::Result<Option<(Vec<String>, Vec<String>)>> {
     }
     std::fs::remove_dir_all(&dir)?;
     Ok(Some((restored, left)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_overrun_keeps_the_first_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let write = |name: &str, text: &str| std::fs::write(root.join(name), text).unwrap();
+        let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap();
+        let overrun = |changes: &[(&str, &str)]| {
+            let paths: BTreeSet<String> = changes.iter().map(|(p, _)| p.to_string()).collect();
+            let saved = Saved::read(root, &BTreeSet::new(), &paths).unwrap();
+            for (path, text) in changes {
+                write(path, text);
+            }
+            saved.keep(root, &paths).unwrap()
+        };
+        for name in ["b", "c", "d"] {
+            write(name, "mine");
+        }
+        assert!(overrun(&[("b", "1"), ("d", "1")]).is_empty());
+        write("d", "mine again");
+        let unknown = overrun(&[("b", "2"), ("c", "2"), ("d", "2"), ("new", "2")]);
+        assert_eq!(unknown, ["new"]);
+        let (restored, left) = restore(root).unwrap().unwrap();
+        assert_eq!((restored.len(), left.len()), (3, 0));
+        assert_eq!(
+            [read("b"), read("c"), read("d")],
+            ["mine", "mine", "mine again"]
+        );
+        assert_eq!(restore(root).unwrap(), None);
+    }
 }

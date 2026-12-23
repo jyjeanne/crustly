@@ -158,6 +158,27 @@ pub fn listed_files(stdout: &[u8], place: &Place) -> Option<Vec<String>> {
     (!files.is_empty()).then_some(files)
 }
 
+/// Whether a failed check has a failure that is not among the diagnostics:
+/// its output has to be shown and counted too.
+pub fn has_unexplained(
+    parser: Parser,
+    diagnostics: &[Diagnostic],
+    exit_code: Option<i32>,
+    (stdout, stderr): (&[u8], &[u8]),
+) -> bool {
+    if diagnostics.iter().any(|d| d.severity == Severity::Error) {
+        let stdout = || plain(&String::from_utf8_lossy(stdout));
+        return parser == Parser::Pytest && pytest::is_incomplete(&stdout());
+    }
+    // Some tools can be told to fail on warnings.
+    let on_warnings = match parser {
+        Parser::EslintJson => exit_code == Some(1),
+        Parser::CargoJson => String::from_utf8_lossy(stderr).contains("warnings are denied by"),
+        _ => false,
+    };
+    diagnostics.is_empty() || !on_warnings
+}
+
 /// The diagnostics of a failed check, without secrets, the same problem once.
 /// `reports` holds the contents of report files, for the parser that reads
 /// those.

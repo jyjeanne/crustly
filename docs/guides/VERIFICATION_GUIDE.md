@@ -92,6 +92,10 @@ A mistake in the file is reported with its line, and nothing is checked until it
 is corrected. The environment variables that hold provider keys are not given to checks, and keys are
 removed from their output.
 
+What a command changes is found by comparing the project's files. Files in
+directories named `build`, `dist` or `target` are compared when git tracks them,
+or tracks others beside them; without git they are not, and the report says so.
+
 ## Correction
 
 With `auto_correct = true`, failures go back to the model, which corrects them;
@@ -126,7 +130,8 @@ needs your trust like any other check.
 **Plans.** `fast` runs format, lint and type checks after each task; a failure
 stops the plan. For plans whose middle steps leave the code broken, set
 `plan_tasks = "off"`. All automatic checks run at the end, and a plan whose checks fail
-is not completed.
+is not completed. After a restart, or a task that was cancelled, the plan's own
+files are not known: all automatic checks run, and nothing is corrected.
 
 Design and reasons: [specification](../verification-engine.md),
 [ADR 0011](../architecture/decisions/0011-verification-engine.md).

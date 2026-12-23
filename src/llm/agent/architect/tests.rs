@@ -26,6 +26,12 @@ struct Fixture {
     dir: tempfile::TempDir,
 }
 
+/// A check that passes on every system.
+const PASSES: &str = match cfg!(windows) {
+    true => "cargo --version",
+    false => "true",
+};
+
 /// How a fixture differs from: one model, `interactive`, a user who allows
 /// everything, `true` as the check, a Git repository.
 struct Setup {
@@ -46,7 +52,7 @@ impl Setup {
             script,
             mode: PlanExecMode::Interactive,
             answer: Some(true),
-            check: Some("true"),
+            check: Some(PASSES),
             git: true,
             window: 128_000,
             editor: None,
@@ -373,6 +379,7 @@ async fn each_role_runs_on_its_own_provider_and_both_are_counted() {
 }
 
 /// AT-14.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_failing_check_gets_one_fix_round() {
     let mut setup = Setup::new(vec![edit_a()]);
@@ -411,6 +418,7 @@ async fn a_failing_check_gets_one_fix_round() {
 }
 
 /// AT-43: a correction is bound to the proposal's files.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_correction_outside_the_proposal_asks() {
     let mut setup = Setup::new(vec![edit_a()]);
@@ -591,8 +599,8 @@ async fn cancelling_leaves_a_consistent_state() {
 
     // The editor, and the check. With `revise`, the proposal stays open.
     for (script, check, revise) in [
-        (vec![Say::Hang], "true", false),
-        (vec![Say::Hang], "true", true),
+        (vec![Say::Hang], PASSES, false),
+        (vec![Say::Hang], PASSES, true),
         (
             vec![read("a.txt"), write("a.txt", "x\n"), Say::Text("k")],
             "sleep 1",
@@ -899,6 +907,7 @@ async fn the_editors_own_changes_are_not_stale() {
         .expect("not stale");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_long_check_stops_when_cancelled() {
     let mut setup = Setup::new(vec![edit_a()]);

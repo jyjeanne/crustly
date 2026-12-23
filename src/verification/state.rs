@@ -32,6 +32,9 @@ pub struct SourceState {
     /// The inventory reached one of its limits: the state then covers the
     /// edited files only (VER-10).
     pub truncated: bool,
+    /// git could not tell which files are the project's: those in
+    /// directories with names like `build` are then not followed.
+    pub partial: bool,
     edited: BTreeSet<String>,
 }
 
@@ -120,11 +123,17 @@ impl StateCache {
             .into_iter()
             .flat_map(|i| i.files)
             .map(|f| f.path)
-            .filter(|p| !is_own_file(p))
             .collect();
-        if truncated {
-            paths.extend(edited.iter().cloned());
+        let mut partial = false;
+        if !truncated {
+            match skipped_sources(&self.root) {
+                Some(more) if more.len() <= self.options.max_files => paths.extend(more),
+                _ => partial = true,
+            }
         }
+        // Also those no list has: a correction of them is a change.
+        paths.extend(edited.iter().cloned());
+        paths.retain(|p| !is_own_file(p));
         let mut known = self.known.lock().unwrap_or_else(|e| e.into_inner());
         let mut files = BTreeMap::new();
         for path in paths {
@@ -136,6 +145,7 @@ impl StateCache {
         SourceState {
             files,
             truncated,
+            partial,
             edited: edited.clone(),
         }
     }
@@ -153,7 +163,9 @@ impl StateCache {
             }
         }
         let now = SystemTime::now();
-        let state = if size > MAX_HASHED {
+        // A file that usually holds secrets is not opened.
+        let secret = inventory::is_secret_name(inventory::file_name(path));
+        let state = if size > MAX_HASHED || secret {
             FileState {
                 hash: format!("{size} {modified:?}"),
                 counts: Counts::default(),
@@ -182,6 +194,43 @@ impl StateCache {
         );
         Some(state)
     }
+}
+
+/// The project's files that the inventory leaves out by name: those git
+/// tracks, and new ones in a directory (`internal/build`) with tracked ones.
+/// `None` without git.
+fn skipped_sources(root: &Path) -> Option<Vec<String>> {
+    let list = |options: &[&str]| -> Option<Vec<String>> {
+        let output = std::process::Command::new("git")
+            // The repository's configuration can name a program to run.
+            .args(["-c", "core.fsmonitor=false", "ls-files", "-z"])
+            .args(options)
+            .current_dir(root)
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())?;
+        let all = String::from_utf8_lossy(&output.stdout);
+        let skipped = all.split('\0').filter(|p| inventory::is_skipped_by_name(p));
+        Some(skipped.map(str::to_string).collect())
+    };
+    let mut files = list(&["--cached"])?;
+    // `target` of a project without .gitignore is not a source directory.
+    let dirs: BTreeSet<&str> = files.iter().map(|f| inventory::parent_dir(f)).collect();
+    if dirs.iter().any(|d| *d != ".") {
+        let new = list(&["--others", "--exclude-standard"])?;
+        let beside = |f: &String| {
+            let within = |dir: &Path| {
+                let dir = dir.to_str().unwrap_or_default();
+                dirs.contains(dir) && inventory::is_skipped_by_name(&format!("{dir}/x"))
+            };
+            dirs.contains(inventory::parent_dir(f)) || Path::new(f).ancestors().any(within)
+        };
+        let new: Vec<String> = new.into_iter().filter(beside).collect();
+        files.extend(new);
+    }
+    Some(files)
 }
 
 /// Files Crustly keeps beside the sources: they are not the project's.
@@ -223,6 +272,52 @@ mod tests {
         write("a.rs", "two");
         std::fs::remove_file(dir.path().join("b.rs")).unwrap();
         assert_eq!(cache.take(&none).id(), second.id());
+    }
+
+    /// `internal/build` is source when git tracks it; `target` is not.
+    #[test]
+    fn tracked_files_are_followed_whatever_their_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let write = |name: &str, text: &str| std::fs::write(root.join(name), text).unwrap();
+        for sub in ["internal/build", "target"] {
+            std::fs::create_dir_all(root.join(sub)).unwrap();
+        }
+        write("internal/build/gc.go", "one");
+        write("x_pb2.py", "one");
+        let cache = cache(root);
+        let edited = BTreeSet::from(["internal/build/gc.go".to_string()]);
+        let none = BTreeSet::new();
+        let git = |arguments: &[&str]| {
+            let mut git = std::process::Command::new("git");
+            assert!(git
+                .args(arguments)
+                .current_dir(root)
+                .status()
+                .unwrap()
+                .success());
+        };
+        let first = cache.take(&none);
+        assert!(first.partial && first.files.is_empty());
+        assert_eq!(cache.take(&edited).files.len(), 1);
+
+        git(&["init", "-q"]);
+        git(&["add", "."]);
+        let first = cache.take(&none);
+        assert!(!first.partial);
+        assert_eq!(first.files.len(), 2);
+        write("internal/build/gc.go", "two");
+        write("internal/build/new.go", "new");
+        std::fs::create_dir(root.join("internal/build/sub")).unwrap();
+        write("internal/build/sub/a.go", "new");
+        write("target/out.o", "new");
+        let changed = cache.take(&none).changes_since(&first);
+        let expected = [
+            "internal/build/gc.go",
+            "internal/build/new.go",
+            "internal/build/sub/a.go",
+        ];
+        assert_eq!(changed, expected.map(String::from).into());
     }
 
     #[test]
