@@ -15,7 +15,7 @@ use crate::verification::propose::Proposal;
 use crate::verification::report::seconds;
 use crate::verification::{Report, Verdict};
 use anyhow::Result;
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::text::Line;
@@ -24,7 +24,7 @@ use ratatui::Frame;
 use std::cell::Cell;
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -106,7 +106,13 @@ struct Dialog {
     text: String,
     scroll: usize,
     max_scroll: Cell<usize>,
+    /// When it came on screen, or the last key that was no answer.
+    quiet_since: Instant,
 }
+
+/// A letter sooner than this after another key belongs to a text the user is
+/// typing, and answers nothing.
+const TYPING: Duration = Duration::from_millis(400);
 
 /// The checks of the request in flight.
 #[derive(Default)]
@@ -292,6 +298,9 @@ impl App {
         if let Some(changed) = &mut self.verify.plan_changed {
             changed.extend(report.changed.iter().cloned());
         }
+        if report.cancelled {
+            return Some("its checks were cancelled".to_string());
+        }
         (report.verdict == Verdict::Failed).then(|| format!("the checks fail ({})", report.reason))
     }
 
@@ -410,6 +419,7 @@ impl App {
             text,
             scroll: 0,
             max_scroll: Cell::new(0),
+            quiet_since: Instant::now(),
         });
         self.verify_tick();
     }
@@ -428,8 +438,12 @@ impl App {
             self.verify.waiting.retain(open);
             self.verify.dialog = self.verify.waiting.pop_front();
         }
-        if self.verify.dialog.is_some() && self.mode != AppMode::ToolApproval {
-            self.mode = AppMode::Verify;
+        // Not over a screen or a text the user is busy with.
+        if self.mode == AppMode::Chat && self.input_is_blank() {
+            if let Some(dialog) = &mut self.verify.dialog {
+                dialog.quiet_since = Instant::now();
+                self.mode = AppMode::Verify;
+            }
         }
     }
 
@@ -438,6 +452,8 @@ impl App {
             return self.switch_mode(AppMode::Chat).await;
         };
         let max = dialog.max_scroll.get();
+        // Ctrl+T is not `t`.
+        let plain = (event.modifiers - KeyModifiers::SHIFT).is_empty();
         let answer = match event.code {
             KeyCode::Up => {
                 dialog.scroll = dialog.scroll.saturating_sub(1);
@@ -455,14 +471,23 @@ impl App {
                 dialog.scroll = (dialog.scroll + 10).min(max);
                 return Ok(());
             }
-            KeyCode::Char('y' | 'Y') => TrustAnswer::Once,
-            KeyCode::Char('t' | 'T') if !matches!(dialog.question, Question::Init(_)) => {
+            KeyCode::Char('y' | 'Y') if plain => TrustAnswer::Once,
+            KeyCode::Char('t' | 'T') if plain && !matches!(dialog.question, Question::Init(_)) => {
                 TrustAnswer::Project
             }
-            KeyCode::Char('n' | 'N') => TrustAnswer::No,
+            KeyCode::Char('n' | 'N') if plain => TrustAnswer::No,
             _ if keys::is_cancel(&event) => TrustAnswer::No,
-            _ => return Ok(()),
+            _ => {
+                dialog.quiet_since = Instant::now();
+                return Ok(());
+            }
         };
+        if matches!(event.code, KeyCode::Char(_)) && plain {
+            let quiet = std::mem::replace(&mut dialog.quiet_since, Instant::now());
+            if quiet.elapsed() < TYPING {
+                return Ok(());
+            }
+        }
         // `/verify trust` has nothing to run once.
         if matches!(dialog.question, Question::Trust(..)) && answer == TrustAnswer::Once {
             return Ok(());
@@ -500,7 +525,12 @@ impl App {
 
     /// The checks that are running, under the transcript.
     pub(super) fn verify_progress(&self) -> Vec<Line<'static>> {
-        self.verify.running.lines()
+        let mut lines = self.verify.running.lines();
+        if self.verify.dialog.is_some() && self.mode == AppMode::Chat {
+            let text = "A question about the checks waits: send or clear your text to see it.";
+            lines.push(Line::styled(text, Style::default().fg(Color::Yellow)));
+        }
+        lines
     }
 
     pub(super) fn clear_verify_progress(&mut self) {

@@ -586,6 +586,8 @@ impl Workflow {
         );
         let session = self.child_session("editor", &plan.title).await?;
 
+        // The gate's own spelling of its paths.
+        let gate_root = self.agent.verifier().root().to_path_buf();
         let mut gate = self.agent.verification_enabled().then(|| {
             RunGate::new(self.agent.verifier(), GateMode::Full, root.clone())
                 .with_corrections(u32::try_from(self.max_fix_rounds).unwrap_or(u32::MAX))
@@ -595,6 +597,10 @@ impl Workflow {
         if let Some(gate) = gate.as_mut().filter(|_| history.before.is_empty()) {
             // Cancelled: the steps notice.
             let _ = gate.begin(&control.cancel).await;
+        }
+
+        if let Some(gate) = &mut gate {
+            gate.add_edits(history.edited.iter().map(|f| gate_root.join(f)));
         }
 
         let from = [
@@ -765,6 +771,8 @@ struct History {
     expected: BTreeMap<String, Option<String>>,
     /// The hashes steps left behind.
     left: BTreeMap<String, Option<String>>,
+    /// All files the editor changed, also those the proposal does not name.
+    edited: Vec<String>,
     /// The hashes before the first run of each step, by step number.
     before: BTreeMap<u64, BTreeMap<String, Option<String>>>,
 }
@@ -784,6 +792,10 @@ impl History {
                 .and_then(|f| serde_json::from_value(f.clone()).ok())
                 .unwrap_or_default();
             let step = detail.get("step").and_then(Value::as_u64);
+            let edited = detail.get("edited").cloned().unwrap_or_default();
+            history
+                .edited
+                .extend(serde_json::from_value::<Vec<String>>(edited).unwrap_or_default());
             match event.as_str() {
                 "step_started" => {
                     if let Some(step) = step {
@@ -894,7 +906,10 @@ impl ApplyRun<'_> {
                 let now = FileSnapshot::take(&task.files, &self.root);
                 self.event(
                     event,
-                    json!({ "step": number, "files": now.hashes(), "unchanged": outcome.unchanged }),
+                    json!({
+                        "step": number, "files": now.hashes(),
+                        "unchanged": outcome.unchanged, "edited": self.edited(),
+                    }),
                 )
                 .await?;
                 outcome.failure
@@ -910,7 +925,7 @@ impl ApplyRun<'_> {
                 let now = FileSnapshot::take(&task.files, &self.root);
                 self.event(
                     "step_failed",
-                    json!({ "step": number, "files": now.hashes() }),
+                    json!({ "step": number, "files": now.hashes(), "edited": self.edited() }),
                 )
                 .await?;
                 Some(error.to_string())
@@ -938,7 +953,21 @@ impl ApplyRun<'_> {
             authority: self.authority.clone(),
             ..Default::default()
         };
-        self.role.ask(self.session, message, options).await
+        if let Some(gate) = &mut self.gate {
+            gate.watch().await;
+        }
+        let answer = self.role.ask(self.session, message, options).await;
+        // However it ended, the editor may have changed files.
+        if let Some(gate) = &mut self.gate {
+            let log = answer.as_ref().map_or(&[][..], |r| &r.tool_log);
+            gate.after_tools(log).await;
+        }
+        answer
+    }
+
+    /// The files the editor changed so far.
+    fn edited(&self) -> Vec<String> {
+        self.gate.as_ref().map(RunGate::edited).unwrap_or_default()
     }
 
     /// Record the state the editor left `files` in.
@@ -947,8 +976,8 @@ impl ApplyRun<'_> {
         files: impl IntoIterator<Item = &crate::plan::PlannedFile>,
     ) -> Result<()> {
         let now = FileSnapshot::take(files, &self.root);
-        self.event(FILES_LEFT, json!({ "files": now.hashes() }))
-            .await
+        let detail = json!({ "files": now.hashes(), "edited": self.edited() });
+        self.event(FILES_LEFT, detail).await
     }
 
     fn note_denied(&mut self, response: &AgentResponse) {
@@ -974,7 +1003,7 @@ impl ApplyRun<'_> {
     /// report, on the same approval: a file outside the proposal asks
     /// (VER-57).
     async fn verify(&mut self) -> Result<Ended> {
-        let Some(mut gate) = self.gate.take() else {
+        let Some(gate) = &mut self.gate else {
             return Ok(Ended::Completed);
         };
         let planned = || self.plan.tasks.iter().flat_map(|t| &t.files);
@@ -986,6 +1015,9 @@ impl ApplyRun<'_> {
         };
         loop {
             self.control.say("🔎 Checking the project");
+            let Some(gate) = &mut self.gate else {
+                return Ok(Ended::Completed);
+            };
             let step = gate.check(None, &view, None, &self.control.cancel).await;
             let message = match step {
                 Err(_) => return Ok(Ended::Cancelled),
@@ -1007,14 +1039,12 @@ impl ApplyRun<'_> {
             self.control
                 .say("🔧 A check failed; asking the editor to fix it");
             let answer = self.ask(message).await;
-            // However it ended, the editor may have changed files.
             let files: Vec<_> = self.plan.tasks.iter().flat_map(|t| &t.files).collect();
             self.record_files(files).await?;
             match answer {
                 Ok(response) => {
                     self.workflow.count(self.plan.session_id, &response).await?;
                     self.note_denied(&response);
-                    gate.after_tools(&response.tool_log).await;
                 }
                 Err(AgentError::Cancelled) => return Ok(Ended::Cancelled),
                 Err(error) => {

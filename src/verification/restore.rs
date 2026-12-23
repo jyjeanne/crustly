@@ -64,13 +64,10 @@ impl Saved {
             let before = Some(sha256_hex(bytes));
             // Only formatters wrote it since: the oldest content is the
             // user's. Otherwise the user has changed it meanwhile.
-            let old = entries.iter().position(|e| e.path == path);
-            if let Some(old) = old {
-                if entries[old].after == before {
-                    entries[old].after = after;
-                    continue;
-                }
-                entries.remove(old);
+            let newest = entries.iter_mut().rfind(|e| e.path == path);
+            if let Some(old) = newest.filter(|e| e.after == before) {
+                old.after = after;
+                continue;
             }
             std::fs::write(dir.join(next.to_string()), bytes)?;
             entries.push(Entry {
@@ -80,12 +77,16 @@ impl Saved {
             });
             next += 1;
         }
-        // A manifest cut short would lose what was kept before.
-        let new = dir.join("manifest.new");
-        std::fs::write(&new, serde_json::to_vec(&entries)?)?;
-        std::fs::rename(new, dir.join(MANIFEST))?;
+        write_manifest(&dir, &entries)?;
         Ok(unknown)
     }
+}
+
+/// A manifest cut short would lose what is kept.
+fn write_manifest(dir: &Path, entries: &[Entry]) -> io::Result<()> {
+    let new = dir.join("manifest.new");
+    std::fs::write(&new, serde_json::to_vec(entries)?)?;
+    std::fs::rename(new, dir.join(MANIFEST))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -97,7 +98,8 @@ struct Entry {
 }
 
 /// Put the kept files back. The first list has those restored, the second
-/// those left alone because they changed since. `None`: nothing is kept.
+/// those left alone because they changed since, with where their earlier
+/// content stays. `None`: nothing is kept.
 pub fn restore(root: &Path) -> io::Result<Option<(Vec<String>, Vec<String>)>> {
     let dir: PathBuf = root.join(".crustly/cache").join(DIR);
     let manifest = match std::fs::read(dir.join(MANIFEST)) {
@@ -107,18 +109,30 @@ pub fn restore(root: &Path) -> io::Result<Option<(Vec<String>, Vec<String>)>> {
     };
     let entries: Vec<Entry> = serde_json::from_slice(&manifest)?;
     let (mut restored, mut left) = (Vec::new(), Vec::new());
-    for entry in entries {
+    let mut kept = Vec::new();
+    // The newest content of a file first: it is what the last run replaced.
+    for entry in entries.into_iter().rev() {
         // `read_target` refuses a path that leaves the project.
         let now = write::read_target(root, &entry.path).map_err(io::Error::other)?;
-        if now.map(|b| sha256_hex(&b)) != entry.after {
-            left.push(entry.path);
+        let done = restored.contains(&entry.path);
+        if done || now.map(|b| sha256_hex(&b)) != entry.after {
+            left.push(format!(
+                "{} (earlier content: .crustly/cache/{DIR}/{})",
+                entry.path, entry.index
+            ));
+            kept.push(entry);
             continue;
         }
         let bytes = std::fs::read(dir.join(entry.index.to_string()))?;
         std::fs::write(root.join(&entry.path), bytes)?;
         restored.push(entry.path);
     }
-    std::fs::remove_dir_all(&dir)?;
+    if kept.is_empty() {
+        std::fs::remove_dir_all(&dir)?;
+    } else {
+        kept.reverse();
+        write_manifest(&dir, &kept)?;
+    }
     Ok(Some((restored, left)))
 }
 
@@ -148,11 +162,23 @@ mod tests {
         let unknown = overrun(&[("b", "2"), ("c", "2"), ("d", "2"), ("new", "2")]);
         assert_eq!(unknown, ["new"]);
         let (restored, left) = restore(root).unwrap().unwrap();
-        assert_eq!((restored.len(), left.len()), (3, 0));
+        assert_eq!((restored.len(), left.len()), (3, 1));
         assert_eq!(
             [read("b"), read("c"), read("d")],
             ["mine", "mine", "mine again"]
         );
+        // The first content of `d` stays.
+        let (path, kept) = left[0].split_once(" (earlier content: ").unwrap();
+        assert_eq!(
+            (path, read(kept.trim_end_matches(')')).as_str()),
+            ("d", "mine")
+        );
+        assert!(restore(root).unwrap().unwrap().0.is_empty());
+        assert_eq!(read("d"), "mine again");
+
+        write("d", "1");
+        assert_eq!(restore(root).unwrap().unwrap().0, ["d"]);
+        assert_eq!(read("d"), "mine");
         assert_eq!(restore(root).unwrap(), None);
     }
 }

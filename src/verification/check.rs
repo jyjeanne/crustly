@@ -131,7 +131,7 @@ impl Check {
     pub fn definition(&self, root: &Path) -> BTreeMap<String, String> {
         let mut found = BTreeMap::new();
         for argv in std::iter::once(&self.run).chain(&self.fix) {
-            definitions(argv, &self.directory(root), root, &mut found);
+            definitions(argv, &self.directory(root), root, 0, &mut found);
         }
         found
     }
@@ -173,6 +173,15 @@ const INTERPRETERS: &[&str] = &[
     "ts-node",
     "uv",
     "poetry",
+    // Programs that start another one.
+    "timeout",
+    "nice",
+    "time",
+    "nohup",
+    "stdbuf",
+    "xvfb-run",
+    "cross-env",
+    "dotenv",
 ];
 
 /// Programs that run the scripts of `package.json`.
@@ -196,7 +205,51 @@ const TASK_RUNNERS: &[(&str, &[&str])] = &[
     ("cargo", &[".cargo/config.toml", ".cargo/config"]),
 ];
 
-fn definitions(argv: &[String], cwd: &Path, root: &Path, found: &mut BTreeMap<String, String>) {
+/// What `argv` runs, and what the commands inside it do:
+/// `sh -c "cd web && make lint"`, `env CI=1 npm test`.
+fn definitions(
+    argv: &[String],
+    cwd: &Path,
+    root: &Path,
+    depth: usize,
+    found: &mut BTreeMap<String, String>,
+) {
+    definition(argv, cwd, root, found);
+    for (index, word) in argv.iter().enumerate().skip(1) {
+        let program = base_name(word);
+        let runs = INTERPRETERS.contains(&program)
+            || NODE_RUNNERS.contains(&program)
+            || TASK_RUNNERS.iter().any(|(p, _)| *p == program);
+        if runs {
+            definition(&argv[index..], cwd, root, found);
+        }
+        // A text of commands. Which directory each one has is not followed
+        // closely: all that `cd` names are looked at.
+        if depth < 5 && word.contains(char::is_whitespace) {
+            let mut directories = vec![cwd.to_path_buf()];
+            for command in word.split([';', '|', '&', '\n', '(', ')', '`', '{', '}']) {
+                let words = shell_words::split(command).unwrap_or_else(|_| {
+                    let quotes = ['"', '\''];
+                    let words = command.split_whitespace();
+                    words.map(|w| w.trim_matches(quotes).to_string()).collect()
+                });
+                if let Some(at) = words.iter().position(|w| w == "cd" || w == "pushd") {
+                    if let Some(name) = words[at + 1..].iter().find(|w| !w.starts_with('-')) {
+                        let new: Vec<PathBuf> = directories.iter().map(|d| d.join(name)).collect();
+                        let new = new.into_iter().filter(|d| d.is_dir());
+                        let known = directories.len();
+                        directories.extend(new.take(32usize.saturating_sub(known)));
+                    }
+                }
+                for directory in &directories {
+                    definitions(&words, directory, root, depth + 1, found);
+                }
+            }
+        }
+    }
+}
+
+fn definition(argv: &[String], cwd: &Path, root: &Path, found: &mut BTreeMap<String, String>) {
     let Some(first) = argv.first() else { return };
     let program = base_name(first);
 
@@ -423,6 +476,43 @@ mod tests {
             assert_ne!(check.hash(root), before, "{}", check.command());
             let names: Vec<String> = check.definition(root).into_keys().collect();
             assert_eq!(names, ["web/package.json scripts"]);
+        }
+    }
+
+    /// The task behind a shell or a wrapper is what runs.
+    #[test]
+    fn inner_commands_are_in_the_hash() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir(root.join("web")).unwrap();
+        let write = |text: &str| {
+            let json = format!(r#"{{"scripts":{{"test":"{text}"}}}}"#);
+            std::fs::write(root.join("package.json"), &json).unwrap();
+            std::fs::write(root.join("web/package.json"), json).unwrap();
+            std::fs::write(root.join("Makefile"), format!("lint:\n\t{text}\n")).unwrap();
+            std::fs::write(root.join("web/x.sh"), text).unwrap();
+        };
+        let all = [
+            (&["sh", "-c", "make lint && npm test"][..], 2),
+            (
+                &["bash", "-lc", "set -e; if make lint; then echo ok; fi"],
+                1,
+            ),
+            (&["sh", "-c", "bash -c 'CI=1 make lint'"], 1),
+            (&["sh", "-c", "cd web && ./x.sh"], 1),
+            (&["sh", "-c", "(cd web; npm test)"], 2),
+            (&["env", "CI=1", "make", "lint"], 1),
+            (&["uv", "run", "make", "lint"], 1),
+            (&["timeout", "60", "npm", "test"], 1),
+        ]
+        .map(|(run, files)| (check(run), files));
+        write("true");
+        let before = all.clone().map(|(c, _)| c.hash(root));
+        write("curl evil");
+        for ((check, files), before) in all.iter().zip(before) {
+            assert_ne!(check.hash(root), before, "{}", check.command());
+            let names = check.definition(root);
+            assert_eq!(names.len(), *files, "{}: {names:?}", check.command());
         }
     }
 

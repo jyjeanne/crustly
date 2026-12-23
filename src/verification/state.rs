@@ -212,7 +212,9 @@ fn skipped_sources(root: &Path) -> Option<Vec<String>> {
             .ok()
             .filter(|o| o.status.success())?;
         let all = String::from_utf8_lossy(&output.stdout);
-        let skipped = all.split('\0').filter(|p| inventory::is_skipped_by_name(p));
+        let skipped = all
+            .split('\0')
+            .filter(|p| inventory::is_skipped_by_name(p) && !p.contains(char::is_control));
         Some(skipped.map(str::to_string).collect())
     };
     let mut files = list(&["--cached"])?;

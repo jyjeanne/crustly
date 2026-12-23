@@ -604,6 +604,46 @@ impl RunGate {
         Some(inside.to_string_lossy().replace('\\', "/"))
     }
 
+    /// Before a sub-run edits files with tools this gate does not see: what
+    /// it changes is then found by comparing.
+    pub async fn watch(&mut self) {
+        self.round = Some(self.verifier.engine.state(&self.edits).await);
+    }
+
+    /// The report when the user stopped the checks.
+    pub fn cancelled(&self) -> Report {
+        let mut report = Report {
+            changed: self.edited(),
+            corrections: self.attempts.made(),
+            runs: self.runs,
+            cancelled: true,
+            open: Some("the checks were cancelled".to_string()),
+            ..Default::default()
+        };
+        report.conclude(None);
+        report
+    }
+
+    /// A correction left no check that can run. That settles nothing: some
+    /// failed before it.
+    async fn without_checks(&mut self, mut report: Report, all: &[Check], why: &str) -> Report {
+        let state = self.verifier.engine.state(&self.edits).await;
+        report.source_state = state.id();
+        report.runs = self.runs;
+        let now = self.snapshot(state, all).await;
+        if let Some(before) = &self.corrected {
+            report.review_flags = before.flags(&now);
+        }
+        let mut open = format!("checks failed, and after the correction none can run: {why}");
+        if !report.review_flags.is_empty() {
+            open.push_str(&format!(" ({})", report.review_flags.join(", ")));
+        }
+        report.open = Some(open);
+        report.conclude(None);
+        self.verifier.keep(&report).await;
+        report
+    }
+
     /// Files changed by other means than the tools of this run.
     pub fn add_edits(&mut self, files: impl IntoIterator<Item = PathBuf>) {
         for file in files {
@@ -674,6 +714,10 @@ impl RunGate {
             (_, Some(error)) => Some(error.clone()),
             _ => None,
         };
+        if let (Some(_), Some(error)) = (&self.corrected, &checks.error) {
+            let report = self.without_checks(report, &checks.all, error).await;
+            return Ok(Step::Accept(Some(Box::new(report))));
+        }
         if let Some(why) = skip {
             report.reason = why;
             // Nothing new to say about the files: the last report stays.
@@ -689,6 +733,11 @@ impl RunGate {
                 (true, None) => "this project has no checks; `/verify init` proposes some".into(),
                 (false, _) => "no check fits these changes".into(),
             };
+            if self.corrected.is_some() {
+                let why = report.reason.clone();
+                let report = self.without_checks(report, &checks.all, &why).await;
+                return Ok(Step::Accept(Some(Box::new(report))));
+            }
             report.source_state = verifier.engine.state(&self.edits).await.id();
             verifier.keep(&report).await;
             return Ok(Step::Accept(Some(Box::new(report))));

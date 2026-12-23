@@ -120,6 +120,9 @@ fn improve(check: &mut Check, root: &Path) -> Result<(), String> {
         "**/*.cjs",
         "**/package.json",
     ]);
+    if has("--fix") {
+        return Err("it changes files, and a check only reads".to_string());
+    }
     match (program, word(1)) {
         ("cargo", "fmt") => {
             run.retain(|a| a != "--check");
@@ -157,9 +160,6 @@ fn improve(check: &mut Check, root: &Path) -> Result<(), String> {
             check.files = script;
         }
         ("eslint", _) => {
-            if has("--fix") {
-                return Err("it changes files, and a check only reads".to_string());
-            }
             if !has("-f") && !words.iter().any(|a| a.starts_with("--format")) {
                 run.extend(["-f", "json"].map(String::from));
             }
@@ -324,6 +324,7 @@ mod tests {
             .fix;
         assert_eq!(fix.unwrap(), ["cargo", "fmt", "--all"]);
         assert!(improved(Kind::Lint, "eslint . --fix").is_err());
+        assert!(improved(Kind::Lint, "cargo clippy --fix --allow-dirty").is_err());
     }
 
     #[test]
