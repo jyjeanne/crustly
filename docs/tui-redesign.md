@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Proposed |
-| Version | 5 |
+| Version | 5.1 (answers to Q-1, Q-2 and Q-3) |
 | Date | 23 December 2026 |
 | Target project | Crustly 0.6.0, baseline `13ac497b` |
 | Supersedes | "Refonte de l'interface TUI — Crustly (v4)", a PDF written against `e662ae5` |
@@ -31,7 +31,7 @@ Thirteen commits separate `e662ae5` from the baseline. Two change what the inter
 | # | v4 | Current code | Here |
 |---|---|---|---|
 | C-01 | `AutoPlan` asks for shell, file writes, code execution and system changes. | It spares a prompt only for edits to files listed in an approved plan that is running. Otherwise it behaves like `Interactive`. **[Src]** `authorization.rs`, `gate` | §6.4 |
-| C-02 | In `FullAuto`, destructive git commands still ask, "in every mode". The Plan screen says so to the user. | Nothing asks in chat or in a plan. A destructive command asks only while an approved Architect proposal is applied. **[Src]** | The interface states what `gate` does. Changing the rule is Q-1 (§12). |
+| C-02 | In `FullAuto`, destructive git commands still ask, "in every mode". The Plan screen says so to the user. | Nothing asks in chat or in a plan. A destructive command asks only while an approved Architect proposal is applied. **[Src]** | v4 is right about the target, not about today's code. The confirmation comes with the Git work, in its own policy layer. Until then the interface states what the code does (§6.4, Q-1). |
 | C-03 | 16 application modes. | 17: `Proposal` was added. **[Src]** | §7.7 |
 | C-04 | The approval card has `y`/`a`, `n`/`d`, `v`. | A call outside an approved proposal also offers `R`, which stops the editor to revise the proposal. **[Src]** `outside_proposal` | §6.3 |
 | C-05 | The file picker loses its selection from the 13th item. | From the 9th, at 80×24. **[Run]** | §7.4 removes that screen |
@@ -168,7 +168,7 @@ enum TranscriptBlock {
 
 - A reply gets its transcript id when the request is sent, and keeps it. The database id arrives at the end and is stored beside it.
 - At the end of a reply, the blocks shown during streaming stay. The final text replaces the last `Text` block if it differs. Notices (interrupted, limit reached) are added after it.
-- A reloaded session shows the stored final text, preceded by one muted line made from `messages.tool_log`. No migration is needed.
+- A reloaded session shows the stored final text, preceded by one muted line made from `messages.tool_log`. Arguments and outputs are not stored, and no migration is needed (Q-3).
 
 **Rendering.**
 
@@ -321,10 +321,18 @@ What asks, for a tool that requires approval and that `[security]` did not deny 
 | `FullAuto` | Nothing | Nothing | Unplanned edits and destructive operations | Red |
 
 - A command listed in `security.allow_bash` does not ask, except a destructive one under a proposal.
+- `FullAuto` does not ask before a destructive command such as `rm`, in chat and in plans. This is intended and stays (Q-1).
 - The refusals of `[security]` apply in every mode.
 - `Shift+Tab` cycles the modes, on every screen. Entering `FullAuto` needs a second press within 2 seconds. A change applies to the next call, not to the request on screen.
 
 A single function next to `gate` returns the sentence shown on the Plan and Proposal screens. The interface holds no copy of the rule. **[Decision]**
+
+**Destructive git commands: decided, not built yet.** The Git checkpoint specification v1.2 (23 December 2026, not in this repository at the baseline) requires a separate, explicit confirmation for each of them: in every mode including `FullAuto`, with `allow_bash`, and inside an approved plan. For git it takes precedence over the Architect / Editor specification of 22 December. **[Decision]**
+
+- The rule belongs to the dedicated git policy layer. Neither `gate` nor the TUI implements it.
+- With nobody to answer (`--auto-approve`), the command is refused.
+- It ships with the Git work, not with this redesign. Until then the table above is the whole truth, and no text of the interface promises this confirmation. When it ships, the function that returns the sentence takes the git layer into account.
+- This redesign prepares for it: the approval card appears whenever a request arrives and never tests the mode, so it already works in `FullAuto` (AT-16).
 
 ## 7. Screens
 
@@ -649,10 +657,10 @@ A repository's configuration cannot set `[ui]`: these are the user's needs, some
 | `accent_soft` | 129, 140, 248 | 79, 70, 190 | Tools, git branch |
 | `user_bar` | 56, 189, 248 | 3, 92, 140 | User's messages |
 | `success` | 52, 211, 153 | 4, 100, 68 | Success, `Interactive` |
-| `warning` | 251, 191, 36 | 128, 72, 4 | Approval, `AutoPlan` |
+| `warning` | 251, 191, 36 | 112, 86, 0 | Approval, `AutoPlan` |
 | `danger` | 248, 113, 113 | 176, 28, 28 | Error, denial, `FullAuto` |
 
-The dark values are v4's, plus `selection`. v4 announced a light theme without a palette; this one is a proposal. Every text token reaches at least 4.5:1 on `bg`, `surface` and `selection` in both themes (computed; the lowest is dark `accent` on `selection`, 4.8:1). A unit test keeps it true.
+The dark values are v4's, plus `selection`. v4 announced a light theme without a palette; this one was accepted on 23 December 2026 (Q-2). Its `warning` is kept away from `accent`, so that the approval card does not look like the normal input. Every text token reaches at least 4.5:1 on `bg`, `surface` and `selection` in both themes (computed; the lowest is dark `accent` on `selection`, 4.8:1). A unit test keeps it true.
 
 - `surface` and `bg` differ by only 1.07:1. A bar, a border or spacing must always mark the zone too.
 - The theme lives in `App`. No literal colour remains elsewhere in `src/tui`, except Ferris and syntax highlighting. The light theme also needs a light syntax theme: `base16-ocean.dark` is fixed today.
@@ -724,6 +732,7 @@ D-17 is only fully solved in lot 4. In lot 1, `Esc` during a download asks for c
 - [ ] AT-13 A plan of 20 tasks can be read to the last one, its actions always visible.
 - [ ] AT-14 A stopped Ollama shows the error and the address, never an empty list.
 - [ ] AT-15 `r` on a request outside a proposal still stops the editor and opens the revision.
+- [ ] AT-16 In `FullAuto`, a request that reaches the interface shows the card and waits for an answer, in chat, in a plan and under a proposal.
 
 ### Lot 2
 
@@ -734,7 +743,7 @@ D-17 is only fully solved in lot 4. In lot 1, `Esc` during a download asks for c
 - [ ] AT-24 No literal `Color::` in `src/tui/render/`.
 - [ ] AT-25 The contrast test of §9 passes for both themes.
 - [ ] AT-26 The key table and the help match: no key or command is missing.
-- [ ] AT-27 For each mode and authority, the sentence of §6.4 agrees with the result of `gate`.
+- [ ] AT-27 For each mode and authority, the sentence of §6.4 agrees with the result of `gate`, and promises no git confirmation while the git policy layer does not exist.
 - [ ] AT-28 On a proposal whose files changed, `y` approves nothing and `g` goes on.
 
 v4 asked for the whole 400-character line to be readable. At 80×24 the input has at most 6 rows of about 76 columns, so it fits there, but not on a smaller terminal: hence the wording of AT-23.
@@ -745,7 +754,7 @@ v4 asked for the whole 400-character line to be readable. At 80×24 the input ha
 - [ ] AT-31 Text and tools keep the order in which they were produced. Every started tool finishes, after a denial and a cancellation too.
 - [ ] AT-32 Events of another session change nothing on screen.
 - [ ] AT-33 No file read, SQL query or git command during rendering.
-- [ ] AT-34 A reloaded session shows its tool summary.
+- [ ] AT-34 A reloaded session shows its `tool_log` summary as one muted line, and no tool argument or output is written to the database for it.
 
 ### Lot 4
 
@@ -760,17 +769,18 @@ v4 asked for the whole 400-character line to be readable. At 80×24 the input ha
 - [ ] AT-48 No API key in Settings, snapshots or logs. A key present in both the environment and the keyring shows `environment`.
 - [ ] AT-49 Opening Settings sends no request and does not read the keyring.
 - [ ] AT-50 Changing a setting keeps the comments of the file. A repository cannot set `[ui]`.
+- [ ] AT-51 Before release, the light theme is checked by eye in a real terminal: the approval card and the normal input are told apart at a glance.
 
 ### Documents to update with the code
 
 `README.md` (shortcuts), `docs/PLAN_MODE_USER_GUIDE.md`, `docs/guides/ARCHITECT_GUIDE.md`, `docs/guides/MEMORY_GUIDE.md`, `docs/guides/CONFIGURATION_GUIDE.md`, `config.toml.example`. Lot 1 also deserves an ADR: approvals become a queue shown over any screen, instead of a mode.
 
-## 12. Open questions
+## 12. Decisions on the open questions
 
-None blocks lot 1.
+All three were answered on 23 December 2026. No question remains open.
 
-| # | Question | Default in this document |
+| # | Question | Decision |
 |---|---|---|
-| Q-1 | Should `FullAuto` ask before a destructive command in chat and in plans, as v4 wanted? `is_destructive_command` already recognises them, beyond git. But the Architect / Editor specification of 22 December limited this rule to proposals on purpose, and `--auto-approve` runs with nobody to answer. | No. If yes, it is a change to `gate`, with its own ADR. |
-| Q-2 | Is the light palette of §9 the right one? It passes the contrast test but was not tried on screen. | Ship it in lot 4 after a look. |
-| Q-3 | Should tool calls be stored, so that a reloaded session shows its tool lines? | No: the summary is enough, and storing outputs raises questions of size and secrets. |
+| Q-1 | Should `FullAuto` ask before a destructive command in chat and in plans, as v4 wanted? | **No in general, yes for destructive git commands.** `gate` does not change: the Architect / Editor rule of 22 December stands. Destructive git commands always need their own confirmation, under the Git checkpoint specification v1.2, in the git policy layer and with the Git work (§6.4). |
+| Q-2 | Is the light palette of §9 the right one? | **Yes, with `warning` at 112, 86, 0** instead of 128, 72, 4, which was too close to `accent`. Lot 4, after a check in a real terminal (AT-51). |
+| Q-3 | Should tool calls be stored, so that a reloaded session shows its tool lines? | **No.** The summary in `messages.tool_log` is shown as one muted line. Arguments and outputs are not stored, because of their size and the secrets they can hold. No migration. To be revisited only if users ask for it. |
