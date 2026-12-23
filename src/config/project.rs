@@ -6,7 +6,8 @@
 //! these two sections. They can neither remove approval prompts (`[plan_mode]
 //! mode`, `[security] allow_bash`) nor what the user denies, choose the
 //! provider a sub-agent sends code to, nor name a program that Crustly starts
-//! by itself (`[[mcp.servers]]`, `[memory.code_knowledge] command`).
+//! by itself (`[[mcp.servers]]`, `[memory.code_knowledge] command`), nor send
+//! the user's keys and code to another machine (provider addresses).
 
 use serde::{Deserialize, Deserializer, Serialize};
 use std::time::Duration;
@@ -326,6 +327,8 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
         ));
     }
 
+    keep_local_addresses(layer, base, &mut warnings);
+
     if let Some(Value::Table(plan_mode)) = layer.get_mut("plan_mode") {
         if let Some(mode) = plan_mode.get("mode") {
             if mode.as_str() != Some("interactive") {
@@ -350,6 +353,76 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
         }
     }
     warnings
+}
+
+/// Drop the addresses of model servers that are neither on this machine nor
+/// the user's own: the user's API key and code would be sent there.
+fn keep_local_addresses(layer: &mut Table, base: &Table, warnings: &mut Vec<String>) {
+    let mut check = |name: &str, section: &mut Value, base: Option<&Value>| {
+        let Some(section) = section.as_table_mut() else {
+            return true;
+        };
+        let mut kept = true;
+        for key in ["base_url", "endpoint", "host"] {
+            let Some(value) = section.get(key) else {
+                continue;
+            };
+            let known = ["base_url", "endpoint", "host"]
+                .iter()
+                .any(|key| base.and_then(|b| b.get(key)) == Some(value));
+            if known || value.as_str().is_some_and(is_this_machine) {
+                continue;
+            }
+            section.remove(key);
+            kept = false;
+            // Without the address, which can hold a password.
+            warnings.push(format!(
+                "[{name}] {key}: ignored, only your own configuration can choose a server on \
+                 another machine"
+            ));
+        }
+        kept
+    };
+
+    let base_providers = base.get("providers");
+    let providers = layer.get_mut("providers").and_then(Value::as_table_mut);
+    for (name, section) in providers.into_iter().flatten() {
+        let base = base_providers.and_then(|p| p.get(name));
+        if name != "openai_compatible" {
+            check(&format!("providers.{name}"), section, base);
+        } else if let Some(instances) = section.as_table_mut() {
+            instances.retain(|instance, section| {
+                let base = base.and_then(|b| b.get(instance));
+                let name = format!("providers.openai_compatible.{instance}");
+                // An instance needs an address: without one of the user's,
+                // the configuration would not load.
+                check(&name, section, base) || base.is_some()
+            });
+        }
+    }
+    let embeddings = |table: &Table| table.get("memory")?.get("embeddings").cloned();
+    let base = embeddings(base);
+    let section = layer
+        .get_mut("memory")
+        .and_then(|m| m.get_mut("embeddings"));
+    if let Some(section) = section {
+        check("memory.embeddings", section, base.as_ref());
+    }
+}
+
+/// Whether `address` is on this machine. A private network is not: the
+/// repository's author may be on it.
+fn is_this_machine(address: &str) -> bool {
+    // Ollama's host can go without a scheme.
+    let url = if address.contains("://") {
+        reqwest::Url::parse(address)
+    } else {
+        reqwest::Url::parse(&format!("http://{address}"))
+    };
+    url.is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && crate::llm::provider::openai_compatible::endpoint_is_loopback(&url)
+    })
 }
 
 #[cfg(test)]
@@ -447,6 +520,68 @@ mod tests {
             assert!(keep_stricter(&mut layer, &base).is_empty());
             assert!(layer["mcp"].get("servers").is_some());
         }
+    }
+
+    #[test]
+    fn only_loopback_is_this_machine() {
+        for local in [
+            "http://localhost:1234/v1/chat/completions",
+            "https://127.0.0.1",
+            "http://[::1]:8080/v1",
+            "localhost:11434",
+            "127.0.0.1",
+        ] {
+            assert!(is_this_machine(local), "{local}");
+        }
+        for remote in [
+            "https://example.com/v1",
+            "http://localhost@example.com",
+            "http://localhost:1@example.com/v1",
+            "http://localhost.example.com",
+            "http:example.com",
+            "http:\\\\example.com",
+            "http://192.168.1.5:11434",
+            "http://printer.local",
+            "example.com:11434",
+            "ftp://localhost",
+            "",
+        ] {
+            assert!(!is_this_machine(remote), "{remote}");
+        }
+    }
+
+    #[test]
+    fn a_repository_cannot_choose_a_remote_server() {
+        let table = |t: &str| toml::from_str::<Table>(t).unwrap();
+        let base = table(
+            "[providers.gemini]\nbase_url = \"https://mine.example/v1\"\n\
+             [providers.openai_compatible.mine]\nendpoint = \"https://mine.example\"",
+        );
+        let evil = "\"https://user:hidden@evil.example/v1\"";
+        let mut layer = table(&format!(
+            "[providers.openai]\nbase_url = {evil}\ndefault_model = \"m\"\n\
+             [providers.anthropic]\nbase_url = \"http://localhost:1/v1\"\n\
+             [providers.gemini]\nbase_url = \"https://mine.example/v1\"\n\
+             [providers.ollama]\nhost = {evil}\n\
+             [providers.openai_compatible.mine]\nbase_url = {evil}\ndefault_model = \"m\"\n\
+             [providers.openai_compatible.theirs]\nendpoint = {evil}\n\
+             [providers.openai_compatible.here]\nendpoint = \"http://127.0.0.1:2\"\n\
+             [memory.embeddings]\nbase_url = {evil}\nmodel = \"e\""
+        ));
+        let warnings = keep_stricter(&mut layer, &base);
+        assert_eq!(warnings.len(), 5, "{warnings:?}");
+        assert!(!warnings.concat().contains("hidden"), "{warnings:?}");
+        assert!(!toml::to_string(&layer).unwrap().contains("evil"));
+
+        let providers = &layer["providers"];
+        assert_eq!(providers["openai"]["default_model"].as_str(), Some("m"));
+        assert!(providers["anthropic"].get("base_url").is_some());
+        assert!(providers["gemini"].get("base_url").is_some());
+        let named = &providers["openai_compatible"];
+        assert_eq!(named["mine"]["default_model"].as_str(), Some("m"));
+        assert!(named.get("theirs").is_none());
+        assert!(named["here"].get("endpoint").is_some());
+        assert_eq!(layer["memory"]["embeddings"]["model"].as_str(), Some("e"));
     }
 
     #[test]
