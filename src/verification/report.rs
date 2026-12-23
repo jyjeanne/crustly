@@ -61,9 +61,12 @@ pub struct CheckResult {
     /// Files its `fix` command formatted.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fixed: Vec<String>,
-    /// Of a failure without diagnostics.
+    /// Of the failure that only `output` tells.
     #[serde(default)]
     pub origin: Origin,
+    /// `output` has a failure that is not among the diagnostics.
+    #[serde(default)]
+    pub unexplained: bool,
 }
 
 impl CheckResult {
@@ -81,6 +84,7 @@ impl CheckResult {
             output: String::new(),
             fixed: Vec::new(),
             origin: Origin::Unknown,
+            unexplained: false,
         }
     }
 
@@ -102,7 +106,7 @@ impl CheckResult {
             .iter()
             .map(|d| d.fingerprint.clone())
             .collect();
-        if self.failures().next().is_none() {
+        if self.is_unexplained() {
             all.insert(fingerprint(&self.check_id, None, None, &self.output));
         }
         all
@@ -113,11 +117,18 @@ impl CheckResult {
         if self.outcome != Outcome::Failed {
             return false;
         }
-        let mut failures = self.failures().peekable();
-        match failures.peek() {
-            Some(_) => failures.any(|d| Report::attributable(d, edits)),
-            None => self.origin != Origin::PreExisting,
-        }
+        self.failures().any(|d| Report::attributable(d, edits))
+            || (self.is_unexplained() && self.origin != Origin::PreExisting)
+    }
+
+    /// Whether its output is a failure of its own.
+    pub fn is_unexplained(&self) -> bool {
+        self.outcome == Outcome::Failed && (self.unexplained || self.failures().next().is_none())
+    }
+
+    /// How many problems there are, at least.
+    pub fn failure_count(&self) -> usize {
+        self.failures().count() + usize::from(self.is_unexplained())
     }
 
     /// The diagnostics that make it fail: the errors, or everything when a
@@ -128,9 +139,11 @@ impl CheckResult {
             .iter()
             .any(|d| d.severity == Severity::Error);
         let failed = self.outcome == Outcome::Failed;
+        // Warnings beside a failure that has no diagnostic are not its cause.
+        let all = !errors && !self.unexplained;
         self.diagnostics
             .iter()
-            .filter(move |d| failed && (!errors || d.severity == Severity::Error))
+            .filter(move |d| failed && (all || d.severity == Severity::Error))
     }
 }
 
@@ -358,7 +371,7 @@ impl fmt::Display for Report {
                 result.check_id,
                 result.outcome.as_str()
             )?;
-            if result.outcome != Outcome::Failed || result.diagnostics.is_empty() {
+            if result.outcome != Outcome::Failed || result.is_unexplained() {
                 let mut lines = result.output.lines().rev().filter(|l| !l.trim().is_empty());
                 let why = match result.outcome {
                     Outcome::Failed | Outcome::TimedOut => lines.next(),
@@ -368,7 +381,6 @@ impl fmt::Display for Report {
                     let why: String = why.chars().take(200).collect();
                     write!(f, ": {why}")?;
                 }
-                continue;
             }
             for diagnostic in result.failures().take(SHOWN) {
                 let old = match diagnostic.origin {
@@ -440,6 +452,39 @@ mod tests {
         ] {
             assert_eq!(report(&checks).verdict, verdict, "{checks:?}");
         }
+    }
+
+    /// A failure that only the output tells is not blamed on old warnings.
+    #[test]
+    fn an_unexplained_failure_counts_beside_warnings() {
+        let mut result = report(&[("build", true, Outcome::Failed)])
+            .results
+            .remove(0);
+        result.output = "build.rs panicked".into();
+        result.unexplained = true;
+        result.diagnostics.push(Diagnostic {
+            severity: Severity::Warning,
+            code: None,
+            message: "unused".into(),
+            file: Some("old.rs".into()),
+            line: None,
+            column: None,
+            suggestion: None,
+            fingerprint: "w".into(),
+            origin: Origin::Unknown,
+            count: 1,
+        });
+        let edits = BTreeSet::from(["build.rs".to_string()]);
+        assert!(result.is_attributable(Some(&edits)));
+        assert_eq!(
+            (result.failure_count(), result.fingerprints().len()),
+            (1, 2)
+        );
+        result.diagnostics[0].severity = Severity::Error;
+        assert!(result.is_attributable(Some(&edits)));
+        assert_eq!(result.failure_count(), 2);
+        result.origin = Origin::PreExisting;
+        assert!(!result.is_attributable(Some(&edits)));
     }
 
     #[test]

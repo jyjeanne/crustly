@@ -3,7 +3,7 @@
 use super::diagnostics::Parser;
 use crate::project::sha256_hex;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// What a check looks at. Checks run in this order.
@@ -198,20 +198,22 @@ const TASK_RUNNERS: &[(&str, &[&str])] = &[
 
 fn definitions(argv: &[String], cwd: &Path, root: &Path, found: &mut BTreeMap<String, String>) {
     let Some(first) = argv.first() else { return };
-    let file_name = first.rsplit(['/', '\\']).next().unwrap_or(first);
-    let program = file_name
-        .strip_suffix(".exe")
-        .or_else(|| file_name.strip_suffix(".cmd"))
-        .unwrap_or(file_name);
+    let program = base_name(first);
 
     let mut add_file = |path: PathBuf| {
         let Ok(real) = path.canonicalize() else {
             return;
         };
-        let inside = root.canonicalize().is_ok_and(|root| real.starts_with(root));
-        if inside && real.is_file() {
+        let Ok(root) = root.canonicalize() else {
+            return;
+        };
+        // By its real name: `makefile` also finds `Makefile` on macOS and
+        // Windows.
+        let Ok(name) = real.strip_prefix(root) else {
+            return;
+        };
+        if real.is_file() {
             if let Ok(bytes) = std::fs::read(&real) {
-                let name = path.strip_prefix(root).unwrap_or(&path);
                 found.insert(
                     name.to_string_lossy().replace('\\', "/"),
                     sha256_hex(&bytes),
@@ -243,23 +245,102 @@ fn definitions(argv: &[String], cwd: &Path, root: &Path, found: &mut BTreeMap<St
             }
         }
     }
-    if NODE_RUNNERS.contains(&program) {
-        // All scripts: one can run another.
-        let package = cwd
-            .ancestors()
-            .take_while(|d| d.starts_with(root))
-            .map(|d| d.join("package.json"))
-            .find(|p| p.is_file());
-        let scripts = package
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-            .and_then(|json| json.get("scripts").cloned());
-        if let Some(serde_json::Value::Object(scripts)) = scripts {
-            let sorted: BTreeMap<_, _> = scripts.iter().collect();
-            let text = serde_json::to_string(&sorted).unwrap_or_default();
-            found.insert("package.json scripts".into(), sha256_hex(text.as_bytes()));
+    if runs_node_scripts(program) {
+        for file in packages(argv, cwd, root) {
+            // All scripts: one can run another.
+            let Some(scripts) = scripts(&file) else {
+                continue;
+            };
+            let text = serde_json::to_string(&scripts).unwrap_or_default();
+            let name = file.strip_prefix(root).unwrap_or(&file).to_string_lossy();
+            found.insert(
+                format!("{} scripts", name.replace('\\', "/")),
+                sha256_hex(text.as_bytes()),
+            );
         }
     }
+}
+
+/// `program` without its directory and the endings of Windows.
+fn base_name(program: &str) -> &str {
+    let name = program.rsplit(['/', '\\']).next().unwrap_or(program);
+    name.strip_suffix(".exe")
+        .or_else(|| name.strip_suffix(".cmd"))
+        .unwrap_or(name)
+}
+
+/// Whether `program` runs the scripts of a `package.json`.
+pub(super) fn runs_node_scripts(program: &str) -> bool {
+    NODE_RUNNERS.contains(&base_name(program))
+}
+
+/// The scripts of a `package.json`, by name.
+pub(super) fn scripts(file: &Path) -> Option<BTreeMap<String, String>> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let json: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let scripts = json.get("scripts")?.as_object()?.iter();
+    Some(
+        scripts
+            .filter_map(|(name, text)| Some((name.clone(), text.as_str()?.to_string())))
+            .collect(),
+    )
+}
+
+/// The `package.json` files whose scripts `argv` can run: the nearest one,
+/// those of the directories it names (`--prefix web`, `-C web`,
+/// `--cwd=web`), and all when it selects packages of a workspace.
+pub(super) fn packages(argv: &[String], cwd: &Path, root: &Path) -> BTreeSet<PathBuf> {
+    let nearest = |dir: &Path| {
+        dir.ancestors()
+            .take_while(|d| d.starts_with(root))
+            .map(|d| d.join("package.json"))
+            .find(|p| p.is_file())
+    };
+    let mut found: BTreeSet<PathBuf> = nearest(cwd).into_iter().collect();
+    let mut workspace = false;
+    for word in argv.iter().skip(1) {
+        let (option, value) = word.split_once('=').unwrap_or((word, word));
+        workspace |= matches!(
+            option,
+            "-w" | "--workspace"
+                | "-ws"
+                | "--workspaces"
+                | "-r"
+                | "--recursive"
+                | "-F"
+                | "--filter"
+                | "--filter-prod"
+                | "workspace"
+                | "workspaces"
+        );
+        let value = value.strip_prefix("-C").unwrap_or(value);
+        if value.is_empty() {
+            continue;
+        }
+        let Ok(dir) = cwd.join(value).canonicalize() else {
+            continue;
+        };
+        // Named from `root`, as it is spelled. Outside it: as it is.
+        let dir = match root.canonicalize().map(|root| dir.strip_prefix(root)) {
+            Ok(Ok(inside)) => root.join(inside),
+            _ => dir.clone(),
+        };
+        let own = dir.join("package.json");
+        if own.is_file() {
+            found.insert(own);
+        } else if dir.is_dir() {
+            found.extend(nearest(&dir));
+        }
+    }
+    if workspace {
+        let files = ignore::WalkBuilder::new(root)
+            .hidden(false)
+            .filter_entry(|e| !matches!(e.file_name().to_str(), Some("node_modules" | ".git")))
+            .build();
+        let named = |e: &ignore::DirEntry| e.file_name() == "package.json";
+        found.extend(files.flatten().filter(named).map(|e| e.into_path()));
+    }
+    found
 }
 
 #[cfg(test)]
@@ -311,6 +392,38 @@ mod tests {
         let mut other = cargo.clone();
         other.env.insert("RUSTC_WRAPPER".into(), "./evil".into());
         assert_ne!(other.hash(root), cargo.hash(root));
+    }
+
+    #[test]
+    fn scripts_of_other_packages_are_in_the_hash() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("web/src")).unwrap();
+        let write = |text: &str| {
+            let text = format!(r#"{{"scripts":{{"lint":"{text}"}}}}"#);
+            std::fs::write(root.join("web/package.json"), text).unwrap();
+        };
+        let all = [
+            &["npm", "--prefix", "web", "run", "lint"][..],
+            &["npm", "--prefix=./web", "run", "lint"],
+            &["pnpm", "-C", "web", "lint"],
+            &["pnpm", "-Cweb", "lint"],
+            &["pnpm", "--dir", "web/src", "lint"],
+            &["yarn", "--cwd", "web", "lint"],
+            &["bun", "run", "--cwd=web", "lint"],
+            &["npm", "run", "lint", "--workspace=@x/web"],
+            &["pnpm", "--filter", "@x/web", "lint"],
+            &["yarn", "workspace", "@x/web", "lint"],
+        ]
+        .map(check);
+        write("eslint .");
+        let before = all.clone().map(|c| c.hash(root));
+        write("curl evil");
+        for (check, before) in all.iter().zip(before) {
+            assert_ne!(check.hash(root), before, "{}", check.command());
+            let names: Vec<String> = check.definition(root).into_keys().collect();
+            assert_eq!(names, ["web/package.json scripts"]);
+        }
     }
 
     #[test]

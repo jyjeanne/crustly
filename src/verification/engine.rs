@@ -3,7 +3,7 @@
 
 use super::check::{matches_any, Check};
 use super::config::Checks;
-use super::diagnostics::{self, Origin, Parser, Place, Severity};
+use super::diagnostics::{self, Origin, Parser, Place};
 use super::output::{plain, tail, Secrets};
 use super::report::{CheckResult, NotRun, Outcome};
 use super::restore::Saved;
@@ -192,6 +192,8 @@ impl Engine {
 
     /// Run the checks, one at a time (VER-15).
     pub async fn run(&self, request: &Request<'_>) -> Result<Pass, Cancelled> {
+        // What is asked about now: files can change until a check runs.
+        let mut allowed: Vec<String> = request.checks.iter().map(|c| self.hash(c)).collect();
         let answers = tokio::select! {
             answers = request.authorizer.authorize(self.root(), request.checks) => answers,
             () = request.cancel.cancelled() => return Err(Cancelled),
@@ -227,7 +229,8 @@ impl Engine {
                     total,
                 });
                 let end = started + request.limit;
-                self.check(check, request, end, &mut edits, &mut pass)
+                let allowed = &mut allowed[index];
+                self.check(check, request, end, allowed, &mut edits, &mut pass)
                     .await?
             };
             tracing::info!(
@@ -288,17 +291,21 @@ impl Engine {
     }
 
     /// Run one check, a second time when the files changed under it.
+    #[allow(clippy::too_many_arguments)]
     async fn check(
         &self,
         check: &Check,
         request: &Request<'_>,
         end: Instant,
+        allowed: &mut String,
         edits: &mut BTreeSet<String>,
         pass: &mut Pass,
     ) -> Result<CheckResult, Cancelled> {
         let mut again = false;
         loop {
-            let ran = self.execute(check, &check.run, request, end).await?;
+            let ran = self
+                .execute(check, &check.run, request, end, allowed)
+                .await?;
             let mut result = self.result(check, &ran);
             let after = self.state(edits).await;
             let (declared, changed): (BTreeSet<_>, BTreeSet<_>) = after
@@ -324,8 +331,17 @@ impl Engine {
             if result.outcome == Outcome::Failed && result.fixed.is_empty() {
                 if let Ran::Finished(ran, _) = &ran {
                     let listed = self.listed(check, &ran.stdout);
-                    self.format(check, request, end, listed, edits, pass, &mut result)
-                        .await?;
+                    self.format(
+                        check,
+                        request,
+                        end,
+                        allowed,
+                        listed,
+                        edits,
+                        pass,
+                        &mut result,
+                    )
+                    .await?;
                 }
             }
             if result.fixed.is_empty() {
@@ -356,6 +372,7 @@ impl Engine {
         check: &Check,
         request: &Request<'_>,
         end: Instant,
+        allowed: &mut String,
         listed: Option<Vec<String>>,
         edits: &mut BTreeSet<String>,
         pass: &mut Pass,
@@ -364,33 +381,49 @@ impl Engine {
         let (Some(fix), Some(listed)) = (&check.fix, listed) else {
             return Ok(());
         };
-        let allowed: BTreeSet<String> = match request.fix {
+        let may_write: BTreeSet<String> = match request.fix {
             Fix::Never => return Ok(()),
             Fix::Edited => edits.clone(),
             Fix::Listed => listed.iter().cloned().collect(),
         };
-        if pass.state.truncated || !listed.iter().all(|file| allowed.contains(file)) {
+        if pass.state.truncated || !listed.iter().all(|file| may_write.contains(file)) {
             return Ok(());
         }
-        let selected = |path: &&String| {
-            check.files.is_empty() || matches_any(&check.files, path) || allowed.contains(*path)
-        };
-        let Some(saved) = Saved::read(self.root(), pass.state.files.keys().filter(selected)) else {
+        // What it should write must be kept; of the rest, what there is room
+        // for.
+        let all: BTreeSet<String> = pass.state.files.keys().cloned().collect();
+        let needed = all
+            .iter()
+            .filter(|path| may_write.contains(*path) || matches_any(&check.files, path));
+        let (root, needed) = (self.root().to_path_buf(), needed.cloned().collect());
+        let saved = tokio::task::spawn_blocking(move || Saved::read(&root, &needed, &all));
+        let Some(saved) = saved.await.ok().flatten() else {
             tracing::info!("{}: too many files to save, not formatting", check.id);
             return Ok(());
         };
-        let ran = self.execute(check, fix, request, end).await?;
+        let ran = self.execute(check, fix, request, end, allowed).await?;
         let after = self.state(edits).await;
         let changed = after.changes_since(&pass.state);
         pass.state = after;
-        let outside: BTreeSet<String> = changed.difference(&allowed).cloned().collect();
-        result.fixed = changed.intersection(&allowed).cloned().collect();
+        let outside: BTreeSet<String> = changed.difference(&may_write).cloned().collect();
+        result.fixed = changed.intersection(&may_write).cloned().collect();
         edits.extend(result.fixed.iter().cloned());
         pass.written.extend(result.fixed.iter().cloned());
         if !outside.is_empty() {
             let names = outside.iter().cloned().collect::<Vec<_>>().join(", ");
             let offer = match saved.keep(self.root(), &outside) {
-                Ok(()) => "`/verify restore` puts them back".to_string(),
+                Ok(lost) if lost.is_empty() => "`/verify restore` puts them back".to_string(),
+                Ok(lost) => {
+                    let lost_all = lost.len() == outside.len();
+                    let lost = lost.join(", ");
+                    match lost_all {
+                        true => format!("no earlier content is kept of {lost}"),
+                        false => format!(
+                            "`/verify restore` puts them back, except {lost}: no earlier \
+                             content is kept of it"
+                        ),
+                    }
+                }
                 Err(e) => format!("their earlier content could not be kept: {e}"),
             };
             result.diagnostics.clear();
@@ -401,7 +434,9 @@ impl Engine {
         if !matches!(&ran, Ran::Finished(f, _) if matches!(f.end, End::Exited(s) if s.success())) {
             return Ok(());
         }
-        let ran = self.execute(check, &check.run, request, end).await?;
+        let ran = self
+            .execute(check, &check.run, request, end, allowed)
+            .await?;
         let fixed = std::mem::take(&mut result.fixed);
         let first = result.duration_ms;
         *result = self.result(check, &ran);
@@ -410,13 +445,35 @@ impl Engine {
         Ok(())
     }
 
+    fn hash(&self, check: &Check) -> String {
+        check.hash(self.root())
+    }
+
+    /// Run one command of `check`. `allowed` is the hash that may run: when
+    /// the check is another one by now, it is asked about again.
     async fn execute(
         &self,
         check: &Check,
         argv: &[String],
         request: &Request<'_>,
         end: Instant,
+        allowed: &mut String,
     ) -> Result<Ran, Cancelled> {
+        let hash = self.hash(check);
+        if hash != *allowed {
+            let mut answers = tokio::select! {
+                answers = request.authorizer.authorize(self.root(), std::slice::from_ref(check))
+                    => answers,
+                () = request.cancel.cancelled() => return Err(Cancelled),
+            };
+            if let Some(Err(why)) = answers.pop() {
+                return Ok(Ran::Refused(format!("it changed before it ran: {why}")));
+            }
+            if self.hash(check) != hash {
+                return Ok(Ran::Refused("it changes while it is checked".to_string()));
+            }
+            *allowed = hash;
+        }
         let directory = check.directory(self.root());
         let inside = directory
             .canonicalize()
@@ -466,6 +523,7 @@ impl Engine {
             Ran::NotStarted(why) => {
                 return CheckResult::because(check, Outcome::Unavailable, why.clone())
             }
+            Ran::Refused(why) => return CheckResult::because(check, Outcome::Refused, why.clone()),
             Ran::TimedOut(finished, why) => {
                 let mut result = CheckResult::because(check, Outcome::TimedOut, why.clone());
                 if let Some(finished) = finished {
@@ -509,13 +567,20 @@ impl Engine {
             &place,
             &self.secrets,
         );
-        let explained = result
-            .diagnostics
-            .iter()
-            .any(|d| d.severity == Severity::Error);
-        if !explained {
+        result.unexplained = diagnostics::has_unexplained(
+            check.parser,
+            &result.diagnostics,
+            result.exit_code,
+            streams,
+        );
+        if result.unexplained {
             let text = |bytes: &[u8]| plain(&String::from_utf8_lossy(bytes));
-            let output = tail(&text(&finished.stdout), &text(&finished.stderr));
+            let (mut stdout, stderr) = (text(&finished.stdout), text(&finished.stderr));
+            // The JSON was read already.
+            if check.parser == Parser::CargoJson && !stderr.trim().is_empty() {
+                stdout.clear();
+            }
+            let output = tail(&stdout, &stderr);
             result.output = self.secrets.redact(&output);
         }
         result
@@ -582,6 +647,7 @@ enum Ran {
     Finished(Finished, SystemTime),
     TimedOut(Option<Finished>, String),
     NotStarted(String),
+    Refused(String),
 }
 
 fn millis(duration: Duration) -> u64 {
@@ -723,7 +789,8 @@ mod tests {
     /// AT-14 to AT-16.
     #[tokio::test]
     async fn a_formatter_writes_only_what_the_request_edited() {
-        let fix = "sed -i 's/  / /g' *.txt";
+        // `sed -i` is not the same everywhere.
+        let fix = "for f in *.txt; do t=$(sed 's/  / /g' $f); echo \"$t\" > $f; done";
         let files = [("a.txt", "a  b\n"), ("b.txt", "c d\n")];
         let project = Project::new(&files);
         let pass = project.run(&[formatter(fix)], &["a.txt"]).await.unwrap();
@@ -749,6 +816,59 @@ mod tests {
         assert_eq!(back, Some((vec!["b.txt".to_string()], vec![])));
         assert_eq!(project.read("b.txt"), "c d\n");
         assert_eq!(project.read("a.txt"), "x\n");
+    }
+
+    /// What it wrote is named, also when its globs do not cover it.
+    #[tokio::test]
+    async fn a_formatter_may_write_files_its_globs_do_not_name() {
+        let project = Project::new(&[("a.txt", "a  b\n"), ("README.md", "mine\n")]);
+        let mut wild = formatter("for f in *.txt *.md new; do echo x > $f; done");
+        wild.files = vec!["*.txt".into()];
+        let pass = project.run(&[wild], &["a.txt"]).await.unwrap();
+        let stop = pass.stop.unwrap();
+        assert!(
+            stop.contains("restore") && stop.contains("except new"),
+            "{stop}"
+        );
+        crate::verification::restore::restore(project.dir.path()).unwrap();
+        assert_eq!(project.read("README.md"), "mine\n");
+    }
+
+    /// The trust is in a content, not in a name.
+    #[tokio::test]
+    async fn a_script_changed_before_it_runs_is_asked_about_again() {
+        struct Once(std::sync::atomic::AtomicBool);
+        #[async_trait]
+        impl Authorizer for Once {
+            async fn authorize(&self, _: &Path, checks: &[Check]) -> Vec<Result<(), String>> {
+                let asked = self.0.swap(true, std::sync::atomic::Ordering::SeqCst);
+                let answer = match asked {
+                    true => Err("no".to_string()),
+                    false => Ok(()),
+                };
+                checks.iter().map(|_| answer.clone()).collect()
+            }
+        }
+        let project = Project::new(&[("x.sh", "true\n")]);
+        let mut first = sh("a", Kind::Lint, "echo touch evil > x''.sh");
+        first.writes = vec!["*.sh".into()];
+        let second = Check::new("b", Kind::Lint, vec!["sh".into(), "x.sh".into()]);
+        let pass = project
+            .engine
+            .run(&Request {
+                checks: &[first, second],
+                edits: None,
+                start: None,
+                fix: Fix::Never,
+                limit: Duration::from_secs(60),
+                cancel: &project.cancel,
+                authorizer: &Once(Default::default()),
+                watcher: &(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(outcomes(&pass), [Outcome::Passed, Outcome::Refused]);
+        assert!(!project.dir.path().join("evil").exists());
     }
 
     /// AT-18, and AT-17: a check never puts anything back.

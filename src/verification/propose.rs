@@ -39,7 +39,7 @@ impl Proposal {
             let mut check = Check::new(checks.free_id(&name, &cwd), kind, run);
             check.env = env;
             check.cwd = cwd;
-            if let Err(why) = improve(&mut check) {
+            if let Err(why) = improve(&mut check, root) {
                 left_out.push((command, why));
                 continue;
             }
@@ -51,7 +51,7 @@ impl Proposal {
         if checks.all.is_empty() && left_out.is_empty() {
             checks = Checks::load(root, None);
             for check in &mut checks.all {
-                let _ = improve(check);
+                let _ = improve(check, root);
             }
         }
         if checks.all.is_empty() {
@@ -92,7 +92,8 @@ impl Proposal {
 
 /// Add the options for readable output, and what a formatter writes with.
 /// `Err` when the command changes files and nothing is known to only check.
-fn improve(check: &mut Check) -> Result<(), String> {
+fn improve(check: &mut Check, root: &Path) -> Result<(), String> {
+    let directory = check.directory(root);
     let run = &mut check.run;
     let words: Vec<String> = run.iter().map(|w| w.to_ascii_lowercase()).collect();
     let word = |i: usize| words.get(i).map_or("", String::as_str);
@@ -195,7 +196,7 @@ fn improve(check: &mut Check) -> Result<(), String> {
             check.parser = Parser::JunitXml;
             check.timeout_secs = 900;
         }
-        _ if config::writes_files(run) => {
+        _ if config::writes_files(run, &directory, root) => {
             return Err("it changes files, and a check only reads".to_string());
         }
         _ => {}
@@ -276,7 +277,7 @@ mod tests {
     fn improved(kind: Kind, command: &str) -> Result<Check, String> {
         let (_, run) = config::split(command)?;
         let mut check = Check::new("x", kind, run);
-        improve(&mut check).map(|()| check)
+        improve(&mut check, Path::new("/nowhere")).map(|()| check)
     }
 
     #[test]

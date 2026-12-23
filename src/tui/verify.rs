@@ -22,7 +22,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
 use ratatui::Frame;
 use std::cell::Cell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tokio::sync::{mpsc, oneshot};
@@ -78,7 +78,7 @@ pub fn trust_callback(sender: mpsc::UnboundedSender<TuiEvent>) -> TrustCallback 
             let (tx, rx) = oneshot::channel();
             let reply = Reply(Arc::new(Mutex::new(Some(tx))));
             let _ = sender.send(TuiEvent::Verify(VerifyEvent::Ask(request, reply)));
-            rx.await.unwrap_or(TrustAnswer::No)
+            rx.await.unwrap_or(TrustAnswer::Unanswered)
         })
     })
 }
@@ -122,9 +122,13 @@ struct Running {
 #[derive(Default)]
 pub struct VerifyState {
     dialog: Option<Dialog>,
+    /// Questions that wait for the one on screen.
+    waiting: VecDeque<Dialog>,
     running: Running,
-    /// Files the tasks of the running plan changed. `None` when an earlier
-    /// run of it changed some too: then every automatic check runs.
+    /// The last plan that ran.
+    plan: Option<Uuid>,
+    /// Files its tasks changed, in all its runs. `None` when some are not
+    /// known: then every automatic check runs, and corrects nothing.
     plan_changed: Option<BTreeSet<String>>,
 }
 
@@ -262,12 +266,24 @@ impl App {
         });
     }
 
-    /// A plan starts, or goes on.
+    /// A plan starts, or goes on. Called while its tasks still have the
+    /// states of the run before.
     pub(super) fn plan_checks_begin(&mut self) {
-        let done = |t: &crate::plan::PlanTask| t.status == crate::plan::TaskStatus::Completed;
-        let plan = self.current_plan.as_ref();
-        let resumed = plan.is_some_and(|plan| plan.tasks.iter().any(done));
-        self.verify.plan_changed = (!resumed).then(BTreeSet::new);
+        let Some(plan) = &self.current_plan else {
+            return;
+        };
+        if self.verify.plan == Some(plan.id) {
+            return;
+        }
+        let pending = |t: &crate::plan::PlanTask| t.status == crate::plan::TaskStatus::Pending;
+        let new = plan.tasks.iter().all(pending);
+        self.verify.plan = Some(plan.id);
+        self.verify.plan_changed = new.then(BTreeSet::new);
+    }
+
+    /// A task ended without a report of what it changed.
+    pub(super) fn plan_changes_unknown(&mut self) {
+        self.verify.plan_changed = None;
     }
 
     /// Note what a plan's task changed. Why it failed, if its checks do.
@@ -290,8 +306,9 @@ impl App {
         }
         self.save_plan().await?;
         self.say("🔎 All tasks are done. Checking the project…");
-        let fix = self.config.verification.auto_correct;
-        let edits = self.verify.plan_changed.take();
+        // Without its files, old problems and those of the plan look alike.
+        let edits = self.verify.plan_changed.clone();
+        let fix = self.config.verification.auto_correct && edits.is_some();
         self.start_checks(Scope::Full, edits, fix, authority, Some(id));
         Ok(())
     }
@@ -305,6 +322,11 @@ impl App {
         let Some(plan) = &mut plan else {
             return Ok(());
         };
+        if let (Ok(report), Some(changed)) = (result, &mut self.verify.plan_changed) {
+            if self.verify.plan == Some(id) {
+                changed.extend(report.changed.iter().cloned());
+            }
+        }
         let good = |v| matches!(v, Verdict::Verified | Verdict::Partial | Verdict::NotRun);
         let (completed, verdict) = match result {
             Ok(report) => (good(report.verdict), report.to_string()),
@@ -342,7 +364,6 @@ impl App {
             VerifyEvent::Progress(event) => self.verify.running.note(event),
             VerifyEvent::Text(text) => self.say(text),
             VerifyEvent::Ask(request, reply) => {
-                // One question at a time: the gate waits for each answer.
                 self.ask(trust_text(&request), Question::Ask(reply));
             }
             VerifyEvent::Proposed(proposal) => {
@@ -384,7 +405,7 @@ impl App {
     }
 
     fn ask(&mut self, text: String, question: Question) {
-        self.verify.dialog = Some(Dialog {
+        self.verify.waiting.push_back(Dialog {
             question,
             text,
             scroll: 0,
@@ -404,7 +425,10 @@ impl App {
             if self.verify.dialog.take().is_some() && self.mode == AppMode::Verify {
                 self.mode = AppMode::Chat;
             }
-        } else if self.mode != AppMode::ToolApproval {
+            self.verify.waiting.retain(open);
+            self.verify.dialog = self.verify.waiting.pop_front();
+        }
+        if self.verify.dialog.is_some() && self.mode != AppMode::ToolApproval {
             self.mode = AppMode::Verify;
         }
     }
@@ -470,6 +494,7 @@ impl App {
             }
             None => {}
         }
+        self.verify_tick();
         Ok(())
     }
 
