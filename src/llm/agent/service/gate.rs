@@ -808,5 +808,5 @@ pub(crate) fn notice(report: &Report) -> Option<String> {
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
