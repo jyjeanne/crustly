@@ -76,19 +76,34 @@ pub async fn compact_keeping(
 
     let tokens_before = ctx.token_count as i32;
 
+    // A pinned exchange stays, ahead of the anchor: it opens with a user
+    // message too, so the kept slice remains valid.
+    let is_pinned = |i: usize| ctx.pinned.is_some_and(|p| i == p || i == p + 1);
+    let is_kept = |i: usize| i == plan.anchor || i >= plan.tail_from || is_pinned(i);
     let dropped: Vec<(usize, &Message)> = ctx
         .messages
         .iter()
         .enumerate()
-        .filter(|(i, _)| *i < plan.anchor || (*i > plan.anchor && *i < plan.tail_from))
+        .filter(|(i, _)| !is_kept(*i))
         .collect();
+    if dropped.is_empty() {
+        anyhow::bail!("nothing to compact but the pinned exchange");
+    }
     let summary = summarise_turns(&dropped);
     let turn_range_end = dropped.last().map_or(0, |(i, _)| *i as i32 + 1);
 
     let mut new_messages = Vec::with_capacity(ctx.messages.len() - dropped.len());
-    new_messages.push(ctx.messages[plan.anchor].clone());
-    let tail_start = plan.tail_from.max(plan.anchor + 1);
-    new_messages.extend(ctx.messages[tail_start..].iter().cloned());
+    let mut pinned = None;
+    for (i, message) in ctx.messages.iter().enumerate().filter(|(i, _)| is_kept(*i)) {
+        if ctx.pinned == Some(i) {
+            pinned = Some(new_messages.len());
+        }
+        let mut message = message.clone();
+        if ctx.pinned.is_some_and(|p| i == p + 1) {
+            cut_answer(&mut message, ctx.max_tokens / 4);
+        }
+        new_messages.push(message);
+    }
 
     let mut probe = AgentContext::new(ctx.session_id, ctx.max_tokens);
     for message in &new_messages {
@@ -128,10 +143,36 @@ pub async fn compact_keeping(
 
     // Only mutate the live context after the DB write has succeeded.
     ctx.messages = new_messages;
+    ctx.pinned = pinned;
     ctx.token_count = new_token_count;
     ctx.compacted_summary = Some(merge_summaries(ctx.compacted_summary.take(), &summary));
 
     Ok(record)
+}
+
+/// Cut a pinned answer to `max` tokens, saying so.
+fn cut_answer(message: &mut Message, max: usize) {
+    const MARKER: &str = "\n[... the rest of this answer was cut to fit the context window]";
+    for block in &mut message.content {
+        if let ContentBlock::Text { text } = block {
+            if !text.ends_with(MARKER) && token_count(text) as usize > max {
+                *text = format!("{}{MARKER}", first_tokens(text, max));
+            }
+        }
+    }
+}
+
+/// The start of `text`, at most `max` tokens of it.
+pub(crate) fn first_tokens(text: &str, max: usize) -> &str {
+    let mut kept = text;
+    loop {
+        let tokens = token_count(kept) as usize;
+        if tokens <= max {
+            return kept;
+        }
+        let bytes = (kept.len() * max / tokens).min(kept.len().saturating_sub(1));
+        kept = crate::utils::truncate_at_char_boundary(kept, bytes);
+    }
 }
 
 /// Replace the output of all but the `keep_recent` most recent tool-result

@@ -7,6 +7,7 @@ use super::components::ferris;
 use super::events::AppMode;
 use super::markdown::{parse_markdown, parse_plain_text};
 use crate::config::PlanExecMode;
+use crate::llm::agent::ChatMode;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -160,6 +161,7 @@ fn render_key(msg: &DisplayMessage, model_name: &str) -> u64 {
     msg.timestamp.hash(&mut hasher);
     msg.token_count.hash(&mut hasher);
     msg.tokens_per_second.map(f64::to_bits).hash(&mut hasher);
+    msg.chat_mode.map(ChatMode::as_str).hash(&mut hasher);
     model_name.hash(&mut hasher);
     hasher.finish()
 }
@@ -439,6 +441,14 @@ fn render_thinking_block(msg: &super::app::DisplayMessage) -> Vec<Line<'static>>
     lines
 }
 
+/// Marks an answer given in Ask.
+fn ask_label(ask: bool) -> Span<'static> {
+    Span::styled(
+        if ask { " · ask" } else { "" },
+        Style::default().fg(Color::Blue),
+    )
+}
+
 /// Render one full message: role/timestamp header, thinking block, body, perf
 /// footer, and the trailing separator.
 fn render_message_lines(msg: &super::app::DisplayMessage, model_name: &str) -> Vec<Line<'static>> {
@@ -469,6 +479,7 @@ fn render_message_lines(msg: &super::app::DisplayMessage, model_name: &str) -> V
     let mut lines = vec![Line::from(vec![
         Span::styled(prefix, Style::default()),
         Span::styled(role_text, role_style),
+        ask_label(msg.role == "assistant" && msg.chat_mode == Some(ChatMode::Ask)),
         Span::styled(
             format!(" ({})", timestamp),
             Style::default().fg(Color::DarkGray),
@@ -506,12 +517,13 @@ fn render_streaming_response(app: &App, model_name: &str) -> Vec<Line<'static>> 
 
     let mut lines = vec![Line::from(vec![
         Span::styled(
-            format!("🤖 {} ", model_name),
+            format!("🤖 {}", model_name),
             Style::default()
                 .fg(Color::Green)
                 .add_modifier(Modifier::BOLD),
         ),
-        Span::styled("[streaming]", Style::default().fg(Color::DarkGray)),
+        ask_label(app.shown_mode().mode == ChatMode::Ask),
+        Span::styled(" [streaming]", Style::default().fg(Color::DarkGray)),
     ])];
     lines.extend(parse_markdown(response));
     lines
@@ -700,6 +712,7 @@ fn render_welcome(f: &mut Frame, app: &App, area: Rect) {
     let tips = [
         ("Enter", "send your message"),
         (newline_key, "start a new line"),
+        ("/ask /code", "read-only, or edits"),
         ("@", "attach a file"),
         ("/review /spec", "run a built-in skill"),
         ("Ctrl+Y", "copy the last answer"),
@@ -726,6 +739,13 @@ fn render_welcome(f: &mut Frame, app: &App, area: Rect) {
         .block(chat_block(false))
         .alignment(Alignment::Center);
     f.render_widget(welcome, area);
+}
+
+fn mode_color(mode: ChatMode) -> Color {
+    match mode {
+        ChatMode::Ask => Color::Blue,
+        ChatMode::Code => Color::Green,
+    }
 }
 
 /// Render the input box. Clones `app.textarea` rather than mutating it in
@@ -768,14 +788,28 @@ fn render_input(f: &mut Frame, app: &App, area: Rect) {
         // previous behavior of not appending a cursor glyph.
         textarea.set_cursor_style(Style::default());
     }
-    textarea.set_block(
-        Block::default()
-            .borders(Borders::ALL)
-            .title(title)
-            .border_style(border_style),
-    );
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title(title)
+        .border_style(border_style);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
 
-    f.render_widget(&textarea, area);
+    // The mode of the next message, whatever the one in flight runs in.
+    let mode = app.session_mode();
+    let prompt = format!("{}> ", mode.as_str());
+    let columns = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Length(prompt.chars().count() as u16),
+            Constraint::Min(1),
+        ])
+        .split(inner);
+    let prompt_style = Style::default()
+        .fg(mode_color(mode))
+        .add_modifier(Modifier::BOLD);
+    f.render_widget(Paragraph::new(prompt).style(prompt_style), columns[0]);
+    f.render_widget(&textarea, columns[1]);
 }
 
 /// Render the sessions list
@@ -1255,13 +1289,28 @@ fn help_chat_mode(app: &App) -> Vec<Line<'static>> {
             Color::Green,
         ),
         help_row(
+            "  /ask         ",
+            "Read-only: switch the session, or /ask <text> for one message",
+            Color::Green,
+        ),
+        help_row(
+            "  /code        ",
+            "Edits and commands: switch the session, or /code <text> for one message",
+            Color::Green,
+        ),
+        help_row(
+            "  /mode        ",
+            "Show the mode; /mode reset returns to the configured default",
+            Color::Green,
+        ),
+        help_row(
             "  /init        ",
             "Write a project guide to AGENTS.md, after a review",
             Color::Green,
         ),
         help_row(
             "  /architect   ",
-            "Design a change for review, then apply it: /architect <request>",
+            "Design a change for review, then apply it: /architect <request>, or --from-chat",
             Color::Green,
         ),
         help_row(
@@ -3157,8 +3206,8 @@ fn render_llama_cpp_switching(f: &mut Frame, path: &std::path::Path, area: Rect)
 
 /// Render the status bar
 fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
-    let mode_text = match app.mode {
-        AppMode::Chat => "CHAT",
+    let screen = match app.mode {
+        AppMode::Chat => "",
         AppMode::Plan => "PLAN",
         AppMode::Proposal => "PROPOSAL",
         AppMode::Sessions => "SESSIONS",
@@ -3177,31 +3226,42 @@ fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
         AppMode::Memory => "MEMORIES",
     };
 
+    let shown = app.shown_mode();
+    let ask = shown.mode == ChatMode::Ask;
     let auto_mode = app.auto_mode();
+    // Auto Mode has no effect in Ask: showing FullAuto would mislead.
     let auto_mode_label = match auto_mode {
+        _ if ask => "read-only",
         PlanExecMode::Interactive => "⚙ Interactive",
         PlanExecMode::AutoPlan => "⚡ AutoPlan",
         PlanExecMode::FullAuto => "⚡⚡ FullAuto",
     };
+    let screen = if screen.is_empty() {
+        String::new()
+    } else {
+        format!("[{screen}] ")
+    };
+    let mode = format!(" {screen}[{}] {auto_mode_label}", shown.label());
 
     let notice = app.notice();
     let status = if let Some(ref error) = app.error_message {
-        format!(" [{}] {} │ ERROR: {}", mode_text, auto_mode_label, error)
+        format!("{mode} │ ERROR: {error}")
     } else if let Some(notice) = notice {
-        format!(" [{}] {} │ ✓ {}", mode_text, auto_mode_label, notice)
+        format!("{mode} │ ✓ {notice}")
     } else if app.is_processing {
         let elapsed = app
             .processing_elapsed()
             .map(|d| format!(" {}", format_elapsed(d)))
             .unwrap_or_default();
-        format!(
-            " [{}] {} │ Processing...{} (Esc to cancel)",
-            mode_text, auto_mode_label, elapsed
-        )
+        format!("{mode} │ Processing...{elapsed} (Esc to cancel)")
     } else {
+        let way_out = if ask {
+            "/code <text>: implement"
+        } else {
+            "/ask <text>: read-only │ Shift+Tab: Auto Mode"
+        };
         format!(
-            " [{}] {} │ Shift+Tab: Auto Mode │ Ctrl+H: Help │ Ctrl+Y: Copy │ Ctrl+D: Download Model │ Ctrl+G: Local Models │ Ctrl+O: Model Info │ Ctrl+W: Switch Model │ Ctrl+K: Clear │ Ctrl+L: Sessions │ Ctrl+N: New │ Ctrl+C twice: Quit",
-            mode_text, auto_mode_label
+            "{mode} │ {way_out} │ Ctrl+H: Help │ Ctrl+Y: Copy │ Ctrl+D: Download Model │ Ctrl+G: Local Models │ Ctrl+O: Model Info │ Ctrl+W: Switch Model │ Ctrl+K: Clear │ Ctrl+L: Sessions │ Ctrl+N: New │ Ctrl+C twice: Quit"
         )
     };
 
@@ -3211,6 +3271,8 @@ fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
         Color::Cyan
     } else if app.is_processing {
         Color::Yellow
+    } else if ask {
+        mode_color(shown.mode)
     } else {
         match auto_mode {
             PlanExecMode::Interactive => Color::Green,
@@ -3330,6 +3392,7 @@ pub(crate) mod tests {
             provider_name: Some("ollama".to_string()),
             perf_metrics: None,
             tokens_per_second: None,
+            chat_mode: None,
         };
 
         let header = line_text(&render_message_lines(&msg, "ollama:model")[0]);
@@ -3364,6 +3427,7 @@ pub(crate) mod tests {
             token_count: 0,
             total_cost: 0.0,
             provider: Some("ollama".to_string()),
+            chat_mode: None,
         });
         app.messages.push(DisplayMessage {
             id: uuid::Uuid::new_v4(),
@@ -3377,6 +3441,7 @@ pub(crate) mod tests {
             provider_name: Some("ollama".to_string()),
             perf_metrics: None,
             tokens_per_second: Some(42.0),
+            chat_mode: None,
         });
 
         // Wide terminal: the header is a single un-wrapped line, so it must
@@ -3459,6 +3524,7 @@ pub(crate) mod tests {
             connected: true,
             tool_count: 5,
             error: None,
+            unknown_read_only: Vec::new(),
         }];
 
         let screen = render_to_string(&app, 100, 20);
@@ -3476,6 +3542,7 @@ pub(crate) mod tests {
             connected: false,
             tool_count: 0,
             error: Some("No such file or directory".to_string()),
+            unknown_read_only: Vec::new(),
         }];
 
         let screen = render_to_string(&app, 100, 20);
@@ -3851,6 +3918,7 @@ pub(crate) mod tests {
                 ..Default::default()
             }),
             tokens_per_second: Some(43.0),
+            chat_mode: None,
         });
 
         // Taller terminal than the other tests: the panel has enough lines
@@ -3888,6 +3956,7 @@ pub(crate) mod tests {
             provider_name: Some("strata".to_string()),
             perf_metrics: Some(perf),
             tokens_per_second: Some(40.0),
+            chat_mode: None,
         };
 
         let mut app = test_app().await;
@@ -3985,6 +4054,7 @@ pub(crate) mod tests {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            chat_mode: None,
         });
 
         let screen = render_to_string(&app, 100, 20);
@@ -4023,6 +4093,7 @@ pub(crate) mod tests {
                 ..Default::default()
             }),
             tokens_per_second: Some(12.0),
+            chat_mode: None,
         });
 
         let screen = render_to_string(&app, 100, 20);
@@ -4061,6 +4132,7 @@ pub(crate) mod tests {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            chat_mode: None,
         }
     }
 

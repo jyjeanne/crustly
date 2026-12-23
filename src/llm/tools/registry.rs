@@ -3,7 +3,7 @@
 //! Manages the collection of available tools that can be invoked by agents.
 
 use super::error::{Result, ToolError};
-use super::r#trait::{Tool, ToolExecutionContext, ToolResult};
+use super::r#trait::{PathPolicy, Tool, ToolExecutionContext, ToolResult};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -47,6 +47,15 @@ pub(crate) fn preview_input(input: &Value) -> String {
     }
     let truncated: String = rendered.chars().take(INPUT_PREVIEW_CHARS).collect();
     format!("{truncated} …[truncated]")
+}
+
+/// What connecting to an MCP server gave.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct McpRegistration {
+    /// How many of its tools were registered.
+    pub tools: usize,
+    /// Names listed in `read_only_tools` that the server does not have.
+    pub unknown_read_only: Vec<String>,
 }
 
 /// Registry of available tools
@@ -106,14 +115,41 @@ impl ToolRegistry {
         input: &serde_json::Value,
         root: &std::path::Path,
     ) -> Option<String> {
-        use crate::llm::tools::sandbox::{other_spellings, PolicyDecision};
         let policy = self.policy.as_ref()?;
-        let canonical = self.canonical_name(name);
-        let denied = |input: &Value| match policy.evaluate(canonical, input) {
-            PolicyDecision::Deny(reason) => Some(reason),
-            PolicyDecision::Allow | PolicyDecision::Trusted => None,
+        super::sandbox::denial(policy.as_ref(), self.canonical_name(name), input, root)
+    }
+
+    /// Why this call may not run in a read-only request, or `None`: its tool
+    /// does not declare it read-only. Nothing else is looked at, so no mode,
+    /// approval or allowlist loosens the answer. Called before anything else
+    /// is decided about a call (`execute_tool_round`) and again when it runs
+    /// ([`Self::execute`]). An unknown tool has nothing to refuse.
+    ///
+    /// `ask`: the request is in Ask mode, which the text then names.
+    pub fn read_only_refusal(&self, name: &str, input: &Value, ask: bool) -> Option<String> {
+        let tool = self.get(name)?;
+        if tool.is_read_only(input) {
+            return None;
+        }
+        let request = if ask {
+            "in Ask mode, which is read-only"
+        } else {
+            "read-only"
         };
-        denied(input).or_else(|| other_spellings(input, root).iter().find_map(denied))
+        Some(format!(
+            "Refused: this request is {request}. {} was not run.\n\
+             Do not look for another way. Describe the change in your answer instead.",
+            tool.name()
+        ))
+    }
+
+    /// The tools that can run in a read-only request.
+    pub fn read_only_tools(&self) -> Vec<String> {
+        self.tools
+            .values()
+            .filter(|tool| tool.is_read_only(&Value::Null))
+            .map(|tool| tool.name().to_string())
+            .collect()
     }
 
     /// The registered name `name` resolves to (see [`Self::canonical_name`]),
@@ -202,6 +238,13 @@ impl ToolRegistry {
             .cloned()
             .ok_or_else(|| ToolError::NotFound(name.to_string()))?;
 
+        if context.read_only_mode {
+            if let Some(reason) = self.read_only_refusal(canonical, &input, context.ask_mode) {
+                tracing::warn!("Refused '{}': the request is read-only", canonical);
+                return Err(ToolError::PermissionDenied(reason));
+            }
+        }
+
         // Validate input
         tool.validate_input(&input)?;
 
@@ -235,7 +278,11 @@ impl ToolRegistry {
             canonical,
             preview_input(&input)
         );
-        let result = tool.execute(input, context).await?;
+        let context = ToolExecutionContext {
+            path_policy: PathPolicy::new(self.policy.clone()),
+            ..context.clone()
+        };
+        let result = tool.execute(input, &context).await?;
 
         if result.success {
             // Log a prefix of the output: when a tool "succeeds" but returns the
@@ -274,12 +321,18 @@ impl ToolRegistry {
     ///
     /// Built-in tool names take precedence — if a tool with the same namespaced name
     /// already exists, it is silently skipped.
+    ///
+    /// `read_only_tools`: the server's own names of the tools the user says
+    /// change nothing. Only those can run in a read-only request; what the
+    /// server claims about itself (`readOnlyHint`) is not looked at. A name
+    /// the server does not have is logged.
     pub async fn register_mcp_server(
         &mut self,
         server_name: &str,
         command: &str,
         args: &[&str],
-    ) -> anyhow::Result<usize> {
+        read_only_tools: &[String],
+    ) -> anyhow::Result<McpRegistration> {
         use crate::mcp::client::{MCPClient, McpTool};
         use std::sync::Arc;
         use tokio::sync::Mutex;
@@ -288,9 +341,23 @@ impl ToolRegistry {
         let tool_defs = client.discover_tools().await?;
         let client_arc = Arc::new(Mutex::new(client));
 
+        let unknown_read_only: Vec<String> = read_only_tools
+            .iter()
+            .filter(|name| !tool_defs.iter().any(|def| def.name == **name))
+            .cloned()
+            .collect();
+        for name in &unknown_read_only {
+            tracing::warn!(
+                "MCP server '{server_name}' has no tool '{name}' (listed in read_only_tools)"
+            );
+        }
+
         let mut registered = 0usize;
         for def in tool_defs {
-            let mcp_tool = McpTool::new(server_name, def, client_arc.clone());
+            let mcp_tool = {
+                let read_only = read_only_tools.contains(&def.name);
+                McpTool::new(server_name, def, client_arc.clone()).with_read_only(read_only)
+            };
             let name = mcp_tool.name().to_string();
             if self.tools.contains_key(&name) {
                 tracing::debug!("MCP tool '{}' skipped — built-in takes precedence", name);
@@ -300,7 +367,10 @@ impl ToolRegistry {
             tracing::info!("Registered MCP tool: {}", name);
             registered += 1;
         }
-        Ok(registered)
+        Ok(McpRegistration {
+            tools: registered,
+            unknown_read_only,
+        })
     }
 
     /// Get the number of registered tools
@@ -537,6 +607,7 @@ mod tests {
             registry.register_mcp_server(
                 "test-server",
                 "definitely-not-a-real-binary-xyz-crustly-test",
+                &[],
                 &[],
             ),
         )

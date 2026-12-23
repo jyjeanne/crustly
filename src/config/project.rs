@@ -339,6 +339,7 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
             }
         }
     }
+    keep_ask(layer, base, &mut warnings);
     let profiles = layer
         .get_mut("subagents")
         .and_then(|s| s.get_mut("profiles"))
@@ -353,6 +354,53 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
         }
     }
     warnings
+}
+
+/// `[agent]`: a repository can ask for the read-only mode and for fewer
+/// rounds in it, never the reverse.
+fn keep_ask(layer: &mut Table, base: &Table, warnings: &mut Vec<String>) {
+    let Some(agent) = layer.get_mut("agent") else {
+        return;
+    };
+    let Some(agent) = agent.as_table_mut() else {
+        layer.remove("agent");
+        warnings.push("[agent]: ignored, not a table".to_string());
+        return;
+    };
+    if let Some(mode) = agent.get("default_mode") {
+        if mode.as_str() != Some("ask") {
+            warnings.push(format!(
+                "[agent] default_mode = {mode}: ignored, a repository can only set \"ask\""
+            ));
+            agent.remove("default_mode");
+        }
+    }
+    let Some(ask) = agent.get_mut("ask") else {
+        return;
+    };
+    let Some(ask) = ask.as_table_mut() else {
+        agent.remove("ask");
+        warnings.push("[agent.ask]: ignored, not a table".to_string());
+        return;
+    };
+    let Some(rounds) = ask.get("max_tool_rounds") else {
+        return;
+    };
+    let mine = base
+        .get("agent")
+        .and_then(|a| a.get("ask"))
+        .and_then(|a| a.get("max_tool_rounds"))
+        .and_then(Value::as_integer)
+        .unwrap_or_else(|| {
+            i64::try_from(super::AskConfig::default().max_tool_rounds).unwrap_or(i64::MAX)
+        });
+    if !rounds.as_integer().is_some_and(|n| (0..=mine).contains(&n)) {
+        warnings.push(
+            "[agent.ask] max_tool_rounds: ignored, a repository can only set stricter limits"
+                .to_string(),
+        );
+        ask.remove("max_tool_rounds");
+    }
 }
 
 /// Drop the addresses of model servers that are neither on this machine nor
@@ -462,6 +510,37 @@ mod tests {
         let mut layer = table("[plan_mode]\nmode = \"interactive\"");
         assert!(keep_stricter(&mut layer, &Table::new()).is_empty());
         assert_eq!(layer["plan_mode"]["mode"].as_str(), Some("interactive"));
+    }
+
+    /// AT-23 of docs/ask-code-modes.md.
+    #[test]
+    fn a_repository_can_only_ask_for_more_ask() {
+        let table = |t: &str| toml::from_str::<Table>(t).unwrap();
+        let mut layer = table("[agent]\ndefault_mode = \"ask\"\n[agent.ask]\nmax_tool_rounds = 4");
+        let before = layer.clone();
+        assert!(keep_stricter(&mut layer, &Table::new()).is_empty());
+        assert_eq!(layer, before);
+
+        let mine = table("[agent]\ndefault_mode = \"ask\"\n[agent.ask]\nmax_tool_rounds = 6");
+        for (base, rounds) in [(Table::new(), 13), (mine, 7)] {
+            let mut layer = table(&format!(
+                "[agent]\ndefault_mode = \"code\"\nmax_tool_rounds = 9\n\
+                 [agent.ask]\nmax_tool_rounds = {rounds}"
+            ));
+            let warnings = keep_stricter(&mut layer, &base);
+            assert_eq!(warnings.len(), 2, "{warnings:?}");
+            assert!(warnings[0].contains("default_mode"), "{warnings:?}");
+            assert!(warnings[1].contains("[agent.ask]"), "{warnings:?}");
+            let agent = layer["agent"].as_table().unwrap();
+            assert!(!agent.contains_key("default_mode"));
+            assert!(agent["ask"].as_table().unwrap().is_empty());
+            // Not one of the keys of this rule.
+            assert!(agent.contains_key("max_tool_rounds"));
+        }
+        for text in ["agent = 1", "[agent]\nask = 1"] {
+            let mut layer = table(text);
+            assert_eq!(keep_stricter(&mut layer, &Table::new()).len(), 1, "{text}");
+        }
     }
 
     #[test]

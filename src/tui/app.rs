@@ -2,6 +2,7 @@
 //!
 //! Core state management for the terminal user interface.
 
+use super::chat_mode::{ModeReason, RequestMode};
 use super::events::{AppMode, EventHandler, ToolApprovalRequest, ToolApprovalResponse, TuiEvent};
 use super::prompt_analyzer::PromptAnalyzer;
 use crate::config::PlanExecMode;
@@ -10,6 +11,7 @@ use crate::llm::agent::authorization::{EditScope, RunAuthority};
 use crate::llm::agent::outcome::{judge, FileSnapshot};
 use crate::llm::agent::proposal::content_hash;
 use crate::llm::agent::AgentService;
+use crate::llm::agent::ChatMode;
 use crate::llm::agent::RequestOptions;
 use crate::plan::PlanDocument;
 use crate::services::{MessageService, PlanService, ServiceContext, SessionService};
@@ -42,6 +44,9 @@ pub struct DisplayMessage {
     /// recoverable from the combined `token_count` stored in the DB - so
     /// this is `None` again after a session reload).
     pub tokens_per_second: Option<f64>,
+    /// The mode the message ran in (`None` before modes existed, and for
+    /// what Crustly says itself).
+    pub chat_mode: Option<ChatMode>,
 }
 
 /// Shown under an assistant message whose reply was interrupted.
@@ -60,6 +65,7 @@ impl From<Message> for DisplayMessage {
         } else {
             msg.content
         };
+        let chat_mode = ChatMode::from_stored(msg.chat_mode.as_deref());
         Self {
             id: msg.id,
             role: msg.role,
@@ -72,6 +78,7 @@ impl From<Message> for DisplayMessage {
             provider_name: msg.provider_name,
             perf_metrics,
             tokens_per_second: None,
+            chat_mode,
         }
     }
 }
@@ -164,6 +171,10 @@ pub struct App {
 
     // Streaming state
     pub is_processing: bool,
+    /// The mode of the request in flight, fixed when it was sent.
+    pub request_mode: Option<RequestMode>,
+    /// `--mode`, until the first session is open.
+    pub(super) start_mode: Option<ChatMode>,
     pub streaming_response: Option<String>,
     pub error_message: Option<String>,
     /// The session a `send_message` call is currently outstanding for, if
@@ -304,8 +315,8 @@ pub struct App {
 
     // Services
     pub(super) agent_service: Arc<AgentService>,
-    session_service: SessionService,
-    message_service: MessageService,
+    pub(super) session_service: SessionService,
+    pub(super) message_service: MessageService,
     pub(super) plan_service: PlanService,
 
     // Events
@@ -334,7 +345,7 @@ pub struct App {
 
     /// A short confirmation for the status bar ("Copied 12 lines"), and when
     /// it was set. Shown for [`NOTICE_DURATION`].
-    notice: Option<(String, std::time::Instant)>,
+    pub(super) notice: Option<(String, std::time::Instant)>,
 
     /// When Ctrl+C was last pressed without quitting. A second press within
     /// [`QUIT_CONFIRM_WINDOW`] quits.
@@ -431,10 +442,12 @@ fn llama_cpp_model_header_summary_for_path(
 impl App {
     /// Create a new app instance
     pub fn new(agent_service: Arc<AgentService>, context: ServiceContext) -> Self {
-        let context_usage = Some(agent_service.context_usage_preview());
+        let context_usage = Some(agent_service.context_usage_preview(ChatMode::Code));
         Self {
             context_usage,
             request_cancel: None,
+            request_mode: None,
+            start_mode: None,
             processing_started: None,
             clipboard: None,
             notice: None,
@@ -573,7 +586,16 @@ impl App {
     /// Re-measure what an empty conversation costs with the current provider,
     /// model and tool profile. Called whenever any of those change.
     fn refresh_context_usage(&mut self) {
-        self.context_usage = Some(self.agent_service.context_usage_preview());
+        let mode = self.session_mode();
+        self.context_usage = Some(self.agent_service.context_usage_preview(mode));
+    }
+
+    /// The same after a change of chat mode, unless a conversation was
+    /// already measured.
+    pub(super) fn refresh_idle_context_usage(&mut self) {
+        if self.messages.is_empty() {
+            self.refresh_context_usage();
+        }
     }
 
     /// Get the most recent assistant message, if any - used by the Model
@@ -823,6 +845,9 @@ impl App {
             self.create_new_session().await?;
         }
 
+        self.apply_start_mode().await;
+        self.refresh_idle_context_usage();
+
         // Load sessions list
         self.load_sessions().await?;
 
@@ -832,6 +857,19 @@ impl App {
             self.say(format!(
                 "⚠️ Settings of this repository not applied:\n{keys}"
             ));
+        }
+        let mut warnings =
+            crate::llm::agent::profiles::profile_warnings(&self.config.subagents.profiles);
+        for server in &self.mcp_status {
+            warnings.extend(
+                server
+                    .unknown_read_only
+                    .iter()
+                    .map(|tool| crate::cli::unknown_read_only_tool(&server.name, tool)),
+            );
+        }
+        if !warnings.is_empty() {
+            self.say(format!("⚠️ {}", warnings.join("\n")));
         }
 
         Ok(())
@@ -851,6 +889,7 @@ impl App {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            chat_mode: None,
         });
         self.scroll_offset = 0;
     }
@@ -1231,6 +1270,7 @@ impl App {
                     provider_name: None,
                     perf_metrics: None,
                     tokens_per_second: None,
+                    chat_mode: None,
                 };
                 self.messages.push(notification);
                 self.switch_mode(AppMode::Chat).await?;
@@ -1264,6 +1304,7 @@ impl App {
                     provider_name: None,
                     perf_metrics: None,
                     tokens_per_second: None,
+                    chat_mode: None,
                 };
                 self.messages.push(notification);
 
@@ -1316,6 +1357,7 @@ impl App {
                     provider_name: None,
                     perf_metrics: None,
                     tokens_per_second: None,
+                    chat_mode: None,
                 };
                 self.messages.push(notification);
                 self.switch_mode(AppMode::Chat).await?;
@@ -1360,6 +1402,7 @@ impl App {
                     provider_name: None,
                     perf_metrics: None,
                     tokens_per_second: None,
+                    chat_mode: None,
                 };
                 self.messages.push(notification);
 
@@ -1437,6 +1480,7 @@ impl App {
                     provider_name: None,
                     perf_metrics: None,
                     tokens_per_second: None,
+                    chat_mode: None,
                 };
                 self.messages.push(notification);
                 self.switch_mode(AppMode::Chat).await?;
@@ -1763,6 +1807,7 @@ impl App {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            chat_mode: None,
         });
     }
 
@@ -2157,7 +2202,11 @@ impl App {
         if !trimmed.starts_with('/') {
             return Ok(false);
         }
+        if self.mode_command(trimmed).await? {
+            return Ok(true);
+        }
         let command = trimmed.split_whitespace().next().unwrap_or(trimmed);
+        // Also in `chat_mode::BUILT_IN_COMMANDS`.
         match command {
             "/skills" => {
                 self.open_skills().await?;
@@ -2207,28 +2256,8 @@ impl App {
                 // before giving up and treating it as a plain chat message. When one
                 // resolves, the skill's SKILL.md body becomes the actual message sent
                 // to the agent, with any trailing text passed through as arguments.
-                //
-                // Resolution walks every ancestor directory of cwd (plus the user's
-                // home) doing blocking filesystem I/O - the same lookup SkillTool
-                // wraps in spawn_blocking. Run it off this task too: this fallback
-                // fires on every submitted "/word", and the TUI's draw/handle-key
-                // loop is sequential, so blocking here would stall rendering on a
-                // deep cwd or a slow/network-mounted HOME.
-                let name = command.trim_start_matches('/').to_string();
-                let cwd = self.working_directory.clone();
-                let resolved = tokio::task::spawn_blocking(move || {
-                    crate::llm::tools::skill::resolve_skill_content(&name, &cwd)
-                })
-                .await
-                .map_err(|e| anyhow::anyhow!("skill lookup task panicked: {e}"))?;
-                let Some((prompt, _description)) = resolved else {
+                let Some(message) = self.skill_message(trimmed).await? else {
                     return Ok(false);
-                };
-                let args = trimmed[command.len()..].trim();
-                let message = if args.is_empty() {
-                    prompt
-                } else {
-                    format!("{prompt}\n\nAdditional arguments: {args}")
                 };
                 self.send_message(message).await?;
                 Ok(true)
@@ -2425,6 +2454,7 @@ impl App {
         self.messages = messages.into_iter().map(DisplayMessage::from).collect();
         self.scroll_offset = 0;
         self.sync_processing_state_for_current_session();
+        self.check_stored_mode();
         self.announce_open_proposal().await;
 
         Ok(())
@@ -2482,11 +2512,27 @@ impl App {
 
     /// Send a message to the agent
     async fn send_message(&mut self, content: String) -> Result<()> {
-        self.send_message_on(content, RunAuthority::Chat).await
+        let request = RequestMode::session(self.session_mode());
+        self.send_message_in(content, request).await
+    }
+
+    /// Send a message in the mode the user chose for it.
+    pub(super) async fn send_message_in(
+        &mut self,
+        content: String,
+        request: RequestMode,
+    ) -> Result<()> {
+        self.send_message_on(content, RunAuthority::Chat, request)
+            .await
     }
 
     /// Send a message for a request that runs on `authority`.
-    async fn send_message_on(&mut self, content: String, authority: RunAuthority) -> Result<()> {
+    async fn send_message_on(
+        &mut self,
+        content: String,
+        authority: RunAuthority,
+        request: RequestMode,
+    ) -> Result<()> {
         // Guard against a second concurrent request against the same session:
         // without this, submitting again while a response is still streaming
         // spawns a duplicate `send_message_with_tools_and_mode_streaming` call
@@ -2502,17 +2548,24 @@ impl App {
             self.is_processing = true;
             self.processing_session = Some(session.id);
             self.processing_started = Some(std::time::Instant::now());
+            self.request_mode = Some(request);
             self.error_message = None;
+            let mode = request.mode;
 
             // Analyze and transform the prompt before sending to agent. Only
             // hint at tools the model can actually call: the core tool
-            // profile leaves out `plan` and `web_search`.
-            let exposed_tools = self.agent_service.exposed_tool_names();
-            let transformed_content = self
-                .prompt_analyzer
-                .analyze_and_transform_for(&content, |tool| {
-                    exposed_tools.iter().any(|t| t == tool)
-                });
+            // profile leaves out `plan` and `web_search`. The hints are about
+            // doing things, and an Ask message is quoted to the architect in
+            // the user's own words, so it is sent as typed.
+            let transformed_content = if mode == ChatMode::Ask {
+                content.clone()
+            } else {
+                let exposed_tools = self.agent_service.exposed_tool_names(mode);
+                self.prompt_analyzer
+                    .analyze_and_transform_for(&content, |tool| {
+                        exposed_tools.iter().any(|t| t == tool)
+                    })
+            };
 
             // Log if the prompt was transformed
             if transformed_content != content {
@@ -2548,6 +2601,7 @@ impl App {
                         None,
                         RequestOptions {
                             read_only: read_only_mode,
+                            mode,
                             chunk_tx: Some(chunk_tx),
                             cancel,
                             authority,
@@ -2674,8 +2728,12 @@ impl App {
                 .as_ref()
                 .and_then(|pm| pm.tokens_per_second(response.usage.output_tokens)),
             perf_metrics: response.perf_metrics.clone(),
+            chat_mode: Some(response.chat_mode),
         };
         self.messages.push(assistant_msg);
+        if let Some(refusals) = response.refusals {
+            self.say(refusals);
+        }
 
         // Update session model/provider if not already set
         if let Some(session) = &mut self.current_session {
@@ -2719,6 +2777,7 @@ impl App {
                     provider_name: None,
                     perf_metrics: None,
                     tokens_per_second: None,
+                    chat_mode: None,
                 };
                 self.messages.push(error_msg);
             } else {
@@ -3103,6 +3162,7 @@ impl App {
                 provider_name: None,
                 perf_metrics: None,
                 tokens_per_second: None,
+                chat_mode: None,
             };
             self.messages.push(completion_msg);
         } else if let Some((message, task, plan_id, hash)) = next {
@@ -3112,7 +3172,11 @@ impl App {
                 Some(scope) => RunAuthority::Plan(scope.clone()),
                 None => RunAuthority::Chat,
             };
-            self.send_message_on(message, authority).await?;
+            let request = RequestMode {
+                mode: ChatMode::Code,
+                why: ModeReason::Plan,
+            };
+            self.send_message_on(message, authority, request).await?;
         }
 
         Ok(())
@@ -3666,6 +3730,7 @@ impl App {
                         provider_name: None,
                         perf_metrics: None,
                         tokens_per_second: None,
+                        chat_mode: None,
                     };
                     self.messages.push(notification);
                     self.switch_mode(AppMode::Chat).await?;
@@ -3924,6 +3989,7 @@ mod tests {
             perf_metrics_json: None,
             tool_log: None,
             incomplete: false,
+            chat_mode: None,
         };
 
         let display_msg: DisplayMessage = msg.into();
@@ -4738,6 +4804,7 @@ mod tests {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            chat_mode: None,
         });
 
         app.handle_chat_key(key_mod(KeyCode::Char('y'), KeyModifiers::CONTROL))
@@ -5141,6 +5208,7 @@ mod tests {
             connected: true,
             tool_count: 3,
             error: None,
+            unknown_read_only: Vec::new(),
         }];
 
         assert!(app.try_handle_slash_command("/mcp").await.unwrap());
@@ -5334,6 +5402,7 @@ mod tests {
                 connected: true,
                 tool_count: 1,
                 error: None,
+                unknown_read_only: Vec::new(),
             },
             crate::mcp::McpServerStatus {
                 name: "b".to_string(),
@@ -5341,6 +5410,7 @@ mod tests {
                 connected: false,
                 tool_count: 0,
                 error: Some("failed to spawn".to_string()),
+                unknown_read_only: Vec::new(),
             },
         ];
 
@@ -5417,6 +5487,7 @@ mod tests {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            chat_mode: None,
         });
         app.messages.push(DisplayMessage {
             id: Uuid::new_v4(),
@@ -5430,6 +5501,7 @@ mod tests {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            chat_mode: None,
         });
         app.messages.push(DisplayMessage {
             id: Uuid::new_v4(),
@@ -5443,6 +5515,7 @@ mod tests {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            chat_mode: None,
         });
 
         assert_eq!(app.last_assistant_message().unwrap().content, "second");
@@ -6037,6 +6110,8 @@ mod tests {
             perf_metrics: None,
             context: None,
             tool_summary: None,
+            refusals: None,
+            chat_mode: ChatMode::Code,
             tool_log: Vec::new(),
             stopped: None,
         };

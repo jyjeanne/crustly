@@ -51,3 +51,14 @@ Decisions D-2 and D-3 of `docs/architect-editor.md`:
 - **`interactive`:** unchanged. Every edit asks, with or without a file list.
 - The scope is fixed at approval; what a model adds to the plan later is
   outside it. See ADR 0010 for the gate that applies it.
+
+## Amendment (2026-12-23): what read-only means
+
+The decision above says that write-capable tools are rejected by capability.
+Capabilities no longer decide it (ADR 0011):
+
+- a read-only request (Plan view, read-only sub-agents, the architect, Ask) runs
+  a tool only if the tool declares that call read-only; every other one is
+  refused, in every Auto Mode;
+- it has no shell at all. Plan view used to allow commands such as `git status`
+  and `cargo test`.

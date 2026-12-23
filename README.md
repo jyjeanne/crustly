@@ -264,8 +264,9 @@ For model choices and memory needs, see
 
 ## Features
 
-- **26 built-in tools:** read, edit and patch files, search, shell, web, notebooks, documents, sub-agents. More through [MCP](https://modelcontextprotocol.io) servers.
+- **28 built-in tools:** read, edit and patch files, search, shell, web, notebooks, documents, sub-agents. More through [MCP](https://modelcontextprotocol.io) servers.
 - **Long-term memory:** remembers facts and preferences between sessions, per project or everywhere. `/remember`, `/forget`, `/memories`. [Guide](docs/guides/MEMORY_GUIDE.md)
+- **Ask and Code:** `/ask` investigates and discusses with no way to change anything; `/code` implements what you agreed on. [Guide](docs/guides/ASK_CODE_GUIDE.md)
 - **Plan mode:** review and approve a step-by-step plan before anything runs. [Guide](docs/PLAN_MODE_USER_GUIDE.md)
 - **Skills:** `/review` checks a diff or PR in several passes; `/spec` goes from a specification to tested code. Add your own as Markdown files. [Guide](docs/guides/SKILLS_GUIDE.md)
 - **Sub-agents:** explorer, implementer and reviewer profiles work on a task and report back.
@@ -321,7 +322,7 @@ every level. `crustly run --auto-approve` skips approvals for one-shot runs.
 |---|---|
 | Setup | [Configuration](docs/guides/CONFIGURATION_GUIDE.md) · [Build notes](docs/guides/BUILD_NOTES.md) · [Debug logs](docs/guides/DEBUG_LOGGING.md) |
 | Models | [Ollama](docs/guides/OLLAMA_GUIDE.md) · [Strata](docs/guides/STRATA_GUIDE.md) · [LM Studio](docs/guides/LM_STUDIO_GUIDE.md) · [llama.cpp](docs/guides/LLAMA_CPP_GUIDE.md) · [Qwen](docs/guides/QWEN_INTEGRATION.md) · [Hardware](docs/guides/REFERENCE_MODELS.md) |
-| Using Crustly | [User guide](docs/guides/README_USER_GUIDE.md) · [Prompting](docs/guides/PROMPT_BEST_PRACTICES.md) · [Plan mode](docs/PLAN_MODE_USER_GUIDE.md) · [Architect / Editor](docs/guides/ARCHITECT_GUIDE.md) · [Skills](docs/guides/SKILLS_GUIDE.md) · [Memory](docs/guides/MEMORY_GUIDE.md) |
+| Using Crustly | [User guide](docs/guides/README_USER_GUIDE.md) · [Prompting](docs/guides/PROMPT_BEST_PRACTICES.md) · [Plan mode](docs/PLAN_MODE_USER_GUIDE.md) · [Ask and Code](docs/guides/ASK_CODE_GUIDE.md) · [Architect / Editor](docs/guides/ARCHITECT_GUIDE.md) · [Skills](docs/guides/SKILLS_GUIDE.md) · [Memory](docs/guides/MEMORY_GUIDE.md) |
 | Project | [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md) |
 
 ## Contributing

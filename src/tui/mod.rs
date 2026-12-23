@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod architect;
+pub mod chat_mode;
 pub mod error;
 pub mod events;
 pub mod llama_cpp_download;

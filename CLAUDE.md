@@ -73,6 +73,7 @@ Each provider converts `ContentBlock`s to its own wire format (`openai.rs`, `oll
 - **Plan mode:** the domain model is in `src/plan/` at the crate root, not under `tui/`, to avoid circular dependencies (ADR 0004). `[plan_mode] mode` sets what asks: Interactive, AutoPlan or FullAuto.
 - **Authorization:** every tool call passes `gate` in `llm/agent/authorization.rs`, with the run's `RunAuthority` (chat, approved plan, approved proposal). Never decide approvals elsewhere, and never read a scope back from a file or the database.
 - **Architect / Editor** (`docs/architect-editor.md`, ADR 0010): `llm/agent/proposal.rs` (validation, hash, `ApprovedProposal`), `llm/agent/architect.rs` (`Workflow`), `tools/submit_proposal.rs`; entry points `tui/architect.rs` and `cli/architect.rs`. A proposal is a `PlanDocument` with `architect` set; it is never written to the project directory.
+- **Ask / Code** (`docs/ask-code-modes.md`, ADR 0011): `RequestOptions::mode`, with prompt and commands in `llm/agent/chat_mode.rs`, the TUI part in `tui/chat_mode.rs`, and `--from-chat`'s brief in `llm/agent/handoff.rs`. A read-only request (Ask, Plan view, architect, read-only sub-agents) runs only calls whose tool returns true from `Tool::is_read_only` (default false; `ToolRegistry::read_only_refusal`, checked in the tool round and in `execute`), and never a shell or the network.
 - **Security:** `src/llm/tools/sandbox.rs` (path boundaries, symlink and `..` escapes, `security.allow_bash`, composable `AndPolicy`), `ssrf_guard.rs` (private and loopback targets refused by `web_fetch` and `http`), and the approval callback (`build_approval_callback` in `cli/mod.rs`).
 - **MCP:** `src/mcp/client.rs`, JSON-RPC over stdio; `[[mcp.servers]]` tools are registered as `mcp__<server>__<tool>`.
 
@@ -88,7 +89,7 @@ Layers merged key by key, lowest first: defaults, the user config (`~/.config/cr
 
 ## Conventions
 
-- **Adding a tool:** implement `Tool` (`src/llm/tools/trait.rs`; `requires_approval_for` and `approval_preview` make approval depend on the input), register it in `registry.rs`, and list it under its phase comment in `tools/mod.rs`. Every schema is sent with every request, which matters on small local windows: only `CORE_TOOLS` in `tool_profile.rs` are offered on the core profile.
+- **Adding a tool:** implement `Tool` (`src/llm/tools/trait.rs`; `requires_approval_for` and `approval_preview` make approval depend on the input; `is_read_only` lets it run in read-only requests), register it in `registry.rs`, and list it under its phase comment in `tools/mod.rs`. Every schema is sent with every request, which matters on small local windows: only `CORE_TOOLS` in `tool_profile.rs` are offered on the core profile.
 - **Errors:** `anyhow::Result` in application code, `thiserror` for typed errors; log with `tracing`.
 - **No secret-shaped literals** (API-key-like strings) in source or tests: GitHub push protection rejects the push. Build such fixtures at runtime.
 - **Generated knowledge:** a post-commit hook (`.githooks/`, installed by `scripts/setup-graphify-hooks.sh`) commits a refresh of `docs/graph/` after commits that touch `*.rs` or `Cargo.*`, so an extra commit appears; `GRAPHIFY_SKIP_HOOK=1` skips it. `okf-rs generate` rewrites most of `knowledge/` (each file records the generator version): commit it on its own.

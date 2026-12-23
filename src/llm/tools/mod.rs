@@ -18,10 +18,12 @@ mod r#trait;
 pub mod apply_patch;
 pub mod bash;
 pub mod edit;
+pub mod git_inspect;
 pub mod glob;
 pub mod grep;
 pub mod ls;
 pub mod read;
+pub mod read_diagnostics;
 pub mod write;
 
 // Tool implementations - Phase 2: Advanced Features
@@ -53,7 +55,7 @@ pub mod web_fetch;
 pub use error::{Result, ToolError};
 pub use file_read_cache::{FileFingerprint, FileReadCache, ReadGate};
 pub use r#trait::{
-    SubAgentLauncher, SubAgentReport, SubAgentStatus, SubAgentTask, SubAgentUsage, Tool,
-    ToolCapability, ToolExecutionContext, ToolResult,
+    PathPolicy, SubAgentLauncher, SubAgentReport, SubAgentStatus, SubAgentTask, SubAgentUsage,
+    Tool, ToolCapability, ToolExecutionContext, ToolResult,
 };
 pub use registry::ToolRegistry;

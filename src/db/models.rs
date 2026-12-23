@@ -21,6 +21,10 @@ pub struct Session {
     /// Name of the LLM provider used (e.g. "ollama", "anthropic"), set lazily
     /// on the first assistant response, mirroring `model`.
     pub provider: Option<String>,
+    /// The session's chat mode (`ChatMode`), `None` = the configured
+    /// default. Written by `set_chat_mode` only.
+    #[serde(default)]
+    pub chat_mode: Option<String>,
 }
 
 /// Message model
@@ -46,6 +50,10 @@ pub struct Message {
     /// the model (see migration `20261219000001_message_incomplete`).
     #[serde(default)]
     pub incomplete: bool,
+    /// The chat mode the message ran in; `None` for messages older than the
+    /// modes.
+    #[serde(default)]
+    pub chat_mode: Option<String>,
 }
 
 /// File model
@@ -238,6 +246,7 @@ impl Session {
             token_count: 0,
             total_cost: 0.0,
             provider: None,
+            chat_mode: None,
         }
     }
 
@@ -263,6 +272,7 @@ impl Message {
             perf_metrics_json: None,
             tool_log: None,
             incomplete: false,
+            chat_mode: None,
         }
     }
 }
@@ -302,6 +312,7 @@ impl<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> for Session {
             token_count: row.try_get("token_count")?,
             total_cost: row.try_get("total_cost")?,
             provider: row.try_get("provider")?,
+            chat_mode: row.try_get("chat_mode")?,
         })
     }
 }
@@ -331,6 +342,7 @@ impl<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> for Message {
                 .flatten()
                 .unwrap_or(0)
                 != 0,
+            chat_mode: row.try_get("chat_mode")?,
         })
     }
 }

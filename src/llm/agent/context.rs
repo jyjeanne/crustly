@@ -39,6 +39,10 @@ pub struct AgentContext {
     /// rejected by some providers (Anthropic), while every provider accepts a
     /// longer system prompt.
     pub compacted_summary: Option<String>,
+
+    /// Index of a user message that compaction keeps in full together with
+    /// the answer after it: the exchange the current request builds on.
+    pub pinned: Option<usize>,
 }
 
 /// A file tracked in the conversation
@@ -62,6 +66,7 @@ impl AgentContext {
             max_tokens,
             accumulated_cache_metrics: CacheMetrics::default(),
             compacted_summary: None,
+            pinned: None,
         }
     }
 
@@ -154,6 +159,14 @@ impl AgentContext {
         }
 
         context
+    }
+
+    /// Pin the last user message and its answer (see [`Self::pinned`]).
+    pub fn pin_last_exchange(&mut self) {
+        self.pinned = self
+            .messages
+            .windows(2)
+            .rposition(|pair| pair[0].role == Role::User && pair[1].role == Role::Assistant);
     }
 
     /// Track a file in the conversation

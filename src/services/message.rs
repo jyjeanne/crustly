@@ -27,6 +27,18 @@ impl MessageService {
         role: String,
         content: String,
     ) -> Result<Message> {
+        self.create_message_in_mode(session_id, role, content, None)
+            .await
+    }
+
+    /// [`Self::create_message`], recording the chat mode it ran in.
+    pub async fn create_message_in_mode(
+        &self,
+        session_id: Uuid,
+        role: String,
+        content: String,
+        chat_mode: Option<&str>,
+    ) -> Result<Message> {
         let repo = MessageRepository::new(self.context.pool());
 
         // `sequence` is a placeholder: MessageRepository::create computes the
@@ -46,6 +58,7 @@ impl MessageService {
             perf_metrics_json: None,
             tool_log: None,
             incomplete: false,
+            chat_mode: chat_mode.map(str::to_string),
         };
 
         repo.create(&mut message)
@@ -109,10 +122,12 @@ impl MessageService {
         &self,
         session_id: Uuid,
         partial_text: String,
+        chat_mode: Option<&str>,
     ) -> Result<Message> {
         let repo = MessageRepository::new(self.context.pool());
         let mut message = Message::new(session_id, "assistant".to_string(), partial_text, 0);
         message.incomplete = true;
+        message.chat_mode = chat_mode.map(str::to_string);
         repo.create(&mut message)
             .await
             .context("Failed to create incomplete message")?;

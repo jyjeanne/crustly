@@ -98,6 +98,11 @@ impl Tool for AgentTool {
         vec![ToolCapability::WriteFiles]
     }
 
+    fn is_read_only(&self, _input: &Value) -> bool {
+        // The sub-agent inherits read-only mode (`SubAgentTask::read_only`).
+        true
+    }
+
     fn requires_approval(&self) -> bool {
         // The sub-agent's own tool calls go through the approval gate.
         false

@@ -18,6 +18,7 @@ use super::{
 };
 use crate::config::{PlanExecMode, ToolProfile};
 use crate::llm::agent::authorization::RunAuthority;
+use crate::llm::agent::diagnostics::CheckLog;
 use crate::llm::agent::error::AgentError;
 use crate::llm::agent::profiles::{AgentProfile, DEFAULT_PROFILE, ROLE_PROFILES};
 use crate::llm::provider::Provider;
@@ -56,6 +57,9 @@ pub(crate) struct ChildTemplate {
     pub tool_cache_ttl: crate::llm::tools::cache::ToolTtlConfig,
     pub approval_callback: Option<ApprovalCallback>,
     pub auto_approve_tools: bool,
+    /// Where checks are recorded, and the conversation they belong to.
+    pub check_log: Arc<CheckLog>,
+    pub check_session: Uuid,
     pub auto_mode: Option<Arc<Mutex<PlanExecMode>>>,
     /// What the parent's request runs on; the sub-agent's does too.
     pub authority: RunAuthority,
@@ -123,6 +127,7 @@ impl ChildTemplate {
                 self.verification && !read_only,
                 self.verification_command.clone(),
             )
+            .with_check_log(self.check_log.clone(), Some(self.check_session))
             .with_project_notes(self.project_notes);
         if let Some(fallback) = &self.fallback {
             service = service.with_fallback(fallback.clone());

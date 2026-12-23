@@ -5,9 +5,11 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
-### Unreleased — Architect / Editor, Project Guide & Repo Map
+### Unreleased — Ask & Code Modes, Architect / Editor, Project Guide & Repo Map
 
 #### ⚠️ Before You Upgrade
+- **Plan view and read-only sub-agents have no shell any more.** Commands such as `git status` or `cargo test` used to run there; some that passed the filter could change files. `reviewer` now uses the new `git_inspect` tool. A profile of yours with `read_only = true` that lists `bash` gets a warning and no shell. MCP tools, `http_request` and `plan` are refused there too.
+- **`/ask`, `/code`, `/mode` and `/chat-mode` are now commands.** A skill of yours with one of these names can no longer be started with a slash; rename it.
 - **`AutoPlan` asks less for planned files.** Once you approve a plan, changes to the files it lists run without asking. Without an approved plan, or for other files, writes ask as before.
 - **`AutoPlan` asks more for network calls.** MCP tools and `http_request` used to run without asking; they now ask.
 - **`auto_plan`, `full_auto` and the `provider` of the `architect` and `editor` profiles are ignored in a repository's own configuration**, with a warning. Set them in your user configuration.
@@ -17,6 +19,17 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **`architect` and `editor` are reserved sub-agent profile names.** A profile you gave one of these names now configures that role.
 - **`deny_paths` also matches other spellings of a denied path**, so it can refuse calls it used to miss.
 - An older Crustly cannot read a plan with the new status `Failed`.
+
+#### Ask and Code
+
+- **`/ask` answers without being able to change anything**: no edits, no shell, no network, whatever the Auto Mode. `/ask <question>` does it for one message, `/ask` alone for the session. `/code` goes back. The status bar and the input show the mode, and the session remembers it.
+- **`/code <what to do>` implements what was discussed**, with the usual approvals. The answer you agreed on stays in the context, and files are read again from disk.
+- **`/architect --from-chat`** gives the architect a brief of the discussion, which you review with the proposal.
+- `crustly --mode ask`, `crustly run --mode ask "<question>"`, `[agent] default_mode` and `[agent.ask] max_tool_rounds`.
+- New read-only tools in Ask: `git_inspect` reads Git without starting a program, and `read_diagnostics` shows the last build or test result.
+- `read_only_tools` in `[[mcp.servers]]` names the MCP tools you allow in read-only requests. They ask before each call. This rests on your word: Crustly cannot check what a server does.
+
+See the [guide](docs/guides/ASK_CODE_GUIDE.md).
 
 #### Architect / Editor
 

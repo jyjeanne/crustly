@@ -112,12 +112,12 @@ pub fn builtin_profiles() -> BTreeMap<String, AgentProfile> {
         AgentProfile {
             model: None,
             provider: None,
-            tools: names(&["read_file", "grep", "glob", "ls", "repo_map", "bash"]),
+            tools: names(&["read_file", "grep", "glob", "ls", "repo_map", "git_inspect"]),
             read_only: true,
             max_rounds: 12,
             max_silent_rounds: Some(DEFAULT_MAX_SILENT_ROUNDS),
             instructions: "You are a reviewer sub-agent. Read the code the task points at (use \
-                           `git diff` with the bash tool for recent changes) and answer with \
+                           git_inspect for recent changes) and answer with \
                            concrete findings: file, line, the problem and why it matters. \
                            Change nothing."
                 .to_string(),
@@ -182,6 +182,43 @@ pub fn builtin_profiles() -> BTreeMap<String, AgentProfile> {
         },
     );
     profiles
+}
+
+/// What the user should know at startup: a configured profile that is
+/// read-only and lists tools no read-only request runs.
+pub fn profile_warnings(configured: &HashMap<String, AgentProfileConfig>) -> Vec<String> {
+    const NEVER_READ_ONLY: &[&str] = &[
+        "bash",
+        "powershell",
+        "execute_code",
+        "http_request",
+        "web_fetch",
+        "web_search",
+    ];
+    let mut warnings: Vec<String> = resolve_profiles(configured)
+        .iter()
+        .filter(|(name, profile)| {
+            profile.read_only && configured.keys().any(|c| c.trim() == name.as_str())
+        })
+        .filter_map(|(name, profile)| {
+            let refused: Vec<&str> = profile
+                .tools
+                .iter()
+                .flatten()
+                .map(String::as_str)
+                .filter(|tool| NEVER_READ_ONLY.contains(tool))
+                .collect();
+            (!refused.is_empty()).then(|| {
+                format!(
+                    "Sub-agent profile '{name}' is read-only: {} will not run. \
+                     git_inspect reads Git without a shell.",
+                    refused.join(", ")
+                )
+            })
+        })
+        .collect();
+    warnings.sort();
+    warnings
 }
 
 /// The built-in profiles with `configured` applied: a configured field

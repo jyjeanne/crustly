@@ -45,94 +45,6 @@ fn probe_executable(cmd: &str) -> bool {
     }
 }
 
-// ── Read-only mode ─────────────────────────────────────────────────────────────
-
-/// Cmdlets (lowercase) considered safe for Plan mode (read-only).
-const READ_ONLY_CMDLETS: &[&str] = &[
-    // Filesystem reads
-    "get-content",
-    "get-childitem",
-    "get-item",
-    "get-itemproperty",
-    "get-filehash",
-    "select-string",
-    "test-path",
-    // Output / formatting
-    "write-output",
-    "write-host",
-    "out-string",
-    "format-list",
-    "format-table",
-    "format-wide",
-    // System information
-    "get-command",
-    "get-help",
-    "get-module",
-    "get-process",
-    "get-variable",
-    // Pipeline helpers
-    "where-object",
-    "select-object",
-    "sort-object",
-    "group-object",
-    "measure-object",
-    "compare-object",
-    // Data conversion (pure)
-    "convertto-json",
-    "convertfrom-json",
-    "convertto-csv",
-    "convertfrom-csv",
-    // Common aliases for the above
-    "dir",
-    "ls",
-    "cat",
-    "gc",
-    "gci",
-    "gi",
-    "echo",
-    "measure",
-    "where",
-    "select",
-    "sort",
-];
-
-/// Patterns that indicate dangerous operations regardless of cmdlet name.
-const DANGEROUS_PATTERNS: &[&str] = &[
-    "invoke-expression",
-    "iex", // alias for Invoke-Expression (covers iex(...), iex"...", iex $var)
-    " >",  // output redirection (space before > avoids false positives on ">" in string args)
-    ">>",  // append redirection without spaces (e.g. cmd>>file)
-    "|out-file",
-    "| out-file",
-    "|set-content",
-    "| set-content",
-    "|add-content",
-    "| add-content",
-    "remove-item",
-    "set-item",
-    "new-item",
-    "rename-item",
-    "copy-item",
-    "move-item",
-    "start-process",
-    "invoke-command",
-    "invoke-webrequest",
-    "invoke-restmethod",
-    "[system.", // direct .NET static method calls
-    "[io.",
-    "&(", // call operator on subexpression
-    ".(", // dot-sourcing a subexpression
-];
-
-/// Return `true` if `command` is safe to run in Plan (read-only) mode.
-fn is_read_only_powershell(command: &str) -> bool {
-    let cmd_lower = command.trim().to_lowercase();
-    if DANGEROUS_PATTERNS.iter().any(|p| cmd_lower.contains(p)) {
-        return false;
-    }
-    READ_ONLY_CMDLETS.iter().any(|c| cmd_lower.starts_with(c))
-}
-
 // ── Tool struct & input ────────────────────────────────────────────────────────
 
 pub struct PowerShellTool;
@@ -239,15 +151,11 @@ impl Tool for PowerShellTool {
     async fn execute(&self, input: Value, context: &ToolExecutionContext) -> Result<ToolResult> {
         let input: PowerShellInput = serde_json::from_value(input)?;
 
-        // Plan mode: only allow read-only cmdlets
-        if context.read_only_mode && !is_read_only_powershell(&input.command) {
-            return Ok(ToolResult::error(format!(
-                "PowerShell command '{}' is not allowed in Plan mode (read-only). \
-                 Only safe read-only cmdlets are permitted (Get-Content, Get-ChildItem, \
-                 Select-String, etc.). Approve the plan and switch to execution mode to \
-                 run write commands.",
-                input.command
-            )));
+        // No shell in a read-only request, whatever the command says it does.
+        if context.read_only_mode {
+            return Err(ToolError::PermissionDenied(
+                "powershell does not run in a read-only request".to_string(),
+            ));
         }
 
         // Resolve the PowerShell executable (cached after first use).
@@ -376,73 +284,6 @@ mod tests {
         ToolExecutionContext::new(Uuid::new_v4()).with_auto_approve(true)
     }
 
-    // ── is_read_only_powershell ────────────────────────────────────────────────
-
-    #[test]
-    fn read_only_allows_get_content() {
-        assert!(is_read_only_powershell("Get-Content ./README.md"));
-    }
-
-    #[test]
-    fn read_only_allows_get_childitem() {
-        assert!(is_read_only_powershell("Get-ChildItem -Path . -Recurse"));
-    }
-
-    #[test]
-    fn read_only_allows_select_string() {
-        assert!(is_read_only_powershell(
-            "Select-String -Pattern 'fn ' -Path *.rs"
-        ));
-    }
-
-    #[test]
-    fn read_only_blocks_remove_item() {
-        assert!(!is_read_only_powershell("Remove-Item ./target -Recurse"));
-    }
-
-    #[test]
-    fn read_only_blocks_invoke_expression() {
-        assert!(!is_read_only_powershell("Invoke-Expression $cmd"));
-    }
-
-    #[test]
-    fn read_only_blocks_pipe_to_out_file() {
-        assert!(!is_read_only_powershell("Get-ChildItem |Out-File list.txt"));
-    }
-
-    #[test]
-    fn read_only_blocks_net_method_call() {
-        assert!(!is_read_only_powershell(
-            "[System.IO.File]::WriteAllText('x', 'y')"
-        ));
-    }
-
-    #[test]
-    fn read_only_blocks_iex_without_space() {
-        // iex($cmd) — no space between alias and argument
-        assert!(!is_read_only_powershell("iex($env:PAYLOAD)"));
-    }
-
-    #[test]
-    fn read_only_allows_gt_in_string_argument() {
-        // ">" inside a quoted argument must not be treated as redirection
-        assert!(is_read_only_powershell(
-            r#"Select-String -Pattern ">" -Path *.rs"#
-        ));
-    }
-
-    #[test]
-    fn read_only_blocks_redirection_with_space() {
-        // space before > is the canonical redirection form
-        assert!(!is_read_only_powershell("Get-Content file.txt > out.txt"));
-    }
-
-    #[test]
-    fn read_only_blocks_append_no_spaces() {
-        // >> without surrounding spaces (e.g. cmd>>file)
-        assert!(!is_read_only_powershell("Get-Content file.txt>>out.txt"));
-    }
-
     // ── validate_input ─────────────────────────────────────────────────────────
 
     #[test]
@@ -477,38 +318,22 @@ mod tests {
             .is_ok());
     }
 
-    // ── plan-mode gate ─────────────────────────────────────────────────────────
+    // ── read-only requests ─────────────────────────────────────────────────────
 
+    /// No command runs in a read-only request, not even a reading cmdlet:
+    /// what follows it (`; git reset --hard`, `>b`) runs too.
     #[tokio::test]
-    async fn execute_blocks_dangerous_command_in_read_only_mode() {
-        let tool = PowerShellTool;
+    async fn read_only_mode_runs_no_command() {
         let ctx = make_ctx().with_read_only_mode(true);
-        let result = tool
-            .execute(
-                serde_json::json!({ "command": "Remove-Item ./target" }),
-                &ctx,
-            )
-            .await
-            .unwrap();
-        // Returns a soft error (not an Err), so the LLM sees the reason.
-        assert!(!result.success);
-        assert!(result.error.as_deref().unwrap_or("").contains("Plan mode"));
-    }
-
-    #[tokio::test]
-    async fn execute_allows_read_only_command_in_plan_mode() {
-        // Only run when PowerShell is actually available
-        if PS_EXECUTABLE.is_none() {
-            return;
+        for command in ["Get-Content a", "Get-Content a; git reset --hard"] {
+            let result = PowerShellTool
+                .execute(serde_json::json!({ "command": command }), &ctx)
+                .await;
+            assert!(
+                matches!(result, Err(ToolError::PermissionDenied(_))),
+                "{command}"
+            );
         }
-        let tool = PowerShellTool;
-        let ctx = make_ctx().with_read_only_mode(true);
-        let result = tool
-            .execute(serde_json::json!({ "command": "Write-Output hello" }), &ctx)
-            .await
-            .unwrap();
-        assert!(result.success);
-        assert!(result.output.contains("hello"));
     }
 
     // ── schema ─────────────────────────────────────────────────────────────────

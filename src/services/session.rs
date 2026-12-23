@@ -46,6 +46,7 @@ impl SessionService {
             token_count: 0,
             total_cost: 0.0,
             provider: None,
+            chat_mode: None,
         };
 
         repo.create(&session)
@@ -89,6 +90,13 @@ impl SessionService {
 
         tracing::debug!("Updated session: {}", session.id);
         Ok(())
+    }
+
+    /// Set the session's chat mode, `None` to follow the default again.
+    pub async fn set_chat_mode(&self, id: Uuid, mode: Option<&str>) -> Result<()> {
+        SessionRepository::new(self.context.pool())
+            .set_chat_mode(id, mode)
+            .await
     }
 
     /// Update session title

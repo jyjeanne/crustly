@@ -162,6 +162,32 @@ impl AgentService {
             records: Vec::new(),
         };
 
+        // A read-only request refuses every call its tool does not declare
+        // read-only: before anything else, so that no policy, approval, mode
+        // or cached result is even consulted and the user is not asked.
+        let ask = tool_context.ask_mode;
+        let mut allowed = Vec::with_capacity(tool_uses.len());
+        for (tool_id, name, input) in tool_uses {
+            let refusal = if tool_context.read_only_mode {
+                self.tool_registry.read_only_refusal(&name, &input, ask)
+            } else {
+                None
+            };
+            let Some(message) = refusal else {
+                allowed.push((tool_id, name, input));
+                continue;
+            };
+            tracing::warn!(
+                "Refused '{}' in session {} ({}): {}",
+                name,
+                tool_context.session_id,
+                if ask { "Ask mode" } else { "read-only" },
+                crate::llm::tools::registry::preview_input(&input)
+            );
+            out.deny(tool_id, name, input, message);
+        }
+        let tool_uses = allowed;
+
         // A tool the profile does not expose gets an error result instead
         // of running: the model only learned its name some other way (an
         // earlier turn, a hallucination), and the core profile exists to
@@ -311,13 +337,20 @@ impl AgentService {
                 .flatten()
                 .filter(|path| !path.exists());
             if tool.requires_approval_for(&input) {
-                let authorization =
-                    ExecutionAuthorization::resolve(&options.authority, &self.auto_mode());
+                // What still asks in a read-only request (an MCP tool the
+                // user listed) asks every time: no mode and no allowlist
+                // answers for the user.
+                let authorization = if tool_context.read_only_mode {
+                    ExecutionAuthorization::Interactive
+                } else {
+                    ExecutionAuthorization::resolve(&options.authority, &self.auto_mode())
+                };
                 operation = {
                     let created = self.created_files.lock().unwrap_or_else(|e| e.into_inner());
                     classify(&name, &input, &options.authority, root, &created)
                 };
-                let trusted = self.tool_registry.is_trusted(&name, &input);
+                let trusted =
+                    !tool_context.read_only_mode && self.tool_registry.is_trusted(&name, &input);
                 decision = gate(&authorization, operation, trusted);
                 tracing::info!(
                     "Authorization: {} - {} is {:?}: {:?}",
@@ -357,7 +390,11 @@ impl AgentService {
                     continue;
                 };
 
-                let preview = tool.approval_preview(&input).await;
+                let preview = if tool_context.read_only_mode {
+                    tool.read_only_preview(&input)
+                } else {
+                    tool.approval_preview(&input).await
+                };
                 let info = ToolApprovalInfo {
                     tool_name: name.clone(),
                     tool_description: tool.description().to_string(),
@@ -429,6 +466,12 @@ impl AgentService {
                 .tool_registry
                 .execute(&name, input.clone(), &run_context)
                 .await;
+            if let (Ok(result), "bash" | "powershell") = (&outcome, name.as_str()) {
+                if let Some(command) = input.get("command").and_then(Value::as_str) {
+                    self.record_check(tool_context.session_id, command, result)
+                        .await;
+                }
+            }
             if matches!(&outcome, Ok(result) if result.success) {
                 if is_mutating {
                     *mutating_evidence += 1;
