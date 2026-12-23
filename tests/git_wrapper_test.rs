@@ -6,6 +6,7 @@ use crustly::git::wrapper;
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::{Command, Output};
+use std::time::{Duration, Instant};
 
 fn run(program: &str, args: &[&str], dir: &Path, env: &HashMap<String, String>) -> Output {
     Command::new(program)
@@ -72,9 +73,26 @@ fn scripts_cannot_destroy_work_in_the_users_repository() {
         "PATH".to_string(),
         format!("{}:{}", dir(&inner), env["PATH"]),
     );
-    let version = ["5", "git", "--version"];
-    let done = run("timeout", &version, users.path(), &both);
-    assert!(done.status.success(), "{done:?}");
+    // macOS has no `timeout` program.
+    let mut version = Command::new("git")
+        .arg("--version")
+        .current_dir(users.path())
+        .envs(&both)
+        .spawn()
+        .unwrap();
+    let limit = Instant::now() + Duration::from_secs(20);
+    let status = loop {
+        if let Some(status) = version.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() > limit {
+            version.kill().unwrap();
+            version.wait().unwrap();
+            panic!("the two builds call each other");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(status.success(), "{status:?}");
 
     // Another repository is none of our business.
     let other = project();
