@@ -2,6 +2,8 @@
 
 use crate::tui::app::{App, Ended};
 use crate::tui::components::ferris::{self, Mood};
+use crate::tui::text::visible;
+use crate::tui::transcript::{Doing, LiveReply};
 use ratatui::{
     layout::Rect,
     text::{Line, Span},
@@ -26,8 +28,11 @@ fn state(app: &App) -> Option<(Mood, String)> {
         return Some((Mood::Asking, "waiting for your permission".to_string()));
     }
     if app.is_processing {
-        let writes = app.live_reply.as_ref().is_some_and(|r| !r.is_blank());
-        let what = if writes { "writing" } else { "thinking" };
+        let what = match app.live_reply.as_ref().map(LiveReply::doing) {
+            Some(Doing::Writing) => "writing".to_string(),
+            Some(Doing::Running(tool)) => format!("running {}", visible(tool)),
+            Some(Doing::Thinking) | None => "thinking".to_string(),
+        };
         let time = format_elapsed(app.processing_elapsed().unwrap_or_default());
         return Some((Mood::Working, format!("{what}  {time} · Esc interrupts")));
     }

@@ -8,8 +8,12 @@
 use super::app::App;
 use super::events::{keys, AppMode, ToolApprovalRequest, ToolApprovalResponse};
 use super::keymap;
+use super::render::tools::counts;
 use super::text::{cut, visible, wrap};
 use super::theme::Theme;
+use crate::llm::tools::edit;
+use crate::llm::tools::file_change::{diff_lines, DiffKind, DiffLine};
+use crate::llm::tools::sandbox::check_path;
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{
@@ -22,6 +26,7 @@ use ratatui::{
 use serde_json::Value;
 use std::cell::Cell;
 use std::collections::VecDeque;
+use std::path::Path;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
@@ -114,7 +119,7 @@ impl ApprovalQueue {
             .is_none_or(|at| at.elapsed() >= TYPING_DELAY)
     }
 
-    pub(super) fn waits_for(&self, session: Uuid) -> bool {
+    pub(crate) fn waits_for(&self, session: Uuid) -> bool {
         self.waiting
             .iter()
             .any(|request| request.requester.session_id == session)
@@ -150,7 +155,8 @@ fn send(request: &ToolApprovalRequest, approved: bool, reason: Option<&str>) {
 }
 
 impl App {
-    pub(super) fn handle_approval_requested(&mut self, request: ToolApprovalRequest) {
+    pub(super) fn handle_approval_requested(&mut self, mut request: ToolApprovalRequest) {
+        request.diff = written(&request, &self.working_directory);
         self.approvals.push(request);
     }
 
@@ -158,6 +164,12 @@ impl App {
     fn answer_approval(&mut self, approved: bool, reason: Option<&str>) {
         if let Some(request) = self.approvals.waiting.pop_front() {
             send(&request, approved, reason);
+            let own_call = request.requester.agent.is_none()
+                && self.current_session.as_ref().map(|s| s.id)
+                    == Some(request.requester.session_id);
+            if let Some(reply) = self.live_reply.as_mut().filter(|_| approved && own_call) {
+                reply.allowed();
+            }
             self.approvals.next_shown();
         }
     }
@@ -301,6 +313,84 @@ impl App {
             .unwrap_or("another session");
         format!("{who} in \"{title}\"")
     }
+}
+
+/// What a write changes in its file, line by line. `None` when it is not one
+/// this can tell of, or would be refused.
+fn written(request: &ToolApprovalRequest, root: &Path) -> Option<Vec<DiffLine>> {
+    const MAX_BYTES: u64 = 1024 * 1024;
+    let input = &request.tool_input;
+    let get = |key: &str| input.get(key).and_then(Value::as_str);
+    let creates = match request.tool_name.as_str() {
+        "write_file" => true,
+        "edit_file" => false,
+        _ => return None,
+    };
+    let path = get("path").or_else(|| get("file_path"))?;
+    check_path(path, root).ok()?;
+    let path = root.join(path);
+    let old = match std::fs::metadata(&path) {
+        // Reading a pipe or a device would not end.
+        Ok(file) if !file.is_file() || file.len() > MAX_BYTES => return None,
+        Ok(_) => std::fs::read_to_string(&path).ok()?,
+        Err(_) if creates => String::new(),
+        Err(_) => return None,
+    };
+    let new = if creates {
+        get("content")?.to_string()
+    } else {
+        edit::preview(input, &old)?
+    };
+    let lines = diff_lines(&old, &new)?;
+    // A file taken for binary has no lines to show.
+    (!lines.is_empty() || old == new).then_some(lines)
+}
+
+/// The inputs a diff says better.
+const IN_THE_DIFF: [&str; 7] = [
+    "content",
+    "old_string",
+    "new_string",
+    "old_text",
+    "new_text",
+    "text",
+    "replacement",
+];
+
+fn diff_counts(diff: &[DiffLine]) -> String {
+    let count = |kind| diff.iter().filter(|line| line.kind == kind).count() as u32;
+    counts(count(DiffKind::Added), count(DiffKind::Removed))
+}
+
+/// The diff, each line with its number.
+fn diff_rows(t: &Theme, diff: &[DiffLine], width: usize) -> Vec<Line<'static>> {
+    if diff.is_empty() {
+        return vec![Line::styled("The file stays the same.", t.muted())];
+    }
+    let mut rows = Vec::new();
+    for line in diff {
+        let (mark, style) = match line.kind {
+            DiffKind::Added => ("+", t.fg(t.success)),
+            DiffKind::Removed => ("−", t.fg(t.danger)),
+            DiffKind::Same => (" ", t.text()),
+            DiffKind::Gap => {
+                rows.push(Line::styled("   ⋯", t.muted()));
+                continue;
+            }
+        };
+        let mut number = format!("{:>4} ", line.number);
+        let mark = format!("{mark} ");
+        let room = width.saturating_sub(number.len() + 2).max(1);
+        for row in wrap(&line.text, room) {
+            let shown = std::mem::replace(&mut number, "     ".to_string());
+            rows.push(Line::from(vec![
+                Span::styled(shown, t.muted()),
+                Span::styled(mark.clone(), style),
+                Span::styled(row, style),
+            ]));
+        }
+    }
+    rows
 }
 
 /// What the call acts on, in full, and the inputs that say it.
@@ -485,6 +575,13 @@ fn card(
         } else {
             vec![cut(&place, width), cut(&scope, width)]
         };
+        if let Some(diff) = &request.diff {
+            said.extend(IN_THE_DIFF);
+            extra.push(cut(
+                &format!("Changes {}   v shows them", diff_counts(diff)),
+                width,
+            ));
+        }
         for (key, value) in parameters(request, &said) {
             let lines = value.lines().count();
             let size = if lines > 1 {
@@ -588,11 +685,16 @@ pub(super) fn render_details(f: &mut Frame, app: &App, area: Rect) {
         let json = serde_json::to_string_pretty(&request.tool_input).unwrap_or_default();
         section("Tool input (JSON)", plain(wrap(&json, width), t.text));
     } else {
-        let (subject, said) = subject(request);
+        let (subject, mut said) = subject(request);
         section("Call", plain(wrap(&subject, width), t.text));
         let reasons = reasons(t, request, width);
         if !reasons.is_empty() {
             section("Why it asks", reasons);
+        }
+        if let Some(diff) = &request.diff {
+            said.extend(IN_THE_DIFF);
+            let title = format!("Changes {}", diff_counts(diff));
+            section(&title, diff_rows(t, diff, width));
         }
         for (key, value) in parameters(request, &said) {
             section(&key, plain(wrap(&value, width), t.text));

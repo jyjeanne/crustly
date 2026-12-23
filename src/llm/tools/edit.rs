@@ -3,6 +3,7 @@
 //! Intelligently modify portions of files (find/replace, line-based edits).
 
 use super::error::{validate_file_path, Result, ToolError};
+use super::file_change::FileChange;
 use super::file_read_cache::{FileFingerprint, ReadGate};
 use super::r#trait::{Tool, ToolCapability, ToolExecutionContext, ToolResult};
 use async_trait::async_trait;
@@ -303,7 +304,8 @@ impl Tool for EditTool {
             message.push('\n');
             message.push_str(&note);
         }
-        Ok(ToolResult::success(message))
+        let change = FileChange::between(&path, &content, &new_content);
+        Ok(ToolResult::success(message).with_changes(vec![change]))
     }
 }
 

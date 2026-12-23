@@ -3,6 +3,8 @@
 //! Handles user input and application events for the terminal interface.
 
 use crate::llm::agent::{AgentEvent, AgentResponse, Requester};
+use crate::llm::provider::ErrorCategory;
+use crate::llm::tools::file_change::DiffLine;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 use std::time::Duration;
@@ -41,8 +43,12 @@ pub enum TuiEvent {
     ResponseComplete(Uuid, AgentResponse),
 
     /// An error occurred while handling a message for the given session
-    /// (see `Agent`).
-    Error(Uuid, String),
+    /// (see `Agent`), with its kind when it came from the provider.
+    Error(Uuid, String, Option<ErrorCategory>),
+
+    /// The branch checked out in the working directory, as of the given
+    /// reading (see `App::refresh_branch`).
+    GitBranch(u64, Option<String>),
 
     /// Request to switch UI mode
     SwitchMode(AppMode),
@@ -149,6 +155,9 @@ pub struct ToolApprovalRequest {
 
     /// What the call will do, when the tool can say.
     pub preview: Option<String>,
+    /// What a write changes in its file, once the TUI has received the
+    /// request; `None` when that cannot be told.
+    pub diff: Option<Vec<DiffLine>>,
     /// Why the approved proposal being applied does not cover the call, when
     /// there is one: the user can then also stop and revise it (`R`).
     pub outside_proposal: Option<String>,

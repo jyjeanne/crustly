@@ -9,9 +9,10 @@
 //! stay paired with results whatever happens, and one [`ToolCallRecord`] for
 //! the middleware and the tool log.
 
+use super::events::{CallReport, Listeners, RunningCall};
 use super::{
     has_mutating_capability, is_parallelizable, plan_completion_rejection, AgentService,
-    RequestOptions, RequestTools, Requester, ToolApprovalInfo,
+    RequestOptions, RequestTools, Requester, ToolApprovalInfo, ToolStatus,
 };
 use crate::llm::agent::authorization::{
     classify, edited_path, gate, ExecutionAuthorization, Gate, Operation, RunAuthority,
@@ -38,43 +39,60 @@ pub(super) struct ToolRound {
 }
 
 impl ToolRound {
-    fn push(&mut self, (block, record): (ContentBlock, ToolCallRecord)) {
-        self.results.push(block);
-        self.records.push(record);
-    }
-
-    /// A call answered without running the tool.
-    fn refuse(&mut self, tool_id: String, name: String, input: Value, message: String) {
-        self.push(refused(tool_id, name, input, message));
-    }
-
-    /// A call that lacked permission.
-    fn deny(&mut self, tool_id: String, name: String, input: Value, message: String) {
-        let (block, mut record) = refused(tool_id, name, input, message);
-        record.denied = true;
-        self.push((block, record));
+    fn push(&mut self, call: RunningCall<'_>, answer: Answer) {
+        call.finish(answer.report);
+        self.results.push(answer.block);
+        self.records.push(answer.record);
     }
 }
 
-fn refused(
-    tool_id: String,
-    name: String,
-    input: Value,
-    message: String,
-) -> (ContentBlock, ToolCallRecord) {
-    (
-        ContentBlock::ToolResult {
+/// How one call is answered: to the model, to the middleware and to whoever
+/// follows the request.
+struct Answer {
+    block: ContentBlock,
+    record: ToolCallRecord,
+    report: CallReport,
+}
+
+/// The answer to a call that did not run.
+fn refused(tool_id: String, name: String, input: Value, message: String) -> Answer {
+    Answer {
+        report: CallReport::failed(&message),
+        block: ContentBlock::ToolResult {
             tool_use_id: tool_id,
             content: message,
             is_error: Some(true),
         },
-        ToolCallRecord {
+        record: ToolCallRecord {
             name,
             input,
             success: false,
             denied: false,
         },
-    )
+    }
+}
+
+fn denied(tool_id: String, name: String, input: Value, message: String) -> Answer {
+    let mut answer = refused(tool_id, name, input, message);
+    answer.record.denied = true;
+    answer.report = CallReport::new(ToolStatus::Denied);
+    answer
+}
+
+fn cancelled(tool_id: String, name: String, input: Value) -> Answer {
+    let message = "Not run: the user cancelled the request".to_string();
+    let mut answer = refused(tool_id, name, input, message);
+    answer.report = CallReport::new(ToolStatus::Cancelled);
+    answer
+}
+
+/// The result of a call in a few words, for the tools that have one.
+fn summary(name: &str, output: &str) -> Option<String> {
+    if name != "read_file" {
+        return None;
+    }
+    let lines = output.lines().count();
+    Some(format!("{lines} line{}", if lines == 1 { "" } else { "s" }))
 }
 
 /// Turn a tool's outcome into its result block and record. When the tool
@@ -86,13 +104,21 @@ fn completed(
     input: Value,
     outcome: std::result::Result<ToolResult, ToolError>,
     schema: Option<&Value>,
-) -> (ContentBlock, ToolCallRecord) {
+) -> Answer {
     let denied = matches!(
         &outcome,
         Err(ToolError::PermissionDenied(_) | ToolError::ApprovalRequired(_))
     );
+    let mut report = CallReport::new(match denied {
+        true => ToolStatus::Denied,
+        false => ToolStatus::Ok,
+    });
     let (content, success) = match outcome {
-        Ok(result) if result.success => (result.output, true),
+        Ok(result) if result.success => {
+            report.summary = summary(&name, &result.output);
+            report.changes = result.changes;
+            (result.output, true)
+        }
         Ok(result) => {
             let error = result
                 .error
@@ -103,10 +129,12 @@ fn completed(
                 "" => error,
                 output => format!("{error}\n{output}"),
             };
+            report = CallReport::failed(&message);
             (message, false)
         }
         Err(e @ (ToolError::InvalidInput(_) | ToolError::Json(_))) => {
             let mut message = format!("Tool execution error: {e}");
+            report = CallReport::failed(&message);
             if let Some(schema) = schema {
                 message.push_str(&format!(
                     "\nExpected arguments for {name}: {}",
@@ -115,21 +143,28 @@ fn completed(
             }
             (message, false)
         }
-        Err(e) => (format!("Tool execution error: {e}"), false),
+        Err(e) => {
+            let message = format!("Tool execution error: {e}");
+            if !denied {
+                report = CallReport::failed(&message);
+            }
+            (message, false)
+        }
     };
-    (
-        ContentBlock::ToolResult {
+    Answer {
+        block: ContentBlock::ToolResult {
             tool_use_id: tool_id,
             content,
             is_error: Some(!success),
         },
-        ToolCallRecord {
+        record: ToolCallRecord {
             name,
             input,
             success,
             denied,
         },
-    )
+        report,
+    }
 }
 
 /// Why an approved proposal does not cover a call.
@@ -161,6 +196,10 @@ impl AgentService {
             results: Vec::new(),
             records: Vec::new(),
         };
+        let listeners = Listeners {
+            events: options.events.as_ref(),
+            changes: options.changes.as_ref(),
+        };
 
         // A tool the profile does not expose gets an error result instead
         // of running: the model only learned its name some other way (an
@@ -181,7 +220,8 @@ impl AgentService {
                 name,
                 available.join(", ")
             );
-            out.refuse(tool_id, name, input, message);
+            let call = listeners.start(&tool_id, &name, &input);
+            out.push(call, refused(tool_id, name, input, message));
         }
 
         // Arguments that cannot match the tool's schema are refused with the
@@ -197,7 +237,8 @@ impl AgentService {
                         "Invalid arguments for {name}: {problem}.\nExpected arguments: {}",
                         describe_arguments(schema)
                     );
-                    out.refuse(tool_id, name, input, message);
+                    let call = listeners.start(&tool_id, &name, &input);
+                    out.push(call, refused(tool_id, name, input, message));
                     continue;
                 }
             }
@@ -215,7 +256,8 @@ impl AgentService {
                 let registry = Arc::clone(&self.tool_registry);
                 let cache = Arc::clone(&self.tool_cache);
                 let ctx = tool_context.clone();
-                async move {
+                let call = listeners.start(&tool_id, &name, &input);
+                let run = async move {
                     // Results are cached per session to avoid redundant calls
                     // (T037 / T049). A cached result answers the call without
                     // running the tool, so check the permission policy here as
@@ -244,25 +286,41 @@ impl AgentService {
                             cache.insert_for_tool(cache_key, result.output.clone());
                         }
                     }
-                    completed(tool_id, name, input, outcome, schema.as_ref())
+                    let mut answer = completed(tool_id, name, input, outcome, schema.as_ref());
+                    if !answer.record.success && ctx.cancel.is_cancelled() {
+                        answer.report = CallReport::new(ToolStatus::Cancelled);
+                    }
+                    answer
+                };
+                // Reported as each ends, not once all have.
+                async move {
+                    let answer = run.await;
+                    call.finish(answer.report);
+                    (answer.block, answer.record)
                 }
             })
             .collect();
-        for pair in join_all(parallel_futures).await {
-            out.push(pair);
+        for (block, record) in join_all(parallel_futures).await {
+            out.results.push(block);
+            out.records.push(record);
         }
 
         // Set when a tool with a mutating capability actually executes
         // (approved or auto), so read caches can be invalidated below.
         let mut mutating_tool_ran = false;
-        let mut sequential = sequential.into_iter();
-        while let Some((tool_id, name, input)) = sequential.next() {
+        for (tool_id, name, input) in sequential {
             tracing::info!(
                 "Executing tool '{}' (iteration {}/{})",
                 name,
                 round,
                 self.max_tool_iterations
             );
+            let mut call = listeners.start(&tool_id, &name, &input);
+            // Cancelled during the call before: the user wants no more.
+            if options.cancel.is_cancelled() {
+                out.push(call, cancelled(tool_id, name, input));
+                continue;
+            }
 
             // A plan task may only be marked success=true with evidence
             // that its work happened (see plan_completion_rejection).
@@ -278,14 +336,14 @@ impl AgentService {
                          (mutating calls since last completion: {})",
                         mutating_evidence
                     );
-                    out.refuse(tool_id, name, input, reason);
+                    out.push(call, refused(tool_id, name, input, reason));
                     continue;
                 }
             }
 
             let Some(tool) = self.tool_registry.get(&name) else {
                 let outcome = Err(ToolError::NotFound(name.clone()));
-                out.push(completed(tool_id, name, input, outcome, None));
+                out.push(call, completed(tool_id, name, input, outcome, None));
                 continue;
             };
 
@@ -294,7 +352,7 @@ impl AgentService {
             let root = &tool_context.working_directory;
             if let Some(reason) = self.tool_registry.denial(&name, &input, root) {
                 let outcome = Err(ToolError::PermissionDenied(reason));
-                out.push(completed(tool_id, name, input, outcome, None));
+                out.push(call, completed(tool_id, name, input, outcome, None));
                 continue;
             }
 
@@ -353,7 +411,7 @@ impl AgentService {
                         None => "Tool requires approval but no approval mechanism configured"
                             .to_string(),
                     };
-                    out.deny(tool_id, name, input, message);
+                    out.push(call, denied(tool_id, name, input, message));
                     continue;
                 };
 
@@ -385,14 +443,10 @@ impl AgentService {
                 let answer = tokio::select! {
                     answer = approval_callback(info) => answer,
                     _ = options.cancel.cancelled() => {
-                        // Answer this call and every remaining one so each
-                        // tool use still has its result.
-                        let message = "Not run: the user cancelled the request".to_string();
-                        out.refuse(tool_id, name, input, message.clone());
-                        for (tool_id, name, input) in sequential.by_ref() {
-                            out.refuse(tool_id, name, input, message.clone());
-                        }
-                        break;
+                        // The remaining ones are answered the same way, so
+                        // each tool use still has its result.
+                        out.push(call, cancelled(tool_id, name, input));
+                        continue;
                     }
                 };
                 match answer {
@@ -400,25 +454,18 @@ impl AgentService {
                         tracing::info!("User approved tool '{}'", name);
                         // The user approved this execution.
                         run_context.auto_approve = true;
+                        call.restart_clock();
                     }
                     Ok(false) => {
                         tracing::warn!("User denied approval for tool '{}'", name);
-                        out.deny(
-                            tool_id,
-                            name,
-                            input,
-                            "User denied permission to execute this tool".to_string(),
-                        );
+                        let message = "User denied permission to execute this tool".to_string();
+                        out.push(call, denied(tool_id, name, input, message));
                         continue;
                     }
                     Err(e) => {
                         tracing::error!("Approval callback error: {}", e);
-                        out.refuse(
-                            tool_id,
-                            name,
-                            input,
-                            format!("Approval request failed: {}", e),
-                        );
+                        let message = format!("Approval request failed: {e}");
+                        out.push(call, refused(tool_id, name, input, message));
                         continue;
                     }
                 }
@@ -449,7 +496,11 @@ impl AgentService {
                     *mutating_evidence = 0;
                 }
             }
-            out.push(completed(tool_id, name, input, outcome, Some(&schema)));
+            let mut answer = completed(tool_id, name, input, outcome, Some(&schema));
+            if !answer.record.success && options.cancel.is_cancelled() {
+                answer.report = CallReport::new(ToolStatus::Cancelled);
+            }
+            out.push(call, answer);
         }
 
         // A mutating tool (write_file, edit_file, bash, …) may have changed

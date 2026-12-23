@@ -1,10 +1,11 @@
 //! The chat transcript: messages and the live reply.
 
+use super::tools::{log_line, tool_lines};
 use super::welcome::render_welcome;
 use crate::plan::PlanStatus;
 use crate::tui::app::{App, DisplayMessage};
 use crate::tui::markdown::{parse_markdown, parse_plain_text};
-use crate::tui::transcript::{ChatView, LiveReply, Rendered, TranscriptBlock};
+use crate::tui::transcript::{ChatView, LiveReply, Rendered, ToolLine, TranscriptBlock, BAR_WIDTH};
 use ratatui::{
     layout::Rect,
     style::Style,
@@ -105,7 +106,7 @@ fn speaker(role: &str, app: &App) -> (&'static str, Style) {
 
 /// One message: who and when, thinking, text, measures. Also returns how many
 /// lines are above the text.
-fn message_lines(msg: &DisplayMessage, app: &App) -> (Vec<Line<'static>>, usize) {
+fn message_lines(msg: &DisplayMessage, app: &App, width: usize) -> (Vec<Line<'static>>, usize) {
     let t = &app.theme;
     let (name, style) = speaker(&msg.role, app);
     let time = app.local(msg.timestamp).format("%H:%M");
@@ -115,8 +116,8 @@ fn message_lines(msg: &DisplayMessage, app: &App) -> (Vec<Line<'static>>, usize)
     ])];
     lines.extend(thinking_block(msg, app));
     let head = lines.len();
-    for block in &msg.earlier {
-        lines.extend(block_lines(block, app));
+    lines.extend(block_lines(&msg.earlier, app, width));
+    if !msg.earlier.is_empty() && !msg.content.trim().is_empty() {
         lines.push(Line::default());
     }
     // The user's own message is literal text: as markdown it would lose the
@@ -130,22 +131,39 @@ fn message_lines(msg: &DisplayMessage, app: &App) -> (Vec<Line<'static>>, usize)
     (lines, head)
 }
 
-fn block_lines(block: &TranscriptBlock, app: &App) -> Vec<Line<'static>> {
-    match block {
-        TranscriptBlock::Text(text) => parse_markdown(text, &app.theme),
+/// The parts of a reply, a blank row between texts and tools.
+fn block_lines(blocks: &[TranscriptBlock], app: &App, width: usize) -> Vec<Line<'static>> {
+    let is_tool = |block: &&TranscriptBlock| matches!(block, TranscriptBlock::Tool(_));
+    let blocks: Vec<_> = blocks.iter().filter(|block| !block.is_blank()).collect();
+    let mut lines = Vec::new();
+    // Consecutive tools go together.
+    for part in blocks.chunk_by(|a, b| is_tool(a) && is_tool(b)) {
+        if !lines.is_empty() {
+            lines.push(Line::default());
+        }
+        match part[0] {
+            TranscriptBlock::Text(text) => lines.extend(parse_markdown(text, &app.theme)),
+            TranscriptBlock::Log(log) => lines.push(log_line(log, app, width)),
+            TranscriptBlock::Tool(_) => {
+                let tools: Vec<&ToolLine> = part
+                    .iter()
+                    .filter_map(|block| match block {
+                        TranscriptBlock::Tool(tool) => Some(tool),
+                        _ => None,
+                    })
+                    .collect();
+                lines.extend(tool_lines(&tools, app, width));
+            }
+        }
     }
+    lines
 }
 
 /// The reply in progress.
-fn live_lines(reply: &LiveReply, app: &App) -> Vec<Line<'static>> {
+fn live_lines(reply: &LiveReply, app: &App, width: usize) -> Vec<Line<'static>> {
     let t = &app.theme;
     let mut lines = vec![Line::styled("crustly", t.bold(t.accent))];
-    for (i, block) in reply.blocks.iter().enumerate() {
-        if i > 0 {
-            lines.push(Line::default());
-        }
-        lines.extend(block_lines(block, app));
-    }
+    lines.extend(block_lines(&reply.blocks, app, width));
     lines
 }
 
@@ -162,17 +180,18 @@ pub(super) fn render_chat(f: &mut Frame, app: &App, area: Rect) {
     // Only the rows on screen are drawn: a long session costs no more than a
     // short one.
     let width = area.width;
+    let room = width.saturating_sub(BAR_WIDTH) as usize;
     let mut entries: Vec<(Uuid, Arc<Rendered>)> = Vec::new();
     for msg in &app.messages {
         let bar = speaker(&msg.role, app).1;
         let key = render_key(msg, app);
         let rendered = app
             .message_lines
-            .get(msg.id, key, width, bar, || message_lines(msg, app));
+            .get(msg.id, key, width, bar, || message_lines(msg, app, room));
         entries.push((msg.id, rendered));
     }
     if let Some(reply) = live {
-        let lines = live_lines(reply, app);
+        let lines = live_lines(reply, app, room);
         let rendered = Rendered::new(lines, 1, width, t.fg(t.accent));
         entries.push((reply.id, rendered));
     }
@@ -211,7 +230,7 @@ mod tests {
             message.timestamp,
             chrono::FixedOffset::east_opt(7200).unwrap(),
         ));
-        let header = line_text(&message_lines(&message, &app).0[0]);
+        let header = line_text(&message_lines(&message, &app, 80).0[0]);
         assert_eq!(header, "crustly  15:07");
     }
 

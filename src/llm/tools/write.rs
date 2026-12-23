@@ -3,6 +3,7 @@
 //! Allows writing content to files on the filesystem.
 
 use super::error::{validate_path_safety, Result, ToolError};
+use super::file_change::FileChange;
 use super::file_read_cache::{FileFingerprint, ReadGate};
 use super::r#trait::{Tool, ToolCapability, ToolExecutionContext, ToolResult};
 use async_trait::async_trait;
@@ -196,6 +197,9 @@ impl Tool for WriteTool {
             }
         }
 
+        // Only to say what changed; a new file had nothing in it.
+        let before = fs::read_to_string(&path).await.unwrap_or_default();
+
         // Write the file
         fs::write(&path, &input.content)
             .await
@@ -217,6 +221,7 @@ impl Tool for WriteTool {
         );
 
         Ok(ToolResult::success(message)
+            .with_changes(vec![FileChange::between(&path, &before, &input.content)])
             .with_metadata("path".to_string(), path.display().to_string())
             .with_metadata("bytes".to_string(), input.content.len().to_string()))
     }

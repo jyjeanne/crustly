@@ -191,8 +191,10 @@ impl App {
         let revise = Arc::new(AtomicBool::new(false));
         let sender = self.event_sender();
         let progress = sender.clone();
+        let (changes, mut changed) = tokio::sync::mpsc::unbounded_channel();
         let control = Control {
             revise: revise.clone(),
+            changes: Some(changes),
             progress: Arc::new(move |line| {
                 let event = ArchitectEvent::Progress(line);
                 let _ = progress.send(TuiEvent::Architect(session, event));
@@ -207,6 +209,12 @@ impl App {
         self.architect_revise = revise;
 
         let workflow = Workflow::new(self.agent_service.clone(), &self.config.architect);
+        let files = sender.clone();
+        tokio::spawn(async move {
+            while let Some(event) = changed.recv().await {
+                let _ = files.send(TuiEvent::Agent(session, event));
+            }
+        });
         tokio::spawn(async move {
             let event = run(&workflow, session, job, &control)
                 .await
@@ -234,6 +242,7 @@ impl App {
             self.processing_session = None;
         }
         self.runs.remove(&session);
+        self.refresh_branch();
         if !here {
             return Ok(());
         }

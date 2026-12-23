@@ -36,6 +36,7 @@
 //! whitespace-fuzzy hunk matching, and the `*** End of File` hunk marker.
 
 use super::error::{validate_file_path, validate_path_safety, Result, ToolError};
+use super::file_change::FileChange;
 use super::file_read_cache::{FileFingerprint, ReadGate};
 use super::r#trait::{Tool, ToolCapability, ToolExecutionContext, ToolResult};
 use async_trait::async_trait;
@@ -485,13 +486,16 @@ impl Tool for ApplyPatchTool {
 
         // Phase 2: everything validated - apply it.
         let mut summary = Vec::with_capacity(planned.len());
+        let mut changes = Vec::with_capacity(planned.len());
         for action in planned {
             match action {
                 PlannedAction::Write { path, content } => {
                     if let Some(parent) = path.parent() {
                         fs::create_dir_all(parent).await.map_err(ToolError::Io)?;
                     }
+                    let before = fs::read_to_string(&path).await.unwrap_or_default();
                     fs::write(&path, &content).await.map_err(ToolError::Io)?;
+                    changes.push(FileChange::between(&path, &before, &content));
 
                     // Seed the cache with the post-write fingerprint (new
                     // file, updated file, or a rename's destination) so a
@@ -505,16 +509,18 @@ impl Tool for ApplyPatchTool {
                     summary.push(format!("wrote {}", path.display()));
                 }
                 PlannedAction::Delete { path } => {
+                    let before = fs::read_to_string(&path).await.unwrap_or_default();
                     fs::remove_file(&path).await.map_err(ToolError::Io)?;
+                    changes.push(FileChange::between(&path, &before, ""));
                     summary.push(format!("deleted {}", path.display()));
                 }
             }
         }
 
-        Ok(ToolResult::success(format!(
-            "Applied patch:\n{}",
-            summary.join("\n")
-        )))
+        Ok(
+            ToolResult::success(format!("Applied patch:\n{}", summary.join("\n")))
+                .with_changes(changes),
+        )
     }
 }
 

@@ -23,6 +23,7 @@ mod lists;
 pub mod markdown;
 mod memories;
 mod review;
+mod session_log;
 pub mod text;
 pub mod theme;
 

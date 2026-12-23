@@ -198,7 +198,14 @@ impl Tool for CodeExecTool {
         let exec_timeout = Duration::from_secs(input.timeout_secs);
         let output_future = super::process::output(&mut cmd);
 
-        let output = match timeout(exec_timeout, output_future).await {
+        let output = tokio::select! {
+            output = timeout(exec_timeout, output_future) => output,
+            _ = context.cancel.cancelled() => {
+                let _ = fs::remove_file(&temp_file).await;
+                return Ok(ToolResult::error(super::process::STOPPED.to_string()));
+            }
+        };
+        let output = match output {
             Ok(Ok(output)) => output,
             Ok(Err(e)) => {
                 // Clean up temp file

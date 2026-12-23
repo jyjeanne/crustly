@@ -89,7 +89,7 @@ crustly run --format json "..."      # for scripts
 | `Enter` / `Shift+Enter` | Send / new line |
 | `Esc` | Cancel the current request |
 | `Shift+Tab` | Change the autonomy level; a second press within 2 seconds enters `FullAuto` |
-| `Ctrl+T` | Show or hide the details: context, session |
+| `Ctrl+T` | Show or hide the details: context, session, sub-agents, changed files |
 | `Ctrl+L` | Sessions: open, rename, archive, filter |
 | `Ctrl+P` | Plan or proposal under review: `y` approves, `n` rejects, `e` asks for changes |
 | `Ctrl+W` / `Ctrl+D` | Switch / download an Ollama model |

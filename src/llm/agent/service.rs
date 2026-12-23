@@ -38,9 +38,12 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 mod base_map;
+mod events;
 mod run;
 pub(crate) mod subagents;
 mod tool_round;
+
+pub use events::{AgentEvent, ToolOutcome, ToolStatus};
 
 pub use base_map::{BaseMapOptions, DEFAULT_WAIT};
 
@@ -184,16 +187,6 @@ pub fn is_parallelizable(tool_name: &str) -> bool {
     )
 }
 
-/// What a running request reports while it runs, in the order it happens.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AgentEvent {
-    /// The model is called again: the text that follows belongs to another
-    /// reply than the text before.
-    NextReply,
-    /// More text of the reply in progress.
-    Text(String),
-}
-
 /// Who asks for an approval.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Requester {
@@ -230,6 +223,9 @@ pub struct RequestOptions {
     pub read_only: bool,
     /// Receives the events of the request. Set, the replies are streamed.
     pub events: Option<mpsc::UnboundedSender<AgentEvent>>,
+    /// Without `events`: receives [`AgentEvent::FilesChanged`] and nothing
+    /// else, for a run whose text nobody follows.
+    pub(crate) changes: Option<mpsc::UnboundedSender<AgentEvent>>,
     /// Ends the request with [`AgentError::Cancelled`] at the next model
     /// call, approval prompt or round boundary.
     pub cancel: CancellationToken,
@@ -1152,6 +1148,7 @@ impl AgentService {
         context: &mut AgentContext,
         tools: &RequestTools,
         level: usize,
+        events: Option<&mpsc::UnboundedSender<AgentEvent>>,
     ) -> bool {
         if level == 0 && !self.measure_budget(context, tools).is_tight() {
             return false;
@@ -1189,6 +1186,12 @@ impl AgentService {
                         keep
                     );
                     freed_any = true;
+                    if let Some(events) = events {
+                        let _ = events.send(AgentEvent::ContextCompacted {
+                            before: record.tokens_before as u32,
+                            after: record.tokens_after as u32,
+                        });
+                    }
                     self.renew_base_map(context).await;
                     if !self.measure_budget(context, tools).is_tight() {
                         break;
@@ -1561,6 +1564,8 @@ impl AgentService {
             project_notes: self.project_notes,
             profiles: self.profiles.clone(),
             provider_factory: self.provider_factory.clone(),
+            events: None,
+            changes: None,
         }
     }
 
@@ -1711,7 +1716,11 @@ impl AgentService {
         if self.allow_sub_agents {
             let launcher = Arc::new(subagents::AgentServiceLauncher::new(
                 self.subagents.clone(),
-                self.child_template(session_id, options.authority.clone()),
+                subagents::ChildTemplate {
+                    events: options.events.clone(),
+                    changes: options.events.clone().or(options.changes.clone()),
+                    ..self.child_template(session_id, options.authority.clone())
+                },
             ));
             tool_context = tool_context.with_sub_agent_launcher(launcher);
         }
@@ -2123,6 +2132,8 @@ pub struct AgentStreamResponse {
 
 #[cfg(test)]
 mod authority_tests;
+#[cfg(test)]
+mod event_tests;
 
 #[cfg(test)]
 mod tests {
@@ -3446,7 +3457,7 @@ mod tests {
         assert!(service.measure_budget(&agent_context, &tools).is_tight());
         let before = agent_context.token_count;
 
-        assert!(service.make_room(&mut agent_context, &tools, 0).await);
+        assert!(service.make_room(&mut agent_context, &tools, 0, None).await);
 
         assert!(agent_context.token_count < before);
         assert!(!service.measure_budget(&agent_context, &tools).is_tight());

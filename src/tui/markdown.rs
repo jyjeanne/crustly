@@ -36,7 +36,9 @@ struct MarkdownRenderer<'a> {
     in_code_block: bool,
     code_language: String,
     code_content: String,
-    list_level: u32,
+    /// The lists around the current text: the number of the next item of a
+    /// numbered one.
+    lists: Vec<Option<u64>>,
     heading_level: u32,
 }
 
@@ -49,7 +51,7 @@ impl<'a> MarkdownRenderer<'a> {
             in_code_block: false,
             code_language: String::new(),
             code_content: String::new(),
-            list_level: 0,
+            lists: Vec::new(),
             heading_level: 1,
         }
     }
@@ -85,7 +87,11 @@ impl<'a> MarkdownRenderer<'a> {
         match tag {
             Tag::Heading { level, .. } => self.heading_level = level as u32,
             Tag::CodeBlock(kind) => self.start_code_block(kind),
-            Tag::List(_) => self.list_level += 1,
+            Tag::List(first) => {
+                self.flush_current_line();
+                self.lists.push(first);
+            }
+            Tag::Item => self.start_item(),
             Tag::BlockQuote(_) => self.flush_current_line(),
             _ => {}
         }
@@ -143,9 +149,23 @@ impl<'a> MarkdownRenderer<'a> {
         self.code_content.clear();
     }
 
+    fn start_item(&mut self) {
+        self.flush_current_line();
+        let indent = "  ".repeat(self.lists.len().saturating_sub(1));
+        let marker = match self.lists.last_mut() {
+            Some(Some(number)) => {
+                *number += 1;
+                format!("{indent}{}. ", *number - 1)
+            }
+            _ => format!("{indent}• "),
+        };
+        let style = self.theme.fg(self.theme.accent_soft);
+        self.current_line.push(Span::styled(marker, style));
+    }
+
     fn end_list(&mut self) {
-        self.list_level = self.list_level.saturating_sub(1);
-        if self.list_level == 0 {
+        self.lists.pop();
+        if self.lists.is_empty() {
             self.lines.push(Line::from("")); // Add spacing after list
         }
     }
@@ -300,6 +320,16 @@ mod tests {
             let text = rendered_text(&parse_plain_text(path));
             assert_eq!(text, path, "user text must render verbatim");
         }
+    }
+
+    #[test]
+    fn lists_keep_their_marks() {
+        let markdown = "Do:\n\n3. first\n4. second\n   - inner `code`\n\n- a\n- b\n\nEnd";
+        let text = rendered_text(&parse_markdown(markdown, &Theme::DARK));
+        assert_eq!(
+            text,
+            "Do:\n\n3. first\n4. second\n  • inner `code`\n\n• a\n• b\n\nEnd"
+        );
     }
 
     #[test]

@@ -2245,6 +2245,7 @@ pub(crate) fn build_approval_callback(
                 tool_description: tool_info.tool_description,
                 tool_input: tool_info.tool_input,
                 preview: tool_info.preview,
+                diff: None,
                 outside_proposal: tool_info.outside_proposal,
                 capabilities: tool_info.capabilities,
                 response_tx,

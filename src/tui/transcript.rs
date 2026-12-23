@@ -2,12 +2,13 @@
 //! which part of it is on screen (docs/tui-redesign.md §5.2).
 
 use super::app::{App, DisplayMessage};
-use crate::llm::agent::AgentEvent;
+use crate::llm::agent::{AgentEvent, ToolOutcome, ToolStatus};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use unicode_width::UnicodeWidthStr;
 use uuid::Uuid;
 
@@ -16,13 +17,38 @@ use uuid::Uuid;
 pub enum TranscriptBlock {
     /// What the model wrote in one go, between two of its tool calls.
     Text(String),
+    Tool(ToolLine),
+    /// The tool calls of a stored reply, of which only a summary is kept.
+    Log(String),
 }
 
 impl TranscriptBlock {
-    fn is_blank(&self) -> bool {
-        let Self::Text(text) = self;
-        text.trim().is_empty()
+    pub(super) fn is_blank(&self) -> bool {
+        matches!(self, Self::Text(text) if text.trim().is_empty())
     }
+}
+
+/// A tool call, from its start on.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ToolLine {
+    pub call_id: String,
+    pub name: String,
+    pub target: Option<String>,
+    pub state: ToolState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ToolState {
+    Running { since: Instant },
+    Done(ToolOutcome),
+}
+
+/// What a reply in progress is at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Doing<'a> {
+    Thinking,
+    Writing,
+    Running(&'a str),
 }
 
 /// The reply being produced.
@@ -54,6 +80,34 @@ impl LiveReply {
     pub fn push(&mut self, event: AgentEvent) {
         match event {
             AgentEvent::NextReply => self.open = false,
+            AgentEvent::ToolStarted {
+                call_id,
+                name,
+                target,
+            } => {
+                self.open = false;
+                self.blocks.push(TranscriptBlock::Tool(ToolLine {
+                    call_id,
+                    name,
+                    target,
+                    state: ToolState::Running {
+                        since: Instant::now(),
+                    },
+                }));
+            }
+            AgentEvent::ToolFinished { call_id, outcome } => {
+                // Some servers number the calls of each reply from the start:
+                // the call meant is the one still running.
+                let call = self.running().find(|tool| tool.call_id == call_id);
+                // None when it started while another session was on screen.
+                if let Some(call) = call {
+                    call.state = ToolState::Done(outcome);
+                }
+            }
+            // For the drawer (see `App::agent_event`).
+            AgentEvent::FilesChanged(_)
+            | AgentEvent::SubAgentChanged(_)
+            | AgentEvent::ContextCompacted { .. } => {}
             AgentEvent::Text(text) => match self.blocks.last_mut() {
                 Some(TranscriptBlock::Text(last)) if self.open => last.push_str(&text),
                 _ => {
@@ -64,23 +118,87 @@ impl LiveReply {
         }
     }
 
+    fn running(&mut self) -> impl Iterator<Item = &mut ToolLine> {
+        self.blocks.iter_mut().filter_map(|block| match block {
+            TranscriptBlock::Tool(tool) if matches!(tool.state, ToolState::Running { .. }) => {
+                Some(tool)
+            }
+            _ => None,
+        })
+    }
+
+    /// The tool of a call in progress.
+    pub fn name_of(&self, call_id: &str) -> Option<&str> {
+        self.blocks.iter().find_map(|block| match block {
+            TranscriptBlock::Tool(tool)
+                if tool.call_id == call_id && matches!(tool.state, ToolState::Running { .. }) =>
+            {
+                Some(tool.name.as_str())
+            }
+            _ => None,
+        })
+    }
+
+    /// The user allowed the call in progress: its time counts from now on.
+    pub fn allowed(&mut self) {
+        for tool in self.running() {
+            tool.state = ToolState::Running {
+                since: Instant::now(),
+            };
+        }
+    }
+
+    pub fn doing(&self) -> Doing<'_> {
+        let running = self.blocks.iter().rev().find_map(|block| match block {
+            TranscriptBlock::Tool(tool) if matches!(tool.state, ToolState::Running { .. }) => {
+                Some(tool.name.as_str())
+            }
+            _ => None,
+        });
+        match running {
+            Some(name) => Doing::Running(name),
+            None if self.open => Doing::Writing,
+            None => Doing::Thinking,
+        }
+    }
+
     /// The blocks before the final text, and that text. `text` is the answer
     /// as the agent reports it: it takes the place of the block it was
     /// streamed as. Everything else that was on screen stays.
     pub fn finish(mut self, text: String) -> (Vec<TranscriptBlock>, String) {
-        let streamed = match self.blocks.last() {
-            Some(TranscriptBlock::Text(last)) => {
-                self.open || (!last.trim().is_empty() && text.starts_with(last.trim_end()))
-            }
-            None => false,
-        };
+        for tool in self.running() {
+            tool.state = ToolState::Done(ToolOutcome {
+                status: ToolStatus::Cancelled,
+                summary: None,
+                diff: None,
+                tail: Vec::new(),
+                elapsed: Duration::ZERO,
+            });
+        }
         let mut content = text;
-        if streamed || content.trim().is_empty() {
-            if let Some(TranscriptBlock::Text(last)) = self.blocks.pop() {
+        match self.blocks.last() {
+            Some(TranscriptBlock::Text(last)) => {
+                let streamed =
+                    self.open || (!last.trim().is_empty() && content.starts_with(last.trim_end()));
                 if content.trim().is_empty() {
-                    content = last;
+                    content = last.clone();
+                    self.blocks.pop();
+                } else if streamed {
+                    self.blocks.pop();
                 }
             }
+            // The run ended with its tools: the answer is what was written
+            // before them, and stays there.
+            Some(_) => {
+                let said = self.blocks.iter().rev().find_map(|block| match block {
+                    TranscriptBlock::Text(said) if !block.is_blank() => Some(said.trim_end()),
+                    _ => None,
+                });
+                if let Some(more) = said.and_then(|said| content.strip_prefix(said)) {
+                    content = more.trim_start().to_string();
+                }
+            }
+            None => {}
         }
         self.blocks.retain(|block| !block.is_blank());
         (self.blocks, content)
@@ -161,6 +279,9 @@ pub(super) fn wrap_line(line: &Line<'_>, width: usize) -> Vec<Line<'static>> {
     rows
 }
 
+/// Columns the bar beside an entry takes.
+pub(super) const BAR_WIDTH: u16 = 2;
+
 /// An entry's lines, wrapped, under a blank row and beside a bar.
 #[derive(Debug)]
 pub(super) struct Rendered {
@@ -174,7 +295,7 @@ pub(super) struct Rendered {
 impl Rendered {
     /// `head`: how many of `lines` are above the text.
     pub fn new(lines: Vec<Line<'static>>, head: usize, width: u16, bar: Style) -> Arc<Self> {
-        let room = width.saturating_sub(2) as usize;
+        let room = width.saturating_sub(BAR_WIDTH) as usize;
         let mut wrapped = vec![vec![Line::default()]];
         wrapped.extend(lines.iter().map(|line| {
             let mut rows = wrap_line(line, room);

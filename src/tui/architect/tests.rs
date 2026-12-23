@@ -155,6 +155,10 @@ async fn a_request_is_reviewed_approved_and_applied() {
     assert_eq!(f.text("a.txt"), "two\n");
     let plan = f.app.newest_proposal().await.unwrap();
     assert_eq!(plan.status, PlanStatus::Completed);
+    // The drawer lists what the editor changed.
+    while f.app.session_log().map_or(0, |log| log.files.len()) < 2 {
+        f.next().await;
+    }
     // The plan never reaches the project directory.
     let left: Vec<_> = std::fs::read_dir(f.dir.path()).unwrap().collect();
     assert_eq!(left.len(), 3, "{left:?}");

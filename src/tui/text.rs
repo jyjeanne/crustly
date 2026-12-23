@@ -63,6 +63,21 @@ pub fn cut(text: &str, width: usize) -> String {
     row
 }
 
+/// The end of `text` in at most `width` columns: it says the most of a path.
+pub fn cut_start(text: &str, width: usize) -> String {
+    let flat = visible(&text.replace('\n', " "));
+    if flat.width() <= width {
+        return flat;
+    }
+    let mut used = 1;
+    let kept = flat.char_indices().rev().take_while(|(_, c)| {
+        used += c.width().unwrap_or(0);
+        used <= width
+    });
+    let from = kept.last().map_or(flat.len(), |(at, _)| at);
+    format!("…{}", &flat[from..])
+}
+
 /// `text` in exactly `width` columns, cut or padded.
 pub fn fit(text: &str, width: usize) -> String {
     let mut row = cut(text, width);

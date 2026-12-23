@@ -11,6 +11,7 @@ use super::memories::MemoryView;
 use super::prompt_analyzer::PromptAnalyzer;
 use super::render::help::HelpView;
 use super::review::Position;
+use super::session_log::{self, SessionLog};
 use super::theme::Theme;
 use super::transcript::{ChatView, LiveReply, ScrollState, TranscriptBlock};
 use crate::config::PlanExecMode;
@@ -18,9 +19,7 @@ use crate::db::models::{Message, Session};
 use crate::llm::agent::authorization::{EditScope, RunAuthority};
 use crate::llm::agent::outcome::{judge, FileSnapshot};
 use crate::llm::agent::proposal::content_hash;
-use crate::llm::agent::AgentEvent;
-use crate::llm::agent::AgentService;
-use crate::llm::agent::RequestOptions;
+use crate::llm::agent::{is_parallelizable, AgentError, AgentEvent, AgentService, RequestOptions};
 use crate::plan::PlanDocument;
 use crate::services::{MessageService, PlanService, ServiceContext, SessionService};
 use anyhow::Result;
@@ -35,8 +34,8 @@ pub struct DisplayMessage {
     pub id: Uuid,
     pub role: String,
     pub content: String,
-    /// What a reply said before its final text (`content`), between its tool
-    /// calls. Shown above it; empty again after a session reload.
+    /// What a reply said and did before its final text (`content`). Shown
+    /// above it; after a session reload, only a summary of its tool calls.
     pub earlier: Vec<TranscriptBlock>,
     /// The message's id in the database, when `id` is the one it got before
     /// it was stored.
@@ -81,7 +80,7 @@ impl From<Message> for DisplayMessage {
             id: msg.id,
             role: msg.role,
             content,
-            earlier: Vec::new(),
+            earlier: msg.tool_log.map(TranscriptBlock::Log).into_iter().collect(),
             stored_id: None,
             thinking_text: None,
             thinking_expanded: false,
@@ -326,6 +325,17 @@ pub struct App {
     /// State of the `/memories` screen (docs/improve-memory.md §10.3, P5.1).
     pub memory_view: MemoryView,
 
+    /// What the runs of each session did besides answering.
+    session_logs: HashMap<Uuid, SessionLog>,
+    /// The branch checked out in the working directory.
+    pub git_branch: Option<String>,
+    /// How many times it was read: an older reading that arrives late counts
+    /// for nothing.
+    branch_readings: u64,
+    /// The kind of the last provider error, for the user to be told what to
+    /// do about it.
+    pub last_error_category: Option<crate::llm::provider::ErrorCategory>,
+
     // Working directory
     pub working_directory: std::path::PathBuf,
 
@@ -387,7 +397,7 @@ pub const NOTICE_DURATION: std::time::Duration = std::time::Duration::from_secs(
 pub const QUIT_CONFIRM_WINDOW: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// `"1 line"`, `"12 lines"`.
-fn plural(count: usize, noun: &str) -> String {
+pub(super) fn plural(count: usize, noun: &str) -> String {
     if count == 1 {
         format!("1 {noun}")
     } else {
@@ -565,6 +575,10 @@ impl App {
             skills_list: Vec::new(),
             skills_selected: 0,
             mcp_selected: 0,
+            session_logs: HashMap::new(),
+            git_branch: None,
+            branch_readings: 0,
+            last_error_category: None,
             memory_view: MemoryView::default(),
             working_directory: std::env::current_dir().unwrap_or_default(),
             session_service: SessionService::new(context.clone()),
@@ -981,6 +995,7 @@ impl App {
 
         self.load_sessions().await?;
         self.refresh_welcome().await;
+        self.refresh_branch();
 
         // Printed at startup too, but the TUI covers that.
         if !self.config.ignored_keys.is_empty() {
@@ -989,6 +1004,68 @@ impl App {
         }
 
         Ok(())
+    }
+
+    /// Read which branch is checked out, in the background: rendering reads
+    /// no file.
+    pub(super) fn refresh_branch(&mut self) {
+        self.branch_readings += 1;
+        let reading = self.branch_readings;
+        let (sender, directory) = (self.event_sender(), self.working_directory.clone());
+        tokio::task::spawn_blocking(move || {
+            let branch = session_log::git_branch(&directory);
+            let _ = sender.send(TuiEvent::GitBranch(reading, branch));
+        });
+    }
+
+    /// What the runs of the session on screen did.
+    pub(super) fn session_log(&self) -> Option<&SessionLog> {
+        self.session_logs.get(&self.current_session.as_ref()?.id)
+    }
+
+    /// What a run of `session` reports.
+    fn agent_event(&mut self, session: Uuid, event: AgentEvent) {
+        let here = self.event_belongs_to_current_session(session);
+        match event {
+            // Kept for every session: it is also true of one that was not on
+            // screen at the time. These can come after the end of the run.
+            AgentEvent::FilesChanged(changes) => {
+                let log = self.session_logs.entry(session).or_default();
+                changes.into_iter().for_each(|c| log.file_changed(c));
+                return;
+            }
+            AgentEvent::SubAgentChanged(report) => {
+                let log = self.session_logs.entry(session).or_default();
+                log.agent_changed(report);
+                return;
+            }
+            AgentEvent::ContextCompacted { before, after } => {
+                let log = self.session_logs.entry(session).or_default();
+                log.compactions.push((before, after));
+                return;
+            }
+            _ => {}
+        }
+        if let AgentEvent::ToolFinished { call_id, .. } = &event {
+            // It may have been a `git switch`.
+            let reads_only = here
+                && self
+                    .live_reply
+                    .as_ref()
+                    .and_then(|reply| reply.name_of(call_id))
+                    .is_some_and(is_parallelizable);
+            if !reads_only {
+                self.refresh_branch();
+            }
+        }
+        if !here {
+            tracing::debug!("Dropping an event of session {session}, not the one on screen");
+            return;
+        }
+        if event != AgentEvent::NextReply {
+            self.transcript_grew();
+        }
+        self.live_reply.get_or_insert_default().push(event);
     }
 
     /// Read what the welcome screen says of the project and of the sessions.
@@ -1296,16 +1373,11 @@ impl App {
                 self.send_message(content).await?;
             }
             TuiEvent::Agent(session_id, event) => {
-                if self.event_belongs_to_current_session(session_id) {
-                    if event != AgentEvent::NextReply {
-                        self.transcript_grew();
-                    }
-                    self.live_reply.get_or_insert_default().push(event);
-                } else {
-                    tracing::debug!(
-                        "Dropping an event of session {} - no longer the active session",
-                        session_id
-                    );
+                self.agent_event(session_id, event);
+            }
+            TuiEvent::GitBranch(reading, branch) => {
+                if reading == self.branch_readings {
+                    self.git_branch = branch;
                 }
             }
             TuiEvent::ResponseComplete(session_id, response) => {
@@ -1328,7 +1400,7 @@ impl App {
                     );
                 }
             }
-            TuiEvent::Error(session_id, error) => {
+            TuiEvent::Error(session_id, error, category) => {
                 self.runs.remove(&session_id);
                 if self.event_belongs_to_current_session(session_id) {
                     let reply = self.live_reply.take();
@@ -1338,6 +1410,7 @@ impl App {
                     self.keep_interrupted_reply(session_id, reply.unwrap_or_default())
                         .await;
                     self.show_error(error);
+                    self.last_error_category = category;
                 } else {
                     if self.processing_session == Some(session_id) {
                         self.processing_session = None;
@@ -2231,41 +2304,48 @@ impl App {
 
             let (events, mut reported) = tokio::sync::mpsc::unbounded_channel::<AgentEvent>();
 
-            // Forward what the run reports to the TUI event loop.
-            let forward_to = event_sender.clone();
-            let forwarder_handle = tokio::spawn(async move {
-                while let Some(event) = reported.recv().await {
-                    let _ = forward_to.send(TuiEvent::Agent(session_id, event));
-                }
-            });
-
             tokio::spawn(async move {
-                let result = agent_service
-                    .send_with_options(
-                        session_id,
-                        transformed_content,
-                        None,
-                        RequestOptions {
-                            read_only: read_only_mode,
-                            events: Some(events),
-                            cancel,
-                            authority,
-                            ..Default::default()
-                        },
-                    )
-                    .await;
-
-                // Wait for the forwarder to drain before sending ResponseComplete:
-                // the TUI must have the whole live reply when it finishes it.
-                let _ = forwarder_handle.await;
+                let forward = |event| {
+                    let _ = event_sender.send(TuiEvent::Agent(session_id, event));
+                };
+                let options = RequestOptions {
+                    read_only: read_only_mode,
+                    events: Some(events),
+                    cancel,
+                    authority,
+                    ..Default::default()
+                };
+                let run =
+                    agent_service.send_with_options(session_id, transformed_content, None, options);
+                tokio::pin!(run);
+                let result = loop {
+                    tokio::select! {
+                        biased;
+                        Some(event) = reported.recv() => forward(event),
+                        result = &mut run => break result,
+                    }
+                };
+                // The TUI must have the whole live reply when it finishes it.
+                while let Ok(event) = reported.try_recv() {
+                    forward(event);
+                }
 
                 match result {
                     Ok(response) => {
                         let _ = event_sender.send(TuiEvent::ResponseComplete(session_id, response));
                     }
                     Err(e) => {
-                        let _ = event_sender.send(TuiEvent::Error(session_id, e.to_string()));
+                        let category = match &e {
+                            AgentError::Provider(e) => Some(e.category()),
+                            _ => None,
+                        };
+                        let error = TuiEvent::Error(session_id, e.to_string(), category);
+                        let _ = event_sender.send(error);
                     }
+                }
+                // Sub-agents in the background outlive the request.
+                while let Some(event) = reported.recv().await {
+                    let _ = event_sender.send(TuiEvent::Agent(session_id, event));
                 }
             });
         }
@@ -2831,7 +2911,7 @@ impl App {
         let Some(plan) = &mut self.current_plan else {
             return Ok(());
         };
-        if error == crate::llm::agent::AgentError::Cancelled.to_string() {
+        if error == AgentError::Cancelled.to_string() {
             plan.cancel();
         } else {
             plan.fail();
@@ -2895,7 +2975,7 @@ impl App {
 
     /// Show an error message
     pub(super) fn show_error(&mut self, error: String) {
-        let stopped = error == crate::llm::agent::AgentError::Cancelled.to_string();
+        let stopped = error == AgentError::Cancelled.to_string();
         self.end_reply(if stopped {
             Ended::Stopped
         } else {
@@ -3574,6 +3654,8 @@ mod plan_flow_tests;
 mod look_tests;
 #[cfg(test)]
 mod reliability_tests;
+#[cfg(test)]
+mod transparency_tests;
 
 #[cfg(test)]
 mod tests {
@@ -5665,6 +5747,7 @@ mod tests {
         app.handle_event(TuiEvent::Error(
             session_id,
             "provider timed out".to_string(),
+            None,
         ))
         .await
         .unwrap();

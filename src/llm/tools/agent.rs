@@ -273,6 +273,7 @@ fn report_result(report: &SubAgentReport) -> ToolResult {
                 None => text,
             }),
             metadata: Default::default(),
+            changes: Vec::new(),
         },
     };
     result.with_metadata("agent_id".to_string(), report.id.to_string())

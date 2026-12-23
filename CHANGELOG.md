@@ -40,6 +40,14 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 - **Other changed keys:** `Ctrl+H` opens help only where the terminal tells it from `Ctrl+Backspace`; elsewhere it deletes a word. `Ctrl+J` adds a line, `Alt+Z` redoes, and `Tab` in an empty input shows the details.
 - A small Ferris above the input shows whether Crustly works, waits for you, is done or failed. A long error can be read in full in the transcript. The mouse wheel no longer browses the input history.
 
+#### See What Crustly Does
+
+- **Each tool call has its row in the chat**, from its start: what it acts on, how long it takes, then its result (`✓ edit src/parser.rs · +6 −3`). A failed one shows the end of its output. Four or more reads and searches in a row take one line. A reopened session shows one line that sums up the tools of each reply.
+- **The details of a write are a diff** with line numbers, before you allow it.
+- **The drawer lists** the files Crustly's tools changed in the session, its sub-agents and its compactions. The header names the git branch.
+- **`Esc` stops the command in progress** at once; it used to wait for its end, and the calls after it could still run.
+- Lists in replies keep their numbers and bullets.
+
 #### Architect / Editor
 
 - **`/architect <request>`** has an architect design a change with read-only tools. You review the proposal (steps, files, open questions, risks, cost), then approve it, reject it or ask for changes. An editor applies it, and Crustly runs the project's check itself and reports what changed.

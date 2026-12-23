@@ -29,6 +29,9 @@ pub(crate) async fn output(command: &mut Command) -> std::io::Result<Output> {
     result
 }
 
+/// What a tool says of a command the user stopped.
+pub(crate) const STOPPED: &str = "Stopped: the user cancelled the request";
+
 /// Kills a process and its descendants when dropped.
 struct KillTree(Option<u32>);
 

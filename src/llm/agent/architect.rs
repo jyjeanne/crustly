@@ -27,7 +27,7 @@ use super::proposal::{
     stale_files, ApprovedProposal, HashMismatch, Origin, ProposalDraft, ValidatedProposal,
 };
 use super::service::subagents::ChildTemplate;
-use super::{AgentError, AgentResponse, AgentService, RequestOptions};
+use super::{AgentError, AgentEvent, AgentResponse, AgentService, RequestOptions};
 use crate::llm::provider::router::ModelTier;
 use crate::llm::provider::Provider;
 use crate::llm::tools::sandbox::resolve_in;
@@ -42,6 +42,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -83,6 +84,8 @@ pub struct Control {
     pub revise: Arc<AtomicBool>,
     /// Receives one line per thing worth telling the user.
     pub progress: Arc<dyn Fn(String) + Send + Sync>,
+    /// Hears of the files the editor changes.
+    pub changes: Option<UnboundedSender<AgentEvent>>,
 }
 
 impl Default for Control {
@@ -91,6 +94,7 @@ impl Default for Control {
             cancel: CancellationToken::new(),
             revise: Arc::default(),
             progress: Arc::new(|_| {}),
+            changes: None,
         }
     }
 }
@@ -932,6 +936,7 @@ impl ApplyRun<'_> {
     async fn ask(&mut self, message: String) -> std::result::Result<AgentResponse, AgentError> {
         let options = RequestOptions {
             cancel: self.control.cancel.clone(),
+            changes: self.control.changes.clone(),
             authority: self.authority.clone(),
             ..Default::default()
         };
@@ -1063,6 +1068,7 @@ impl ApplyRun<'_> {
         let input = json!({ "command": command, "timeout": CHECK_TIMEOUT_MS });
         let options = RequestOptions {
             cancel: self.control.cancel.clone(),
+            changes: self.control.changes.clone(),
             authority: self.authority.clone(),
             ..Default::default()
         };

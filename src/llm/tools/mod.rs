@@ -6,6 +6,7 @@
 pub mod aliases;
 pub mod cache;
 pub mod error;
+pub mod file_change;
 pub mod file_read_cache;
 pub(crate) mod process;
 pub mod registry;
@@ -51,6 +52,7 @@ pub mod web_fetch;
 
 // Re-exports
 pub use error::{Result, ToolError};
+pub use file_change::FileChange;
 pub use file_read_cache::{FileFingerprint, FileReadCache, ReadGate};
 pub use r#trait::{
     SubAgentLauncher, SubAgentReport, SubAgentStatus, SubAgentTask, SubAgentUsage, Tool,

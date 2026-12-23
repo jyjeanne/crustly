@@ -21,6 +21,7 @@ mod sessions;
 mod settings;
 mod skills;
 mod status_bar;
+pub(super) mod tools;
 mod welcome;
 
 use super::{approvals, layout};

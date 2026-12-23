@@ -36,6 +36,11 @@ pub(super) fn context_color(t: &Theme, usage: &crate::llm::agent::ContextUsage) 
     }
 }
 
+pub(super) fn spinner(app: &App) -> &'static str {
+    const FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+    FRAMES[app.animation_frame % FRAMES.len()]
+}
+
 /// How long the reply has taken, or that it waits. Nothing at rest.
 fn activity(app: &App) -> Vec<Span<'static>> {
     let t = &app.theme;
@@ -45,10 +50,8 @@ fn activity(app: &App) -> Vec<Span<'static>> {
     let Some(elapsed) = app.processing_elapsed() else {
         return Vec::new();
     };
-    const FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-    let frame = FRAMES[app.animation_frame % FRAMES.len()];
     vec![
-        Span::styled(frame, t.fg(t.accent)),
+        Span::styled(spinner(app), t.fg(t.accent)),
         Span::styled(format!(" {}", format_elapsed(elapsed)), t.muted()),
     ]
 }
@@ -88,8 +91,8 @@ fn ends(f: &mut Frame, app: &App, area: Rect, left: Vec<Span<'_>>, right: Vec<Sp
 }
 
 /// The chat's row. What does not fit goes, the least useful first: the
-/// engine, the session's title, the bar of the gauge, the end of the model's
-/// name. The percentage and the activity stay.
+/// engine, the session's title, the git branch, the bar of the gauge, the end
+/// of the model's name. The percentage and the activity stay.
 pub(super) fn render_header(f: &mut Frame, app: &App, area: Rect) {
     let t = &app.theme;
     let session = app.current_session.as_ref();
@@ -99,21 +102,26 @@ pub(super) fn render_header(f: &mut Frame, app: &App, area: Rect) {
     let engine = session.and_then(|s| s.provider.as_deref());
     let engine = engine.unwrap_or(app.provider_name());
 
-    let left = |engine_shown: bool, title_shown: bool, brand: bool, room: usize| {
-        let mut spans = vec![Span::raw(" ")];
-        if brand {
-            spans.push(Span::styled("◆ crustly  ", t.bold(t.accent)));
-        }
-        if title_shown && !title.is_empty() {
-            spans.push(Span::styled(cut(title, 30), t.text()));
-            spans.push(Span::raw("  "));
-        }
-        spans.push(Span::styled(cut(model, room), t.muted()));
-        if engine_shown {
-            spans.push(Span::styled(format!(" · {engine}"), t.muted()));
-        }
-        spans
-    };
+    let left =
+        |engine_shown: bool, title_shown: bool, branch_shown: bool, brand: bool, room: usize| {
+            let mut spans = vec![Span::raw(" ")];
+            if brand {
+                spans.push(Span::styled("◆ crustly  ", t.bold(t.accent)));
+            }
+            if title_shown && !title.is_empty() {
+                spans.push(Span::styled(cut(title, 30), t.text()));
+                spans.push(Span::raw("  "));
+            }
+            if let Some(branch) = app.git_branch.as_ref().filter(|_| branch_shown) {
+                spans.push(Span::styled(cut(branch, 24), t.fg(t.accent_soft)));
+                spans.push(Span::raw("  "));
+            }
+            spans.push(Span::styled(cut(model, room), t.muted()));
+            if engine_shown {
+                spans.push(Span::styled(format!(" · {engine}"), t.muted()));
+            }
+            spans
+        };
     let right = |bar| {
         let mut spans = activity(app);
         if !spans.is_empty() {
@@ -130,21 +138,23 @@ pub(super) fn render_header(f: &mut Frame, app: &App, area: Rect) {
     let wide = size == Size::Wide;
     let brand = size != Size::Small;
     let choices = [
-        (wide, wide, brand, true),
-        (false, wide, brand, true),
-        (false, false, brand, true),
-        (false, false, brand, false),
-        (false, false, false, false),
+        (wide, wide, brand, brand, true),
+        (false, wide, brand, brand, true),
+        (false, false, brand, brand, true),
+        (false, false, false, brand, true),
+        (false, false, false, brand, false),
+        (false, false, false, false, false),
     ];
-    for (engine, title, brand, bar) in choices {
-        let (left, right) = (left(engine, title, brand, usize::MAX), right(bar));
+    for (engine, title, branch, brand, bar) in choices {
+        let left = left(engine, title, branch, brand, usize::MAX);
+        let right = right(bar);
         if fits(&left, &right) {
             return ends(f, app, area, left, right);
         }
     }
     let right = right(false);
     let room = all.saturating_sub(width(&right) + 3).max(1);
-    ends(f, app, area, left(false, false, false, room), right);
+    ends(f, app, area, left(false, false, false, false, room), right);
 }
 
 /// The name of a screen, and what goes at the other end of its title.

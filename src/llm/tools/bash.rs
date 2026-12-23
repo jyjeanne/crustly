@@ -381,7 +381,13 @@ impl Tool for BashTool {
             .current_dir(&working_dir);
         let command_future = super::process::output(&mut command);
 
-        let output = match timeout(Duration::from_secs(timeout_secs), command_future).await {
+        let output = tokio::select! {
+            output = timeout(Duration::from_secs(timeout_secs), command_future) => output,
+            _ = context.cancel.cancelled() => {
+                return Ok(ToolResult::error(super::process::STOPPED.to_string()));
+            }
+        };
+        let output = match output {
             Ok(Ok(output)) => output,
             Ok(Err(e)) => {
                 return Ok(ToolResult::error(format!(
@@ -437,6 +443,7 @@ impl Tool for BashTool {
                 output: result_text,
                 error: Some(format!("Command exited with code {}", exit_code)),
                 metadata: std::collections::HashMap::new(),
+                changes: Vec::new(),
             }
         };
 

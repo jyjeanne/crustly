@@ -44,6 +44,7 @@ fn request(session_id: Uuid, tool: &str, input: Value) -> (ToolApprovalRequest, 
         tool_input: input,
         capabilities: vec!["ExecuteShell".to_string(), "WriteFiles".to_string()],
         preview: None,
+        diff: None,
         outside_proposal: None,
         response_tx,
     };
@@ -476,7 +477,9 @@ async fn at_09_an_anchored_view_does_not_move() {
     f.key(KeyCode::Esc, NONE).await;
     check(&f, "a request");
     let done = f.app.live_reply.as_ref().unwrap().blocks[1].clone();
-    let TranscriptBlock::Text(done) = done;
+    let TranscriptBlock::Text(done) = done else {
+        panic!("{done:?}");
+    };
     f.event(TuiEvent::ResponseComplete(session, response(&done)))
         .await;
     check(&f, "the end of the reply");
@@ -513,8 +516,12 @@ async fn a_cancelled_reply_keeps_what_it_showed() {
         f.say(AgentEvent::NextReply).await;
         f.say(AgentEvent::Text(text.to_string())).await;
     }
-    f.event(TuiEvent::Error(session, "Request cancelled".to_string()))
-        .await;
+    f.event(TuiEvent::Error(
+        session,
+        "Request cancelled".to_string(),
+        None,
+    ))
+    .await;
     let screen = f.screen(80, 24);
     for text in ["Let me look.", "It is", "Incomplete reply"] {
         assert!(screen.contains(text), "{text}:\n{screen}");

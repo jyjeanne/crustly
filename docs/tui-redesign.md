@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Lots 1 and 2 implemented, lots 3 and 4 proposed |
-| Version | 5.3 (lot 2 delivered) |
+| Status | Lots 1 to 3 implemented, lot 4 proposed |
+| Version | 5.4 (lot 3 delivered) |
 | Date | 23 December 2026 |
 | Target project | Crustly 0.6.0, baseline `13ac497b` |
 | Supersedes | "Refonte de l'interface TUI — Crustly (v4)", a PDF written against `e662ae5` |
@@ -435,7 +435,7 @@ The list is capped at 100 sessions today; it loads the next page when the select
 
 Full screen and scrollable. A write is shown as a diff with line numbers, a command as full text, any other tool as readable parameters. `j` shows the raw JSON. `Esc` returns to the card without answering. The typing delay applies here too, and the action row stays visible.
 
-The diff is computed once, when the request arrives, outside rendering, from `edit::preview` and the current file. If the file cannot be read, or the tool is not one the preview supports, the parameters are shown instead.
+The diff is computed once, when the request arrives, outside rendering, from `edit::preview` and the current file. If the file cannot be read, or the tool is not one the preview supports, the parameters are shown instead. The same goes for a file over 1 MB, one that is not text, and a path outside the project. The card itself gives the line counts.
 
 ### 7.7 Plan and proposal
 
@@ -600,6 +600,7 @@ pub enum AgentEvent {
     Text(String),
     ToolStarted { call_id: String, name: String, target: Option<String> },
     ToolFinished { call_id: String, outcome: ToolOutcome },
+    FilesChanged(Vec<FileChange>),    // path, lines added and removed
     SubAgentChanged(SubAgentReport),
     ContextCompacted { before: u32, after: u32 },
 }
@@ -616,6 +617,10 @@ pub struct ToolOutcome {
 - Every `ToolStarted` has one `ToolFinished`, whatever happens: refusal, denial, cancellation, cached result. Parallel calls may finish in any order.
 - `read_file` already reports its line count in `ToolResult.metadata`. **[Src]** The edit tools must add theirs.
 - `execute_tool_round` sends the tool events, for sequential and parallel calls alike.
+- `FilesChanged` is an event of its own because it also comes from the editor of `/architect` and from sub-agents, whose text and calls are not shown.
+- `SubAgentChanged` can arrive after the end of the request: sub-agents also work in the background.
+- `elapsed` leaves out the time the user took to answer a permission request.
+- Cancelling stops the shell command in progress, and the calls after it do not run. Before lot 3, `Esc` waited for the command to end.
 - `TuiEvent::Error` carries the provider's error category beside its text (G-09).
 - Sending an event never blocks nor fails a request. A closed channel is ignored.
 - Event text is not logged above `debug`: it can contain file content.
@@ -633,6 +638,8 @@ src/tui/
   approvals.rs      queue, typing delay
   render/           one module per zone and per screen
 ```
+
+`render/tools.rs` draws the tool rows and `session_log.rs` keeps what the drawer shows of each session.
 
 The empty modules `pages/`, `styles/` and `utils/` are gone. `theme.rs`, `keymap.rs` and `layout.rs` come with lot 2b. New behaviour goes to the new modules rather than to `app.rs`, which has 6,703 lines.
 
@@ -762,11 +769,11 @@ v4 asked for the whole 400-character line to be readable. At 80×24 the input ha
 
 ### Lot 3
 
-- [ ] AT-30 A tool appears when it starts, and its row is updated in place.
-- [ ] AT-31 Text and tools keep the order in which they were produced. Every started tool finishes, after a denial and a cancellation too.
-- [ ] AT-32 Events of another session change nothing on screen.
-- [ ] AT-33 No file read, SQL query or git command during rendering.
-- [ ] AT-34 A reloaded session shows its `tool_log` summary as one muted line, and no tool argument or output is written to the database for it.
+- [x] AT-30 A tool appears when it starts, and its row is updated in place.
+- [x] AT-31 Text and tools keep the order in which they were produced. Every started tool finishes, after a denial and a cancellation too.
+- [x] AT-32 Events of another session change nothing on screen.
+- [x] AT-33 No file read, SQL query or git command during rendering.
+- [x] AT-34 A reloaded session shows its `tool_log` summary as one muted line, and no tool argument or output is written to the database for it.
 
 ### Lot 4
 

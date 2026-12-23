@@ -17,8 +17,8 @@ expression: at_every_size(&app)
  ◆ crustly  scripted-model                ctx ░░░░░░░░░░ 1%
 ▎ The parser stops at the comma. Two changes:
 ▎
-▎ skip it in `parse_list`
-▎ test it
+▎ 1. skip it in `parse_list`
+▎ 2. test it
 ▎
 ▎ ╭─ rust ─
 ▎   1 │ if self.peek() == Some(',') {
@@ -39,8 +39,8 @@ expression: at_every_size(&app)
 ▎ crustly  16:04
 ▎ The parser stops at the comma. Two changes:
 ▎
-▎ skip it in `parse_list`
-▎ test it
+▎ 1. skip it in `parse_list`
+▎ 2. test it
 ▎
 ▎ ╭─ rust ─
 ▎   1 │ if self.peek() == Some(',') {
@@ -64,8 +64,8 @@ expression: at_every_size(&app)
 ▎ crustly  16:04
 ▎ The parser stops at the comma. Two changes:
 ▎
-▎ skip it in `parse_list`
-▎ test it
+▎ 1. skip it in `parse_list`
+▎ 2. test it
 ▎
 ▎ ╭─ rust ─
 ▎   1 │ if self.peek() == Some(',') {
@@ -95,8 +95,8 @@ expression: at_every_size(&app)
 ▎ crustly  16:04                                                              │
 ▎ The parser stops at the comma. Two changes:                                 │ Session
 ▎                                                                             │ Directory /work/parser
-▎ skip it in `parse_list`                                                     │ Tokens    110
-▎ test it                                                                     │
+▎ 1. skip it in `parse_list`                                                  │ Tokens    110
+▎ 2. test it                                                                  │
 ▎                                                                             │
 ▎ ╭─ rust ─                                                                   │
 ▎   1 │ if self.peek() == Some(',') {                                         │
@@ -126,8 +126,8 @@ expression: at_every_size(&app)
 ▎ crustly  16:04                                                                                            │
 ▎ The parser stops at the comma. Two changes:                                                               │ Session
 ▎                                                                                                           │ Directory /work/parser
-▎ skip it in `parse_list`                                                                                   │ Tokens    110
-▎ test it                                                                                                   │
+▎ 1. skip it in `parse_list`                                                                                │ Tokens    110
+▎ 2. test it                                                                                                │
 ▎                                                                                                           │
 ▎ ╭─ rust ─                                                                                                 │
 ▎   1 │ if self.peek() == Some(',') {                                                                       │
