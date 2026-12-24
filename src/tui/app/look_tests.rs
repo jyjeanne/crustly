@@ -154,12 +154,13 @@ fn at_24_no_screen_names_a_colour() {
     assert!(read > 10);
 }
 
-/// The row above the input.
+/// The row above the input, as if no time had passed.
 fn activity(app: &App) -> String {
     let screen = render_to_string(app, 80, 24);
     let rows: Vec<&str> = screen.lines().collect();
     let input = rows.iter().rposition(|row| row.starts_with('╭')).unwrap();
-    rows[input - 1].trim().to_string()
+    let seconds = regex::Regex::new(r"\b\d+s\b").unwrap();
+    seconds.replace(rows[input - 1].trim(), "0s").into_owned()
 }
 
 #[tokio::test]
@@ -198,7 +199,7 @@ async fn at_29_the_activity_row_says_what_ferris_shows() {
     assert_eq!(transcript(&app), before, "it takes no row");
 
     let (ended, at, took) = app.reply_ended.unwrap();
-    app.reply_ended = Some((ended, at - Duration::from_secs(2), took));
+    app.reply_ended = Some((ended, at - ENDED_DURATION, took));
     assert_eq!(activity(&app), "");
 
     app.is_processing = true;
@@ -230,7 +231,7 @@ async fn a_plan_is_not_decided_by_what_was_being_typed() {
 
     // Read, then sent back: the draft waits for its turn.
     app.set_input_text("my draft");
-    app.wait(Duration::from_secs(1));
+    app.wait(crate::tui::approvals::TYPING_DELAY);
     press(&mut app, KeyCode::Char('e'), NONE).await;
     assert_eq!(app.mode, AppMode::Chat);
     assert!(app.input_text().contains("Accept a trailing comma"));

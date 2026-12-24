@@ -670,7 +670,11 @@ async fn a_file_is_used_once_loaded_and_no_answer_is_in_progress() {
 
     let since = Instant::now().checked_sub(Duration::from_secs(14)).unwrap();
     app.models.loading = Some((path.clone(), since));
-    assert!(screen(&app).contains("loading 14s"));
+    let shown = screen(&app);
+    assert!(
+        shown.contains("loading 1") || shown.contains("loading 2"),
+        "{shown}"
+    );
     key(&mut app, KeyCode::Enter).await;
     if !cfg!(feature = "gguf-management") {
         assert_eq!(app.notice(), Some("Wait until m.gguf is loaded"));

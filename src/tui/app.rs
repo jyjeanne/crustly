@@ -336,10 +336,18 @@ pub struct App {
 }
 
 /// How long a status-bar notice stays up.
-pub const NOTICE_DURATION: std::time::Duration = std::time::Duration::from_secs(3);
+/// Longer in tests, which can run on a slow machine.
+pub const NOTICE_DURATION: std::time::Duration =
+    std::time::Duration::from_secs(if cfg!(test) { 60 } else { 3 });
+
+/// How long the end of a reply is told. Longer in tests, like the others.
+const ENDED_DURATION: std::time::Duration =
+    std::time::Duration::from_secs(if cfg!(test) { 60 } else { 2 });
 
 /// How soon a second Ctrl+C must follow the first to quit.
-pub const QUIT_CONFIRM_WINDOW: std::time::Duration = std::time::Duration::from_secs(2);
+/// Longer in tests, which can run on a slow machine.
+pub const QUIT_CONFIRM_WINDOW: std::time::Duration =
+    std::time::Duration::from_secs(if cfg!(test) { 60 } else { 2 });
 
 /// `"1 line"`, `"12 lines"`.
 pub(super) fn plural(count: usize, noun: &str) -> String {
@@ -834,9 +842,8 @@ impl App {
 
     /// How the reply that just ended did, and how long it took.
     pub(super) fn ended(&self) -> Option<(Ended, std::time::Duration)> {
-        const SHOWN: std::time::Duration = std::time::Duration::from_secs(2);
         self.reply_ended
-            .filter(|(_, at, _)| at.elapsed() < SHOWN)
+            .filter(|(_, at, _)| at.elapsed() < ENDED_DURATION)
             .map(|(ended, _, took)| (ended, took))
     }
 

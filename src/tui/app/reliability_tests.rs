@@ -79,7 +79,7 @@ impl Fixture {
     /// The card has been read: letters answer.
     fn read_card(&mut self) -> String {
         let screen = self.screen(80, 24);
-        self.app.approvals.wait(Duration::from_secs(1));
+        self.app.approvals.wait(crate::tui::approvals::TYPING_DELAY);
         screen
     }
 
@@ -170,7 +170,7 @@ async fn at_01_the_card_shows_the_command_and_the_actions() {
 
     let small = f.screen(39, 10);
     assert!(small.contains("too small"), "{small}");
-    f.app.approvals.wait(Duration::from_secs(1));
+    f.app.approvals.wait(crate::tui::approvals::TYPING_DELAY);
     f.letter('y').await;
     assert!(!f.app.approvals.is_empty(), "nothing was shown to approve");
 }
@@ -185,19 +185,19 @@ async fn at_02_what_is_being_typed_answers_nothing() {
         assert_eq!(answer(&mut answers), None, "just shown");
 
         // Long on screen, but a key came just before.
-        f.app.approvals.wait(Duration::from_secs(1));
+        f.app.approvals.wait(crate::tui::approvals::TYPING_DELAY);
         f.letter('x').await;
         f.letter(c).await;
         assert_eq!(answer(&mut answers), None, "still typing");
         assert_eq!(f.app.input_text(), format!("{c}x{c}"));
 
         // Enter neither approves nor sends.
-        f.app.approvals.wait(Duration::from_secs(1));
+        f.app.approvals.wait(crate::tui::approvals::TYPING_DELAY);
         f.key(KeyCode::Enter, NONE).await;
         assert_eq!(answer(&mut answers), None);
         assert!(f.model.requests().is_empty());
 
-        f.app.approvals.wait(Duration::from_secs(1));
+        f.app.approvals.wait(crate::tui::approvals::TYPING_DELAY);
         f.letter(c).await;
         assert_eq!(answer(&mut answers), Some(matches!(c, 'y' | 'a')));
         assert!(f.app.approvals.is_empty());
@@ -233,10 +233,10 @@ async fn at_03_each_request_gets_its_own_answer_and_its_own_time() {
         screen.contains("in 4:5") || screen.contains("in 5:00"),
         "{screen}"
     );
-    f.app.approvals.wait(Duration::from_secs(290));
+    f.app.approvals.wait(Duration::from_secs(270));
     f.event(TuiEvent::Tick).await;
     assert_eq!(answer(&mut second), None);
-    f.app.approvals.wait(Duration::from_secs(10));
+    f.app.approvals.wait(Duration::from_secs(30));
     f.event(TuiEvent::Tick).await;
     assert_eq!(answer(&mut second), Some(false));
     assert!(f.app.approvals.is_empty());
@@ -421,14 +421,14 @@ async fn an_input_the_card_has_no_room_for_is_read_first() {
             if screen.contains(dropped) {
                 break;
             }
-            f.app.approvals.wait(Duration::from_secs(1));
+            f.app.approvals.wait(crate::tui::approvals::TYPING_DELAY);
             f.letter('y').await;
             assert_eq!(answer(&mut answers), None, "{screen}");
             screen = f.screen(60, 10);
         }
         assert!(screen.contains(dropped), "{screen}");
         assert!(screen.contains("allow once"), "{screen}");
-        f.app.approvals.wait(Duration::from_secs(1));
+        f.app.approvals.wait(crate::tui::approvals::TYPING_DELAY);
         f.letter('y').await;
         assert_eq!(answer(&mut answers), Some(true));
     }

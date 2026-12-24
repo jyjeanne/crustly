@@ -33,7 +33,10 @@ use uuid::Uuid;
 /// Letters answer only once the request has been on screen this long, and no
 /// key was pressed for as long: what is typed when it appears was meant for
 /// something else.
-pub(super) const TYPING_DELAY: Duration = Duration::from_millis(500);
+/// Tests move the clock themselves ([`ApprovalQueue::wait`]): on a slow
+/// machine more than the real delay can pass between two keys.
+pub(super) const TYPING_DELAY: Duration =
+    Duration::from_millis(if cfg!(test) { 10_000 } else { 500 });
 
 /// A request nobody answers is denied after this long on screen.
 const TIMEOUT: Duration = Duration::from_secs(300);

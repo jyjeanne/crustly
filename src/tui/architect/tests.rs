@@ -202,7 +202,7 @@ async fn a_stale_proposal_asks_again() {
     assert_eq!(f.app.mode, AppMode::Proposal);
     assert!(f.screen().contains("Changed since the proposal"));
     // The key that approves does not decide this one.
-    f.app.wait(std::time::Duration::from_secs(1));
+    f.app.wait(crate::tui::approvals::TYPING_DELAY);
     f.ctrl('a').await;
     f.press(KeyCode::Char('y'), KeyModifiers::NONE).await;
     assert!(!f.app.is_processing);
@@ -213,7 +213,7 @@ async fn a_stale_proposal_asks_again() {
         write("a.txt", "two\n"),
         Say::Text("ok"),
     ]);
-    f.app.wait(std::time::Duration::from_secs(1));
+    f.app.wait(crate::tui::approvals::TYPING_DELAY);
     f.press(KeyCode::Char('g'), KeyModifiers::NONE).await;
     f.settle().await;
     assert_eq!(f.text("a.txt"), "two\n");
@@ -231,7 +231,7 @@ async fn an_edit_outside_can_stop_the_editor_for_a_revision() {
     assert!(!f.app.approvals.is_empty());
     let screen = f.screen();
     assert!(screen.contains("Outside the approval"), "{screen}");
-    f.app.approvals.wait(std::time::Duration::from_secs(1));
+    f.app.approvals.wait(crate::tui::approvals::TYPING_DELAY);
     f.press(KeyCode::Char('r'), KeyModifiers::NONE).await;
     while f.app.is_processing {
         f.next().await;

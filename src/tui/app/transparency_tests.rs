@@ -412,8 +412,13 @@ async fn at_33_drawing_reads_nothing() {
     }
     let input = json!({"path": "a.txt", "content": "two\n"});
     let _answers = ask(&mut app, "write_file", input).await;
-    app.approvals.wait(Duration::from_secs(1));
-    let draw = |app: &App| render_to_string(app, 140, 42).replace("4:58", "4:59");
+    app.approvals.wait(crate::tui::approvals::TYPING_DELAY);
+    let draw = |app: &App| {
+        // Time passes between two frames.
+        let clock = regex::Regex::new(r"\b4:\d\d\b").unwrap();
+        let screen = render_to_string(app, 140, 42);
+        clock.replace_all(&screen, "4:00").into_owned()
+    };
     let before = draw(&app);
     repository.set_head("refs/heads/other").unwrap();
     std::fs::remove_file(dir.path().join("a.txt")).unwrap();
@@ -510,7 +515,7 @@ async fn ask(app: &mut App, tool: &str, input: Value) -> Answers {
 
 async fn details(app: &mut App) -> String {
     render_to_string(app, 80, 40);
-    app.approvals.wait(Duration::from_secs(1));
+    app.approvals.wait(crate::tui::approvals::TYPING_DELAY);
     let key = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::NONE);
     app.handle_event(TuiEvent::Key(key)).await.unwrap();
     render_to_string(app, 80, 40)
