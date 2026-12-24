@@ -1,14 +1,14 @@
 //! What the list screens share - the filter, the moves, the question before a
 //! deletion (docs/tui-redesign.md §7.1) - and the screens made of a list:
-//! sessions, skills, MCP servers.
+//! sessions, skills.
 
 use super::app::App;
 use super::events::AppMode;
 use super::keymap;
+use super::models::Engine;
 use crate::db::models::Session;
 use crate::db::repository::SessionListOptions;
 use crate::llm::tools::skill::SkillListing;
-use crate::mcp::McpServerStatus;
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::PathBuf;
@@ -38,6 +38,28 @@ pub struct Confirm {
     pub loses: String,
     pub verb: &'static str,
     pub action: Confirmed,
+    /// What `n` does.
+    pub no: &'static str,
+    /// What `k` does, when there is a way to lose nothing.
+    pub keep: Option<(&'static str, Confirmed)>,
+}
+
+impl Confirm {
+    pub(super) fn new(
+        question: impl Into<String>,
+        loses: impl Into<String>,
+        verb: &'static str,
+        action: Confirmed,
+    ) -> Self {
+        Self {
+            question: question.into(),
+            loses: loses.into(),
+            verb,
+            action,
+            no: "keep",
+            keep: None,
+        }
+    }
 }
 
 /// What `y` does.
@@ -48,6 +70,18 @@ pub enum Confirmed {
     ForgetMemory(Uuid),
     DeleteOllamaModel(String),
     DeleteGguf(PathBuf),
+    /// Delete the unfinished download of a file.
+    DeletePartial(String),
+    /// Download a file again, from the given address.
+    ReplacePartial(String, String),
+    /// Load a file that needs more memory than there is.
+    LoadGguf(PathBuf),
+    StopDownload {
+        engine: Engine,
+        id: u64,
+        /// What is there of it too.
+        delete: bool,
+    },
     /// Save a value of a setting, both by their place in Settings.
     Setting(usize, usize),
 }
@@ -80,7 +114,7 @@ pub(super) fn moved(event: &KeyEvent, selected: usize, len: usize) -> Option<usi
 }
 
 /// Change a one-line `text` as `event` says.
-fn edit(text: &mut String, event: &KeyEvent) {
+pub(super) fn edit(text: &mut String, event: &KeyEvent) {
     // Characters typed with AltGr come with both modifiers.
     let altgr = KeyModifiers::CONTROL | KeyModifiers::ALT;
     let held = event.modifiers.difference(KeyModifiers::SHIFT);
@@ -125,7 +159,8 @@ impl App {
     pub(super) fn back_to_the_top(&mut self) {
         self.selected_session_index = 0;
         self.skills_selected = 0;
-        self.mcp_selected = 0;
+        self.mcp.position = Default::default();
+        self.models.back_to_the_top();
         self.memory_view.selected = 0;
         self.help.scroll = Some(0);
     }
@@ -135,6 +170,17 @@ impl App {
         let plain = event.modifiers.difference(KeyModifiers::SHIFT).is_empty();
         match event.code {
             KeyCode::Char('y' | 'Y') if plain => {}
+            KeyCode::Char('k' | 'K') if plain => {
+                let keep = self
+                    .confirm
+                    .as_mut()
+                    .and_then(|confirm| confirm.keep.take());
+                let Some((_, action)) = keep else {
+                    return Ok(());
+                };
+                self.confirm = None;
+                return self.confirmed(action).await;
+            }
             KeyCode::Char('n' | 'N') if plain => {
                 self.confirm = None;
                 return Ok(());
@@ -145,14 +191,26 @@ impl App {
             }
             _ => return Ok(()),
         }
-        match self.confirm.take().map(|confirm| confirm.action) {
-            Some(Confirmed::DeleteSession(id)) => self.delete_session(id).await?,
-            Some(Confirmed::ClearSession) => self.clear_session().await?,
-            Some(Confirmed::ForgetMemory(id)) => self.forget_memory(id).await,
-            Some(Confirmed::DeleteOllamaModel(model)) => self.start_model_delete(model).await,
-            Some(Confirmed::DeleteGguf(path)) => self.start_llama_cpp_delete(path).await,
-            Some(Confirmed::Setting(index, value)) => self.save_setting(index, value),
-            None => {}
+        match self.confirm.take() {
+            Some(confirm) => self.confirmed(confirm.action).await,
+            None => Ok(()),
+        }
+    }
+
+    async fn confirmed(&mut self, action: Confirmed) -> Result<()> {
+        match action {
+            Confirmed::DeleteSession(id) => self.delete_session(id).await?,
+            Confirmed::ClearSession => self.clear_session().await?,
+            Confirmed::ForgetMemory(id) => self.forget_memory(id).await,
+            Confirmed::DeleteOllamaModel(model) => self.delete_ollama_model(model),
+            Confirmed::DeleteGguf(path) => self.delete_gguf(path),
+            Confirmed::DeletePartial(name) => self.delete_partial(name),
+            Confirmed::ReplacePartial(name, source) => self.replace_partial(name, source),
+            Confirmed::LoadGguf(path) => self.load_gguf(path),
+            Confirmed::StopDownload { engine, id, delete } => {
+                self.stop_download(engine, id, delete);
+            }
+            Confirmed::Setting(index, value) => self.save_setting(index, value),
         }
         Ok(())
     }
@@ -268,12 +326,12 @@ impl App {
             if self.is_at_work(id) {
                 self.notify("Wait for that session's answer, or stop it");
             } else if self.session_view.archived {
-                self.confirm = Some(Confirm {
-                    question: format!("Delete the session \"{title}\"?"),
-                    loses: "Its messages are deleted for good.".to_string(),
-                    verb: "delete",
-                    action: Confirmed::DeleteSession(id),
-                });
+                self.confirm = Some(Confirm::new(
+                    format!("Delete the session \"{title}\"?"),
+                    "Its messages are deleted for good.".to_string(),
+                    "delete",
+                    Confirmed::DeleteSession(id),
+                ));
             } else {
                 self.archive_session(id).await?;
             }
@@ -361,28 +419,6 @@ impl App {
         let len = self.shown_skills().len();
         if let Some(to) = moved(&event, self.skills_selected, len) {
             self.skills_selected = to;
-        } else if keymap::BACK.pressed(&event) {
-            self.switch_mode(AppMode::Chat).await?;
-        }
-        Ok(())
-    }
-
-    /// The MCP servers the filter leaves.
-    pub(super) fn shown_mcp_servers(&self) -> Vec<&McpServerStatus> {
-        let shown = self
-            .mcp_status
-            .iter()
-            .filter(|server| holds(&self.filter.query, &[&server.name, &server.command]));
-        shown.collect()
-    }
-
-    pub(super) async fn handle_mcp_key(&mut self, event: KeyEvent) -> Result<()> {
-        if self.filter_key(&event) {
-            return Ok(());
-        }
-        let len = self.shown_mcp_servers().len();
-        if let Some(to) = moved(&event, self.mcp_selected, len) {
-            self.mcp_selected = to;
         } else if keymap::BACK.pressed(&event) {
             self.switch_mode(AppMode::Chat).await?;
         }

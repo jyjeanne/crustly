@@ -297,12 +297,12 @@ impl App {
             } else if keymap::ACCEPT.pressed(&event) || keymap::REFUSE.pressed(&event) {
                 self.notify("That memory needs no review");
             } else if keymap::FORGET.pressed(&event) {
-                self.confirm = Some(Confirm {
-                    question: format!("Forget \"{}\"?", memory.content),
-                    loses: "It is deleted for good.".to_string(),
-                    verb: "forget",
-                    action: Confirmed::ForgetMemory(memory.id),
-                });
+                self.confirm = Some(Confirm::new(
+                    format!("Forget \"{}\"?", memory.content),
+                    "It is deleted for good.".to_string(),
+                    "forget",
+                    Confirmed::ForgetMemory(memory.id),
+                ));
             }
         }
         Ok(())

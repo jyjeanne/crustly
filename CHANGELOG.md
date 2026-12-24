@@ -101,6 +101,10 @@ See the [guide](docs/guides/IMAGES_GUIDE.md).
 - **`/` and `@` open menus above the input.** `/` lists commands and skills. `@` finds the project's files by a part of their name, changed files first, without what git ignores; `@../`, `@~/` and `@/` look elsewhere. The path is inserted relative to the project. The full-screen file picker is gone.
 - **`/settings`** changes the theme, mouse wheel, animations, ASCII symbols, mode at start, tool profile and long-term memory, and keeps the comments of your configuration. It shows which provider has an API key and where it comes from, never the key.
 - **A light theme**, and one that uses the terminal's own colours: `[ui] theme`. `mouse = true` scrolls with the wheel, `animations = false` keeps Ferris still, and `ascii = true` draws the interface with ASCII symbols only. A repository's own configuration cannot set `[ui]`.
+- **One screen for local models**, with a tab for Ollama (`Ctrl+W`) and one for llama.cpp (`Ctrl+G`). It shows sizes, dates and what the chosen model can do, filters with `/`, and downloads with `n`.
+- **Downloads go on in the background** when you leave the screen, and the header shows how far they are. Their end changes neither the screen nor the model in use. The percentage of an Ollama model no longer restarts at each layer.
+- **A stopped `.gguf` download can be resumed later**, also after a restart. Crustly writes where it comes from in `<file>.part.json`, unless the address holds credentials or a query string, and asks before replacing a part that comes from elsewhere. `crustly llama-cpp pull` does the same.
+- **`/mcp` can connect a server again** with `r`, lists its tools with `Enter` and copies its error with `y`. It shows how many arguments a server has, never their values.
 - **`crustly keyring set <provider>` asks for the key** without showing it, or reads it from standard input. Giving the key as an argument still works, but leaves it in the shell's history.
 
 #### Architect / Editor

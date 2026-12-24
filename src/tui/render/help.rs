@@ -204,7 +204,7 @@ fn compact(app: &App) -> Vec<Line<'static>> {
         let mut spans = row(group);
         // The shorter rows have room for another group.
         let also = match group {
-            Group::Models => Some(Group::Help),
+            Group::Mcp => Some(Group::Help),
             Group::Init => Some(Group::Checks),
             Group::Images => Some(Group::Settings),
             _ => None,

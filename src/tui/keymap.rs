@@ -21,13 +21,14 @@ pub enum Group {
     Images,
     Memories,
     Models,
+    Mcp,
     Init,
     Settings,
     Help,
 }
 
 impl Group {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Global,
         Self::Chat,
         Self::Permission,
@@ -39,6 +40,7 @@ impl Group {
         Self::Images,
         Self::Memories,
         Self::Models,
+        Self::Mcp,
         Self::Init,
         Self::Settings,
         Self::Help,
@@ -57,6 +59,7 @@ impl Group {
             Self::Images => "/attach",
             Self::Memories => "Memories",
             Self::Models => "Models",
+            Self::Mcp => "/mcp",
             Self::Init => "/init",
             Self::Settings => "/settings",
             Self::Help => "Help",
@@ -72,12 +75,11 @@ impl Group {
             AppMode::Verify => Some(Self::Checks),
             AppMode::Attachments => Some(Self::Images),
             AppMode::Memory => Some(Self::Memories),
-            AppMode::ModelDownload | AppMode::ProviderSwitch | AppMode::LlamaCppModelPicker => {
-                Some(Self::Models)
-            }
+            AppMode::Models => Some(Self::Models),
+            AppMode::Mcp => Some(Self::Mcp),
             AppMode::ProjectInit => Some(Self::Init),
             AppMode::Settings => Some(Self::Settings),
-            AppMode::Skills | AppMode::Mcp => Some(Self::List),
+            AppMode::Skills => Some(Self::List),
             _ => None,
         }
     }
@@ -124,8 +126,8 @@ keys! {
     CTRL_H = key(Global, "Ctrl+H", "help", "Help, or delete a word");
     MODE = key(Global, "Shift+Tab", "mode", "Change what asks");
     QUIT = key(Global, "Ctrl+C", "quit", "Stop, clear; twice: quit");
-    NEW_SESSION = key(Global, "Ctrl+N", "new", "New session");
-    SESSIONS = key(Global, "Ctrl+L", "sessions", "Sessions");
+    NEW_SESSION = key(Global, "Ctrl+N", "new", "New session, sessions");
+    SESSIONS = key(Global, "Ctrl+L", "sessions", "New session, sessions");
 
     SEND = key(Chat, "Enter", "send", "Send");
     SEND_KITTY = kitty(key(Chat, "Ctrl+Enter", "send", "Send"));
@@ -144,9 +146,9 @@ keys! {
     DRAWER = key(Chat, "Ctrl+T, Tab", "details", "Context and session");
     PLAN = key(Chat, "Ctrl+P", "plan", "Plan or proposal");
     MODEL_INFO = key(Chat, "Ctrl+O", "model", "Model info");
-    OLLAMA = key(Chat, "Ctrl+W", "Ollama", "Ollama models");
+    OLLAMA = key(Chat, "Ctrl+W", "Ollama", "Local models");
+    GGUF = key(Chat, "Ctrl+G", ".gguf", "Local models");
     PULL = key(Chat, "Ctrl+D", "download", "Download a model");
-    GGUF = key(Chat, "Ctrl+G", ".gguf", "Local .gguf models");
     CLEAR = key(Chat, "Ctrl+K", "clear", "Twice: clear the session");
     INTERRUPT = key(Chat, "Esc", "interrupt", "Stop the answer, clear");
 
@@ -194,8 +196,12 @@ keys! {
     FORGET = key(Memories, "x, d, Delete", "forget", "Forget");
 
     REFRESH = key(Models, "r, Ctrl+R", "refresh", "Refresh");
-    DELETE_MODEL = key(Models, "Delete", "delete", "Delete");
-    COMPLETE = key(Models, "Tab", "complete", "Complete");
+    DOWNLOAD = key(Models, "n", "download", "Download by name or URL");
+    REMOVE_MODEL = key(Models, "x, Delete", "delete", "Delete, or stop a download");
+    ENGINE = key(Models, "Tab, ←, →", "tab", "Ollama or llama.cpp");
+
+    RECONNECT = key(Mcp, "r", "reconnect", "Connect again");
+    COPY_ERROR = key(Mcp, "y", "copy", "Copy the error");
 
     TOGGLE = key(Init, "Space", "accept", "Accept or decline");
     EDIT = key(Init, "e", "edit", "Edit or answer");

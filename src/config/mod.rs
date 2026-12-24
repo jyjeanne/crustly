@@ -785,7 +785,7 @@ fn default_true() -> bool {
 }
 
 /// MCP server configuration (`[[mcp.servers]]`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct McpServerConfig {
     pub name: String,
     pub command: String,

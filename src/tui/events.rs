@@ -5,8 +5,10 @@
 use crate::llm::agent::{AgentEvent, AgentResponse, Requester};
 use crate::llm::provider::ErrorCategory;
 use crate::llm::tools::file_change::DiffLine;
+use crate::llm::tools::registry::ToolRegistry;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc;
 use uuid::Uuid;
@@ -71,9 +73,11 @@ pub enum TuiEvent {
     /// Tool approval requested
     ToolApprovalRequested(ToolApprovalRequest),
 
-    /// Locally-installed Ollama models were (re)loaded for the Model
-    /// Download dialog's suggestion list, or why they could not be.
-    OllamaModelsListed(Result<Vec<String>, String>),
+    /// The Models screen and the downloads, in the background.
+    Models(super::models::ModelsEvent),
+
+    /// An MCP server was connected again, or not: its state and its tools.
+    McpReconnected(Handed<(crate::mcp::McpServerStatus, ToolRegistry)>),
 
     /// `/init` or `/map` finished its background work.
     ProjectResult(super::project::Delivery),
@@ -92,59 +96,32 @@ pub enum TuiEvent {
 
     /// The project's checks: progress, a question, a result.
     Verify(super::verify::VerifyEvent),
+}
 
-    /// Progress update for an in-flight Ollama model pull.
-    OllamaPullProgress(super::ollama_download::ModelPullProgress),
+/// Something handed over once by an event, which itself is `Clone` and
+/// `Debug`.
+pub struct Handed<T>(Arc<Mutex<Option<T>>>);
 
-    /// An Ollama model pull finished (`error` is `None` on success).
-    OllamaPullFinished {
-        model: String,
-        error: Option<String>,
-    },
+impl<T> Handed<T> {
+    pub fn new(what: T) -> Self {
+        Self(Arc::new(Mutex::new(Some(what))))
+    }
 
-    /// An Ollama model delete finished (`error` is `None` on success).
-    OllamaDeleteFinished {
-        model: String,
-        error: Option<String>,
-    },
+    pub fn take(&self) -> Option<T> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+}
 
-    /// Locally-installed Ollama models were (re)loaded for the Provider
-    /// Switch dialog's model list, or why they could not be.
-    ProviderSwitchModelsListed(Result<Vec<String>, String>),
+impl<T> Clone for Handed<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
 
-    /// Local `.gguf` files were (re)scanned for the llama.cpp Local Models
-    /// dialog (Ctrl+G).
-    LlamaCppModelsListed(Vec<super::llama_cpp_download::LlamaCppModelSummary>),
-
-    /// This machine's hardware (GPU/VRAM/RAM) was detected for the llama.cpp
-    /// Local Models dialog's host-info row (Phase M11) - fired once, the
-    /// first time the dialog opens per TUI session (see
-    /// `App::open_llama_cpp_models`).
-    LlamaCppHardwareDetected(super::llama_cpp_download::HardwareSummary),
-
-    /// Progress update for an in-flight llama.cpp `.gguf` download.
-    LlamaCppDownloadProgress(super::llama_cpp_download::LlamaCppDownloadProgress),
-
-    /// A llama.cpp `.gguf` download finished (`error` is `None` on success).
-    LlamaCppDownloadFinished {
-        source: String,
-        error: Option<String>,
-    },
-
-    /// A llama.cpp local model delete finished (`error` is `None` on success).
-    LlamaCppDeleteFinished {
-        path: std::path::PathBuf,
-        error: Option<String>,
-    },
-
-    /// A llama.cpp model switch (loading a new `.gguf` as the active
-    /// provider) finished (`error` is `None` on success). The freshly-built
-    /// provider itself, on success, is left in `App`'s pending-provider slot
-    /// rather than carried here - see `llama_cpp_download::PendingProvider`.
-    LlamaCppSwitchFinished {
-        model_path: std::path::PathBuf,
-        error: Option<String>,
-    },
+impl<T> std::fmt::Debug for Handed<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Handed")
+    }
 }
 
 /// Tool approval request details
@@ -217,16 +194,12 @@ pub enum AppMode {
     Settings,
     /// A question about the project's checks
     Verify,
-    /// Model download dialog (triggered by Ctrl+D) - pick/type an Ollama
-    /// model name and pull it without leaving Crustly.
-    ModelDownload,
+    /// Local models, of Ollama and llama.cpp: use, download or delete one.
+    Models,
     /// Model Info panel (triggered by Ctrl+O) - shows the active
     /// provider/model, context window, and last response's performance
     /// metrics.
     ModelInfo,
-    /// Provider/model quick-switch dialog (triggered by Ctrl+W) - pick a
-    /// locally-installed Ollama model and switch to it without restarting.
-    ProviderSwitch,
     /// `/skills` slash command - lists every discoverable skill (project-
     /// local and user-global).
     Skills,
@@ -239,10 +212,6 @@ pub enum AppMode {
     /// `/mcp` slash command - lists configured MCP servers and their
     /// connection status.
     Mcp,
-    /// llama.cpp Local Models dialog (triggered by Ctrl+G) - pick a
-    /// locally-present `.gguf` file to switch to, or download a new one by
-    /// URL/`hf:org/repo/file.gguf` shorthand.
-    LlamaCppModelPicker,
     /// `/memories` screen: browse, filter, search, inspect, approve and forget
     /// long-term memories.
     Memory,

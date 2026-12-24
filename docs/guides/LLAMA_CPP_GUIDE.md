@@ -91,6 +91,12 @@ crustly llama-cpp pull hf:Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/qwen2.5-coder-7b-i
 crustly llama-cpp pull hf:Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/qwen2.5-coder-7b-instruct-q4_k_m.gguf@abc123
 ```
 
+A download that was interrupted goes on from where it stopped when you run the
+same command again. Crustly keeps the part in `<file>.part` and writes where it
+comes from in `<file>.part.json`, unless the address holds credentials or a
+query string. A part that comes from another address is never mixed with the
+new file: the command stops and says what to delete.
+
 The `hf:` shorthand also looks up the file's published SHA-256 (Hugging
 Face publishes this for LFS-tracked files, which `.gguf` files always are
 given their size) and verifies the download against it — a mismatch
@@ -205,8 +211,8 @@ in the machine-readable output instead.
 
 Hardware detection is a real subprocess spawn (or, on Windows for AMD/Intel
 GPUs, a native Win32 DXGI call — see below), so it's only ever triggered by
-`--best-fit`, `crustly llama-cpp doctor`, or the TUI's Local Models dialog
-(Ctrl+G) — never by a plain `crustly llama-cpp list`. It's cached for the
+`--best-fit`, `crustly llama-cpp doctor`, or the TUI's Models screen
+(Ctrl+W, Ctrl+G) — never by a plain `crustly llama-cpp list`. It's cached for the
 lifetime of the process (or the TUI session), and degrades cleanly to
 "unknown"/CPU-only when nothing can be detected — never an error.
 

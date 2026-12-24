@@ -26,11 +26,7 @@ fn hint(key: Key) -> Hint {
 fn chat_keys(app: &App) -> Vec<Hint> {
     use keymap::*;
     if app.menu_is_open() {
-        vec![
-            ("Enter", "choose"),
-            (COMPLETE.first(), COMPLETE.short),
-            ("Esc", "close"),
-        ]
+        vec![("Enter", "choose"), ("Tab", "complete"), ("Esc", "close")]
     } else if app.is_processing {
         vec![
             hint(INTERRUPT),
@@ -75,22 +71,32 @@ fn screen_keys(app: &App) -> Vec<Hint> {
             keys.extend([BACK, REMEMBER, FORGET, SCOPE, CATEGORY, FILTER].map(hint));
             keys
         }
-        AppMode::Skills | AppMode::Mcp => [BACK, FILTER].map(hint).to_vec(),
-        AppMode::Help => vec![hint(BACK), hint(TABS), hint(FILTER)],
-        AppMode::ProviderSwitch => vec![("Enter", "use"), hint(BACK), hint(REFRESH)],
-        AppMode::ModelDownload => vec![
-            ("Enter", "download"),
-            hint(BACK),
-            hint(COMPLETE),
-            hint(DELETE_MODEL),
-        ],
-        AppMode::LlamaCppModelPicker => {
-            vec![
-                ("Enter", "load or download"),
-                hint(BACK),
-                hint(DELETE_MODEL),
-            ]
+        AppMode::Skills => [BACK, FILTER].map(hint).to_vec(),
+        AppMode::Mcp => {
+            let mut keys = vec![("Enter", "tools"), hint(BACK), hint(RECONNECT)];
+            if app.chosen_mcp_server().is_some_and(|s| s.error.is_some()) {
+                keys.push(hint(COPY_ERROR));
+            }
+            keys.push(hint(FILTER));
+            keys
         }
+        AppMode::Models if app.models.typing.is_some() => {
+            return vec![("Enter", "download"), ("Esc", "cancel")];
+        }
+        AppMode::Models => {
+            let mut keys = Vec::new();
+            if let Some((enter, _)) = app.model_actions().filter(|(enter, _)| !enter.is_empty()) {
+                keys.push(("Enter", enter));
+            }
+            keys.push(hint(BACK));
+            keys.extend([DOWNLOAD, ENGINE].map(hint));
+            if let Some((_, x)) = app.model_actions().filter(|(_, x)| !x.is_empty()) {
+                keys.push(("x", x));
+            }
+            keys.extend([REFRESH, FILTER].map(hint));
+            keys
+        }
+        AppMode::Help => vec![hint(BACK), hint(TABS), hint(FILTER)],
         AppMode::ProjectInit => [WRITE, BACK, TOGGLE, EDIT].map(hint).to_vec(),
         // Its actions are on the screen.
         AppMode::Plan | AppMode::Proposal => vec![hint(BACK), ("↑↓", "move")],
@@ -128,8 +134,12 @@ pub(super) fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
 
     let mut keys = if !app.approvals.is_empty() {
         vec![("Esc", "deny")]
-    } else if app.confirm.is_some() {
-        vec![("y", "confirm"), ("n", "keep")]
+    } else if let Some(confirm) = &app.confirm {
+        let mut keys = vec![("y", "confirm"), ("n", confirm.no)];
+        if let Some((verb, _)) = &confirm.keep {
+            keys.insert(1, ("k", verb));
+        }
+        keys
     } else {
         screen_keys(app)
     };

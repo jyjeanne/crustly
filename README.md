@@ -95,8 +95,8 @@ crustly run --format json "..."      # for scripts
 | `Ctrl+T` | Show or hide the details: context, session, sub-agents, changed files |
 | `Ctrl+L` | Sessions: open, rename, archive, filter |
 | `Ctrl+P` | Plan or proposal under review: `y` approves, `n` rejects, `e` asks for changes |
-| `Ctrl+W` / `Ctrl+D` | Switch / download an Ollama model |
-| `Ctrl+G` | Manage local `.gguf` models |
+| `Ctrl+W` / `Ctrl+G` | Local models of Ollama / llama.cpp: use, download, delete |
+| `Ctrl+D` | Download an Ollama model by name |
 | `Ctrl+O` | Model info and context use |
 | `/settings` | Theme, mouse wheel, ASCII symbols, mode at start, state of the API keys |
 | `F1` | All shortcuts and commands |
@@ -137,7 +137,7 @@ OpenAI-compatible endpoint, it adds:
 - control of the context size (`num_ctx`) and how long a model stays loaded (`keep_alive`);
 - separate settings for each model;
 - tokens per second, load time, and warm or cold start, shown in the chat;
-- model download (`Ctrl+D`) and switching (`Ctrl+W`) without leaving Crustly.
+- model download (`Ctrl+D`) and switching (`Ctrl+W`) without leaving Crustly; a download goes on in the background while you work.
 
 ```toml
 [providers.ollama]

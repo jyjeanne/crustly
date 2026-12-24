@@ -253,17 +253,12 @@ async fn at_04_nothing_hides_a_request() {
     }
     assert_eq!(f.session(), session);
 
-    f.event(TuiEvent::OllamaPullFinished {
-        model: "m".to_string(),
-        error: None,
-    })
-    .await;
     for mode in [
         AppMode::Sessions,
         AppMode::Help,
         AppMode::Plan,
         AppMode::Memory,
-        AppMode::ModelDownload,
+        AppMode::Models,
     ] {
         f.event(TuiEvent::SwitchMode(mode)).await;
         let screen = f.screen(80, 24);
@@ -779,37 +774,23 @@ async fn fill(f: &mut Fixture, mode: AppMode) {
             app.mcp_status = names
                 .into_iter()
                 .map(|name| crate::mcp::McpServerStatus {
-                    name,
-                    command: "cmd".to_string(),
-                    connected: false,
-                    tool_count: 0,
-                    unknown_read_only: Vec::new(),
+                    server: crate::config::McpServerConfig {
+                        name,
+                        command: "cmd".to_string(),
+                        ..Default::default()
+                    },
                     error: Some("failed ".repeat(20)),
+                    ..Default::default()
                 })
                 .collect();
         }
-        AppMode::ProviderSwitch => app.provider_switch_models = names,
-        AppMode::ModelDownload => app.model_download_suggestions = names,
-        AppMode::LlamaCppModelPicker => {
-            app.llama_cpp_models = names
+        AppMode::Models => {
+            app.models.installed = names
                 .into_iter()
-                .map(
-                    |name| crate::tui::llama_cpp_download::LlamaCppModelSummary {
-                        path: name.into(),
-                        size_bytes: 1,
-                        quantization_hint: None,
-                        architecture: None,
-                        parameter_count: None,
-                        context_length: None,
-                        has_chat_template: false,
-                        display_name: None,
-                        estimated_memory_bytes: None,
-                        estimated_memory_includes_kv_cache: false,
-                        estimated_memory_context_length: None,
-                        is_mmproj: false,
-                        mmproj_path: None,
-                    },
-                )
+                .map(|name| crate::tui::ollama_download::OllamaModel {
+                    name,
+                    ..Default::default()
+                })
                 .collect();
         }
         AppMode::Memory => {
@@ -843,9 +824,7 @@ async fn at_12_the_chosen_row_is_always_visible() {
         AppMode::Sessions,
         AppMode::Skills,
         AppMode::Mcp,
-        AppMode::ProviderSwitch,
-        AppMode::ModelDownload,
-        AppMode::LlamaCppModelPicker,
+        AppMode::Models,
         AppMode::Memory,
     ] {
         let mut f = fixture(vec![]).await;
@@ -892,79 +871,4 @@ async fn at_13_a_long_plan_can_be_read_to_its_end() {
     // One key up moves at once.
     f.key(KeyCode::Up, NONE).await;
     assert_ne!(f.screen(80, 24), seen);
-}
-
-// ---- Models
-
-#[cfg(feature = "ollama")]
-#[tokio::test]
-async fn at_14_a_stopped_ollama_is_not_an_empty_list() {
-    let mut f = fixture(vec![]).await;
-    f.app.ollama_host = "http://127.0.0.1:1".to_string();
-    for (key, mode) in [
-        ('w', AppMode::ProviderSwitch),
-        ('d', AppMode::ModelDownload),
-    ] {
-        f.app.mode = AppMode::Chat;
-        f.key(KeyCode::Char(key), CONTROL).await;
-        assert_eq!(f.app.mode, mode);
-        while f.app.provider_switch_error.is_none() && f.app.model_download_error.is_none() {
-            let event = f.app.next_event().await.unwrap();
-            f.event(event).await;
-        }
-        let screen = f.screen(100, 24);
-        assert!(
-            screen.contains("does not answer at 127.0.0.1:1"),
-            "{screen}"
-        );
-        assert!(!screen.contains("No Ollama models"), "{screen}");
-        f.app.provider_switch_error = None;
-    }
-}
-
-#[tokio::test]
-async fn enter_pulls_what_is_highlighted_or_else_what_is_typed() {
-    let mut f = fixture(vec![]).await;
-    f.app.ollama_host = "http://127.0.0.1:1".to_string();
-    f.app.open_model_download().await.unwrap();
-    f.app.paste_text(":");
-    assert!(
-        !f.screen(80, 24).contains('▶'),
-        "a typed name is the choice"
-    );
-    f.key(KeyCode::Down, NONE).await;
-    f.key(KeyCode::Down, NONE).await;
-    let chosen = f.app.model_download_suggestions[1].clone();
-    // The installed models arrive, and come first.
-    let installed = vec!["aaa:1b".to_string()];
-    f.event(TuiEvent::OllamaModelsListed(Ok(installed))).await;
-    f.key(KeyCode::Enter, NONE).await;
-    assert_eq!(f.app.model_download_target, chosen);
-    let screen = f.screen(80, 24);
-    assert!(
-        screen.contains(&format!("Downloading '{chosen}'")),
-        "{screen}"
-    );
-}
-
-/// Leaving the dialog by a global key, and opening it again, resets nothing.
-#[tokio::test]
-async fn the_end_of_a_download_changes_no_screen() {
-    let mut f = fixture(vec![]).await;
-    f.app.model_download_running = true;
-    f.app.model_download_target = "m:1b".to_string();
-    f.app.open_model_download().await.unwrap();
-    assert!(f.app.model_download_running);
-    f.app.mode = AppMode::Sessions;
-    f.event(TuiEvent::OllamaPullFinished {
-        model: "m:1b".to_string(),
-        error: Some("no space".to_string()),
-    })
-    .await;
-    assert_eq!(f.app.mode, AppMode::Sessions);
-    let screen = f.screen(100, 24);
-    assert!(
-        screen.contains("Failed to pull 'm:1b': no space"),
-        "{screen}"
-    );
 }

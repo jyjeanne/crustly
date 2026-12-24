@@ -52,8 +52,8 @@ pub(crate) fn preview_input(input: &Value) -> String {
 /// What connecting to an MCP server gave.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct McpRegistration {
-    /// How many of its tools were registered.
-    pub tools: usize,
+    /// The tools registered, by the name the model calls them.
+    pub tools: Vec<String>,
     /// Names listed in `read_only_tools` that the server does not have.
     pub unknown_read_only: Vec<String>,
 }
@@ -352,7 +352,7 @@ impl ToolRegistry {
             );
         }
 
-        let mut registered = 0usize;
+        let mut registered = Vec::new();
         for def in tool_defs {
             let mcp_tool = {
                 let read_only = read_only_tools.contains(&def.name);
@@ -365,12 +365,60 @@ impl ToolRegistry {
             }
             self.tools.insert(name.clone(), Arc::new(mcp_tool));
             tracing::info!("Registered MCP tool: {}", name);
-            registered += 1;
+            registered.push(name);
         }
         Ok(McpRegistration {
             tools: registered,
             unknown_read_only,
         })
+    }
+
+    /// The same for a server of the configuration. Never an error: one server
+    /// that does not start keeps nothing else from working, and its state
+    /// says so.
+    pub async fn connect_mcp_server(
+        &mut self,
+        server: &crate::config::McpServerConfig,
+    ) -> crate::mcp::McpServerStatus {
+        let mut status = crate::mcp::McpServerStatus {
+            server: server.clone(),
+            ..Default::default()
+        };
+        let args: Vec<&str> = server.args.iter().map(String::as_str).collect();
+        let connected = self
+            .register_mcp_server(
+                &server.name,
+                &server.command,
+                &args,
+                &server.read_only_tools,
+            )
+            .await;
+        match connected {
+            Ok(registration) => {
+                tracing::info!(
+                    "Connected to MCP server '{}' ({} tools)",
+                    server.name,
+                    registration.tools.len()
+                );
+                status.connected = true;
+                status.tools = registration.tools;
+                status.unknown_read_only = registration.unknown_read_only;
+            }
+            Err(e) => {
+                tracing::warn!("Failed to connect to MCP server '{}': {e}", server.name);
+                status.error = Some(format!("{e:#}"));
+            }
+        }
+        status
+    }
+
+    /// Take the tools `old` away and add those of `new`. What is already
+    /// there takes precedence.
+    pub fn replace_tools(&mut self, old: &[String], new: ToolRegistry) {
+        self.tools.retain(|name, _| !old.contains(name));
+        for (name, tool) in new.tools {
+            self.tools.entry(name).or_insert(tool);
+        }
     }
 
     /// Get the number of registered tools

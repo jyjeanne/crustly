@@ -1,8 +1,13 @@
-//! The dialog of local `.gguf` models.
+//! The Models screen: a tab for Ollama, one for the `.gguf` files.
 
-use super::list::{render_list, Item, List};
-use super::ollama::{field, render_work};
+use super::activity::format_elapsed;
+use super::header::spinner;
+use super::list::{filter_line, nothing, render_list, Item, List};
 use crate::tui::app::App;
+use crate::tui::llama_cpp_download::{HardwareSummary, NOT_BUILT};
+use crate::tui::models::{percent, size_text, stopped_at, Download, Engine, Row};
+use crate::tui::ollama_download::CURATED_MODELS;
+use crate::tui::text::visible;
 use crate::tui::theme::Theme;
 use ratatui::{
     layout::Rect,
@@ -120,7 +125,7 @@ fn llama_cpp_model_lines(
     let quant = model.quantization_hint.as_deref().unwrap_or("unknown");
 
     let mut main_line_spans = vec![
-        Span::styled(name, t.text()),
+        Span::styled(visible(&name), t.text()),
         Span::styled(format!("  {size_gb:.2} GB, {quant}"), t.muted()),
     ];
     if let Some((label, color)) = llama_cpp_fit_tag(
@@ -136,7 +141,7 @@ fn llama_cpp_model_lines(
     if is_selected {
         let mut parts = Vec::new();
         if let Some(arch) = &model.architecture {
-            parts.push(arch.clone());
+            parts.push(visible(arch));
         }
         if let Some(params) = model.parameter_count {
             parts.push(format!("{} params", format_param_count(params)));
@@ -172,100 +177,214 @@ fn llama_cpp_model_lines(
     lines
 }
 
-/// The Ctrl+G dialog's one-line host-info row (Phase M11): "detecting
-/// hardware…" while the background task from `App::open_llama_cpp_models`
-/// is in flight, then a GPU/RAM summary once it completes, or nothing (an
-/// empty line, keeping row positions stable) if detection somehow never
-/// got kicked off - not expected via the normal `open_llama_cpp_models`
-/// path, but a defensive fallback rather than a panic.
-fn llama_cpp_hardware_line(app: &App) -> Line<'static> {
-    let t = &app.theme;
-    let style = t.muted();
-    if app.llama_cpp_hardware_loading {
-        return Line::from(Span::styled("detecting hardware…", style));
-    }
-    let Some(hardware) = &app.llama_cpp_hardware else {
-        return Line::from("");
+/// This machine, which the files must fit.
+fn hardware_line(app: &App) -> Line<'static> {
+    let style = app.theme.muted();
+    let Some(hardware) = &app.models.hardware else {
+        let says = if app.models.detecting {
+            "detecting hardware…"
+        } else {
+            ""
+        };
+        return Line::styled(says, style);
     };
-    let gpu_part = match (&hardware.gpu_name, hardware.vram_available_bytes) {
-        (Some(name), Some(vram)) => {
-            format!(
-                "{name} (~{:.1} GB VRAM free)",
-                vram as f64 / 1_073_741_824.0
-            )
-        }
+    let gpu = match (&hardware.gpu_name, hardware.vram_available_bytes) {
+        (Some(name), Some(vram)) => format!("{name} ({} VRAM free)", size_text(vram)),
         (Some(name), None) => format!("{name} (VRAM unknown)"),
         (None, _) => "CPU-only".to_string(),
     };
-    let ram_part = match hardware.system_ram_total_bytes {
-        Some(bytes) => format!("RAM ~{:.1} GB", bytes as f64 / 1_073_741_824.0),
+    let ram = match hardware.system_ram_total_bytes {
+        Some(bytes) => format!("RAM {}", size_text(bytes)),
         None => "RAM unknown".to_string(),
     };
-    Line::from(Span::styled(format!("{gpu_part} · {ram_part}"), style))
+    Line::styled(format!("{gpu} · {ram}"), style)
 }
 
-/// Pick a local `.gguf` file to load, or type where to download one from.
-pub(super) fn render_llama_cpp_models(f: &mut Frame, app: &App, area: Rect) {
+/// `[Ollama 3]   llama.cpp 2 ↓41%`.
+fn tabs(app: &App) -> Line<'static> {
     let t = &app.theme;
-    let name = |path: &std::path::Path| {
-        let name = path.file_name().unwrap_or(path.as_os_str());
-        name.to_string_lossy().into_owned()
-    };
-    if let Some(path) = &app.llama_cpp_deleting {
-        let title = format!("Deleting '{}'…", name(path));
-        return render_work(f, app, area, &title, None, None);
-    }
-    if let Some(path) = &app.llama_cpp_switching {
-        let title = format!("Loading '{}'…", name(path));
-        let status = "The whole file is read into memory: a large one takes a while.";
-        return render_work(f, app, area, &title, Some(status), None);
-    }
-    if app.llama_cpp_download_running {
-        let title = format!("Downloading '{}'", app.llama_cpp_download_input);
-        let status = app.llama_cpp_download_status.as_deref();
-        let status = status.unwrap_or("working…");
-        let fraction = app.llama_cpp_download_fraction;
-        return render_work(f, app, area, &title, Some(status), fraction);
-    }
-
-    let mut head = vec![
-        llama_cpp_hardware_line(app),
-        Line::default(),
-        field(
-            app,
-            &app.llama_cpp_download_input,
-            "type a URL or hf:org/repo/file.gguf to download a model",
-        ),
-        Line::default(),
-    ];
-    let mut items = Vec::new();
-    if app.llama_cpp_loading {
-        head.push(Line::styled("Scanning for local models…", t.muted()));
-    } else if app.llama_cpp_models.is_empty() {
-        head.push(Line::styled("No local .gguf models found.", t.muted()));
-    } else {
-        let hardware = app.llama_cpp_hardware.as_ref();
-        let budget =
-            hardware.and_then(crate::tui::llama_cpp_download::HardwareSummary::budget_bytes);
-        for (index, model) in app.llama_cpp_models.iter().enumerate() {
-            let selected = index == app.llama_cpp_selected;
-            items.push(Item {
-                lines: llama_cpp_model_lines(t, model, selected, budget),
-                ..Default::default()
-            });
+    let mut spans = Vec::new();
+    for engine in Engine::ALL {
+        let models = &app.models;
+        let count = match engine {
+            Engine::Ollama => models.installed.len(),
+            Engine::LlamaCpp => models.files.len(),
+        };
+        let mut title = engine.title().to_string();
+        if count > 0 {
+            title.push_str(&format!(" {count}"));
         }
+        if engine == models.active {
+            spans.push(Span::styled(format!("[{title}]"), t.bold(t.accent)));
+        } else {
+            spans.push(Span::styled(format!(" {title}"), t.muted()));
+            match &models.tab(engine).download {
+                Some(download) if download.failed.is_some() => {
+                    spans.push(Span::styled(" !", t.bold(t.danger)));
+                }
+                Some(download) => {
+                    let far = download.fraction.map(percent).unwrap_or_default();
+                    spans.push(Span::styled(format!(" ↓{far}"), t.fg(t.accent)));
+                }
+                None => {}
+            }
+        }
+        spans.push(Span::raw("  "));
+    }
+    Line::from(spans)
+}
+
+fn download_rows(app: &App, download: &Download) -> Vec<Line<'static>> {
+    const BAR: usize = 30;
+    let t = &app.theme;
+    let name = Span::styled(visible(&download.name), t.text());
+    if let Some(error) = &download.failed {
+        return vec![
+            Line::from(vec![
+                Span::styled("✗ ", t.fg(t.danger)),
+                name,
+                Span::styled("  not downloaded  ", t.muted()),
+                Span::styled("Enter retry", t.bold(t.text)),
+            ]),
+            Line::styled(visible(error), t.fg(t.danger)),
+        ];
+    }
+    let mut first = vec![Span::styled("↓ ", t.fg(t.accent)), name];
+    let status = if download.stopping {
+        "stopping"
+    } else {
+        &download.status
+    };
+    first.push(Span::styled(format!("  {}", visible(status)), t.muted()));
+    let mut rows = vec![Line::from(first)];
+    if let Some(fraction) = download.fraction {
+        let filled = ((fraction * BAR as f64) as usize).min(BAR);
+        rows.push(Line::from(vec![
+            Span::styled("█".repeat(filled), t.fg(t.success)),
+            Span::styled("░".repeat(BAR - filled), t.muted()),
+            Span::styled(format!(" {}", percent(fraction)), t.text()),
+        ]));
+    }
+    rows
+}
+
+fn item(app: &App, engine: Engine, row: Row) -> Item<'static> {
+    let (t, models) = (&app.theme, &app.models);
+    let mark = if app.model_in_use(row) { "● " } else { "  " };
+    let mark = Span::styled(mark, t.fg(t.success));
+    let named = |name: &str, about: String| {
+        Line::from(vec![
+            mark.clone(),
+            Span::styled(visible(name), t.text()),
+            Span::styled(format!("  {about}"), t.muted()),
+        ])
+    };
+    let mut item = Item::default();
+    match row {
+        Row::Download => {
+            if let Some(download) = &models.tab(engine).download {
+                item.lines = download_rows(app, download);
+            }
+        }
+        Row::Installed(at) => {
+            let model = &models.installed[at];
+            let day: String = model.modified_at.chars().take(10).collect();
+            let about = format!("{}  {}", size_text(model.size_bytes), visible(&day));
+            item.group = Some("Installed".to_string());
+            item.lines = vec![named(&model.name, about)];
+            if let Some(Some(can)) = models.capabilities.get(&model.name) {
+                let can = visible(&can.join(" · "));
+                item.body = vec![Line::styled(format!("  {can}"), t.muted())];
+            }
+        }
+        Row::Suggested(at) => {
+            item.group = Some("Suggested".to_string());
+            item.lines = vec![named(CURATED_MODELS[at], "not downloaded".to_string())];
+        }
+        Row::Partial(at) => {
+            let partial = &models.partials[at];
+            let about = format!("stopped at {}", stopped_at(partial));
+            item.lines = vec![named(&partial.name, about)];
+        }
+        Row::File(at) => {
+            let model = &models.files[at];
+            let budget = models.hardware.as_ref();
+            let budget = budget.and_then(HardwareSummary::budget_bytes);
+            let mut lines = llama_cpp_model_lines(t, model, true, budget);
+            item.body = lines.split_off(1);
+            lines[0].spans.insert(0, mark);
+            if models.loading.as_ref().is_some_and(|l| l.0 == model.path) {
+                let time = format_elapsed(app.loading_elapsed().unwrap_or_default());
+                let says = format!("  {} loading {time}", spinner(app));
+                lines[0].spans.push(Span::styled(says, t.fg(t.accent)));
+            }
+            item.lines = lines;
+        }
+    }
+    if models.tab(engine).deleting == Some(app.model_key(engine, row)) {
+        if let Some(first) = item.lines.first_mut() {
+            first.spans.push(Span::styled("  deleting", t.fg(t.danger)));
+        }
+    }
+    item
+}
+
+pub(super) fn render_models(f: &mut Frame, app: &App, area: Rect) {
+    let (t, models) = (&app.theme, &app.models);
+    let engine = models.active;
+    let mut head = vec![tabs(app)];
+    if engine == Engine::LlamaCpp {
+        head.push(hardware_line(app));
+    }
+    head.push(Line::default());
+    if let Some(typed) = &models.typing {
+        let example = match engine {
+            Engine::Ollama => "a model name, e.g. qwen2.5-coder:7b",
+            Engine::LlamaCpp => "a URL, or hf:org/repo/file.gguf",
+        };
+        let mut line = vec![Span::styled("Download: ", t.bold(t.accent))];
+        if typed.is_empty() {
+            line.push(t.cursor());
+            line.push(Span::styled(example, t.muted()));
+        } else {
+            line.push(Span::styled(visible(typed), t.text()));
+            line.push(t.cursor());
+        }
+        head.push(Line::from(line));
+        head.push(Line::default());
+    }
+    head.extend(filter_line(app));
+
+    let rows = app.model_rows(engine);
+    let error = models.error.as_ref().filter(|_| engine == Engine::Ollama);
+    if let Some(error) = error {
+        head.push(Line::styled(visible(error), t.fg(t.danger)));
+    }
+    let filtered = !app.filter.query.is_empty();
+    if app.reading_models(engine) {
+        let says = format!("{} Reading the models", spinner(app));
+        head.push(Line::styled(says, t.muted()));
+    } else if app.models_awaited(engine) || error.is_some() {
+    } else if filtered && rows.is_empty() {
+        head.push(nothing(app, ""));
+    } else if !filtered && engine == Engine::Ollama && models.installed.is_empty() {
+        head.push(Line::styled(
+            "No models yet. Enter pulls the suggested one, n pulls by name.",
+            t.muted(),
+        ));
+    } else if !filtered && rows.is_empty() {
+        let says = if cfg!(feature = "gguf-management") {
+            let dir = models.models_dir.display();
+            format!("No .gguf files in {dir}. Press n to download one.")
+        } else {
+            NOT_BUILT.to_string()
+        };
+        head.push(Line::styled(visible(&says), t.muted()));
     }
     let list = List {
         head,
-        items,
-        selected: app.llama_cpp_selected,
-        foot: vec![
-            Line::default(),
-            Line::styled(
-                "Loading reads the whole model file: it can take a while.",
-                t.muted(),
-            ),
-        ],
+        items: rows.iter().map(|row| item(app, engine, *row)).collect(),
+        selected: models.tab(engine).selected,
         ..Default::default()
     };
     render_list(f, app, area, list);
@@ -274,34 +393,6 @@ pub(super) fn render_llama_cpp_models(f: &mut Frame, app: &App, area: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::events::AppMode;
-    use crate::tui::render::tests::{render_to_string, test_app};
-
-    #[tokio::test]
-    async fn llama_cpp_models_dialog_shows_prompt_and_local_models() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_models = vec![crate::tui::llama_cpp_download::LlamaCppModelSummary {
-            path: std::path::PathBuf::from("/models/qwen2.5-coder-7b-Q4_K_M.gguf"),
-            size_bytes: 4_294_967_296,
-            quantization_hint: Some("Q4_K_M".to_string()),
-            architecture: None,
-            parameter_count: None,
-            context_length: None,
-            has_chat_template: false,
-            display_name: None,
-            estimated_memory_bytes: None,
-            estimated_memory_includes_kv_cache: false,
-            estimated_memory_context_length: None,
-            is_mmproj: false,
-            mmproj_path: None,
-        }];
-
-        let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("Local .gguf models"));
-        assert!(screen.contains("qwen2.5-coder-7b-Q4_K_M.gguf"));
-        assert!(screen.contains("Q4_K_M"));
-    }
 
     fn llama_cpp_model_fixture(name: &str) -> crate::tui::llama_cpp_download::LlamaCppModelSummary {
         crate::tui::llama_cpp_download::LlamaCppModelSummary {
@@ -456,78 +547,5 @@ mod tests {
             .map(|s| s.content.as_ref())
             .collect();
         assert!(!text.contains("it"), "got: {text}");
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_models_dialog_shows_hardware_detecting_state() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_hardware_loading = true;
-
-        let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("detecting hardware"));
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_models_dialog_shows_hardware_summary_once_detected() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_hardware = Some(crate::tui::llama_cpp_download::HardwareSummary {
-            gpu_name: Some("Test GPU 9000".to_string()),
-            vram_available_bytes: Some(21_474_836_480),
-            system_ram_total_bytes: Some(34_359_738_368),
-        });
-
-        let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("Test GPU 9000"));
-        assert!(screen.contains("RAM"));
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_models_dialog_shows_display_name_not_the_raw_path() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        let mut model = llama_cpp_model_fixture("/models/sha256-deadbeef.gguf");
-        model.display_name = Some("qwen2.5-coder:7b".to_string());
-        app.llama_cpp_models = vec![model];
-
-        let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("qwen2.5-coder:7b"));
-        assert!(!screen.contains("sha256-deadbeef"));
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_models_dialog_shows_loading_state() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_loading = true;
-
-        let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("Scanning for local models"));
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_download_progress_shows_status_and_bar() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_download_input = "hf:org/repo/model.gguf".to_string();
-        app.llama_cpp_download_running = true;
-        app.llama_cpp_download_status = Some("12.0 / 24.0 MB".to_string());
-        app.llama_cpp_download_fraction = Some(0.5);
-
-        let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("Downloading 'hf:org/repo/model.gguf'"));
-        assert!(screen.contains("12.0 / 24.0 MB"));
-        assert!(screen.contains("50%"));
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_switching_shows_loading_message() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_switching = Some(std::path::PathBuf::from("/models/qwen.gguf"));
-
-        let screen = render_to_string(&app, 100, 20);
-        assert!(screen.contains("Loading 'qwen.gguf'"));
     }
 }

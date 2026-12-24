@@ -41,8 +41,28 @@ pub(super) fn spinner(app: &App) -> &'static str {
     FRAMES[app.animation_tick() % FRAMES.len()]
 }
 
-/// How long the reply has taken, or that it waits. Nothing at rest.
+/// The downloads, unless they are on the screen, then the reply.
 fn activity(app: &App) -> Vec<Span<'static>> {
+    let t = &app.theme;
+    let mut spans = Vec::new();
+    if let Some(mark) = app.models.mark().filter(|_| app.mode != AppMode::Models) {
+        let color = if mark.ends_with('!') {
+            t.danger
+        } else {
+            t.accent
+        };
+        spans.push(Span::styled(mark, t.bold(color)));
+    }
+    let reply = reply(app);
+    if !spans.is_empty() && !reply.is_empty() {
+        spans.push(Span::raw("  "));
+    }
+    spans.extend(reply);
+    spans
+}
+
+/// How long the reply has taken, or that it waits. Nothing at rest.
+fn reply(app: &App) -> Vec<Span<'static>> {
     let t = &app.theme;
     if !app.approvals.is_empty() {
         return vec![Span::styled("● waiting for you", t.bold(t.warning))];
@@ -186,26 +206,19 @@ fn title(app: &App) -> (String, String) {
             "Settings",
             place(app.settings.selected, app.settings_rows()),
         ),
-        AppMode::ModelDownload => ("Download a model", String::new()),
+        AppMode::Models => {
+            let engine = app.models.active;
+            let rows = app.model_rows(engine).len();
+            ("Models", place(app.models.tab(engine).selected, rows))
+        }
         AppMode::ModelInfo => ("Model info", String::new()),
-        AppMode::ProviderSwitch => (
-            "Ollama models",
-            place(
-                app.provider_switch_selected,
-                app.provider_switch_models.len(),
-            ),
-        ),
-        AppMode::LlamaCppModelPicker => (
-            "Local .gguf models",
-            place(app.llama_cpp_selected, app.llama_cpp_models.len()),
-        ),
         AppMode::Skills => (
             "Skills",
             place(app.skills_selected, app.shown_skills().len()),
         ),
         AppMode::Mcp => (
             "MCP servers",
-            place(app.mcp_selected, app.shown_mcp_servers().len()),
+            place(app.mcp.position.selected, app.shown_mcp_servers().len()),
         ),
         AppMode::ProjectInit => ("/init review", String::new()),
         AppMode::ProjectText => ("Project", String::new()),

@@ -335,14 +335,10 @@ fn configure_agent_loop(
                 .servers
                 .iter()
                 .map(|server| (server.name.clone(), server.expose))
-                // okf-mcp's own tools (`expose_tools`), with the full
-                // profile only: their schemas cost about 1,300 tokens.
-                .chain(okf_tools_exposed(config).then(|| {
-                    (
-                        OKF_SERVER_NAME.to_string(),
-                        crate::config::McpExpose::FullProfile,
-                    )
-                }))
+                // okf-mcp's own tools (`expose_tools`).
+                .chain(
+                    okf_tools_exposed(config).then(|| (OKF_SERVER_NAME.to_string(), OKF_EXPOSURE)),
+                )
                 .collect(),
         )
         .with_max_tool_iterations(config.agent.max_tool_rounds)
@@ -2279,6 +2275,9 @@ pub(crate) fn build_tool_registry(
 /// The MCP server name okf-mcp's tools are offered under (`expose_tools`).
 const OKF_SERVER_NAME: &str = "okf";
 
+/// Their schemas cost about 1,300 tokens.
+const OKF_EXPOSURE: crate::config::McpExpose = crate::config::McpExpose::FullProfile;
+
 /// Whether okf-mcp's tools are offered to the model: `expose_tools` is on,
 /// code knowledge is not off, and no configured server already uses the
 /// name.
@@ -2309,42 +2308,14 @@ async fn connect_configured_mcp_servers(
                 name: OKF_SERVER_NAME.to_string(),
                 command: config.memory.code_knowledge.command.clone(),
                 args: vec![root.to_string_lossy().into_owned()],
-                expose: crate::config::McpExpose::default(),
+                expose: OKF_EXPOSURE,
                 read_only_tools: Vec::new(),
             });
         }
     }
     let mut mcp_status = Vec::new();
     for server in &servers {
-        let name = &server.name;
-        let args: Vec<&str> = server.args.iter().map(String::as_str).collect();
-        let connected = tool_registry
-            .register_mcp_server(name, &server.command, &args, &server.read_only_tools)
-            .await;
-        let mut status = crate::mcp::McpServerStatus {
-            name: name.clone(),
-            command: server.command.clone(),
-            connected: connected.is_ok(),
-            tool_count: 0,
-            error: None,
-            unknown_read_only: Vec::new(),
-        };
-        match connected {
-            Ok(registration) => {
-                tracing::info!(
-                    "Connected to MCP server '{}' ({} tools)",
-                    name,
-                    registration.tools
-                );
-                status.tool_count = registration.tools;
-                status.unknown_read_only = registration.unknown_read_only;
-            }
-            Err(e) => {
-                tracing::warn!("Failed to connect to MCP server '{}': {}", name, e);
-                status.error = Some(e.to_string());
-            }
-        }
-        mcp_status.push(status);
+        mcp_status.push(tool_registry.connect_mcp_server(server).await);
     }
     mcp_status
 }
@@ -2667,29 +2638,9 @@ async fn cmd_run(
     // previously parsed but never consumed). No status snapshot needed
     // here since there's no TUI to display it in.
     for server in &config.mcp.servers {
-        let args: Vec<&str> = server.args.iter().map(String::as_str).collect();
-        match tool_registry
-            .register_mcp_server(
-                &server.name,
-                &server.command,
-                &args,
-                &server.read_only_tools,
-            )
-            .await
-        {
-            Ok(registration) => {
-                tracing::info!(
-                    "Connected to MCP server '{}' ({} tools)",
-                    server.name,
-                    registration.tools
-                );
-                for tool in &registration.unknown_read_only {
-                    eprintln!("⚠️  {}", unknown_read_only_tool(&server.name, tool));
-                }
-            }
-            Err(e) => {
-                tracing::warn!("Failed to connect to MCP server '{}': {}", server.name, e);
-            }
+        let status = tool_registry.connect_mcp_server(server).await;
+        for tool in &status.unknown_read_only {
+            eprintln!("⚠️  {}", unknown_read_only_tool(&server.name, tool));
         }
     }
 
@@ -3309,6 +3260,21 @@ async fn cmd_llama_cpp(config: &crate::config::Config, operation: LlamaCppComman
         }
 
         LlamaCppCommands::Pull { source } => {
+            let name = llama_cpp_models::download_file_name(&source);
+            let partial = name
+                .as_ref()
+                .and_then(|name| llama_cpp_models::partial_download(&models_dir, name));
+            if let Some(partial) = partial {
+                if partial.source.as_ref().is_some_and(|from| *from != source) {
+                    anyhow::bail!(
+                        "{0} is partly downloaded from another address. Delete {0}.part and \
+                         {0}.part.json in {1} to start it again.",
+                        partial.name,
+                        models_dir.display()
+                    );
+                }
+                println!("Resuming {}...\n", partial.name);
+            }
             println!("🦙 Resolving '{}'...\n", source);
             let (url, expected_sha256) = llama_cpp_models::resolve_download_source(&source).await?;
             if expected_sha256.is_none() {
@@ -3320,15 +3286,10 @@ async fn cmd_llama_cpp(config: &crate::config::Config, operation: LlamaCppComman
             println!("Downloading {}...\n", url);
 
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-            let models_dir_clone = models_dir.clone();
+            let (models_dir_clone, from) = (models_dir.clone(), source.clone());
             let pull_task = tokio::spawn(async move {
-                llama_cpp_models::download_model(
-                    &url,
-                    &models_dir_clone,
-                    expected_sha256.as_deref(),
-                    tx,
-                )
-                .await
+                let resolved = (url, expected_sha256);
+                llama_cpp_models::fetch_resolved(&from, resolved, &models_dir_clone, tx).await
             });
 
             let mut last_pct: i64 = -1;
@@ -4459,7 +4420,7 @@ mod tests {
         let status = connect_configured_mcp_servers(&mut registry, &config).await;
 
         assert_eq!(status.len(), 1);
-        assert_eq!(status[0].name, "broken");
+        assert_eq!(status[0].server.name, "broken");
         assert!(!status[0].connected);
         assert!(status[0].error.is_some());
     }

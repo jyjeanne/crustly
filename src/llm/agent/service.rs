@@ -1288,6 +1288,13 @@ impl AgentService {
             .unwrap_or_else(|e| e.into_inner()) = 1.0;
     }
 
+    /// Replace the tools of an MCP server, `old`, by those of `new`.
+    pub fn replace_mcp_tools(&mut self, old: &[String], new: ToolRegistry) {
+        let mut tools = (*self.tool_registry).clone();
+        tools.replace_tools(old, new);
+        self.tool_registry = Arc::new(tools);
+    }
+
     /// The main provider.
     pub fn provider(&self) -> &dyn Provider {
         self.provider.as_ref()

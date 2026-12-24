@@ -10,11 +10,10 @@ mod header;
 pub(super) mod help;
 mod input;
 pub(super) mod list;
-mod llama_cpp;
 mod mcp;
 mod memory;
 mod model_info;
-mod ollama;
+mod models;
 mod plan;
 mod sessions;
 mod settings;
@@ -125,10 +124,8 @@ fn render_screen(f: &mut Frame, app: &App, area: Rect) {
         AppMode::Sessions => sessions::render_sessions(f, app, area),
         AppMode::Help => help::render_help(f, app, area),
         AppMode::Settings => settings::render_settings(f, app, area),
-        AppMode::ModelDownload => ollama::render_model_download(f, app, area),
+        AppMode::Models => models::render_models(f, app, area),
         AppMode::ModelInfo => model_info::render_model_info(f, app, area),
-        AppMode::ProviderSwitch => ollama::render_provider_switch(f, app, area),
-        AppMode::LlamaCppModelPicker => llama_cpp::render_llama_cpp_models(f, app, area),
         AppMode::ProjectInit => super::project::render_init(f, app, area),
         AppMode::ProjectText => super::project::render_text(f, app, area),
         AppMode::Skills => skills::render_skills(f, app, area),

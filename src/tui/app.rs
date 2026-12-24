@@ -11,6 +11,7 @@ use super::keymap::{self, Action};
 use super::layout::{self, Size};
 use super::lists::{Confirm, Confirmed, Filter, SessionView};
 use super::memories::MemoryView;
+use super::models::Engine;
 use super::prompt_analyzer::PromptAnalyzer;
 use super::render::help::HelpView;
 use super::review::Position;
@@ -235,88 +236,10 @@ pub struct App {
     /// The menus above the input.
     pub(super) menus: super::menu::Menus,
 
-    // Model download dialog state (Ctrl+D, native Ollama provider)
-    pub model_download_input: String,
-    pub model_download_suggestions: Vec<String>,
-    pub model_download_selected: usize,
-    pub model_download_installed: Vec<String>,
-    /// Whether the suggestion at `model_download_selected` is the choice
-    /// Enter pulls, rather than the name being typed.
-    pub model_download_picked: bool,
-    /// The model being pulled.
-    pub model_download_target: String,
-    /// Why the installed models could not be listed.
-    pub model_download_error: Option<String>,
-    /// Esc during a download (Ollama or `.gguf`) asks before stopping it.
-    pub confirm_stop_download: bool,
-    pub model_download_running: bool,
-    pub model_download_status: Option<String>,
-    pub model_download_fraction: Option<f64>,
-    model_download_task: Option<tokio::task::JoinHandle<()>>,
-    /// Installed model currently being deleted, if any.
-    pub model_download_deleting: Option<String>,
-    model_download_delete_task: Option<tokio::task::JoinHandle<()>>,
-    ollama_host: String,
     /// Long-term memory, for announcing saves made during a response.
     pub(super) memory: Option<std::sync::Arc<crate::memory::MemoryStore>>,
-    /// The `[providers.ollama]` config section, applied when the Ctrl+W
-    /// switch rebuilds the provider - without it a switched-to model runs
-    /// unconfigured (no per-model num_ctx/sampling, no keep_alive).
-    ollama_config: Option<crate::config::OllamaProviderConfig>,
-
-    // Provider Switch dialog state (Ctrl+W, native Ollama provider)
-    pub provider_switch_models: Vec<String>,
-    pub provider_switch_selected: usize,
-    pub provider_switch_loading: bool,
-    /// Why the installed models could not be listed.
-    pub provider_switch_error: Option<String>,
-
-    // Local Models dialog state (Ctrl+G, llama.cpp)
-    pub llama_cpp_models: Vec<super::llama_cpp_download::LlamaCppModelSummary>,
-    pub llama_cpp_selected: usize,
-    pub llama_cpp_loading: bool,
-    pub llama_cpp_download_input: String,
-    pub llama_cpp_download_running: bool,
-    pub llama_cpp_download_status: Option<String>,
-    pub llama_cpp_download_fraction: Option<f64>,
-    llama_cpp_download_task: Option<tokio::task::JoinHandle<()>>,
-    pub llama_cpp_deleting: Option<std::path::PathBuf>,
-    llama_cpp_delete_task: Option<tokio::task::JoinHandle<()>>,
-    /// Set while a picked model is being loaded as the active provider
-    /// (`LlamaCppProvider::new()` blocks - see `llama_cpp_download`'s
-    /// module doc) - drives the "Loading model…" state.
-    pub llama_cpp_switching: Option<std::path::PathBuf>,
-    llama_cpp_switch_task: Option<tokio::task::JoinHandle<()>>,
-    llama_cpp_pending_provider: super::llama_cpp_download::PendingProvider,
-    llama_cpp_models_dir: std::path::PathBuf,
-    /// `providers.llama_cpp.extra_model_paths` - additional directories the
-    /// Ctrl+G dialog also scans, beyond `llama_cpp_models_dir`. Empty
-    /// unless configured - see `ccguf-managment-imrpoment-plan.md` M3.
-    llama_cpp_extra_model_paths: Vec<std::path::PathBuf>,
-    /// Ollama's models directory, only `Some` when
-    /// `providers.llama_cpp.scan_ollama_models` opted in
-    /// (`ProviderConfigs::llama_cpp_ollama_models_dir()` already applies
-    /// that gate) - `None` means the Ctrl+G dialog doesn't scan Ollama at
-    /// all, same as before this field existed.
-    llama_cpp_ollama_models_dir: Option<std::path::PathBuf>,
-    /// The `[providers.llama_cpp]` config section, applied (minus
-    /// `model_path`, which is always the picked file) when Ctrl+G switches
-    /// models - mirrors `ollama_config`'s rationale exactly.
-    llama_cpp_config: Option<crate::config::LlamaCppProviderConfig>,
-    /// The `.gguf` path actually active right now, if the active provider is
-    /// `llama-cpp` - used by the Model Info panel for GPU-layers/quantization
-    /// details, since neither is on the generic `Provider` trait.
-    llama_cpp_active_model_path: Option<std::path::PathBuf>,
-    /// This machine's detected hardware (Phase M11) - `None` until the
-    /// Ctrl+G dialog's background detection task completes; stays `Some`
-    /// for the rest of the TUI session once set (detection itself is
-    /// separately cached process-wide by `hardware_detect`'s own
-    /// `OnceLock` - this field just avoids re-firing the background task
-    /// on every dialog open).
-    pub llama_cpp_hardware: Option<super::llama_cpp_download::HardwareSummary>,
-    /// Whether the hardware-detection background task is in flight - drives
-    /// the dialog's "detecting hardware…" host-info row.
-    pub llama_cpp_hardware_loading: bool,
+    /// The Models screen and the downloads.
+    pub(super) models: super::models::Models,
 
     pub(super) settings: super::settings::SettingsView,
     /// Messages waiting for the end of a reply, by session.
@@ -342,7 +265,7 @@ pub struct App {
     pub skills_selected: usize,
 
     // `/mcp` slash command state
-    pub mcp_selected: usize,
+    pub(super) mcp: super::mcp::McpView,
     /// State of the `/memories` screen (docs/improve-memory.md §10.3, P5.1).
     pub memory_view: MemoryView,
 
@@ -547,22 +470,8 @@ impl App {
             verify: Default::default(),
             task_files: FileSnapshot::default(),
             menus: Default::default(),
-            model_download_input: String::new(),
-            model_download_suggestions: Vec::new(),
-            model_download_selected: 0,
-            model_download_installed: Vec::new(),
-            model_download_picked: true,
-            model_download_target: String::new(),
-            model_download_error: None,
-            confirm_stop_download: false,
-            model_download_running: false,
-            model_download_status: None,
-            model_download_fraction: None,
-            model_download_task: None,
-            model_download_deleting: None,
-            model_download_delete_task: None,
-            ollama_host: "http://localhost:11434".to_string(),
             memory: None,
+            models: super::models::Models::new(),
             settings: Default::default(),
             queues: Default::default(),
             queued_mode: None,
@@ -573,37 +482,9 @@ impl App {
             init_review: None,
             text_view: Default::default(),
             project_job: false,
-            ollama_config: None,
-            provider_switch_models: Vec::new(),
-            provider_switch_selected: 0,
-            provider_switch_loading: false,
-            provider_switch_error: None,
-            llama_cpp_models: Vec::new(),
-            llama_cpp_selected: 0,
-            llama_cpp_loading: false,
-            llama_cpp_download_input: String::new(),
-            llama_cpp_download_running: false,
-            llama_cpp_download_status: None,
-            llama_cpp_download_fraction: None,
-            llama_cpp_download_task: None,
-            llama_cpp_deleting: None,
-            llama_cpp_delete_task: None,
-            llama_cpp_switching: None,
-            llama_cpp_switch_task: None,
-            llama_cpp_pending_provider: Arc::new(Mutex::new(None)),
-            llama_cpp_models_dir: dirs::cache_dir()
-                .unwrap_or_else(|| std::path::PathBuf::from("."))
-                .join("crustly")
-                .join("models"),
-            llama_cpp_extra_model_paths: Vec::new(),
-            llama_cpp_ollama_models_dir: None,
-            llama_cpp_config: None,
-            llama_cpp_active_model_path: None,
-            llama_cpp_hardware: None,
-            llama_cpp_hardware_loading: false,
             skills_list: Vec::new(),
             skills_selected: 0,
-            mcp_selected: 0,
+            mcp: Default::default(),
             session_logs: HashMap::new(),
             git_branch: None,
             branch_readings: 0,
@@ -670,7 +551,7 @@ impl App {
 
     /// Re-measure what an empty conversation costs with the current provider,
     /// model and tool profile. Called whenever any of those change.
-    fn refresh_context_usage(&mut self) {
+    pub(super) fn refresh_context_usage(&mut self) {
         let mode = self.session_mode();
         self.context_usage = Some(self.agent_service.context_usage_preview(mode));
     }
@@ -883,12 +764,10 @@ impl App {
                     self.notify(format!("Pasted {}", plural(lines, "line")));
                 }
             }
-            AppMode::ModelDownload if self.takes_text() => {
-                self.model_download_input.push_str(first_line(text));
-                self.model_name_edited();
-            }
-            AppMode::LlamaCppModelPicker if self.takes_text() => {
-                self.llama_cpp_download_input.push_str(first_line(text));
+            AppMode::Models => {
+                if let Some(typed) = &mut self.models.typing {
+                    typed.push_str(first_line(text));
+                }
             }
             _ => {}
         }
@@ -899,14 +778,7 @@ impl App {
         match self.mode {
             _ if self.confirm.is_some() => false,
             AppMode::Chat => true,
-            AppMode::ModelDownload => {
-                !self.model_download_running && self.model_download_deleting.is_none()
-            }
-            AppMode::LlamaCppModelPicker => {
-                !self.llama_cpp_download_running
-                    && self.llama_cpp_deleting.is_none()
-                    && self.llama_cpp_switching.is_none()
-            }
+            AppMode::Models if self.models.typing.is_some() => true,
             _ => self.filter.typing || self.session_view.renaming.is_some(),
         }
     }
@@ -1020,6 +892,11 @@ impl App {
         } else {
             ""
         };
+        // The keys to quit must fit: one thing is said before them.
+        let done = match self.models.downloading() {
+            0 => done.to_string(),
+            count => format!("{} will stop. ", plural(count, "download")),
+        };
         self.notify(format!("{done}Press Ctrl+C again to quit"));
     }
 
@@ -1052,7 +929,7 @@ impl App {
                 server
                     .unknown_read_only
                     .iter()
-                    .map(|tool| crate::cli::unknown_read_only_tool(&server.name, tool)),
+                    .map(|tool| crate::cli::unknown_read_only_tool(&server.server.name, tool)),
             );
         }
         if !warnings.is_empty() {
@@ -1168,17 +1045,6 @@ impl App {
         });
     }
 
-    /// Tell how something the user started in the background ended, on
-    /// whatever screen they are now.
-    fn report(&mut self, content: String) {
-        if content.starts_with('✗') {
-            self.error_message = Some(content.clone());
-        } else {
-            self.notify(content.clone());
-        }
-        self.say(content);
-    }
-
     /// Get event handler
     pub fn event_handler(&self) -> &EventHandler {
         &self.event_handler
@@ -1193,12 +1059,6 @@ impl App {
     pub fn set_agent_service(&mut self, agent_service: Arc<AgentService>) {
         self.agent_service = agent_service;
         self.refresh_context_usage();
-    }
-
-    /// Set the Ollama host used by the Model Download dialog (Ctrl+D).
-    /// Defaults to `http://localhost:11434` if never called.
-    pub fn set_ollama_host(&mut self, host: String) {
-        self.ollama_host = host;
     }
 
     /// The long-term memory store whose saves are announced in the chat.
@@ -1263,48 +1123,6 @@ impl App {
         }
     }
 
-    /// Record the `[providers.ollama]` config so the Ctrl+W provider switch
-    /// rebuilds providers with the same settings (per-model num_ctx/sampling,
-    /// keep_alive) as the one built at startup.
-    pub fn set_ollama_config(&mut self, config: crate::config::OllamaProviderConfig) {
-        self.ollama_config = Some(config);
-    }
-
-    /// Record the resolved local `.gguf` models directory
-    /// (`ProviderConfigs::llama_cpp_models_dir()`) the Ctrl+G dialog scans
-    /// and downloads into.
-    pub fn set_llama_cpp_models_dir(&mut self, dir: std::path::PathBuf) {
-        self.llama_cpp_models_dir = dir;
-    }
-
-    /// Record the extra discovery sources
-    /// (`ProviderConfigs::llama_cpp_extra_model_paths()`/
-    /// `llama_cpp_ollama_models_dir()`) the Ctrl+G dialog also scans,
-    /// beyond `llama_cpp_models_dir`. Separate from
-    /// `set_llama_cpp_models_dir` since the primary directory is also used
-    /// as the download target (`start_llama_cpp_download`), which these
-    /// extra sources are not.
-    pub fn set_llama_cpp_discovery_sources(
-        &mut self,
-        extra_model_paths: Vec<std::path::PathBuf>,
-        ollama_models_dir: Option<std::path::PathBuf>,
-    ) {
-        self.llama_cpp_extra_model_paths = extra_model_paths;
-        self.llama_cpp_ollama_models_dir = ollama_models_dir;
-    }
-
-    /// Record the `[providers.llama_cpp]` config (and, if the active
-    /// provider is `llama-cpp` at startup, its `model_path`) so the Ctrl+G
-    /// switch rebuilds providers with the same settings as the one built at
-    /// startup, and the Model Info panel can show GPU-layers/quantization
-    /// for the model actually running - mirrors `set_ollama_config`.
-    pub fn set_llama_cpp_config(&mut self, config: crate::config::LlamaCppProviderConfig) {
-        if self.provider_name() == "llama-cpp" {
-            self.llama_cpp_active_model_path = Some(config.model_path.clone());
-        }
-        self.llama_cpp_config = Some(config);
-    }
-
     /// GPU-layers/quantization details for the Model Info panel (Ctrl+O),
     /// when the active provider is `llama-cpp`. `None` otherwise, or if no
     /// `[providers.llama_cpp]` config was ever recorded - context size is
@@ -1315,11 +1133,8 @@ impl App {
         if self.provider_name() != "llama-cpp" {
             return None;
         }
-        let cfg = self.llama_cpp_config.as_ref()?;
-        let model_path = self
-            .llama_cpp_active_model_path
-            .as_ref()
-            .unwrap_or(&cfg.model_path);
+        let cfg = self.models.llama_cpp_config.as_ref()?;
+        let model_path = self.models.active_file.as_ref().unwrap_or(&cfg.model_path);
         let (quantization_hint, context_length, has_chat_template) =
             llama_cpp_model_header_summary_for_path(model_path);
         Some(super::llama_cpp_download::LlamaCppModelDetails {
@@ -1332,7 +1147,7 @@ impl App {
 
     /// Read them again, when they are on screen. The header is in a file of
     /// several gigabytes, possibly on a slow disk: not at every frame.
-    fn refresh_model_details(&mut self) {
+    pub(super) fn refresh_model_details(&mut self) {
         if self.mode == AppMode::ModelInfo {
             self.model_details = self.llama_cpp_model_details();
         }
@@ -1396,12 +1211,6 @@ impl App {
             PlanExecMode::FullAuto => PlanExecMode::Interactive,
         };
         *self.auto_mode.lock().expect("auto_mode mutex poisoned") = next;
-    }
-
-    /// Record the configured MCP servers' connection status, snapshotted
-    /// once at startup by `cli::cmd_chat`, for the `/mcp` view.
-    pub fn set_mcp_status(&mut self, status: Vec<crate::mcp::McpServerStatus>) {
-        self.mcp_status = status;
     }
 
     /// Receive next event
@@ -1554,6 +1363,8 @@ impl App {
                 }
 
                 self.verify_tick();
+                self.use_loaded_model().await;
+                self.use_reconnected_mcp();
                 self.expire_approvals();
             }
             TuiEvent::ToolApprovalRequested(request) => {
@@ -1568,201 +1379,8 @@ impl App {
             TuiEvent::Architect(session, event) => self.architect_event(session, event).await?,
             TuiEvent::Images(session, event) => self.images_event(session, event).await?,
             TuiEvent::Git(event) => self.git_event(event).await?,
-            TuiEvent::OllamaModelsListed(models) => {
-                match models {
-                    Ok(models) => {
-                        self.model_download_installed = models;
-                        self.model_download_error = None;
-                    }
-                    Err(e) => self.model_download_error = Some(e),
-                }
-                self.refresh_model_download_suggestions();
-            }
-            TuiEvent::ProviderSwitchModelsListed(models) => {
-                self.provider_switch_loading = false;
-                (self.provider_switch_models, self.provider_switch_error) = match models {
-                    Ok(models) => (models, None),
-                    Err(e) => (Vec::new(), Some(e)),
-                };
-                self.provider_switch_selected = 0;
-            }
-            TuiEvent::OllamaPullProgress(progress) => {
-                self.model_download_fraction = progress.fraction();
-                self.model_download_status = Some(progress.status);
-            }
-            TuiEvent::OllamaPullFinished { model, error } => {
-                self.model_download_running = false;
-                self.confirm_stop_download = false;
-                self.model_download_task = None;
-                self.model_download_status = None;
-                self.model_download_fraction = None;
-
-                if error.is_none() && self.model_download_input == model {
-                    self.model_download_input.clear();
-                    self.model_download_picked = true;
-                }
-                let content = match error {
-                    None => format!("✓ Pulled '{}' successfully.", model),
-                    Some(e) => format!("✗ Failed to pull '{}': {}", model, e),
-                };
-                self.report(content);
-
-                // Refresh the installed-models list in the background so the
-                // newly-pulled model shows up next time the dialog opens.
-                let host = self.ollama_host.clone();
-                let sender = self.event_sender();
-                tokio::spawn(async move {
-                    let models = super::ollama_download::fetch_installed_models(host).await;
-                    let _ = sender.send(TuiEvent::OllamaModelsListed(models));
-                });
-            }
-            TuiEvent::OllamaDeleteFinished { model, error } => {
-                self.model_download_deleting = None;
-                self.model_download_delete_task = None;
-
-                let content = match &error {
-                    None => format!("✓ Deleted '{}'.", model),
-                    Some(e) => format!("✗ Failed to delete '{}': {}", model, e),
-                };
-                self.report(content);
-
-                if error.is_none() {
-                    self.model_download_installed.retain(|m| m != &model);
-                    self.refresh_model_download_suggestions();
-                }
-            }
-            TuiEvent::LlamaCppModelsListed(models) => {
-                self.llama_cpp_loading = false;
-                let selected = self.llama_cpp_models.get(self.llama_cpp_selected);
-                let path = selected.map(|m| m.path.clone());
-                self.llama_cpp_selected = models
-                    .iter()
-                    .position(|m| Some(&m.path) == path.as_ref())
-                    .unwrap_or(0);
-                self.llama_cpp_models = models;
-            }
-            TuiEvent::LlamaCppHardwareDetected(hardware) => {
-                self.llama_cpp_hardware_loading = false;
-                self.llama_cpp_hardware = Some(hardware);
-            }
-            TuiEvent::LlamaCppDownloadProgress(progress) => {
-                self.llama_cpp_download_fraction = progress.fraction();
-                self.llama_cpp_download_status = Some(match progress.total_bytes {
-                    Some(total) => format!(
-                        "{:.1} / {:.1} MB",
-                        progress.bytes_downloaded as f64 / 1_048_576.0,
-                        total as f64 / 1_048_576.0
-                    ),
-                    None => format!("{:.1} MB", progress.bytes_downloaded as f64 / 1_048_576.0),
-                });
-            }
-            TuiEvent::LlamaCppDownloadFinished { source, error } => {
-                self.llama_cpp_download_running = false;
-                self.confirm_stop_download = false;
-                self.llama_cpp_download_task = None;
-                self.llama_cpp_download_status = None;
-                self.llama_cpp_download_fraction = None;
-
-                let content = match &error {
-                    None => format!("✓ Downloaded '{}' successfully.", source),
-                    Some(e) => format!("✗ Failed to download '{}': {}", source, e),
-                };
-                self.report(content);
-
-                // Refresh the local model list in the background so a
-                // successful download shows up next time the dialog opens.
-                let models_dir = self.llama_cpp_models_dir.clone();
-                let extra_model_paths = self.llama_cpp_extra_model_paths.clone();
-                let ollama_models_dir = self.llama_cpp_ollama_models_dir.clone();
-                let sender = self.event_sender();
-                tokio::spawn(async move {
-                    let models = super::llama_cpp_download::list_local(
-                        models_dir,
-                        extra_model_paths,
-                        ollama_models_dir,
-                    )
-                    .await;
-                    let _ = sender.send(TuiEvent::LlamaCppModelsListed(models));
-                });
-            }
-            TuiEvent::LlamaCppDeleteFinished { path, error } => {
-                self.llama_cpp_deleting = None;
-                self.llama_cpp_delete_task = None;
-
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| path.display().to_string());
-                let content = match &error {
-                    None => format!("✓ Deleted '{}'.", name),
-                    Some(e) => format!("✗ Failed to delete '{}': {}", name, e),
-                };
-                self.report(content);
-
-                if error.is_none() {
-                    self.llama_cpp_models.retain(|m| m.path != path);
-                    self.llama_cpp_selected = self
-                        .llama_cpp_selected
-                        .min(self.llama_cpp_models.len().saturating_sub(1));
-                }
-            }
-            TuiEvent::LlamaCppSwitchFinished { model_path, error } => {
-                self.llama_cpp_switching = None;
-                self.llama_cpp_switch_task = None;
-
-                let name = model_path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| model_path.display().to_string());
-
-                let content = match &error {
-                    None => {
-                        let provider = self
-                            .llama_cpp_pending_provider
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .take();
-                        match provider {
-                            Some(provider) => match Arc::get_mut(&mut self.agent_service) {
-                                Some(service) => {
-                                    service.set_provider(provider);
-                                    self.refresh_context_usage();
-                                    self.announce_earlier_images();
-                                    self.llama_cpp_active_model_path = Some(model_path.clone());
-                                    if let Some(cfg) = self.llama_cpp_config.as_mut() {
-                                        cfg.model_path = model_path.clone();
-                                    }
-                                    if let Some(session) = &mut self.current_session {
-                                        session.model = Some(name.clone());
-                                        session.provider = Some("llama-cpp".to_string());
-                                        if let Err(e) =
-                                            self.session_service.update_session(session).await
-                                        {
-                                            tracing::warn!(
-                                                "Failed to update session after model switch: {}",
-                                                e
-                                            );
-                                        }
-                                    }
-                                    format!("✓ Switched to '{}'.", name)
-                                }
-                                None => {
-                                    "✗ Can't switch provider while a response is in progress - \
-                                     try again once it finishes."
-                                        .to_string()
-                                }
-                            },
-                            None => format!(
-                                "✗ Model '{}' loaded but the result was lost - try again.",
-                                name
-                            ),
-                        }
-                    }
-                    Some(e) => format!("✗ Failed to load '{}': {}", name, e),
-                };
-                self.refresh_model_details();
-                self.report(content);
-            }
+            TuiEvent::Models(event) => self.models_event(event).await?,
+            TuiEvent::McpReconnected(handed) => self.mcp_reconnected(handed),
         }
         Ok(())
     }
@@ -1831,9 +1449,9 @@ impl App {
         } else if chat && keymap::MODEL_INFO.pressed(&event) {
             self.open_model_info().await
         } else if chat && keymap::OLLAMA.pressed(&event) {
-            self.open_provider_switch().await
+            self.open_models(Engine::Ollama).await
         } else if chat && keymap::GGUF.pressed(&event) {
-            self.open_llama_cpp_models().await
+            self.open_models(Engine::LlamaCpp).await
         } else {
             self.handle_mode_key(event).await
         }
@@ -1903,15 +1521,15 @@ impl App {
             self.notify("Wait for the answer, or press Esc to stop it");
             return;
         }
-        self.confirm = Some(Confirm {
-            question: "Clear this session?".to_string(),
-            loses: format!(
+        self.confirm = Some(Confirm::new(
+            "Clear this session?".to_string(),
+            format!(
                 "Its {} are deleted for good.",
                 plural(self.messages.len(), "message")
             ),
-            verb: "clear",
-            action: Confirmed::ClearSession,
-        });
+            "clear",
+            Confirmed::ClearSession,
+        ));
     }
 
     /// Clearing deletes the conversation, so it takes two presses.
@@ -1948,9 +1566,7 @@ impl App {
             AppMode::GitReview => self.handle_git_key(event).await?,
             AppMode::Sessions => self.handle_sessions_key(event).await?,
             AppMode::Verify => self.handle_verify_key(event).await?,
-            AppMode::ModelDownload => self.handle_model_download_key(event).await?,
-            AppMode::ProviderSwitch => self.handle_provider_switch_key(event).await?,
-            AppMode::LlamaCppModelPicker => self.handle_llama_cpp_models_key(event).await?,
+            AppMode::Models => self.handle_models_key(event).await?,
             AppMode::ProjectInit => self.handle_project_init_key(event).await?,
             AppMode::ProjectText => self.handle_project_text_key(event).await?,
             AppMode::Skills => self.handle_skills_key(event).await?,
@@ -2145,15 +1761,6 @@ impl App {
         self.say(content);
     }
 
-    /// Open the `/mcp` list view. Shows the status snapshot taken once at
-    /// startup (`App::mcp_status`, set via `set_mcp_status`) rather than
-    /// reconnecting live - see the "Open Decisions" note in
-    /// ergonomy-improvment.md about deferring live reconnect-on-open.
-    async fn open_mcp(&mut self) -> Result<()> {
-        self.mcp_selected = 0;
-        self.switch_mode(AppMode::Mcp).await
-    }
-
     /// Try to interpret `content` (the just-submitted chat input) as a
     /// slash command. Returns `true` if it was recognized and handled (the
     /// caller must NOT also forward it to the LLM), `false` otherwise - an
@@ -2177,10 +1784,7 @@ impl App {
             Some(Action::Architect) => self.architect_command(trimmed).await?,
             Some(Action::Init) => self.init_command(trimmed).await?,
             Some(Action::Map) => self.map_command(trimmed),
-            Some(Action::Model) if self.provider_name() == "llama-cpp" => {
-                self.open_llama_cpp_models().await?
-            }
-            Some(Action::Model) => self.open_provider_switch().await?,
+            Some(Action::Model) => self.open_models_of_provider().await?,
             // `mode_command` has them.
             Some(Action::Ask | Action::Code | Action::Mode) => {}
             Some(Action::Attach) => self.attach_command(args).await?,
@@ -3282,507 +2886,6 @@ impl App {
             .filter_map(|m| m.cost)
             .fold(0.0, |total, cost| total + cost)
     }
-
-    /// Open the Model Download dialog (Ctrl+D). Shows curated suggestions
-    /// immediately; the locally-installed list refreshes in the background
-    /// (network call to Ollama) and merges in once it arrives.
-    async fn open_model_download(&mut self) -> Result<()> {
-        // The dialog can be left while it works; then it goes on.
-        if !self.model_download_running && self.model_download_deleting.is_none() {
-            self.model_download_input.clear();
-            self.model_download_selected = 0;
-            self.model_download_picked = true;
-            self.model_download_status = None;
-            self.model_download_fraction = None;
-            self.refresh_model_download_suggestions();
-        }
-        self.list_installed_models();
-
-        self.switch_mode(AppMode::ModelDownload).await
-    }
-
-    /// Ask Ollama for the installed models, in the background.
-    fn list_installed_models(&self) {
-        let host = self.ollama_host.clone();
-        let sender = self.event_sender();
-        tokio::spawn(async move {
-            let models = super::ollama_download::fetch_installed_models(host).await;
-            let _ = sender.send(TuiEvent::OllamaModelsListed(models));
-        });
-    }
-
-    /// Recompute `model_download_suggestions` from the current input text and
-    /// the installed models, keeping the choice the user made.
-    fn refresh_model_download_suggestions(&mut self) {
-        let chosen = self
-            .model_download_suggestions
-            .get(self.model_download_selected)
-            .cloned();
-        self.model_download_suggestions = super::ollama_download::filter_suggestions(
-            &self.model_download_input,
-            &self.model_download_installed,
-        );
-        self.model_download_selected = self
-            .model_download_suggestions
-            .iter()
-            .position(|name| Some(name) == chosen.as_ref())
-            .unwrap_or(0);
-    }
-
-    /// After a change of the typed name: Enter pulls that name, until a
-    /// suggestion is chosen with the arrow keys. With nothing typed, the
-    /// first suggestion is the choice.
-    fn model_name_edited(&mut self) {
-        self.model_download_suggestions.clear();
-        self.refresh_model_download_suggestions();
-        self.model_download_picked = self.model_download_input.is_empty();
-    }
-
-    /// The suggestion Enter would pull and Delete would delete.
-    fn picked_model(&self) -> Option<String> {
-        self.model_download_suggestions
-            .get(self.model_download_selected)
-            .filter(|_| self.model_download_picked)
-            .cloned()
-    }
-
-    /// Start pulling `model` in the background. No-op if a pull is already
-    /// running (only one at a time from this dialog).
-    async fn start_model_pull(&mut self, model: String) {
-        if self.model_download_running || model.trim().is_empty() {
-            return;
-        }
-
-        self.model_download_running = true;
-        self.model_download_target = model.clone();
-        self.model_download_status = Some("starting…".to_string());
-        self.model_download_fraction = None;
-
-        let host = self.ollama_host.clone();
-        let sender = self.event_sender();
-        let handle = super::ollama_download::spawn_pull(host, model, sender).await;
-        self.model_download_task = Some(handle);
-    }
-
-    /// Start deleting `model` in the background. No-op if a pull or delete
-    /// is already running (only one operation at a time from this dialog).
-    pub(super) async fn start_model_delete(&mut self, model: String) {
-        if self.model_download_running || self.model_download_deleting.is_some() {
-            return;
-        }
-
-        self.model_download_deleting = Some(model.clone());
-
-        let host = self.ollama_host.clone();
-        let sender = self.event_sender();
-        let handle = super::ollama_download::spawn_delete(host, model, sender).await;
-        self.model_download_delete_task = Some(handle);
-    }
-
-    /// Handle keys in the Model Download dialog.
-    async fn handle_model_download_key(&mut self, event: crossterm::event::KeyEvent) -> Result<()> {
-        use super::events::keys;
-        use crossterm::event::{KeyCode, KeyModifiers};
-
-        // Esc stops a download that may have run for minutes, so it asks.
-        if self.confirm_stop_download {
-            match event.code {
-                KeyCode::Char('y' | 'Y') => {}
-                KeyCode::Char('n' | 'N') | KeyCode::Esc => {
-                    self.confirm_stop_download = false;
-                    return Ok(());
-                }
-                _ => return Ok(()),
-            }
-        } else if keys::is_cancel(&event) && self.model_download_running {
-            self.confirm_stop_download = true;
-            return Ok(());
-        }
-
-        if self.confirm_stop_download || keys::is_cancel(&event) {
-            self.confirm_stop_download = false;
-            // Cancel an in-flight pull/delete (if any) and close the dialog.
-            if let Some(handle) = self.model_download_task.take() {
-                handle.abort();
-            }
-            if let Some(handle) = self.model_download_delete_task.take() {
-                handle.abort();
-            }
-            self.model_download_running = false;
-            self.model_download_deleting = None;
-            self.model_download_status = None;
-            self.model_download_fraction = None;
-            self.switch_mode(AppMode::Chat).await?;
-            return Ok(());
-        }
-
-        // While a pull or delete is running, only Esc (handled above) does anything.
-        if self.model_download_running || self.model_download_deleting.is_some() {
-            return Ok(());
-        }
-
-        if keys::is_up(&event) || keys::is_down(&event) {
-            if !self.model_download_picked {
-                self.model_download_picked = true;
-                self.model_download_selected = 0;
-            } else if keys::is_up(&event) {
-                self.model_download_selected = self.model_download_selected.saturating_sub(1);
-            } else {
-                self.model_download_selected = (self.model_download_selected + 1)
-                    .min(self.model_download_suggestions.len().saturating_sub(1));
-            }
-        } else if event.code == KeyCode::Tab {
-            // Copy the suggestion into the input, to edit it.
-            if let Some(suggestion) = self
-                .model_download_suggestions
-                .get(self.model_download_selected)
-            {
-                self.model_download_input = suggestion.clone();
-                self.model_name_edited();
-            }
-        } else if event.code == KeyCode::Delete {
-            // Ask for confirmation before deleting the highlighted model -
-            // only installed models can be deleted.
-            let picked = self.picked_model();
-            let installed = |name: &String| self.model_download_installed.contains(name);
-            self.confirm = picked.filter(installed).map(|model| Confirm {
-                question: format!("Delete the model {model}?"),
-                loses: "It can be downloaded again.".to_string(),
-                verb: "delete",
-                action: Confirmed::DeleteOllamaModel(model),
-            });
-        } else if keys::is_enter(&event) {
-            let typed = self.model_download_input.trim().to_string();
-            let model = self.picked_model().unwrap_or(typed);
-            self.start_model_pull(model).await;
-        } else {
-            match event.code {
-                KeyCode::Char('r') if event.modifiers.contains(KeyModifiers::CONTROL) => {
-                    self.list_installed_models();
-                }
-                KeyCode::Char(c) => {
-                    self.model_download_input.push(c);
-                    self.model_name_edited();
-                }
-                KeyCode::Backspace => {
-                    self.model_download_input.pop();
-                    self.model_name_edited();
-                }
-                _ => {}
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Open the Provider Switch dialog (Ctrl+W). Fetches the list of
-    /// locally-installed Ollama models in the background; the dialog opens
-    /// immediately showing a loading state until they arrive.
-    async fn open_provider_switch(&mut self) -> Result<()> {
-        self.provider_switch_selected = 0;
-        self.provider_switch_models.clear();
-        self.provider_switch_loading = true;
-        self.provider_switch_error = None;
-
-        let host = self.ollama_host.clone();
-        let sender = self.event_sender();
-        tokio::spawn(async move {
-            let models = super::ollama_download::fetch_installed_models(host).await;
-            let _ = sender.send(TuiEvent::ProviderSwitchModelsListed(models));
-        });
-
-        self.switch_mode(AppMode::ProviderSwitch).await
-    }
-
-    /// Handle keys in the Provider Switch dialog.
-    async fn handle_provider_switch_key(
-        &mut self,
-        event: crossterm::event::KeyEvent,
-    ) -> Result<()> {
-        use super::events::keys;
-
-        if keys::is_cancel(&event) {
-            self.switch_mode(AppMode::Chat).await?;
-            return Ok(());
-        }
-
-        // While the model list is still loading, only Esc (handled above)
-        // does anything.
-        if self.provider_switch_loading {
-            return Ok(());
-        }
-
-        if event.code == crossterm::event::KeyCode::Char('r') {
-            return self.open_provider_switch().await;
-        }
-
-        if keys::is_up(&event) {
-            self.provider_switch_selected = self.provider_switch_selected.saturating_sub(1);
-        } else if keys::is_down(&event) {
-            if !self.provider_switch_models.is_empty() {
-                self.provider_switch_selected =
-                    (self.provider_switch_selected + 1).min(self.provider_switch_models.len() - 1);
-            }
-        } else if keys::is_enter(&event) {
-            if let Some(model) = self
-                .provider_switch_models
-                .get(self.provider_switch_selected)
-                .cloned()
-            {
-                self.switch_provider_to_ollama_model(model).await?;
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Switch the active provider to the native Ollama provider running
-    /// `model` on `self.ollama_host`, in place - preserving the tool
-    /// registry, approval callback, and every other `AgentService` setting
-    /// (see `AgentService::set_provider`, which mutates the provider field
-    /// only rather than rebuilding the service from scratch).
-    ///
-    /// Fails safely with a visible error instead of switching if a request
-    /// is currently in flight: a background task may be holding a clone of
-    /// `agent_service` at that moment, in which case `Arc::get_mut` simply
-    /// returns `None` rather than allowing an unsafe in-place mutation.
-    async fn switch_provider_to_ollama_model(&mut self, model: String) -> Result<()> {
-        match super::ollama_download::build_ollama_provider(
-            &self.ollama_host,
-            &model,
-            self.ollama_config.as_ref(),
-        ) {
-            Ok(provider) => match Arc::get_mut(&mut self.agent_service) {
-                Some(service) => {
-                    service.set_provider(provider);
-                    self.refresh_context_usage();
-                    self.announce_earlier_images();
-
-                    // Re-stamp the session: the header and every message bubble
-                    // render the model from `session.model`, so without this the
-                    // UI keeps showing the *old* model after a successful switch.
-                    if let Some(session) = &mut self.current_session {
-                        session.model = Some(model.clone());
-                        session.provider = Some("ollama".to_string());
-                        if let Err(e) = self.session_service.update_session(session).await {
-                            tracing::warn!("Failed to update session after model switch: {}", e);
-                        }
-                    }
-
-                    self.say(format!("✓ Switched to Ollama model '{model}'."));
-                    self.switch_mode(AppMode::Chat).await?;
-                }
-                None => {
-                    self.error_message = Some(
-                        "Can't switch provider while a response is in progress - try again once it finishes."
-                            .to_string(),
-                    );
-                }
-            },
-            Err(e) => {
-                self.error_message = Some(e);
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Open the llama.cpp Local Models dialog (Ctrl+G). Scans
-    /// `llama_cpp_models_dir` in the background; the dialog opens
-    /// immediately showing a loading state until the scan completes.
-    async fn open_llama_cpp_models(&mut self) -> Result<()> {
-        // The dialog can be left while it works; then it goes on.
-        if !self.llama_cpp_download_running {
-            self.llama_cpp_download_input.clear();
-            self.llama_cpp_download_status = None;
-            self.llama_cpp_download_fraction = None;
-        }
-        self.llama_cpp_loading = true;
-
-        let models_dir = self.llama_cpp_models_dir.clone();
-        let extra_model_paths = self.llama_cpp_extra_model_paths.clone();
-        let ollama_models_dir = self.llama_cpp_ollama_models_dir.clone();
-        let sender = self.event_sender();
-        tokio::spawn(async move {
-            let models = super::llama_cpp_download::list_local(
-                models_dir,
-                extra_model_paths,
-                ollama_models_dir,
-            )
-            .await;
-            let _ = sender.send(TuiEvent::LlamaCppModelsListed(models));
-        });
-
-        // Hardware detection (Phase M11) spawns subprocesses, so it's only
-        // triggered once per TUI session - the first time this dialog opens
-        // (`hardware_detect`'s own "when this runs" rule) - not on every
-        // subsequent open, even though detection itself is separately
-        // cached process-wide by a `OnceLock` and would be cheap either way.
-        if self.llama_cpp_hardware.is_none() && !self.llama_cpp_hardware_loading {
-            self.llama_cpp_hardware_loading = true;
-            let sender = self.event_sender();
-            tokio::spawn(async move {
-                let hardware = super::llama_cpp_download::detect_hardware_summary().await;
-                let _ = sender.send(TuiEvent::LlamaCppHardwareDetected(hardware));
-            });
-        }
-
-        self.switch_mode(AppMode::LlamaCppModelPicker).await
-    }
-
-    /// Start downloading the current input text as a new `.gguf` source. No-op
-    /// if a download is already running or the input is empty.
-    async fn start_llama_cpp_download(&mut self) {
-        let source = self.llama_cpp_download_input.trim().to_string();
-        if self.llama_cpp_download_running || source.is_empty() {
-            return;
-        }
-
-        self.llama_cpp_download_running = true;
-        self.llama_cpp_download_status = Some("resolving…".to_string());
-        self.llama_cpp_download_fraction = None;
-
-        let models_dir = self.llama_cpp_models_dir.clone();
-        let sender = self.event_sender();
-        let handle = super::llama_cpp_download::spawn_download(source, models_dir, sender).await;
-        self.llama_cpp_download_task = Some(handle);
-    }
-
-    /// Start deleting `path` in the background. No-op if a download,
-    /// delete, or switch is already in flight.
-    pub(super) async fn start_llama_cpp_delete(&mut self, path: std::path::PathBuf) {
-        if self.llama_cpp_download_running
-            || self.llama_cpp_deleting.is_some()
-            || self.llama_cpp_switching.is_some()
-        {
-            return;
-        }
-
-        self.llama_cpp_deleting = Some(path.clone());
-
-        let sender = self.event_sender();
-        let handle = super::llama_cpp_download::spawn_delete(path, sender).await;
-        self.llama_cpp_delete_task = Some(handle);
-    }
-
-    /// Start switching the active provider to `path` in the background. This
-    /// blocks (via `spawn_blocking`) while the model loads, so the dialog
-    /// shows a "Loading model…" state rather than switching instantly the
-    /// way Ollama's Ctrl+W does - see `llama_cpp_download`'s module doc.
-    async fn start_llama_cpp_switch(&mut self, path: std::path::PathBuf) {
-        if self.llama_cpp_download_running
-            || self.llama_cpp_deleting.is_some()
-            || self.llama_cpp_switching.is_some()
-        {
-            return;
-        }
-
-        self.llama_cpp_switching = Some(path.clone());
-
-        let config = self.llama_cpp_config.clone();
-        let slot = self.llama_cpp_pending_provider.clone();
-        let sender = self.event_sender();
-        let handle = super::llama_cpp_download::spawn_switch(path, config, slot, sender).await;
-        self.llama_cpp_switch_task = Some(handle);
-    }
-
-    /// Handle keys in the llama.cpp Local Models dialog.
-    async fn handle_llama_cpp_models_key(
-        &mut self,
-        event: crossterm::event::KeyEvent,
-    ) -> Result<()> {
-        use super::events::keys;
-        use crossterm::event::KeyCode;
-
-        // Esc stops a download that may have run for minutes, so it asks.
-        if self.confirm_stop_download {
-            match event.code {
-                KeyCode::Char('y' | 'Y') => {}
-                KeyCode::Char('n' | 'N') | KeyCode::Esc => {
-                    self.confirm_stop_download = false;
-                    return Ok(());
-                }
-                _ => return Ok(()),
-            }
-        } else if keys::is_cancel(&event) && self.llama_cpp_download_running {
-            self.confirm_stop_download = true;
-            return Ok(());
-        }
-
-        if self.confirm_stop_download || keys::is_cancel(&event) {
-            self.confirm_stop_download = false;
-            // Cancel an in-flight download/delete/switch (if any) and close
-            // the dialog. A switch that already swapped the provider (event
-            // already processed) can't be "cancelled" here - only an
-            // in-flight load can, since `llama_cpp_switching` is cleared the
-            // moment `LlamaCppSwitchFinished` lands.
-            if let Some(handle) = self.llama_cpp_download_task.take() {
-                handle.abort();
-            }
-            if let Some(handle) = self.llama_cpp_delete_task.take() {
-                handle.abort();
-            }
-            if let Some(handle) = self.llama_cpp_switch_task.take() {
-                handle.abort();
-            }
-            self.llama_cpp_download_running = false;
-            self.llama_cpp_deleting = None;
-            self.llama_cpp_switching = None;
-            self.llama_cpp_download_status = None;
-            self.llama_cpp_download_fraction = None;
-            self.switch_mode(AppMode::Chat).await?;
-            return Ok(());
-        }
-
-        // While a download/delete/switch is running, only Esc (handled
-        // above) does anything.
-        if self.llama_cpp_download_running
-            || self.llama_cpp_deleting.is_some()
-            || self.llama_cpp_switching.is_some()
-        {
-            return Ok(());
-        }
-
-        if keys::is_up(&event) {
-            self.llama_cpp_selected = self.llama_cpp_selected.saturating_sub(1);
-        } else if keys::is_down(&event) {
-            if !self.llama_cpp_models.is_empty() {
-                self.llama_cpp_selected =
-                    (self.llama_cpp_selected + 1).min(self.llama_cpp_models.len() - 1);
-            }
-        } else if event.code == KeyCode::Delete {
-            if let Some(model) = self.llama_cpp_models.get(self.llama_cpp_selected) {
-                let name = model.path.file_name().unwrap_or(model.path.as_os_str());
-                self.confirm = Some(Confirm {
-                    question: format!("Delete the file {}?", name.to_string_lossy()),
-                    loses: "It can be downloaded again.".to_string(),
-                    verb: "delete",
-                    action: Confirmed::DeleteGguf(model.path.clone()),
-                });
-            }
-        } else if keys::is_enter(&event) {
-            if !self.llama_cpp_download_input.trim().is_empty() {
-                // Typed text takes priority: download it as a new source.
-                self.start_llama_cpp_download().await;
-            } else if let Some(model) = self.llama_cpp_models.get(self.llama_cpp_selected).cloned()
-            {
-                // Empty input: switch to the highlighted local model.
-                self.start_llama_cpp_switch(model.path).await;
-            }
-        } else {
-            match event.code {
-                KeyCode::Char(c) => {
-                    self.llama_cpp_download_input.push(c);
-                }
-                KeyCode::Backspace => {
-                    self.llama_cpp_download_input.pop();
-                }
-                _ => {}
-            }
-        }
-
-        Ok(())
-    }
 }
 
 /// Whether a submitted `input` only concerns the interface, so that it does
@@ -3958,327 +3061,6 @@ mod tests {
 
     fn key(code: KeyCode) -> crossterm::event::KeyEvent {
         crossterm::event::KeyEvent::new(code, KeyModifiers::empty())
-    }
-
-    #[tokio::test]
-    async fn open_model_download_switches_mode_and_seeds_suggestions() {
-        let mut app = test_app().await;
-        app.open_model_download().await.unwrap();
-
-        assert_eq!(app.mode, AppMode::ModelDownload);
-        assert!(app.model_download_input.is_empty());
-        assert!(
-            !app.model_download_suggestions.is_empty(),
-            "curated models should seed the suggestion list immediately"
-        );
-    }
-
-    #[tokio::test]
-    async fn model_download_typing_filters_suggestions() {
-        let mut app = test_app().await;
-        app.open_model_download().await.unwrap();
-
-        app.handle_model_download_key(key(KeyCode::Char('l')))
-            .await
-            .unwrap();
-        app.handle_model_download_key(key(KeyCode::Char('l')))
-            .await
-            .unwrap();
-
-        assert_eq!(app.model_download_input, "ll");
-        assert!(app
-            .model_download_suggestions
-            .iter()
-            .all(|s| s.to_lowercase().contains("ll")));
-    }
-
-    #[tokio::test]
-    async fn model_download_backspace_removes_last_char() {
-        let mut app = test_app().await;
-        app.open_model_download().await.unwrap();
-        app.handle_model_download_key(key(KeyCode::Char('a')))
-            .await
-            .unwrap();
-        app.handle_model_download_key(key(KeyCode::Backspace))
-            .await
-            .unwrap();
-        assert!(app.model_download_input.is_empty());
-    }
-
-    #[tokio::test]
-    async fn model_download_tab_adopts_highlighted_suggestion() {
-        let mut app = test_app().await;
-        app.open_model_download().await.unwrap();
-        let first_suggestion = app.model_download_suggestions[0].clone();
-
-        app.handle_model_download_key(key(KeyCode::Tab))
-            .await
-            .unwrap();
-
-        assert_eq!(app.model_download_input, first_suggestion);
-    }
-
-    #[tokio::test]
-    async fn model_download_esc_closes_dialog_without_running_pull() {
-        let mut app = test_app().await;
-        app.open_model_download().await.unwrap();
-
-        app.handle_model_download_key(key(KeyCode::Esc))
-            .await
-            .unwrap();
-
-        assert_eq!(app.mode, AppMode::Chat);
-        assert!(!app.model_download_running);
-    }
-
-    #[tokio::test]
-    async fn model_download_enter_starts_pull_then_esc_aborts_it() {
-        let mut app = test_app().await;
-        app.open_model_download().await.unwrap();
-        app.paste_text("qwen2.5-coder:7b");
-
-        app.handle_model_download_key(key(KeyCode::Enter))
-            .await
-            .unwrap();
-        assert!(app.model_download_running);
-
-        assert_eq!(app.model_download_target, "qwen2.5-coder:7b");
-
-        // Esc asks; Esc again, or `n`, goes on (D-17).
-        for no in [KeyCode::Esc, KeyCode::Char('n')] {
-            app.handle_model_download_key(key(KeyCode::Esc))
-                .await
-                .unwrap();
-            assert!(app.confirm_stop_download);
-            app.handle_model_download_key(key(no)).await.unwrap();
-            assert!(!app.confirm_stop_download);
-            assert!(app.model_download_running);
-        }
-
-        // `y` aborts it and returns to chat.
-        for code in [KeyCode::Esc, KeyCode::Char('y')] {
-            app.handle_model_download_key(key(code)).await.unwrap();
-        }
-        assert!(!app.model_download_running);
-        assert_eq!(app.mode, AppMode::Chat);
-    }
-
-    #[tokio::test]
-    async fn handle_ollama_models_listed_updates_installed_list() {
-        let mut app = test_app().await;
-        app.handle_event(TuiEvent::OllamaModelsListed(Ok(vec![
-            "custom-model:1b".to_string()
-        ])))
-        .await
-        .unwrap();
-
-        assert_eq!(
-            app.model_download_installed,
-            vec!["custom-model:1b".to_string()]
-        );
-    }
-
-    #[tokio::test]
-    async fn handle_ollama_pull_progress_updates_status_and_fraction() {
-        let mut app = test_app().await;
-        app.handle_event(TuiEvent::OllamaPullProgress(
-            super::super::ollama_download::ModelPullProgress {
-                status: "pulling abc123".to_string(),
-                total: Some(100),
-                completed: Some(50),
-            },
-        ))
-        .await
-        .unwrap();
-
-        assert_eq!(
-            app.model_download_status,
-            Some("pulling abc123".to_string())
-        );
-        assert_eq!(app.model_download_fraction, Some(0.5));
-    }
-
-    #[tokio::test]
-    async fn handle_ollama_pull_finished_success_posts_chat_message() {
-        let mut app = test_app().await;
-        app.mode = AppMode::ModelDownload;
-        app.model_download_running = true;
-
-        app.handle_event(TuiEvent::OllamaPullFinished {
-            model: "qwen2.5-coder:7b".to_string(),
-            error: None,
-        })
-        .await
-        .unwrap();
-
-        assert!(!app.model_download_running);
-        assert_eq!(app.mode, AppMode::ModelDownload);
-        assert!(app
-            .messages
-            .iter()
-            .any(|m| m.content.contains("Pulled 'qwen2.5-coder:7b'")));
-    }
-
-    #[tokio::test]
-    async fn handle_ollama_pull_finished_failure_posts_error_message() {
-        let mut app = test_app().await;
-
-        app.handle_event(TuiEvent::OllamaPullFinished {
-            model: "bogus-model".to_string(),
-            error: Some("model not found".to_string()),
-        })
-        .await
-        .unwrap();
-
-        assert!(app
-            .messages
-            .iter()
-            .any(|m| m.content.contains("Failed to pull 'bogus-model'")
-                && m.content.contains("model not found")));
-    }
-
-    /// Delete only asks for confirmation when the highlighted suggestion is
-    /// actually installed - curated-but-not-pulled entries can't be deleted.
-    #[tokio::test]
-    async fn delete_key_ignored_for_uninstalled_suggestion() {
-        let mut app = test_app().await;
-        app.open_model_download().await.unwrap();
-        // Freshly opened dialog has no installed models yet.
-        assert!(app.model_download_installed.is_empty());
-
-        app.handle_model_download_key(key(KeyCode::Delete))
-            .await
-            .unwrap();
-
-        assert!(app.confirm.is_none());
-    }
-
-    #[tokio::test]
-    async fn delete_key_on_installed_model_asks_for_confirmation() {
-        let mut app = test_app().await;
-        app.open_model_download().await.unwrap();
-        app.handle_event(TuiEvent::OllamaModelsListed(Ok(vec![
-            "qwen2.5-coder:7b".to_string()
-        ])))
-        .await
-        .unwrap();
-        let idx = app
-            .model_download_suggestions
-            .iter()
-            .position(|s| s == "qwen2.5-coder:7b")
-            .expect("installed model should be in suggestions");
-        app.model_download_selected = idx;
-
-        app.handle_model_download_key(key(KeyCode::Delete))
-            .await
-            .unwrap();
-
-        let asked = app.confirm.as_ref().unwrap();
-        assert_eq!(
-            asked.action,
-            Confirmed::DeleteOllamaModel("qwen2.5-coder:7b".to_string())
-        );
-    }
-
-    fn delete_model(name: &str) -> Confirm {
-        Confirm {
-            question: format!("Delete the model {name}?"),
-            loses: String::new(),
-            verb: "delete",
-            action: Confirmed::DeleteOllamaModel(name.to_string()),
-        }
-    }
-
-    #[tokio::test]
-    async fn confirm_delete_n_cancels_back_to_list() {
-        let mut app = test_app().await;
-        app.open_model_download().await.unwrap();
-        app.confirm = Some(delete_model("qwen2.5-coder:7b"));
-
-        app.handle_key_event(key(KeyCode::Char('n'))).await.unwrap();
-
-        assert!(app.confirm.is_none());
-        assert!(app.model_download_deleting.is_none());
-        assert_eq!(app.mode, AppMode::ModelDownload);
-    }
-
-    #[tokio::test]
-    async fn confirm_delete_esc_cancels_back_to_list_without_closing_dialog() {
-        let mut app = test_app().await;
-        app.open_model_download().await.unwrap();
-        app.confirm = Some(delete_model("qwen2.5-coder:7b"));
-
-        app.handle_key_event(key(KeyCode::Esc)).await.unwrap();
-
-        assert!(app.confirm.is_none());
-        assert_eq!(
-            app.mode,
-            AppMode::ModelDownload,
-            "Esc during confirmation should not close the whole dialog"
-        );
-    }
-
-    #[tokio::test]
-    async fn confirm_delete_y_starts_delete() {
-        let mut app = test_app().await;
-        app.open_model_download().await.unwrap();
-        app.confirm = Some(delete_model("qwen2.5-coder:7b"));
-
-        app.handle_key_event(key(KeyCode::Char('y'))).await.unwrap();
-
-        assert!(app.confirm.is_none());
-        assert_eq!(
-            app.model_download_deleting,
-            Some("qwen2.5-coder:7b".to_string())
-        );
-    }
-
-    #[tokio::test]
-    async fn handle_ollama_delete_finished_success_removes_from_installed_and_posts_message() {
-        let mut app = test_app().await;
-        app.mode = AppMode::ModelDownload;
-        app.model_download_installed = vec!["qwen2.5-coder:7b".to_string()];
-        app.model_download_deleting = Some("qwen2.5-coder:7b".to_string());
-
-        app.handle_event(TuiEvent::OllamaDeleteFinished {
-            model: "qwen2.5-coder:7b".to_string(),
-            error: None,
-        })
-        .await
-        .unwrap();
-
-        assert!(app.model_download_deleting.is_none());
-        assert_eq!(app.mode, AppMode::ModelDownload);
-        assert!(!app
-            .model_download_installed
-            .contains(&"qwen2.5-coder:7b".to_string()));
-        assert!(app
-            .messages
-            .iter()
-            .any(|m| m.content.contains("Deleted 'qwen2.5-coder:7b'")));
-    }
-
-    #[tokio::test]
-    async fn handle_ollama_delete_finished_failure_keeps_installed_and_posts_error() {
-        let mut app = test_app().await;
-        app.model_download_installed = vec!["qwen2.5-coder:7b".to_string()];
-        app.model_download_deleting = Some("qwen2.5-coder:7b".to_string());
-
-        app.handle_event(TuiEvent::OllamaDeleteFinished {
-            model: "qwen2.5-coder:7b".to_string(),
-            error: Some("model is in use".to_string()),
-        })
-        .await
-        .unwrap();
-
-        assert!(app.model_download_deleting.is_none());
-        assert!(app
-            .model_download_installed
-            .contains(&"qwen2.5-coder:7b".to_string()));
-        assert!(app.messages.iter().any(|m| m
-            .content
-            .contains("Failed to delete 'qwen2.5-coder:7b'")
-            && m.content.contains("model is in use")));
     }
 
     /// Up recalls the last submitted message into the input without resending
@@ -4738,25 +3520,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_paste_in_the_download_dialog_fills_its_input_with_one_line() {
-        let mut app = test_app().await;
-        app.mode = AppMode::ModelDownload;
-
-        app.handle_event(TuiEvent::Paste("qwen2.5-coder:7b\nignored".to_string()))
-            .await
-            .unwrap();
-        assert_eq!(app.model_download_input, "qwen2.5-coder:7b");
-
-        // While a delete waits for confirmation, a paste must not answer it.
-        app.confirm = Some(delete_model("old-model"));
-        app.handle_event(TuiEvent::Paste("yy".to_string()))
-            .await
-            .unwrap();
-        assert_eq!(app.confirm, Some(delete_model("old-model")));
-        assert_eq!(app.model_download_input, "qwen2.5-coder:7b");
-    }
-
-    #[tokio::test]
     async fn ctrl_z_undoes_a_paste_and_ctrl_shift_z_redoes_it() {
         let mut app = test_app().await;
         app.mode = AppMode::Chat;
@@ -5038,24 +3801,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn slash_mcp_command_opens_mcp_view() {
-        let mut app = test_app().await;
-        app.mode = AppMode::Chat;
-        app.mcp_status = vec![crate::mcp::McpServerStatus {
-            name: "test-server".to_string(),
-            command: "echo".to_string(),
-            connected: true,
-            tool_count: 3,
-            error: None,
-            unknown_read_only: Vec::new(),
-        }];
-
-        assert!(app.try_handle_slash_command("/mcp").await.unwrap());
-
-        assert_eq!(app.mode, AppMode::Mcp);
-    }
-
-    #[tokio::test]
     async fn slash_help_command_opens_help_view() {
         let mut app = test_app().await;
         app.mode = AppMode::Chat;
@@ -5231,37 +3976,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn mcp_view_up_down_navigation_clamps_at_bounds() {
-        let mut app = test_app().await;
-        app.mode = AppMode::Mcp;
-        app.mcp_status = vec![
-            crate::mcp::McpServerStatus {
-                name: "a".to_string(),
-                command: "cmd-a".to_string(),
-                connected: true,
-                tool_count: 1,
-                error: None,
-                unknown_read_only: Vec::new(),
-            },
-            crate::mcp::McpServerStatus {
-                name: "b".to_string(),
-                command: "cmd-b".to_string(),
-                connected: false,
-                tool_count: 0,
-                error: Some("failed to spawn".to_string()),
-                unknown_read_only: Vec::new(),
-            },
-        ];
-
-        app.handle_mcp_key(key(KeyCode::Up)).await.unwrap();
-        assert_eq!(app.mcp_selected, 0);
-
-        app.handle_mcp_key(key(KeyCode::Down)).await.unwrap();
-        app.handle_mcp_key(key(KeyCode::Down)).await.unwrap();
-        assert_eq!(app.mcp_selected, 1);
-    }
-
-    #[tokio::test]
     async fn mcp_view_esc_returns_to_chat() {
         let mut app = test_app().await;
         app.mode = AppMode::Mcp;
@@ -5379,451 +4093,6 @@ mod tests {
             .unwrap();
 
         assert!(app.textarea.is_empty());
-    }
-
-    #[tokio::test]
-    async fn ctrl_w_opens_provider_switch_dialog_in_loading_state() {
-        let mut app = test_app().await;
-        app.mode = AppMode::Chat;
-
-        app.handle_key_event(key_mod(KeyCode::Char('w'), KeyModifiers::CONTROL))
-            .await
-            .unwrap();
-
-        assert_eq!(app.mode, AppMode::ProviderSwitch);
-        assert!(app.provider_switch_loading);
-        assert!(app.provider_switch_models.is_empty());
-    }
-
-    #[tokio::test]
-    async fn provider_switch_models_listed_clears_loading_state() {
-        let mut app = test_app().await;
-        app.provider_switch_loading = true;
-
-        app.handle_event(TuiEvent::ProviderSwitchModelsListed(Ok(vec![
-            "qwen2.5-coder:7b".to_string(),
-            "llama3.2:3b".to_string(),
-        ])))
-        .await
-        .unwrap();
-
-        assert!(!app.provider_switch_loading);
-        assert_eq!(app.provider_switch_models.len(), 2);
-        assert_eq!(app.provider_switch_selected, 0);
-    }
-
-    #[tokio::test]
-    async fn provider_switch_up_down_navigation_clamps_at_bounds() {
-        let mut app = test_app().await;
-        app.mode = AppMode::ProviderSwitch;
-        app.provider_switch_loading = false;
-        app.provider_switch_models = vec!["a".to_string(), "b".to_string(), "c".to_string()];
-
-        // Up from index 0 stays at 0.
-        app.handle_provider_switch_key(key(KeyCode::Up))
-            .await
-            .unwrap();
-        assert_eq!(app.provider_switch_selected, 0);
-
-        app.handle_provider_switch_key(key(KeyCode::Down))
-            .await
-            .unwrap();
-        app.handle_provider_switch_key(key(KeyCode::Down))
-            .await
-            .unwrap();
-        assert_eq!(app.provider_switch_selected, 2);
-
-        // Down at the last index stays at the last index.
-        app.handle_provider_switch_key(key(KeyCode::Down))
-            .await
-            .unwrap();
-        assert_eq!(app.provider_switch_selected, 2);
-    }
-
-    #[tokio::test]
-    async fn provider_switch_esc_returns_to_chat() {
-        let mut app = test_app().await;
-        app.mode = AppMode::ProviderSwitch;
-        app.provider_switch_loading = true;
-
-        app.handle_provider_switch_key(key(KeyCode::Esc))
-            .await
-            .unwrap();
-
-        assert_eq!(app.mode, AppMode::Chat);
-    }
-
-    #[cfg(not(feature = "ollama"))]
-    #[tokio::test]
-    async fn switch_provider_without_ollama_feature_shows_clear_error() {
-        let mut app = test_app().await;
-        app.mode = AppMode::ProviderSwitch;
-
-        app.switch_provider_to_ollama_model("qwen2.5-coder:7b".to_string())
-            .await
-            .unwrap();
-
-        assert!(app
-            .error_message
-            .as_ref()
-            .is_some_and(|e| e.contains("--features ollama")));
-        // Must not silently pretend to switch mode/post a success message.
-        assert_eq!(app.mode, AppMode::ProviderSwitch);
-    }
-
-    #[cfg(feature = "ollama")]
-    #[tokio::test]
-    async fn switch_provider_with_ollama_feature_swaps_provider_in_place() {
-        let mut app = test_app().await;
-        app.mode = AppMode::ProviderSwitch;
-        let original_provider_name = app.provider_name().to_string();
-
-        app.switch_provider_to_ollama_model("qwen2.5-coder:7b".to_string())
-            .await
-            .unwrap();
-
-        assert!(app.error_message.is_none());
-        assert_eq!(app.mode, AppMode::Chat);
-        assert_eq!(app.provider_name(), "ollama");
-        assert_ne!(app.provider_name(), original_provider_name);
-        assert_eq!(app.provider_model(), "qwen2.5-coder:7b");
-        assert!(app
-            .messages
-            .iter()
-            .any(|m| m.content.contains("Switched to Ollama model")));
-    }
-
-    #[tokio::test]
-    async fn ctrl_g_opens_llama_cpp_models_dialog_in_loading_state() {
-        let mut app = test_app().await;
-        app.mode = AppMode::Chat;
-
-        app.handle_key_event(key_mod(KeyCode::Char('g'), KeyModifiers::CONTROL))
-            .await
-            .unwrap();
-
-        assert_eq!(app.mode, AppMode::LlamaCppModelPicker);
-        assert!(app.llama_cpp_loading);
-        assert!(app.llama_cpp_models.is_empty());
-        // Phase M11: hardware detection kicks off alongside the model scan
-        // the first time this dialog opens.
-        assert!(app.llama_cpp_hardware_loading);
-        assert!(app.llama_cpp_hardware.is_none());
-    }
-
-    #[tokio::test]
-    async fn ctrl_g_does_not_re_trigger_hardware_detection_on_a_second_open() {
-        let mut app = test_app().await;
-        app.mode = AppMode::Chat;
-        app.llama_cpp_hardware = Some(super::super::llama_cpp_download::HardwareSummary {
-            gpu_name: None,
-            vram_available_bytes: None,
-            system_ram_total_bytes: Some(1),
-        });
-
-        app.handle_key_event(key_mod(KeyCode::Char('g'), KeyModifiers::CONTROL))
-            .await
-            .unwrap();
-
-        assert!(
-            !app.llama_cpp_hardware_loading,
-            "already-detected hardware must not be re-fetched on a later dialog open"
-        );
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_hardware_detected_clears_loading_state_and_stores_the_result() {
-        let mut app = test_app().await;
-        app.llama_cpp_hardware_loading = true;
-
-        app.handle_event(TuiEvent::LlamaCppHardwareDetected(
-            super::super::llama_cpp_download::HardwareSummary {
-                gpu_name: Some("Test GPU".to_string()),
-                vram_available_bytes: Some(1_000),
-                system_ram_total_bytes: Some(2_000),
-            },
-        ))
-        .await
-        .unwrap();
-
-        assert!(!app.llama_cpp_hardware_loading);
-        let hardware = app.llama_cpp_hardware.expect("hardware must be set");
-        assert_eq!(hardware.gpu_name.as_deref(), Some("Test GPU"));
-        assert_eq!(hardware.budget_bytes(), Some(3_000));
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_models_listed_clears_loading_state() {
-        let mut app = test_app().await;
-        app.llama_cpp_loading = true;
-
-        app.handle_event(TuiEvent::LlamaCppModelsListed(vec![
-            super::super::llama_cpp_download::LlamaCppModelSummary {
-                path: std::path::PathBuf::from("/models/a.gguf"),
-                size_bytes: 100,
-                quantization_hint: Some("Q4_K_M".to_string()),
-                architecture: None,
-                parameter_count: None,
-                context_length: None,
-                has_chat_template: false,
-                display_name: None,
-                estimated_memory_bytes: None,
-                estimated_memory_includes_kv_cache: false,
-                estimated_memory_context_length: None,
-                is_mmproj: false,
-                mmproj_path: None,
-            },
-            super::super::llama_cpp_download::LlamaCppModelSummary {
-                path: std::path::PathBuf::from("/models/b.gguf"),
-                size_bytes: 200,
-                quantization_hint: None,
-                architecture: None,
-                parameter_count: None,
-                context_length: None,
-                has_chat_template: false,
-                display_name: None,
-                estimated_memory_bytes: None,
-                estimated_memory_includes_kv_cache: false,
-                estimated_memory_context_length: None,
-                is_mmproj: false,
-                mmproj_path: None,
-            },
-        ]))
-        .await
-        .unwrap();
-
-        assert!(!app.llama_cpp_loading);
-        assert_eq!(app.llama_cpp_models.len(), 2);
-        assert_eq!(app.llama_cpp_selected, 0);
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_up_down_navigation_clamps_at_bounds() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_loading = false;
-        app.llama_cpp_models = vec![
-            super::super::llama_cpp_download::LlamaCppModelSummary {
-                path: std::path::PathBuf::from("/models/a.gguf"),
-                size_bytes: 100,
-                quantization_hint: None,
-                architecture: None,
-                parameter_count: None,
-                context_length: None,
-                has_chat_template: false,
-                display_name: None,
-                estimated_memory_bytes: None,
-                estimated_memory_includes_kv_cache: false,
-                estimated_memory_context_length: None,
-                is_mmproj: false,
-                mmproj_path: None,
-            },
-            super::super::llama_cpp_download::LlamaCppModelSummary {
-                path: std::path::PathBuf::from("/models/b.gguf"),
-                size_bytes: 100,
-                quantization_hint: None,
-                architecture: None,
-                parameter_count: None,
-                context_length: None,
-                has_chat_template: false,
-                display_name: None,
-                estimated_memory_bytes: None,
-                estimated_memory_includes_kv_cache: false,
-                estimated_memory_context_length: None,
-                is_mmproj: false,
-                mmproj_path: None,
-            },
-        ];
-
-        app.handle_llama_cpp_models_key(key(KeyCode::Up))
-            .await
-            .unwrap();
-        assert_eq!(app.llama_cpp_selected, 0);
-
-        app.handle_llama_cpp_models_key(key(KeyCode::Down))
-            .await
-            .unwrap();
-        app.handle_llama_cpp_models_key(key(KeyCode::Down))
-            .await
-            .unwrap();
-        assert_eq!(app.llama_cpp_selected, 1);
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_esc_returns_to_chat() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_loading = true;
-
-        app.handle_llama_cpp_models_key(key(KeyCode::Esc))
-            .await
-            .unwrap();
-
-        assert_eq!(app.mode, AppMode::Chat);
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_typing_fills_the_download_input() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_loading = false;
-
-        app.handle_llama_cpp_models_key(key(KeyCode::Char('h')))
-            .await
-            .unwrap();
-        app.handle_llama_cpp_models_key(key(KeyCode::Char('f')))
-            .await
-            .unwrap();
-
-        assert_eq!(app.llama_cpp_download_input, "hf");
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_delete_key_asks_for_confirmation_before_deleting() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_models = vec![super::super::llama_cpp_download::LlamaCppModelSummary {
-            path: std::path::PathBuf::from("/models/a.gguf"),
-            size_bytes: 100,
-            quantization_hint: None,
-            architecture: None,
-            parameter_count: None,
-            context_length: None,
-            has_chat_template: false,
-            display_name: None,
-            estimated_memory_bytes: None,
-            estimated_memory_includes_kv_cache: false,
-            estimated_memory_context_length: None,
-            is_mmproj: false,
-            mmproj_path: None,
-        }];
-
-        app.handle_llama_cpp_models_key(key(KeyCode::Delete))
-            .await
-            .unwrap();
-
-        let asked = app.confirm.as_ref().unwrap();
-        assert_eq!(asked.action, Confirmed::DeleteGguf("/models/a.gguf".into()));
-        // Nothing deleted yet - only asked.
-        assert_eq!(app.llama_cpp_models.len(), 1);
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_delete_finished_removes_model_from_list() {
-        let mut app = test_app().await;
-        app.llama_cpp_models = vec![super::super::llama_cpp_download::LlamaCppModelSummary {
-            path: std::path::PathBuf::from("/models/a.gguf"),
-            size_bytes: 100,
-            quantization_hint: None,
-            architecture: None,
-            parameter_count: None,
-            context_length: None,
-            has_chat_template: false,
-            display_name: None,
-            estimated_memory_bytes: None,
-            estimated_memory_includes_kv_cache: false,
-            estimated_memory_context_length: None,
-            is_mmproj: false,
-            mmproj_path: None,
-        }];
-        app.llama_cpp_deleting = Some(std::path::PathBuf::from("/models/a.gguf"));
-
-        app.handle_event(TuiEvent::LlamaCppDeleteFinished {
-            path: std::path::PathBuf::from("/models/a.gguf"),
-            error: None,
-        })
-        .await
-        .unwrap();
-
-        assert!(app.llama_cpp_deleting.is_none());
-        assert!(app.llama_cpp_models.is_empty());
-        assert_eq!(app.mode, AppMode::Chat);
-        assert!(app.messages.iter().any(|m| m.content.contains("Deleted")));
-    }
-
-    /// The freshly-built provider crosses the switch task's thread boundary
-    /// through `llama_cpp_pending_provider`, not `TuiEvent` (which can't
-    /// carry a `Provider` trait object - see the field's own doc comment).
-    /// Simulating that here (rather than going through the real,
-    /// feature-gated `spawn_switch`) keeps this test exercising the same
-    /// event-driven swap-in logic the real path uses, without needing an
-    /// actual `.gguf` file.
-    #[tokio::test]
-    async fn llama_cpp_switch_finished_swaps_provider_in_place() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_switching = Some(std::path::PathBuf::from("/models/a.gguf"));
-        *app.llama_cpp_pending_provider.lock().unwrap() =
-            Some(Arc::new(DummyProvider) as Arc<dyn Provider>);
-
-        app.handle_event(TuiEvent::LlamaCppSwitchFinished {
-            model_path: std::path::PathBuf::from("/models/a.gguf"),
-            error: None,
-        })
-        .await
-        .unwrap();
-
-        assert!(app.llama_cpp_switching.is_none());
-        assert_eq!(app.mode, AppMode::LlamaCppModelPicker);
-        assert_eq!(app.provider_name(), "dummy");
-        assert!(app
-            .messages
-            .iter()
-            .any(|m| m.content.contains("Switched to")));
-    }
-
-    #[tokio::test]
-    async fn llama_cpp_switch_finished_with_error_reports_failure_without_swapping() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_switching = Some(std::path::PathBuf::from("/models/a.gguf"));
-        let original_provider_name = app.provider_name().to_string();
-
-        app.handle_event(TuiEvent::LlamaCppSwitchFinished {
-            model_path: std::path::PathBuf::from("/models/a.gguf"),
-            error: Some("model file not found".to_string()),
-        })
-        .await
-        .unwrap();
-
-        assert!(app.llama_cpp_switching.is_none());
-        assert_eq!(app.provider_name(), original_provider_name);
-        assert!(app
-            .messages
-            .iter()
-            .any(|m| m.content.contains("Failed to load")));
-    }
-
-    /// A switch, download, and delete all share one dialog - only one
-    /// operation may run at a time. Enter must not start a second switch
-    /// while a delete is already in flight.
-    #[tokio::test]
-    async fn llama_cpp_switch_is_a_noop_while_a_delete_is_already_running() {
-        let mut app = test_app().await;
-        app.mode = AppMode::LlamaCppModelPicker;
-        app.llama_cpp_deleting = Some(std::path::PathBuf::from("/models/a.gguf"));
-        app.llama_cpp_models = vec![super::super::llama_cpp_download::LlamaCppModelSummary {
-            path: std::path::PathBuf::from("/models/b.gguf"),
-            size_bytes: 100,
-            quantization_hint: None,
-            architecture: None,
-            parameter_count: None,
-            context_length: None,
-            has_chat_template: false,
-            display_name: None,
-            estimated_memory_bytes: None,
-            estimated_memory_includes_kv_cache: false,
-            estimated_memory_context_length: None,
-            is_mmproj: false,
-            mmproj_path: None,
-        }];
-
-        // Enter would normally start a switch to the highlighted model.
-        app.handle_llama_cpp_models_key(key(KeyCode::Enter))
-            .await
-            .unwrap();
-
-        assert!(app.llama_cpp_switching.is_none());
     }
 
     /// Regression: `send_message` spawns the agent call as a detached

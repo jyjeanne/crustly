@@ -708,7 +708,7 @@ async fn an_mcp_tool_needs_the_users_word_and_an_answer() {
             .register_mcp_server("srv", "sh", &args, &listed)
             .await
             .unwrap();
-        assert_eq!(registration.tools, 2);
+        assert_eq!(registration.tools.len(), 2);
         assert_eq!(registration.unknown_read_only, ["typo"]);
 
         let input = json!({ "query": "private words" });

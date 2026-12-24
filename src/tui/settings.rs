@@ -228,14 +228,14 @@ impl App {
             self.notify(format!("Set by {file}: change it there"));
         } else if value == self.setting_value(index) {
         } else if SETTINGS[index].values[value].0 == "full_auto" {
-            self.confirm = Some(Confirm {
-                question: "Start in FullAuto from now on?".to_string(),
-                loses: "Nothing will ask before files are changed and commands are run, \
+            self.confirm = Some(Confirm::new(
+                "Start in FullAuto from now on?".to_string(),
+                "Nothing will ask before files are changed and commands are run, \
                         in every project, except for destructive git operations."
                     .to_string(),
-                verb: "start in FullAuto",
-                action: Confirmed::Setting(index, value),
-            });
+                "start in FullAuto",
+                Confirmed::Setting(index, value),
+            ));
         } else {
             self.save_setting(index, value);
         }

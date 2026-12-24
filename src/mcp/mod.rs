@@ -13,16 +13,15 @@
 pub mod client;
 pub mod transport;
 
-/// One configured MCP server's connection status, snapshotted at startup
-/// for the TUI's `/mcp` view. Not live-refreshed while the view is open -
-/// see the "Open Decisions" note in `ergonomy-improvment.md` about
-/// deferring live reconnect-on-open as a separate enhancement.
-#[derive(Debug, Clone)]
+/// The state of an MCP server, for the `/mcp` screen: as of the startup, or of
+/// the last time the user connected it again.
+#[derive(Debug, Clone, Default)]
 pub struct McpServerStatus {
-    pub name: String,
-    pub command: String,
+    /// Its arguments can hold a token: never show them.
+    pub server: crate::config::McpServerConfig,
     pub connected: bool,
-    pub tool_count: usize,
+    /// Its tools, by the name the model calls them.
+    pub tools: Vec<String>,
     pub error: Option<String>,
     /// Names listed in `read_only_tools` that the server does not have.
     pub unknown_read_only: Vec<String>,

@@ -22,12 +22,17 @@ fn rows(app: &App, width: u16) -> Vec<Line<'static>> {
     let mut question = lines(&confirm.question, t.bold(t.text)).collect::<Vec<_>>();
     question.truncate(2);
     question.extend(lines(&confirm.loses, t.muted()).take(2));
-    question.push(Line::from(vec![
+    let mut keys = vec![
         Span::styled("y", t.bold(t.danger)),
         Span::styled(format!(" {}   ", confirm.verb), t.text()),
-        Span::styled("n", t.bold(t.success)),
-        Span::styled(" keep", t.text()),
-    ]));
+    ];
+    if let Some((verb, _)) = &confirm.keep {
+        keys.push(Span::styled("k", t.bold(t.warning)));
+        keys.push(Span::styled(format!(" {verb}   "), t.text()));
+    }
+    keys.push(Span::styled("n", t.bold(t.success)));
+    keys.push(Span::styled(format!(" {}", confirm.no), t.text()));
+    question.push(Line::from(keys));
     question
 }
 

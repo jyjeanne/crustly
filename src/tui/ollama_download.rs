@@ -1,4 +1,4 @@
-//! Backend glue for the TUI's "Model Download" dialog (Ctrl+D in Chat mode).
+//! What the Ollama tab of the Models screen (`models.rs`) does with Ollama.
 //!
 //! Lets the user type/pick an Ollama model name and pull it without leaving
 //! Crustly. Ollama has no API to *search* its online library - only to pull
@@ -6,13 +6,7 @@
 //! on the CLI) - so suggestions here are a curated static list plus whatever
 //! is already installed locally, not a text search over a remote catalog.
 //!
-//! The actual pull only runs when this crate is built with `--features
-//! ollama`; otherwise `spawn_pull` immediately reports a clear error instead
-//! of silently doing nothing.
-
-use super::events::TuiEvent;
-use tokio::sync::mpsc::UnboundedSender;
-use tokio::task::JoinHandle;
+//! Without `--features ollama`, everything here returns an error that says so.
 
 /// Curated list of models known to work well for coding, mirroring the
 /// "Recommended Local Models" section in the README. Purely a starting
@@ -28,63 +22,70 @@ pub const CURATED_MODELS: &[&str] = &[
     "ornith:9b",
 ];
 
-/// One progress update from an in-flight pull, decoupled from the `ollama`
-/// feature so it can live on the always-compiled `TuiEvent` enum.
-#[derive(Debug, Clone)]
-pub struct ModelPullProgress {
-    pub status: String,
-    pub total: Option<u64>,
-    pub completed: Option<u64>,
+/// How far a pull is. Ollama reports one layer at a time: the layers are
+/// summed by digest, or the percentage would start again at each.
+#[derive(Debug, Default)]
+pub struct PullTotals {
+    layers: std::collections::HashMap<String, (u64, u64)>,
+    reached: f64,
 }
 
-impl ModelPullProgress {
-    /// Completion fraction for the current layer (0.0-1.0), if known.
-    pub fn fraction(&self) -> Option<f64> {
-        let total = self.total.filter(|t| *t > 0)? as f64;
-        let completed = self.completed? as f64;
-        Some((completed / total).clamp(0.0, 1.0))
+impl PullTotals {
+    /// Count a report. Returns the fraction to show: a new layer raises the
+    /// total, so it is the highest reached so far. When all the known layers
+    /// are there, it means nothing: a small one can come before the others.
+    pub fn add(&mut self, digest: Option<&str>, total: Option<u64>, done: Option<u64>) -> f64 {
+        if let (Some(digest), Some(total)) = (digest, total) {
+            let layer = self.layers.entry(digest.to_string()).or_default();
+            *layer = (total, layer.1.max(done.unwrap_or(0)).min(total));
+        }
+        let (total, done) = self
+            .layers
+            .values()
+            .fold((0, 0), |sum, layer| (sum.0 + layer.0, sum.1 + layer.1));
+        if done < total {
+            self.reached = self.reached.max(done as f64 / total as f64);
+        }
+        self.reached
+    }
+
+    /// Bytes downloaded and to download, for the layers known so far.
+    pub fn bytes(&self) -> (u64, u64) {
+        self.layers
+            .values()
+            .fold((0, 0), |sum, layer| (sum.0 + layer.1, sum.1 + layer.0))
     }
 }
 
-/// Build the suggestion list for the current query: locally-installed
-/// models first (already downloaded, marked separately by the caller),
-/// then curated picks, filtered by a case-insensitive substring match.
-/// Empty query returns the unfiltered combined list.
-pub fn filter_suggestions(query: &str, installed: &[String]) -> Vec<String> {
-    let query_lc = query.trim().to_lowercase();
-
-    let mut seen = std::collections::HashSet::new();
-    let mut suggestions = Vec::new();
-
-    for name in installed
-        .iter()
-        .cloned()
-        .chain(CURATED_MODELS.iter().map(|s| s.to_string()))
-    {
-        if !query_lc.is_empty() && !name.to_lowercase().contains(&query_lc) {
-            continue;
-        }
-        if seen.insert(name.clone()) {
-            suggestions.push(name);
-        }
-    }
-
-    suggestions
+/// An installed model, as Ollama lists it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OllamaModel {
+    pub name: String,
+    pub size_bytes: u64,
+    /// As Ollama writes it: it starts with the date.
+    pub modified_at: String,
 }
 
-/// Fetch the names of the locally-installed models. The error is written for
+/// Fetch the locally-installed models. The error is written for
 /// the user: an Ollama that does not answer is not one without models.
 #[cfg(feature = "ollama")]
-pub async fn fetch_installed_models(host: String) -> Result<Vec<String>, String> {
+pub async fn fetch_installed_models(host: String) -> Result<Vec<OllamaModel>, String> {
     match crate::llm::provider::ollama_models::list_models(&host).await {
-        Ok(models) => Ok(models.into_iter().map(|m| m.name).collect()),
+        Ok(models) => {
+            let models = models.into_iter().map(|m| OllamaModel {
+                name: m.name,
+                size_bytes: m.size_bytes,
+                modified_at: m.modified_at,
+            });
+            Ok(models.collect())
+        }
         Err(e) => {
             tracing::warn!("Could not list the Ollama models of {host}: {e:#}");
             let address = host
                 .split_once("://")
                 .map_or(host.as_str(), |(_, rest)| rest);
             Err(format!(
-                "Ollama does not answer at {}. Start it with `ollama serve`, then refresh.",
+                "Ollama does not answer at {}. Start it with ollama serve, then press r.",
                 address.trim_end_matches('/')
             ))
         }
@@ -92,8 +93,22 @@ pub async fn fetch_installed_models(host: String) -> Result<Vec<String>, String>
 }
 
 #[cfg(not(feature = "ollama"))]
-pub async fn fetch_installed_models(_host: String) -> Result<Vec<String>, String> {
+pub async fn fetch_installed_models(_host: String) -> Result<Vec<OllamaModel>, String> {
     Err("This build has no Ollama support. Rebuild with --features ollama.".to_string())
+}
+
+/// What a model can do (`tools`, `vision`…), as Ollama says.
+#[cfg(feature = "ollama")]
+pub async fn capabilities(host: &str, model: &str) -> Result<Vec<String>, String> {
+    let details = crate::llm::provider::ollama_models::show_model(host, model).await;
+    details
+        .map(|details| details.capabilities)
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[cfg(not(feature = "ollama"))]
+pub async fn capabilities(_host: &str, _model: &str) -> Result<Vec<String>, String> {
+    Err("This build has no Ollama support.".to_string())
 }
 
 /// Build a native Ollama provider for `model`, for the Provider Switch
@@ -143,96 +158,53 @@ pub fn build_ollama_provider(
     )
 }
 
-/// Start pulling `model` in the background, forwarding progress and the
-/// final result through `event_sender`. Returns the `JoinHandle` of the
-/// pull task itself so the caller can `.abort()` it (e.g. on Esc).
+/// Pull `model`, telling `progress` the status and the fraction so far.
 #[cfg(feature = "ollama")]
-pub async fn spawn_pull(
-    host: String,
-    model: String,
-    event_sender: UnboundedSender<TuiEvent>,
-) -> JoinHandle<()> {
+pub async fn pull(
+    host: &str,
+    model: &str,
+    progress: impl Fn(String, Option<f64>),
+) -> Result<(), String> {
     use crate::llm::provider::ollama_models;
 
-    let (progress_tx, mut progress_rx) =
-        tokio::sync::mpsc::unbounded_channel::<ollama_models::PullProgress>();
-
-    let forward_sender = event_sender.clone();
-    tokio::spawn(async move {
-        while let Some(p) = progress_rx.recv().await {
-            let _ = forward_sender.send(TuiEvent::OllamaPullProgress(ModelPullProgress {
-                status: p.status,
-                total: p.total,
-                completed: p.completed,
-            }));
+    let (sender, mut reports) = tokio::sync::mpsc::unbounded_channel();
+    let pull = ollama_models::pull_model(host, model, sender);
+    let follow = async {
+        let mut totals = PullTotals::default();
+        while let Some(report) = reports.recv().await {
+            let fraction = totals.add(report.digest.as_deref(), report.total, report.completed);
+            let (done, total) = totals.bytes();
+            if total == 0 {
+                progress(report.status, None);
+            } else {
+                let status = super::models::progress_text(done, Some(total));
+                progress(status, Some(fraction));
+            }
         }
-    });
-
-    let model_for_task = model.clone();
-    tokio::spawn(async move {
-        let result = ollama_models::pull_model(&host, &model_for_task, progress_tx).await;
-        let _ = event_sender.send(TuiEvent::OllamaPullFinished {
-            model: model_for_task,
-            error: result.err().map(|e| e.to_string()),
-        });
-    })
+    };
+    let (pulled, ()) = tokio::join!(pull, follow);
+    pulled.map_err(|e| format!("{e:#}"))
 }
 
 #[cfg(not(feature = "ollama"))]
-pub async fn spawn_pull(
-    _host: String,
-    model: String,
-    event_sender: UnboundedSender<TuiEvent>,
-) -> JoinHandle<()> {
-    tokio::spawn(async move {
-        let _ = event_sender.send(TuiEvent::OllamaPullFinished {
-            model,
-            error: Some(
-                "This build of crustly was compiled without the 'ollama' feature. \
-                 Rebuild with `--features ollama` (or `all-llm`)."
-                    .to_string(),
-            ),
-        });
-    })
+pub async fn pull(
+    _host: &str,
+    _model: &str,
+    _progress: impl Fn(String, Option<f64>),
+) -> Result<(), String> {
+    Err("This build has no Ollama support. Rebuild with --features ollama.".to_string())
 }
 
-/// Start deleting `model` in the background, forwarding the result through
-/// `event_sender`. Returns the `JoinHandle` so the caller can `.abort()` it
-/// (e.g. on Esc), mirroring `spawn_pull` - though a delete is a single
-/// request/response rather than a stream, so there's no progress to forward.
+/// Delete an installed model.
 #[cfg(feature = "ollama")]
-pub async fn spawn_delete(
-    host: String,
-    model: String,
-    event_sender: UnboundedSender<TuiEvent>,
-) -> JoinHandle<()> {
-    use crate::llm::provider::ollama_models;
-
-    tokio::spawn(async move {
-        let result = ollama_models::delete_model(&host, &model).await;
-        let _ = event_sender.send(TuiEvent::OllamaDeleteFinished {
-            model,
-            error: result.err().map(|e| e.to_string()),
-        });
-    })
+pub async fn delete(host: &str, model: &str) -> Result<(), String> {
+    let deleted = crate::llm::provider::ollama_models::delete_model(host, model).await;
+    deleted.map_err(|e| format!("{e:#}"))
 }
 
 #[cfg(not(feature = "ollama"))]
-pub async fn spawn_delete(
-    _host: String,
-    model: String,
-    event_sender: UnboundedSender<TuiEvent>,
-) -> JoinHandle<()> {
-    tokio::spawn(async move {
-        let _ = event_sender.send(TuiEvent::OllamaDeleteFinished {
-            model,
-            error: Some(
-                "This build of crustly was compiled without the 'ollama' feature. \
-                 Rebuild with `--features ollama` (or `all-llm`)."
-                    .to_string(),
-            ),
-        });
-    })
+pub async fn delete(_host: &str, _model: &str) -> Result<(), String> {
+    Err("This build has no Ollama support. Rebuild with --features ollama.".to_string())
 }
 
 #[cfg(test)]
@@ -270,43 +242,29 @@ mod tests {
         assert_eq!(bare.context_window("gemma4:12B"), Some(8192));
     }
 
+    /// AT-44: whatever order Ollama reports the layers in.
     #[test]
-    fn filter_suggestions_empty_query_returns_all_deduped() {
-        let installed = vec!["qwen2.5-coder:7b".to_string(), "llava:13b".to_string()];
-        let suggestions = filter_suggestions("", &installed);
-        // installed models first, deduplicated against curated overlap
-        assert_eq!(suggestions[0], "qwen2.5-coder:7b");
-        assert_eq!(suggestions[1], "llava:13b");
-        assert!(
-            suggestions
-                .iter()
-                .filter(|s| *s == "qwen2.5-coder:7b")
-                .count()
-                == 1
-        );
-    }
-
-    #[test]
-    fn filter_suggestions_matches_substring_case_insensitive() {
-        let suggestions = filter_suggestions("LLAMA", &[]);
-        assert!(suggestions.contains(&"llama3.1:8b".to_string()));
-        assert!(suggestions.contains(&"llama3.2:3b".to_string()));
-        assert!(!suggestions.contains(&"mistral:latest".to_string()));
-    }
-
-    #[test]
-    fn filter_suggestions_includes_ornith() {
-        let suggestions = filter_suggestions("ornith", &[]);
-        assert_eq!(suggestions, vec!["ornith:9b".to_string()]);
-    }
-
-    #[test]
-    fn pull_progress_fraction() {
-        let p = ModelPullProgress {
-            status: "pulling abc".to_string(),
-            total: Some(200),
-            completed: Some(50),
-        };
-        assert_eq!(p.fraction(), Some(0.25));
+    fn at_44_the_percentage_never_decreases() {
+        let mut totals = PullTotals::default();
+        let mut shown = Vec::new();
+        for (digest, total, done) in [
+            (None, None, None),
+            (Some("a"), Some(100), None),
+            (Some("a"), Some(100), Some(100)),
+            // A much larger layer appears.
+            (Some("b"), Some(900), Some(0)),
+            (Some("b"), Some(900), Some(450)),
+            // Reported again, from the start.
+            (Some("b"), Some(900), Some(10)),
+            (Some("a"), Some(100), Some(100)),
+            (None, None, None),
+            (Some("b"), Some(900), Some(900)),
+        ] {
+            shown.push(totals.add(digest, total, done));
+        }
+        assert!(shown.is_sorted(), "{shown:?}");
+        assert_eq!(shown[2], 0.0, "the first layer is not the model");
+        assert_eq!(shown.last(), Some(&0.55));
+        assert_eq!(totals.bytes(), (1000, 1000));
     }
 }

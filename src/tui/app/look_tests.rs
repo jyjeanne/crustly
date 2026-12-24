@@ -300,10 +300,8 @@ async fn every_screen() -> Vec<(AppMode, App)> {
         AppMode::Sessions,
         AppMode::Help,
         AppMode::Settings,
-        AppMode::ModelDownload,
+        AppMode::Models,
         AppMode::ModelInfo,
-        AppMode::ProviderSwitch,
-        AppMode::LlamaCppModelPicker,
         AppMode::ProjectText,
         AppMode::Skills,
         AppMode::Mcp,
@@ -324,12 +322,14 @@ async fn every_screen() -> Vec<(AppMode, App)> {
         let session = app.current_session.as_ref().unwrap().id;
         app.current_plan = Some(plan(session));
         app.mcp_status = vec![crate::mcp::McpServerStatus {
-            name: "files".into(),
-            command: "files-mcp".into(),
+            server: crate::config::McpServerConfig {
+                name: "files".into(),
+                command: "files-mcp".into(),
+                ..Default::default()
+            },
             connected: true,
-            tool_count: 3,
-            error: None,
-            unknown_read_only: Vec::new(),
+            tools: vec!["mcp__files__read".into()],
+            ..Default::default()
         }];
         app.load_sessions().await.unwrap();
         app.mode = mode;

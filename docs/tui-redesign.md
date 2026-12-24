@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Lots 1 to 3 and 4a implemented, lot 4b proposed |
-| Version | 5.6 (lot 4 split in two, lot 4a delivered) |
+| Status | Lots 1 to 4 implemented |
+| Version | 5.7 (lot 4b delivered) |
 | Date | 23 December 2026 |
 | Target project | Crustly 0.6.0, baseline `13ac497b` |
 | Supersedes | "Refonte de l'interface TUI — Crustly (v4)", a PDF written against `e662ae5` |
@@ -497,8 +497,10 @@ Corrections the code needs:
 
 1. Remove `switch_mode(AppMode::Chat)` from the five events that end a download, a deletion or a switch (D-05).
 2. Move the download state out of the dialogs, so that opening them no longer resets it (G-07).
-3. Sum Ollama's layers by `digest`: today the percentage restarts for each layer. A new layer raises the total, so the displayed percentage is the highest reached so far. `ModelPullProgress` must carry the digest, which it drops today.
+3. Sum Ollama's layers by `digest`: today the percentage restarts for each layer. A new layer raises the total, so the displayed percentage is the highest reached so far. While every known layer is complete it does not move: a small layer, or one Ollama already has, would otherwise show 100% before the model arrives. `ModelPullProgress` must carry the digest, which it drops today.
 4. Write `<file>.part.json` with the source and the expected size, and remove it with the `.part` (G-08). A URL that carries credentials or a query string is not written; such a download resumes only while the application runs. A `.part` whose recorded source differs is not resumed: ask before replacing it. **[Decision]**
+
+**As implemented.** `src/tui/models.rs` holds the state, `render/models.rs` draws it. `crustly llama-cpp pull` writes the same `.part.json`; it asks nothing and stops when the recorded source differs. If the server's file changed size since the part was written, the download starts again from nothing. A `.gguf` that finishes loading while an answer runs is used when the answer ends.
 
 **Switching** is refused during a reply: `Finish or stop the answer first`. Loading a `.gguf` shows `loading 14s`, and the previous model stays active if it fails. `fits`, `tight` and `won't fit` reuse `hardware_fit`; loading a `won't fit` model asks for confirmation.
 
@@ -533,6 +535,7 @@ Grouped by origin: project, account, built in. `Enter` puts `/name ` in the inpu
 
 Each server shows its state, its tools and its `expose` rule. `Enter` lists the tools; `y` copies the error; `r` reconnects.
 
+- **As implemented.** `src/tui/mcp.rs`. The new connection is made beside the old one, then replaces it. If an answer started meanwhile, it keeps the old tools and the change is made when it ends. A server that no longer connects loses its tools, as the screen says.
 - The current state is a copy taken at startup. Reconnecting must rebuild the tool registry, which the agent shares: it is refused during a reply, like a model switch (G-11).
 - The details show the command and the **number** of its arguments, not their values, which can contain a token. v4's figure shows them. **[Decision]**
 
@@ -789,11 +792,11 @@ v4 asked for the whole 400-character line to be readable. At 80×24 the input ha
 - [x] AT-40 A queued message leaves once, at the end of the reply, and returns to the input after `Esc`, before the current draft.
 - [x] AT-41 A message queued during a plan leaves after its last task.
 - [x] AT-42 With `NO_COLOR`, each state can be told by its text or symbol. With `ascii = true`, no interface character is outside ASCII.
-- [ ] AT-43 Closing the Models screen, then opening it again, neither stops nor resets a download.
-- [ ] AT-44 The percentage of a download never decreases.
-- [ ] AT-45 `x` does not stop a download without confirmation. After `k`, the resumption starts at the size of the `.part`, also after a restart; after `y`, neither `.part` nor `.part.json` remains.
-- [ ] AT-46 The end of a download does not change the screen, even during an approval.
-- [ ] AT-47 A filter typed in one tab does not change the other. `Shift+Tab` changes the mode, never the tab.
+- [x] AT-43 Closing the Models screen, then opening it again, neither stops nor resets a download.
+- [x] AT-44 The percentage of a download never decreases.
+- [x] AT-45 `x` does not stop a download without confirmation. After `k`, the resumption starts at the size of the `.part`, also after a restart; after `y`, neither `.part` nor `.part.json` remains.
+- [x] AT-46 The end of a download does not change the screen, even during an approval.
+- [x] AT-47 A filter typed in one tab does not change the other. `Shift+Tab` changes the mode, never the tab.
 - [x] AT-48 No API key in Settings, snapshots or logs. A key present in both the environment and the keyring shows `environment`.
 - [x] AT-49 Opening Settings sends no request and does not read the keyring.
 - [x] AT-50 Changing a setting keeps the comments of the file. A repository cannot set `[ui]`.
