@@ -26,10 +26,17 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-![Crustly analysing a project](docs/screenshots/deeply-analyse.png)
+<p align="center">
+  <img src="docs/images/crustly-tui.gif" alt="The Crustly terminal interface: Ferris the crab walks on the welcome screen, then a request is carried out, with one row for each tool call and its result" width="760">
+</p>
 
 Crustly reads your code, edits files and runs commands from a chat in your
 terminal, and asks before doing anything risky.
+
+- **See and control everything:** one row per tool call, a diff before each write, approvals you cannot give by accident.
+- **Think first:** [`/ask`](docs/guides/ASK_CODE_GUIDE.md) cannot change anything, and [`/architect`](docs/guides/ARCHITECT_GUIDE.md) proposes a design you review.
+- **Trust the result:** Crustly [runs your project's checks](docs/guides/VERIFICATION_GUIDE.md) itself, and [`/git undo`](docs/guides/GIT_GUIDE.md) takes a task back.
+- **Local models are first-class:** small context windows, slow generation and downloads are all handled.
 
 > **Status:** the project is under active development, and not yet
 > production-ready.
@@ -93,6 +100,7 @@ crustly run --format json "..."      # for scripts
 | `Shift+Tab` | Change the autonomy level; a second press within 2 seconds enters `FullAuto` |
 | `/ask`, `/code` | Answer without changing anything, or edit; for one message or the session |
 | `Ctrl+T` | Show or hide the details: context, session, sub-agents, changed files |
+| `Ctrl+V`, `/paste`, `/attach` | Attach a screenshot |
 | `Ctrl+L` | Sessions: open, rename, archive, filter |
 | `Ctrl+P` | Plan or proposal under review: `y` approves, `n` rejects, `e` asks for changes |
 | `Ctrl+W` / `Ctrl+G` | Local models of Ollama / llama.cpp: use, download, delete |
@@ -264,37 +272,53 @@ spending limits with your provider.
 
 Local models often have small windows. Below 32,768 tokens, Crustly sends only
 its 7 core tools and a shorter system prompt, and it compacts old messages
-before they overflow. `🧠 Ctx` in the header shows how full the window is.
+before they overflow. The `ctx` gauge in the header shows how full the window is.
 
 For model choices and memory needs, see
 [Reference models and hardware](docs/guides/REFERENCE_MODELS.md).
 
 ## Features
 
-- **28 built-in tools:** read, edit and patch files, search, shell, web, notebooks, documents, sub-agents. More through [MCP](https://modelcontextprotocol.io) servers.
-- **Long-term memory:** remembers facts and preferences between sessions, per project or everywhere. `/remember`, `/forget`, `/memories`. [Guide](docs/guides/MEMORY_GUIDE.md)
+### A modern terminal interface
+
+- **Live tool rows:** what each call acts on, how long it takes, then its result (`✓ edit src/parser.rs · +6 −3`).
+- **Keep typing during a reply:** messages queue up and leave in order.
+- **Menus:** `/` finds commands and skills, `@` finds files, changed ones first.
+- **Details drawer** (`Ctrl+T`): context, changed files, sub-agents, compactions.
+- **Background downloads** of local models, resumed after a stop.
+- **Yours to adjust** (`/settings`): dark, light or terminal colours, mouse wheel, ASCII symbols, no animations.
+
+### Coding
+
 - **Ask and Code:** `/ask` investigates and discusses with no way to change anything; `/code` implements what you agreed on. [Guide](docs/guides/ASK_CODE_GUIDE.md)
+- **Architect / Editor:** one model designs the change, you approve it, another applies it, and only to the files it names. [Guide](docs/guides/ARCHITECT_GUIDE.md)
 - **Plan mode:** review and approve a step-by-step plan before anything runs. [Guide](docs/PLAN_MODE_USER_GUIDE.md)
+- **Verification:** after a change, Crustly runs the project's checks itself and shows the verdict. `/verify fix` has the model correct what they report. [Guide](docs/guides/VERIFICATION_GUIDE.md)
+- **Git undo and commits:** a checkpoint before each task, `/git undo` to take it back, `/git commit` for Crustly's changes only. [Guide](docs/guides/GIT_GUIDE.md)
+- **Images:** attach a screenshot, and `/visual-debug` finds or fixes what is wrong on it. Images stay local unless you allow it. [Guide](docs/guides/IMAGES_GUIDE.md)
+
+### Knowledge of your project
+
+- **Project guide:** `/init` finds how the project is built and tested, says where each fact comes from, and writes it to `AGENTS.md` after your review. [Guide](docs/guides/PROJECT_GUIDE.md)
+- **Repo map:** `/map` outlines the code that matters (Rust, Python, TypeScript/JavaScript, Java, Go), without a model.
+- **Long-term memory:** remembers facts and preferences between sessions, per project or everywhere. `/remember`, `/forget`, `/memories`. [Guide](docs/guides/MEMORY_GUIDE.md)
+- **Project notes:** reads `AGENTS.md`, `CLAUDE.md` and `CRUSTLY.md`.
+
+### Extend it
+
+- **28 built-in tools:** read, edit and patch files, search, shell, web, notebooks, documents, sub-agents. More through [MCP](https://modelcontextprotocol.io) servers; `/mcp` shows their state and reconnects them.
 - **Skills:** `/review` checks a diff or PR in several passes; `/spec` goes from a specification to tested code. Add your own as Markdown files. [Guide](docs/guides/SKILLS_GUIDE.md)
 - **Sub-agents:** explorer, implementer and reviewer profiles work on a task and report back.
-- **Checks the work:** after a change, Crustly runs the project's checks itself and shows the verdict ([guide](docs/guides/VERIFICATION_GUIDE.md)).
-- **Project guide:** `/init` finds how the project is built and tested, says where each fact comes from, and writes it to `AGENTS.md` after your review. `/map` outlines the code that matters. [Guide](docs/guides/PROJECT_GUIDE.md)
-- **Project notes:** reads `AGENTS.md`, `CLAUDE.md` and `CRUSTLY.md`.
-- **Comfortable terminal UI:** streaming, syntax highlighting, visible reasoning, saved sessions, token and cost tracking.
+- **Scripts:** `crustly run --format json`, with an exit code that tells the verdict of the checks.
 
-<details>
-<summary>More screenshots</summary>
+### In the source, not released yet
 
-**Main interface**
-![Main interface](docs/screenshots/main-screen.png)
+These will be in the next release. Until then, [build from source](#1-install)
+to use them:
 
-**Model reasoning**
-![Model reasoning](docs/screenshots/thinking-mode.png)
-
-**Help screen**
-![Help screen](docs/screenshots/help-screnn.png)
-
-</details>
+- the new terminal interface, its menus, settings and light theme;
+- Ask and Code, Architect / Editor, verification, Git undo and commits;
+- images and `/visual-debug`, `/init` and `/map`.
 
 ### New in v0.6.0
 
