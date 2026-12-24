@@ -15,7 +15,7 @@ Crustly shows what it does as it does it, in an interface made for it. It can di
 - **The default Anthropic model is now `claude-sonnet-5-6`**; the old default is retired and no longer answers. If `default_model` in your config names a `claude-3-*` model, change it. Details under "Current Claude Models".
 - **Config files are merged key by key.** A project `.crustly/config.toml` no longer hides the user config; settings it used to mask now apply.
 - **`ls` with `recursive` stops at 3 levels** by default, and `ls` returns at most 500 entries.
-- **Building from source needs Rust 1.95.**
+- **Building from source needs Rust 1.101.**
 - The database is migrated at first start. Back up the database file first if you may want to go back to 0.5.3.
 - **Plan view and read-only sub-agents have no shell any more.** Commands such as `git status` or `cargo test` used to run there; some that passed the filter could change files. `reviewer` now uses the new `git_inspect` tool. A profile of yours with `read_only = true` that lists `bash` gets a warning and no shell. MCP tools, `http_request` and `plan` are refused there too.
 - **`/ask`, `/code`, `/mode` and `/chat-mode` are now commands.** A skill of yours with one of these names can no longer be started with a slash; rename it.
@@ -293,8 +293,8 @@ Every key is optional; defaults are in `docs/guides/MEMORY_GUIDE.md`.
 
 #### Context Budgets That Hold
 
-##### Rust 1.95 Required
-Building Crustly now needs Rust 1.95 or newer (`rust-version = "1.95"`). The declared minimum was 1.75, but the dependencies already required more: `sysinfo` 0.40 needs 1.95 and the AWS SDK crates 1.94.1, so 1.95 is the real floor, now stated.
+##### Rust 1.101 Required
+Building Crustly now needs Rust 1.101 or newer (`rust-version = "1.101"`). The declared minimum was 1.75, but the dependencies already required more: `sysinfo` 0.40 needs 1.95 and the AWS SDK crates 1.94.1, so 1.95 is the lowest version that could build it. The declared minimum is set to 1.101, the current stable release and the one Crustly is checked with.
 
 ##### No More One-Token Answers
 A request whose prompt already fills the context window used to go out with a one-token answer budget, and came back cut off or rejected. Crustly now frees context first (dropping old tool output, then older turns), hands the request to the configured `[fallback]` provider, or stops with a "Context too large" error before sending anything. The final answer at a round or time limit does the same, keeping the last reply when there is no room to ask for a new one. A window left with only a few hundred tokens for the answer is also cut deeper when the conversation, not the system prompt and tools, is what fills it.

@@ -632,7 +632,7 @@ A Rust workspace: terminal AI coding assistant. *(Cargo.toml)*
 - `src/llm/tools`: Tool, ToolResult
 
 ### Conventions
-- Formatting: rustfmt. Rust 1.95 or newer.
+- Formatting: rustfmt. Rust 1.101 or newer.
 
 Marks: ✔ run, ● declared, ○ documented, ~ usual, ⚠ model-written, check first.
 <!-- crustly:end -->
@@ -777,7 +777,7 @@ Exit codes: `0` success, including truncated or without descriptions; `1` stale 
 ### 11.2 Report
 
 ```text
-Project: crustly (single crate, Rust 1.95+)
+Project: crustly (single crate, Rust 1.101+)
 
 Commands
   ● build   cargo build --release              .github/workflows/release.yml:31
