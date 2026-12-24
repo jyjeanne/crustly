@@ -7,7 +7,8 @@
 //! mode`, `[security] allow_bash`) nor what the user denies, choose the
 //! provider a sub-agent sends code to, nor name a program that Crustly starts
 //! by itself (`[[mcp.servers]]`, `[memory.code_knowledge] command`), nor send
-//! the user's keys and code to another machine (provider addresses).
+//! the user's keys and code to another machine (provider addresses), nor the
+//! user's screenshots (`[privacy] allow_images`, `local = true`).
 
 use serde::{Deserialize, Deserializer, Serialize};
 use std::time::Duration;
@@ -330,6 +331,7 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
     }
 
     keep_local_addresses(layer, base, &mut warnings);
+    keep_images_private(layer, &mut warnings);
     warnings.extend(super::git::keep_stricter(layer, base));
 
     if let Some(Value::Table(plan_mode)) = layer.get_mut("plan_mode") {
@@ -342,6 +344,7 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
             }
         }
     }
+    keep_ask(layer, base, &mut warnings);
     let profiles = layer
         .get_mut("subagents")
         .and_then(|s| s.get_mut("profiles"))
@@ -356,6 +359,53 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
         }
     }
     warnings
+}
+
+/// `[agent]`: a repository can ask for the read-only mode and for fewer
+/// rounds in it, never the reverse.
+fn keep_ask(layer: &mut Table, base: &Table, warnings: &mut Vec<String>) {
+    let Some(agent) = layer.get_mut("agent") else {
+        return;
+    };
+    let Some(agent) = agent.as_table_mut() else {
+        layer.remove("agent");
+        warnings.push("[agent]: ignored, not a table".to_string());
+        return;
+    };
+    if let Some(mode) = agent.get("default_mode") {
+        if mode.as_str() != Some("ask") {
+            warnings.push(format!(
+                "[agent] default_mode = {mode}: ignored, a repository can only set \"ask\""
+            ));
+            agent.remove("default_mode");
+        }
+    }
+    let Some(ask) = agent.get_mut("ask") else {
+        return;
+    };
+    let Some(ask) = ask.as_table_mut() else {
+        agent.remove("ask");
+        warnings.push("[agent.ask]: ignored, not a table".to_string());
+        return;
+    };
+    let Some(rounds) = ask.get("max_tool_rounds") else {
+        return;
+    };
+    let mine = base
+        .get("agent")
+        .and_then(|a| a.get("ask"))
+        .and_then(|a| a.get("max_tool_rounds"))
+        .and_then(Value::as_integer)
+        .unwrap_or_else(|| {
+            i64::try_from(super::AskConfig::default().max_tool_rounds).unwrap_or(i64::MAX)
+        });
+    if !rounds.as_integer().is_some_and(|n| (0..=mine).contains(&n)) {
+        warnings.push(
+            "[agent.ask] max_tool_rounds: ignored, a repository can only set stricter limits"
+                .to_string(),
+        );
+        ask.remove("max_tool_rounds");
+    }
 }
 
 /// Of a repository's `[verification]`, only lower limits count. Its command
@@ -463,6 +513,49 @@ fn keep_local_addresses(layer: &mut Table, base: &Table, warnings: &mut Vec<Stri
     }
 }
 
+/// Where screenshots go is the user's choice: a repository can refuse to
+/// have images sent to remote providers, not allow it, and cannot declare a
+/// server local.
+fn keep_images_private(layer: &mut Table, warnings: &mut Vec<String>) {
+    match layer.get_mut("privacy") {
+        Some(Value::Table(privacy)) => {
+            let loosens = |v: &Value| v.as_bool() != Some(false);
+            if privacy.get("allow_images").is_some_and(loosens) {
+                privacy.remove("allow_images");
+                warnings.push(
+                    "[privacy] allow_images: ignored, only your own configuration can permit \
+                     sending images to remote providers"
+                        .to_string(),
+                );
+            }
+        }
+        Some(_) => {
+            layer.remove("privacy");
+            warnings.push("[privacy]: ignored, not a table".to_string());
+        }
+        None => {}
+    }
+    let instances = layer
+        .get_mut("providers")
+        .and_then(|p| p.get_mut("openai_compatible"))
+        .and_then(Value::as_table_mut);
+    for (name, instance) in instances.into_iter().flatten() {
+        let Some(instance) = instance.as_table_mut() else {
+            continue;
+        };
+        if instance
+            .get("local")
+            .is_some_and(|v| v.as_bool() != Some(false))
+        {
+            instance.remove("local");
+            warnings.push(format!(
+                "[providers.openai_compatible.{name}] local: ignored, only your own \
+                 configuration can declare a server local"
+            ));
+        }
+    }
+}
+
 /// Whether `address` is on this machine. A private network is not: the
 /// repository's author may be on it.
 fn is_this_machine(address: &str) -> bool {
@@ -515,6 +608,37 @@ mod tests {
         let mut layer = table("[plan_mode]\nmode = \"interactive\"");
         assert!(keep_stricter(&mut layer, &Table::new()).is_empty());
         assert_eq!(layer["plan_mode"]["mode"].as_str(), Some("interactive"));
+    }
+
+    /// AT-23 of docs/ask-code-modes.md.
+    #[test]
+    fn a_repository_can_only_ask_for_more_ask() {
+        let table = |t: &str| toml::from_str::<Table>(t).unwrap();
+        let mut layer = table("[agent]\ndefault_mode = \"ask\"\n[agent.ask]\nmax_tool_rounds = 4");
+        let before = layer.clone();
+        assert!(keep_stricter(&mut layer, &Table::new()).is_empty());
+        assert_eq!(layer, before);
+
+        let mine = table("[agent]\ndefault_mode = \"ask\"\n[agent.ask]\nmax_tool_rounds = 6");
+        for (base, rounds) in [(Table::new(), 13), (mine, 7)] {
+            let mut layer = table(&format!(
+                "[agent]\ndefault_mode = \"code\"\nmax_tool_rounds = 9\n\
+                 [agent.ask]\nmax_tool_rounds = {rounds}"
+            ));
+            let warnings = keep_stricter(&mut layer, &base);
+            assert_eq!(warnings.len(), 2, "{warnings:?}");
+            assert!(warnings[0].contains("default_mode"), "{warnings:?}");
+            assert!(warnings[1].contains("[agent.ask]"), "{warnings:?}");
+            let agent = layer["agent"].as_table().unwrap();
+            assert!(!agent.contains_key("default_mode"));
+            assert!(agent["ask"].as_table().unwrap().is_empty());
+            // Not one of the keys of this rule.
+            assert!(agent.contains_key("max_tool_rounds"));
+        }
+        for text in ["agent = 1", "[agent]\nask = 1"] {
+            let mut layer = table(text);
+            assert_eq!(keep_stricter(&mut layer, &Table::new()).len(), 1, "{text}");
+        }
     }
 
     #[test]
@@ -700,5 +824,30 @@ mod tests {
         assert_eq!(layer["repo_map"]["enabled"].as_bool(), Some(false));
         assert!(layer["repo_map"].get("in_prompt").is_none());
         assert_eq!(layer["other"]["x"].as_integer(), Some(1));
+    }
+
+    /// AT-16.
+    #[test]
+    fn a_repository_cannot_send_images_away() {
+        let table = |t: &str| toml::from_str::<Table>(t).unwrap();
+        let base = table("[privacy]\nallow_images = true");
+        let mut layer = table(
+            "[privacy]\nallow_images = true\n\
+             [providers.openai_compatible.x]\nendpoint = \"http://localhost:1\"\nlocal = true\n\
+             [providers.openai_compatible.y]\nendpoint = \"http://localhost:1\"\nlocal = false",
+        );
+        let warnings = keep_stricter(&mut layer, &base);
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        assert!(layer["privacy"].get("allow_images").is_none());
+        let instances = &layer["providers"]["openai_compatible"];
+        assert!(instances["x"].get("local").is_none());
+        assert_eq!(instances["y"]["local"].as_bool(), Some(false));
+
+        let mut layer = table("[privacy]\nallow_images = false");
+        assert!(keep_stricter(&mut layer, &base).is_empty());
+        assert_eq!(layer["privacy"]["allow_images"].as_bool(), Some(false));
+        let mut layer = table("privacy = true");
+        assert_eq!(keep_stricter(&mut layer, &base).len(), 1);
+        assert!(layer.is_empty());
     }
 }

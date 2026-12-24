@@ -3,7 +3,7 @@
 //! Main event loop and terminal setup for the TUI.
 
 use super::app::App;
-use super::events::EventHandler;
+use super::events::{EventHandler, TuiEvent};
 use super::render;
 use super::theme::Theme;
 use anyhow::Result;
@@ -23,6 +23,7 @@ use ratatui::{
     backend::{Backend, CrosstermBackend},
     Terminal,
 };
+use ratatui_image::picker::Picker;
 use std::io;
 
 /// Some terminals turn the mouse wheel into arrow keys on the alternate
@@ -48,14 +49,14 @@ pub async fn run(mut app: App) -> Result<()> {
     // Run on a blocking-pool thread with an explicit timeout: on a
     // terminal/multiplexer that never answers the query, this must not
     // hang startup or block the async runtime thread indefinitely.
-    let kitty_keyboard_supported = match tokio::time::timeout(
+    let (answers, kitty_keyboard_supported) = match tokio::time::timeout(
         std::time::Duration::from_millis(1000),
         tokio::task::spawn_blocking(supports_keyboard_enhancement),
     )
     .await
     {
-        Ok(Ok(Ok(supported))) => supported,
-        _ => false,
+        Ok(Ok(Ok(supported))) => (true, supported),
+        _ => (false, false),
     };
     if kitty_keyboard_supported {
         // Fall back to no keyboard enhancement on failure rather than
@@ -70,6 +71,7 @@ pub async fn run(mut app: App) -> Result<()> {
     }
     app.set_kitty_keyboard_protocol_active(kitty_keyboard_supported);
     app.theme = Theme::detect();
+    prepare_image_preview(&mut app, answers).await;
 
     // Run everything else and capture the result instead of using `?`, so
     // the terminal is always restored below regardless of whether setup
@@ -89,12 +91,36 @@ pub async fn run(mut app: App) -> Result<()> {
         crossterm::cursor::Show
     );
 
+    app.discard_pending();
     // The session ends here: what it taught is saved before exit.
     if result.is_ok() {
         app.finish_memory().await;
     }
 
     result
+}
+
+/// Ask the terminal how it draws images, for the attachments view. Must come
+/// after the keyboard query and before the input listener: all three read
+/// stdin. A terminal that did not answer the first question is not asked
+/// another; it gets half-blocks.
+async fn prepare_image_preview(app: &mut App, terminal_answers: bool) {
+    if !app.wants_image_preview() {
+        return;
+    }
+    let (picker, typed) = if terminal_answers {
+        tokio::task::spawn_blocking(super::terminal_images::query)
+            .await
+            .unwrap_or_else(|_| (Picker::halfblocks(), Vec::new()))
+    } else {
+        (Picker::halfblocks(), Vec::new())
+    };
+    tracing::debug!("Image previews use {:?}", picker.protocol_type());
+    app.set_image_picker(picker);
+    let events = app.event_sender();
+    for key in typed {
+        let _ = events.send(TuiEvent::Key(key));
+    }
 }
 
 /// Create the terminal, initialize the app, and run the main loop. Split out

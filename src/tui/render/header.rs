@@ -172,6 +172,7 @@ fn title(app: &App) -> (String, String) {
         AppMode::Proposal => ("Proposal", plan_state(app.proposed_plan())),
         AppMode::GitReview => (super::super::git::title(app), String::new()),
         AppMode::Verify => ("Checks", String::new()),
+        AppMode::Attachments => ("Images", crate::tui::attachments::place(app)),
         AppMode::Sessions if app.session_view.archived => (
             "Sessions › Archives",
             place(app.selected_session_index, app.shown_sessions().len()),
@@ -263,6 +264,7 @@ mod tests {
         let t = Theme::DARK;
         let color = |used, fixed_overhead| {
             let usage = crate::llm::agent::ContextUsage {
+                image_tokens: 0,
                 window: 8000,
                 used,
                 fixed_overhead,

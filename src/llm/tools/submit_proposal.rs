@@ -142,6 +142,11 @@ impl Tool for SubmitProposalTool {
         Vec::new()
     }
 
+    fn is_read_only(&self, _input: &Value) -> bool {
+        // It hands the proposal to Crustly and writes no file.
+        true
+    }
+
     fn requires_approval(&self) -> bool {
         false
     }

@@ -24,7 +24,7 @@ mod status_bar;
 pub(super) mod tools;
 mod welcome;
 
-use super::{approvals, layout};
+use super::{approvals, attachments, layout};
 use crate::tui::app::App;
 use crate::tui::events::AppMode;
 use ratatui::{
@@ -65,7 +65,8 @@ fn draw(f: &mut Frame, app: &App) {
     } else if app.confirm.is_some() {
         confirm::confirm_height(app, area.width)
     } else if chat {
-        layout::input_rows(visual_rows(app, area.width), area.height)
+        let input = layout::input_rows(visual_rows(app, area.width), area.height);
+        attachments::input_height(app, area.width, input)
     } else {
         0
     };
@@ -107,7 +108,9 @@ fn draw(f: &mut Frame, app: &App) {
     } else if app.confirm.is_some() {
         confirm::render_confirm(f, app, zones.dock);
     } else if chat {
-        input::render_input(f, app, zones.dock);
+        if let Some(place) = attachments::render_above_input(f, app, zones.dock) {
+            input::render_input(f, app, place);
+        }
     }
 }
 
@@ -118,6 +121,7 @@ fn render_screen(f: &mut Frame, app: &App, area: Rect) {
         AppMode::Proposal => super::architect::render_proposal(f, app, area),
         AppMode::GitReview => super::git::render_git(f, app, area),
         AppMode::Verify => super::verify::render(f, app, area),
+        AppMode::Attachments => attachments::render_view(f, app, area),
         AppMode::Sessions => sessions::render_sessions(f, app, area),
         AppMode::Help => help::render_help(f, app, area),
         AppMode::Settings => settings::render_settings(f, app, area),
@@ -236,6 +240,8 @@ pub(crate) mod tests {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            chat_mode: None,
+            attachments: Vec::new(),
         }
     }
 }

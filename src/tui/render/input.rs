@@ -1,6 +1,8 @@
 //! The input box.
 
+use crate::llm::agent::ChatMode;
 use crate::tui::app::App;
+use crate::tui::chat_mode::mode_name;
 use crate::tui::keymap;
 use ratatui::{
     layout::Rect,
@@ -45,10 +47,20 @@ pub(super) fn render_input(f: &mut Frame, app: &App, area: Rect) {
     } else {
         t.accent
     };
+    let mode = app.session_mode();
+    let mode_color = match mode {
+        ChatMode::Ask => t.accent_soft,
+        ChatMode::Code => color,
+    };
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(t.fg(color))
+        // The mode of the next message, whatever the one in flight runs in.
+        .title_top(Span::styled(
+            format!(" {} ", mode_name(mode)),
+            t.bold(mode_color),
+        ))
         .title_bottom(Span::styled(hints(app, area.width), t.muted()));
     let inner = block.inner(area);
     f.render_widget(block, area);

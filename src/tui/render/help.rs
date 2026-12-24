@@ -319,7 +319,13 @@ mod tests {
                 assert_eq!(listed, key.works(kitty), "{key:?}\n{screen}");
             }
             app.help.page = Page::Commands;
-            let screen = render_to_string(&app, width, height);
+            // More of them than rows: the page scrolls.
+            let mut screen = String::new();
+            for top in (0..COMMANDS.len()).step_by(10) {
+                app.help.scroll = Some(top);
+                screen.push_str(&render_to_string(&app, width, height));
+            }
+            app.help.scroll = None;
             for command in COMMANDS {
                 assert!(screen.contains(command.name), "{command:?}\n{screen}");
                 assert!(screen.contains(command.help), "{command:?}\n{screen}");

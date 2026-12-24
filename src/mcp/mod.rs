@@ -24,4 +24,6 @@ pub struct McpServerStatus {
     pub connected: bool,
     pub tool_count: usize,
     pub error: Option<String>,
+    /// Names listed in `read_only_tools` that the server does not have.
+    pub unknown_read_only: Vec<String>,
 }

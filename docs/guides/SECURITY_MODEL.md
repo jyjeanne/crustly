@@ -179,6 +179,21 @@ and code to another machine: the addresses it sets for model servers
 ignored unless they are on this machine (`localhost`, `127.0.0.1`, `::1`) or
 already in your configuration.
 
+### Images
+
+Images go to a remote provider only with `[privacy] allow_images = true` in
+your own configuration; a repository's can only refuse, and its `local = true`
+on an endpoint does not count. In doubt, a destination is remote. A message
+with an image is not passed to the `[fallback]` provider without that key.
+Whether a model reads images never changes this.
+
+What an image says changes no permission: each tool call passes the same gate.
+`/visual-debug analyze`, `diagnose` and `compare` also offer the model no tool
+that writes, runs commands or reaches the network, and refuse any it calls.
+Images are stored under names made of identifiers, and only regular files under
+that directory are read or deleted. The secret scan does not read images. See
+the [guide](IMAGES_GUIDE.md).
+
 ---
 
 ### Checks of a project
@@ -194,6 +209,39 @@ cannot give it. Checks do not get the variables that hold provider keys.
 **It is not a sandbox.** A trusted `cargo test` runs whatever the project's
 tests and build scripts say, also what the model just wrote, with your rights
 and network access.
+
+---
+
+## Read-only requests
+
+[Ask mode](ASK_CODE_GUIDE.md), Plan view, the architect and read-only sub-agents
+run read-only requests. There, a rule comes before everything else on this page:
+
+> A call runs only if its tool declares it read-only (`Tool::is_read_only`).
+> The default is no.
+
+- It is checked before the policy, the Auto Mode, `allow_bash`, `--auto-approve`
+  and any prompt, and again when the tool runs (`ToolRegistry::execute`). None of
+  them can loosen it.
+- **There is no shell**, and no list of safe commands. `git status` can start a
+  program named in the repository's Git configuration, and `cargo check` runs the
+  project's build scripts. `git_inspect` reads Git without starting a process.
+- `web_fetch`, `web_search` and `http_request` are refused, so that instructions
+  hidden in a file cannot have your code sent out. No setting changes this.
+- An MCP tool is refused unless you list it in `read_only_tools`, in your own
+  configuration. Crustly cannot verify such a tool: the list rests on your word.
+  A listed tool asks before each call, `full_auto` included, shows all its
+  arguments, and is refused when nobody can answer.
+
+What it does not cover: the conversation, with what was read, goes to your
+model's provider; Crustly writes its own files under `.crustly/` and in its
+database; and Code requests are unchanged, so `web_fetch` and `web_search` still
+run there without asking.
+
+A repository's own configuration can set `[agent] default_mode = "ask"` and a
+lower `[agent.ask] max_tool_rounds`, nothing looser.
+
+---
 
 ## How this compares to other terminal AI agents
 

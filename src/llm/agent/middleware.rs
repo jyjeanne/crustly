@@ -455,6 +455,9 @@ pub struct Limits {
     pub max_wall_time: Option<Duration>,
     /// Input plus output tokens for the whole request.
     pub max_tokens: Option<u32>,
+    /// The request is in Ask mode: the last answer also says what remains
+    /// unknown.
+    pub ask: bool,
 }
 
 impl Default for Limits {
@@ -463,16 +466,22 @@ impl Default for Limits {
             max_rounds: 10,
             max_wall_time: None,
             max_tokens: None,
+            ask: false,
         }
     }
 }
 
-fn finish_at_limit(what: &str) -> Decision {
+fn finish_at_limit(what: &str, ask: bool) -> Decision {
+    let closing = if ask {
+        "Answer the user now with what you have found, and say what remains unknown and how to \
+         find it out."
+    } else {
+        "Answer the user now with what you have found and done so far, and say what is left to do."
+    };
     Decision::Finish {
         reason: format!(
             "You have reached the limit of {what} for this request. Do NOT call any more tools. \
-             Answer the user now with what you have found and done so far, and say what is \
-             left to do."
+             {closing}"
         ),
         notice: Some(format!(
             "_⏱ Stopped at the limit of {what}; this answer is based on the work done so far._"
@@ -483,16 +492,16 @@ fn finish_at_limit(what: &str) -> Decision {
 impl RoundMiddleware for Limits {
     fn before_round(&mut self, state: &RunState) -> Decision {
         if state.round > self.max_rounds {
-            return finish_at_limit(&format!("{} tool rounds", self.max_rounds));
+            return finish_at_limit(&format!("{} tool rounds", self.max_rounds), self.ask);
         }
         if let Some(max) = self.max_wall_time {
             if state.started.elapsed() >= max {
-                return finish_at_limit(&format!("{} seconds", max.as_secs()));
+                return finish_at_limit(&format!("{} seconds", max.as_secs()), self.ask);
             }
         }
         if let Some(max) = self.max_tokens {
             if state.tokens_used >= max {
-                return finish_at_limit(&format!("{max} tokens"));
+                return finish_at_limit(&format!("{max} tokens"), self.ask);
             }
         }
         Decision::Continue
@@ -949,7 +958,7 @@ mod tests {
         let mut limits = Limits {
             max_rounds: 100,
             max_wall_time: Some(Duration::ZERO),
-            max_tokens: None,
+            ..Limits::default()
         };
         assert!(matches!(
             limits.before_round(&state(1, &[], false)),
@@ -958,8 +967,8 @@ mod tests {
 
         let mut limits = Limits {
             max_rounds: 100,
-            max_wall_time: None,
             max_tokens: Some(1000),
+            ..Limits::default()
         };
         let mut over = state(1, &[], false);
         over.tokens_used = 1000;

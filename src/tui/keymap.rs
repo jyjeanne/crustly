@@ -18,6 +18,7 @@ pub enum Group {
     Review,
     Git,
     Checks,
+    Images,
     Memories,
     Models,
     Init,
@@ -25,7 +26,7 @@ pub enum Group {
 }
 
 impl Group {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Global,
         Self::Chat,
         Self::Permission,
@@ -34,6 +35,7 @@ impl Group {
         Self::Review,
         Self::Git,
         Self::Checks,
+        Self::Images,
         Self::Memories,
         Self::Models,
         Self::Init,
@@ -50,6 +52,7 @@ impl Group {
             Self::Review => "Review",
             Self::Git => "/git",
             Self::Checks => "/verify",
+            Self::Images => "/attach",
             Self::Memories => "Memories",
             Self::Models => "Models",
             Self::Init => "/init",
@@ -64,6 +67,7 @@ impl Group {
             AppMode::Plan | AppMode::Proposal => Some(Self::Review),
             AppMode::GitReview => Some(Self::Git),
             AppMode::Verify => Some(Self::Checks),
+            AppMode::Attachments => Some(Self::Images),
             AppMode::Memory => Some(Self::Memories),
             AppMode::ModelDownload | AppMode::ProviderSwitch | AppMode::LlamaCppModelPicker => {
                 Some(Self::Models)
@@ -123,15 +127,15 @@ keys! {
     SEND_KITTY = kitty(key(Chat, "Ctrl+Enter", "send", "Send"));
     NEWLINE_KITTY = kitty(key(Chat, "Shift+Enter", "newline", "New line"));
     NEWLINE = key(Chat, "Alt+Enter, Ctrl+J", "newline", "New line");
-    ATTACH = key(Chat, "@", "files", "Attach a file");
+    ATTACH = key(Chat, "@", "files", "Attach an image or a path");
     HISTORY = key(Chat, "↑, ↓", "history", "Earlier messages");
+    UNDO = key(Chat, "Ctrl+Z", "undo", "Undo, redo");
+    REDO = key(Chat, "Alt+Z, Ctrl+Shift+Z", "redo", "Undo, redo");
     WORD = key(Chat, "Ctrl+←, Ctrl+→", "word", "Move by word");
-    UNDO = key(Chat, "Ctrl+Z", "undo", "Undo");
-    REDO = key(Chat, "Alt+Z, Ctrl+Shift+Z", "redo", "Redo");
     COPY = key(Chat, "Ctrl+Y", "copy", "Copy the answer or code");
-    PASTE = key(Chat, "Ctrl+V", "paste", "Paste");
-    PAGE = key(Chat, "PgUp, PgDn", "scroll", "Scroll");
-    LATEST = key(Chat, "Ctrl+End", "latest", "Newest output");
+    PASTE = key(Chat, "Ctrl+V", "paste", "Paste text or an image");
+    PAGE = key(Chat, "PgUp, PgDn", "scroll", "Scroll, newest");
+    LATEST = key(Chat, "Ctrl+End", "latest", "Scroll, newest");
     THINKING = key(Chat, "Alt+T", "thinking", "Unfold the thinking");
     DRAWER = key(Chat, "Ctrl+T, Tab", "details", "Context and session");
     PLAN = key(Chat, "Ctrl+P", "plan", "Plan or proposal");
@@ -175,6 +179,8 @@ keys! {
     RUN_ONCE = key(Checks, "y", "once", "Run once, or write the file");
     TRUST = key(Checks, "t", "trust", "Trust in this project");
     NOT_NOW = key(Checks, "n", "no", "Not now");
+
+    REMOVE_IMAGE = key(Images, "x, Delete", "remove", "Remove an attached image");
 
     ACCEPT = key(Memories, "a", "approve", "Approve");
     REFUSE = key(Memories, "r", "reject", "Reject");
@@ -278,7 +284,14 @@ pub enum Action {
     Help,
     Sessions,
     Plan,
+    Ask,
+    Code,
+    Mode,
     Architect,
+    Attach,
+    Detach,
+    Paste,
+    VisualDebug,
     Git,
     Verify,
     Init,
@@ -333,10 +346,42 @@ pub const COMMANDS: &[Command] = &[
         Action::Plan,
     ),
     command(
+        "/ask",
+        "[question]",
+        "Answer without changing anything",
+        Action::Ask,
+    ),
+    command(
+        "/code",
+        "[change]",
+        "Make changes, with your approvals",
+        Action::Code,
+    ),
+    command("/mode", "[reset]", "Ask or Code, and why", Action::Mode),
+    command(
         "/architect",
         "[request]",
         "Design a change, then apply it",
         Action::Architect,
+    ),
+    command(
+        "/attach",
+        "[images]",
+        "Attach images; alone, list them",
+        Action::Attach,
+    ),
+    command(
+        "/detach",
+        "[n|all]",
+        "Remove an attached image",
+        Action::Detach,
+    ),
+    command("/paste", "", "Attach the clipboard's image", Action::Paste),
+    command(
+        "/visual-debug",
+        "[mode]",
+        "Find what is wrong on a screenshot",
+        Action::VisualDebug,
     ),
     command(
         "/git",

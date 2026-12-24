@@ -3,9 +3,12 @@
 //! Manages conversation context including messages, system prompts,
 //! and token tracking.
 
+use super::images::{note, references, ContextImages};
+use crate::attachments::AttachmentRef;
 use crate::db::models::Message as DbMessage;
 use crate::llm::provider::types::CacheMetrics;
-use crate::llm::provider::{ContentBlock, Message, Role};
+use crate::llm::provider::{ContentBlock, ImageSource, Message, Role};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use uuid::Uuid;
 
@@ -24,7 +27,8 @@ pub struct AgentContext {
     /// Tracked files in the conversation
     pub tracked_files: Vec<TrackedFile>,
 
-    /// Current token count estimate
+    /// Current token count estimate of the text of `messages`: images are
+    /// counted by [`Self::image_tokens`]
     pub token_count: usize,
 
     /// Maximum context tokens
@@ -39,6 +43,13 @@ pub struct AgentContext {
     /// rejected by some providers (Anthropic), while every provider accepts a
     /// longer system prompt.
     pub compacted_summary: Option<String>,
+
+    /// Index of a user message that compaction keeps in full together with
+    /// the answer after it: the exchange the current request builds on.
+    pub pinned: Option<usize>,
+
+    /// Which of the images in `messages` are sent, and at what cost.
+    pub images: ContextImages,
 }
 
 /// A file tracked in the conversation
@@ -62,6 +73,8 @@ impl AgentContext {
             max_tokens,
             accumulated_cache_metrics: CacheMetrics::default(),
             compacted_summary: None,
+            pinned: None,
+            images: ContextImages::default(),
         }
     }
 
@@ -111,7 +124,8 @@ impl AgentContext {
         self.messages.push(message);
     }
 
-    /// Convert database messages to LLM messages.
+    /// Convert database messages to LLM messages, with a reference to each
+    /// stored image of a message in front of its text.
     ///
     /// Only the text of earlier turns is stored, not their tool calls. An
     /// assistant message that has a tool log gets it as a short note before
@@ -119,6 +133,7 @@ impl AgentContext {
     pub fn from_db_messages(
         session_id: Uuid,
         db_messages: Vec<DbMessage>,
+        mut images: HashMap<Uuid, Vec<AttachmentRef>>,
         max_tokens: usize,
     ) -> Self {
         let mut context = Self::new(session_id, max_tokens);
@@ -145,15 +160,32 @@ impl AgentContext {
                 }
                 _ => db_msg.content,
             };
+            let images = images.remove(&db_msg.id).unwrap_or_default();
             let message = Message {
                 role,
-                content: vec![ContentBlock::Text { text }],
+                content: with_images(images, text),
             };
 
             context.add_message(message);
         }
 
         context
+    }
+
+    /// Pin the last user message and its answer (see [`Self::pinned`]).
+    pub fn pin_last_exchange(&mut self) {
+        self.pinned = self
+            .messages
+            .windows(2)
+            .rposition(|pair| pair[0].role == Role::User && pair[1].role == Role::Assistant);
+    }
+
+    /// Estimated tokens of the images that are sent.
+    pub fn image_tokens(&self) -> u32 {
+        references(&self.messages)
+            .filter(|image| !self.images.is_note(image))
+            .map(|image| self.images.cost.tokens(image))
+            .fold(0, u32::saturating_add)
     }
 
     /// Track a file in the conversation
@@ -183,10 +215,17 @@ impl AgentContext {
                 ContentBlock::ToolResult { content, .. } => {
                     tokens += Self::estimate_tokens(content);
                 }
-                ContentBlock::Image { .. } => {
-                    // Images use a fixed token count (approximate)
-                    tokens += 1000;
+                // An image that is not sent leaves its note in the text.
+                ContentBlock::Image {
+                    source: ImageSource::Attachment(image),
+                } => {
+                    if self.images.is_note(image) {
+                        tokens += Self::estimate_tokens(&note(image));
+                    } else {
+                        tokens += Self::estimate_tokens(&image.label());
+                    }
                 }
+                ContentBlock::Image { .. } => {}
                 ContentBlock::Thinking { thinking } => {
                     tokens += Self::estimate_tokens(thinking);
                 }
@@ -228,6 +267,19 @@ impl AgentContext {
             }
         }
     }
+}
+
+/// The content of a user message: its images, then its text. An empty text is
+/// left out when there are images.
+pub(crate) fn with_images(images: Vec<AttachmentRef>, text: String) -> Vec<ContentBlock> {
+    let text = (images.is_empty() || !text.is_empty()).then_some(ContentBlock::Text { text });
+    images
+        .into_iter()
+        .map(|image| ContentBlock::Image {
+            source: ImageSource::Attachment(image),
+        })
+        .chain(text)
+        .collect()
 }
 
 /// BPE-accurate token count using cl100k_base (OpenAI/Claude-compatible).

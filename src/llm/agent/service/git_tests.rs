@@ -179,7 +179,8 @@ async fn destructive_commands_are_refused_when_nobody_can_answer() {
     assert!(ran.asked[0].1.is_some());
 }
 
-/// AT-2.
+/// AT-2. Since read-only requests have no shell (ADR 0014), not even
+/// `git status` runs there; `git_inspect` reads instead.
 #[tokio::test]
 async fn plan_mode_only_reads() {
     let repo = dirty();
@@ -210,9 +211,8 @@ async fn plan_mode_only_reads() {
         ],
     )
     .await;
-    assert!(ran.response.tool_log[0].success);
     assert_eq!(ran.response.tool_log.len(), 7);
-    assert!(ran.response.tool_log[1..].iter().all(|r| !r.success));
+    assert!(ran.response.tool_log.iter().all(|r| !r.success));
     assert!(repo.read("out.txt").is_none());
     assert_eq!(state(&repo), before);
     assert!(!repo.git(&["remote"]).contains('x'));

@@ -52,7 +52,6 @@ Generated from `Cargo.toml` + `cargo metadata` by `scripts/generate-architecture
 - `ratatui-textarea`
 - `tui-tree-widget`
 - `ratatui-image`
-- `viuer`
 - `arboard`
 
 ### Database

@@ -66,9 +66,15 @@ pub struct OpenAICompatibleConfig {
     /// Whether the endpoint runs on this machine or a trusted network.
     /// Default: derived from the host (loopback, private addresses,
     /// `localhost`, `host.docker.internal`, `*.local`). Decides whether a
-    /// `[fallback]` to a cloud provider deserves a warning.
+    /// `[fallback]` to a cloud provider deserves a warning, and whether
+    /// images can be sent here. A repository's configuration cannot set
+    /// `true`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local: Option<bool>,
+
+    /// `vision` and `image_tokens`, about the images of a message.
+    #[serde(flatten)]
+    pub images: super::ImageSettings,
 
     #[serde(default)]
     pub timeouts: OpenAICompatibleTimeouts,

@@ -5,6 +5,9 @@
 pub mod app;
 pub(crate) mod approvals;
 pub mod architect;
+pub mod attachments;
+pub mod chat_mode;
+pub mod clipboard;
 pub mod error;
 pub mod events;
 pub mod git;
@@ -14,6 +17,7 @@ pub mod project;
 pub mod prompt_analyzer;
 pub mod render;
 pub mod runner;
+mod terminal_images;
 pub mod transcript;
 pub mod verify;
 

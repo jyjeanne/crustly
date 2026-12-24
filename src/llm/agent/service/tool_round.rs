@@ -205,6 +205,33 @@ impl AgentService {
             changes: options.changes.as_ref(),
         };
 
+        // A read-only request refuses every call its tool does not declare
+        // read-only: before anything else, so that no policy, approval, mode
+        // or cached result is even consulted and the user is not asked.
+        let ask = tool_context.ask_mode;
+        let mut allowed = Vec::with_capacity(tool_uses.len());
+        for (tool_id, name, input) in tool_uses {
+            let refusal = if tool_context.read_only_mode {
+                self.tool_registry.read_only_refusal(&name, &input, ask)
+            } else {
+                None
+            };
+            let Some(message) = refusal else {
+                allowed.push((tool_id, name, input));
+                continue;
+            };
+            tracing::warn!(
+                "Refused '{}' in session {} ({}): {}",
+                name,
+                tool_context.session_id,
+                if ask { "Ask mode" } else { "read-only" },
+                crate::llm::tools::registry::preview_input(&input)
+            );
+            let call = listeners.start(&tool_id, &name, &input);
+            out.push(call, denied(tool_id, name, input, message));
+        }
+        let tool_uses = allowed;
+
         // A tool the profile does not expose gets an error result instead
         // of running: the model only learned its name some other way (an
         // earlier turn, a hallucination), and the core profile exists to
@@ -219,11 +246,15 @@ impl AgentService {
                 selection.label()
             );
             let available: Vec<&str> = tools.defs.iter().map(|t| t.name.as_str()).collect();
-            let message = format!(
-                "Tool '{}' is not available in this session. Use one of: {}.",
-                name,
-                available.join(", ")
-            );
+            let message = if available.is_empty() {
+                format!("Tool '{name}' is not available: this request has no tools. Answer.")
+            } else {
+                format!(
+                    "Tool '{}' is not available in this session. Use one of: {}.",
+                    name,
+                    available.join(", ")
+                )
+            };
             let call = listeners.start(&tool_id, &name, &input);
             out.push(call, refused(tool_id, name, input, message));
         }
@@ -361,7 +392,7 @@ impl AgentService {
             }
 
             let git = git_adapter::inspect(&name, &input, root);
-            if options.read_only {
+            if options.is_read_only() {
                 if let Some(operation) = git.as_ref().filter(|c| c.class > GitClass::Read) {
                     let message = format!(
                         "Refused: {} changes the repository, and this mode only reads.",
@@ -385,16 +416,23 @@ impl AgentService {
                 .flatten()
                 .filter(|path| !path.exists());
             if tool.requires_approval_for(&input) {
-                let authorization =
-                    ExecutionAuthorization::resolve(&options.authority, &self.auto_mode());
+                // What still asks in a read-only request (an MCP tool the
+                // user listed) asks every time: no mode and no allowlist
+                // answers for the user.
+                let authorization = if tool_context.read_only_mode {
+                    ExecutionAuthorization::Interactive
+                } else {
+                    ExecutionAuthorization::resolve(&options.authority, &self.auto_mode())
+                };
                 operation = {
                     let created = self.created_files.lock().unwrap_or_else(|e| e.into_inner());
                     classify(&name, &input, &options.authority, root, &created)
                 };
                 // Git operations are judged by what they do
                 // (docs/git-checkpoints.md §8.1).
-                let trusted = self.tool_registry.is_trusted(&name, &input)
-                    || git.as_ref().is_some_and(|call| call.only_reads);
+                let trusted = !tool_context.read_only_mode
+                    && (self.tool_registry.is_trusted(&name, &input)
+                        || git.as_ref().is_some_and(|call| call.only_reads));
                 decision = gate(&authorization, operation, trusted);
                 tracing::info!(
                     "Authorization: {} - {} is {:?}: {:?}",
@@ -424,6 +462,7 @@ impl AgentService {
                 session: tool_context.session_id,
                 outside_proposal: matches!(options.authority, RunAuthority::Proposal(_))
                     .then(|| outside_proposal(operation).to_string()),
+                read_only: tool_context.read_only_mode,
                 cancel: &options.cancel,
             };
             let mut tips = Default::default();
@@ -447,7 +486,7 @@ impl AgentService {
             // Permitted: before it runs, keep what it may overwrite.
             let mut recording = None;
             let answer = match answer {
-                Permission::NotAsked | Permission::Yes if !options.read_only => {
+                Permission::NotAsked | Permission::Yes if !options.is_read_only() => {
                     let writes = writes(&name, &input, root, git.as_ref(), tips);
                     match self.keep_state(writes, &request, options).await {
                         Ok(started) => {

@@ -1,5 +1,5 @@
 //! Approval requests: a queue whose first request is shown in the dock, over
-//! whatever screen is open (docs/tui-redesign.md §6, ADR 0013).
+//! whatever screen is open (docs/tui-redesign.md §6, ADR 0015).
 //!
 //! It is not an [`AppMode`]: a change of screen can neither hide a request
 //! nor be undone by its answer. Whether a call asks at all is decided in

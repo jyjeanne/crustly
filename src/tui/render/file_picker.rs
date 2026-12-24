@@ -2,6 +2,7 @@
 
 use super::list::{render_list, List};
 use crate::tui::app::App;
+use crate::tui::attachments::is_image_path;
 use ratatui::{
     layout::Rect,
     text::{Line, Span},
@@ -21,6 +22,11 @@ pub(super) fn render_file_picker(f: &mut Frame, app: &App, area: Rect) {
             Line::from(vec![
                 Span::styled(name, t.fg(t.accent)),
                 Span::styled("/", t.muted()),
+            ])
+        } else if is_image_path(&entry.path) {
+            Line::from(vec![
+                Span::styled(name, t.text()),
+                Span::styled("  image", t.muted()),
             ])
         } else {
             Line::styled(name, t.text())

@@ -2,6 +2,7 @@
 
 use super::tools::{log_line, tool_lines};
 use super::welcome::render_welcome;
+use crate::llm::agent::ChatMode;
 use crate::plan::PlanStatus;
 use crate::tui::app::{App, DisplayMessage};
 use crate::tui::markdown::{parse_markdown, parse_plain_text};
@@ -26,6 +27,10 @@ fn render_key(msg: &DisplayMessage, app: &App) -> u64 {
     msg.thinking_expanded.hash(&mut hasher);
     msg.timestamp.hash(&mut hasher);
     msg.tokens_per_second.map(f64::to_bits).hash(&mut hasher);
+    msg.chat_mode.map(ChatMode::as_str).hash(&mut hasher);
+    for image in &msg.attachments {
+        (image.id, image.missing).hash(&mut hasher);
+    }
     app.theme.hash(&mut hasher);
     hasher.finish()
 }
@@ -104,6 +109,12 @@ fn speaker(role: &str, app: &App) -> (&'static str, Style) {
     }
 }
 
+/// Marks an answer given in Ask.
+fn ask_label(app: &App, ask: bool) -> Span<'static> {
+    let t = &app.theme;
+    Span::styled(if ask { " · ask" } else { "" }, t.fg(t.accent_soft))
+}
+
 /// One message: who and when, thinking, text, measures. Also returns how many
 /// lines are above the text.
 fn message_lines(msg: &DisplayMessage, app: &App, width: usize) -> (Vec<Line<'static>>, usize) {
@@ -112,6 +123,10 @@ fn message_lines(msg: &DisplayMessage, app: &App, width: usize) -> (Vec<Line<'st
     let time = app.local(msg.timestamp).format("%H:%M");
     let mut lines = vec![Line::from(vec![
         Span::styled(name, style.add_modifier(ratatui::style::Modifier::BOLD)),
+        ask_label(
+            app,
+            msg.role == "assistant" && msg.chat_mode == Some(ChatMode::Ask),
+        ),
         Span::styled(format!("  {time}"), t.muted()),
     ])];
     lines.extend(thinking_block(msg, app));
@@ -126,6 +141,12 @@ fn message_lines(msg: &DisplayMessage, app: &App, width: usize) -> (Vec<Line<'st
         lines.extend(parse_plain_text(&msg.content));
     } else {
         lines.extend(parse_markdown(&msg.content, t));
+    }
+    if !msg.attachments.is_empty() {
+        if !msg.content.trim().is_empty() {
+            lines.push(Line::default());
+        }
+        lines.extend(crate::tui::attachments::message_lines(t, &msg.attachments));
     }
     lines.extend(perf_footer(msg, app));
     (lines, head)
@@ -162,7 +183,10 @@ fn block_lines(blocks: &[TranscriptBlock], app: &App, width: usize) -> Vec<Line<
 /// The reply in progress.
 fn live_lines(reply: &LiveReply, app: &App, width: usize) -> Vec<Line<'static>> {
     let t = &app.theme;
-    let mut lines = vec![Line::styled("crustly", t.bold(t.accent))];
+    let mut lines = vec![Line::from(vec![
+        Span::styled("crustly", t.bold(t.accent)),
+        ask_label(app, app.shown_mode().mode == ChatMode::Ask),
+    ])];
     lines.extend(block_lines(&reply.blocks, app, width));
     lines
 }
@@ -278,6 +302,8 @@ mod tests {
             provider_name: None,
             perf_metrics: None,
             tokens_per_second: None,
+            chat_mode: None,
+            attachments: Vec::new(),
         });
 
         let screen = render_to_string(&app, 100, 20);
@@ -318,6 +344,8 @@ mod tests {
                 ..Default::default()
             }),
             tokens_per_second: Some(12.0),
+            chat_mode: None,
+            attachments: Vec::new(),
         });
 
         let screen = render_to_string(&app, 100, 20);

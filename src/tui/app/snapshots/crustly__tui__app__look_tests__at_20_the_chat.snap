@@ -9,7 +9,7 @@ expression: at_every_size(&app)
 ▎   2 │     self.next();
 ▎   3 │ }
 ▎ ╰────
-╭──────────────────────────────────────╮
+╭ Code ────────────────────────────────╮
 │Do it                                 │
 ╰ / commands  @ files ─────────────────╯
  Interactive                    F1 help
@@ -26,10 +26,10 @@ expression: at_every_size(&app)
 ▎   3 │ }
 ▎ ╰────
 
-╭──────────────────────────────────────────────────────────╮
+╭ Code ────────────────────────────────────────────────────╮
 │Do it                                                     │
 ╰ / commands  @ files  Alt+Enter newline ──────────────────╯
- Interactive  Shift+Tab mode           F1 help   Enter send
+ Code · Interactive                    F1 help   Enter send
 ── 80×24
  ◆ crustly  scripted-model                                    ctx ░░░░░░░░░░ 1%
 
@@ -51,10 +51,10 @@ expression: at_every_size(&app)
 
 
 
-╭──────────────────────────────────────────────────────────────────────────────╮
+╭ Code ────────────────────────────────────────────────────────────────────────╮
 │Do it                                                                         │
 ╰ / commands  @ files  Alt+Enter newline ──────────────────────────────────────╯
- Interactive  Shift+Tab mode                               F1 help   Enter send
+ Code · Interactive  Shift+Tab mode                        F1 help   Enter send
 ── 109×30
  ◆ crustly  scripted-model                                                                 ctx ░░░░░░░░░░ 1%
 
@@ -82,10 +82,10 @@ expression: at_every_size(&app)
 
 
 
-╭───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+╭ Code ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │Do it                                                                                                      │
 ╰ / commands  @ files  Alt+Enter newline ───────────────────────────────────────────────────────────────────╯
- Interactive  Shift+Tab mode                                                            F1 help   Enter send
+ Code · Interactive  Shift+Tab mode                                                     F1 help   Enter send
 ── 110×30
  ◆ crustly  Trailing comma  scripted-model · scripted                                       ctx ░░░░░░░░░░ 1%
                                                                               │ Context
@@ -113,10 +113,10 @@ expression: at_every_size(&app)
                                                                               │
                                                                               │
 
-╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+╭ Code ──────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │Do it                                                                                                       │
 ╰ / commands  @ files  Alt+Enter newline ────────────────────────────────────────────────────────────────────╯
- Interactive  Shift+Tab mode                              F1 help   Enter send   Ctrl+T details   Ctrl+Y copy
+ Code · Interactive  Shift+Tab mode                       F1 help   Enter send   Ctrl+T details   Ctrl+Y copy
 ── 140×42
  ◆ crustly  Trailing comma  scripted-model · scripted                                                                     ctx ░░░░░░░░░░ 1%
                                                                                                             │ Context
@@ -156,7 +156,7 @@ expression: at_every_size(&app)
                                                                                                             │
                                                                                                             │
 
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+╭ Code ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │Do it                                                                                                                                     │
 ╰ / commands  @ files  Alt+Enter newline ──────────────────────────────────────────────────────────────────────────────────────────────────╯
- Interactive  Shift+Tab mode                                                            F1 help   Enter send   Ctrl+T details   Ctrl+Y copy
+ Code · Interactive  Shift+Tab mode                                                     F1 help   Enter send   Ctrl+T details   Ctrl+Y copy

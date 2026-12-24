@@ -41,6 +41,8 @@ pub(super) struct ApprovalRequest<'a> {
     pub input: &'a Value,
     pub session: Uuid,
     pub outside_proposal: Option<String>,
+    /// In a read-only request the prompt shows all that is sent.
+    pub read_only: bool,
     pub cancel: &'a CancellationToken,
 }
 
@@ -59,6 +61,11 @@ impl AgentService {
                 None => "Tool requires approval but no approval mechanism configured".to_string(),
             });
         };
+        let preview = if request.read_only {
+            tool.read_only_preview(request.input)
+        } else {
+            tool.approval_preview(request.input).await
+        };
         let info = ToolApprovalInfo {
             requester: Requester {
                 session_id: request.session,
@@ -72,7 +79,7 @@ impl AgentService {
                 .iter()
                 .map(|c| format!("{:?}", c))
                 .collect(),
-            preview: tool.approval_preview(request.input).await,
+            preview,
             outside_proposal: request.outside_proposal.clone(),
             warning,
         };

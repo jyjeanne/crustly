@@ -14,6 +14,7 @@
 
 use crate::config::{OpenAICompatibleConfig, OpenAICompatibleTimeouts};
 use crate::llm::provider::capability::{Cap, Capabilities};
+use crate::llm::provider::vision_probe::VisionProbe;
 use regex::Regex;
 use reqwest::Url;
 use serde_json::Value;
@@ -658,6 +659,8 @@ pub struct Diagnosis {
     pub configured_context: Option<u32>,
     pub label: String,
     pub inference: InferenceState,
+    /// The image test (`--vision`).
+    pub vision_probe: VisionProbe,
     pub key_source: Option<KeySource>,
     /// Engine version from `GET /props`, for the compatibility baseline
     /// (spec v1.6 §2.3, AC-21).
@@ -711,6 +714,7 @@ impl Diagnosis {
                 InferenceState::Failed(_) => "failed",
                 InferenceState::NotExecuted => "not_executed",
             },
+            "image_test": self.vision_probe.as_str(),
             "fingerprint": self.capabilities.fingerprint,
             "capabilities": {
                 "runtime": self.capabilities.runtime,
@@ -787,7 +791,8 @@ impl std::fmt::Display for Diagnosis {
         writeln!(f, "Context limit:   {context}")?;
         writeln!(f, "Selected label:  {}", self.label)?;
         writeln!(f, "Capabilities:    {}", self.capabilities.summary())?;
-        write!(f, "Inference test:  {inference}")?;
+        writeln!(f, "Inference test:  {inference}")?;
+        write!(f, "Image test:      {}", self.vision_probe)?;
         for warning in &self.warnings {
             write!(f, "\n⚠  {warning}")?;
         }
@@ -833,6 +838,7 @@ pub async fn diagnose(target: &DoctorTarget, run_inference: bool) -> Diagnosis {
         configured_context: target.configured_context,
         label: target.label.clone(),
         inference: InferenceState::NotExecuted,
+        vision_probe: VisionProbe::NotExecuted,
         key_source: target.key_source,
         server_version: None,
         sleeping: None,
@@ -1132,6 +1138,7 @@ mod tests {
             discover: true,
             local: None,
             timeouts: Default::default(),
+            images: Default::default(),
         }
     }
 

@@ -62,6 +62,7 @@ mod tests {
             connected: true,
             tool_count: 5,
             error: None,
+            unknown_read_only: Vec::new(),
         }];
 
         let screen = render_to_string(&app, 100, 20);
@@ -79,6 +80,7 @@ mod tests {
             connected: false,
             tool_count: 0,
             error: Some("No such file or directory".to_string()),
+            unknown_read_only: Vec::new(),
         }];
 
         let screen = render_to_string(&app, 100, 20);

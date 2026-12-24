@@ -2,6 +2,7 @@
 //! chat, the question whether to trust them, and their progress.
 
 use super::app::{App, Ended};
+use super::chat_mode::{ModeReason, RequestMode};
 use super::events::{keys, AppMode, TuiEvent};
 use super::keymap;
 use super::text::wrap;
@@ -13,7 +14,7 @@ use crate::llm::agent::service::gate::{
     Trust, TrustAnswer, TrustCallback, TrustRequest, TRUST_WARNING,
 };
 use crate::llm::agent::service::RequestOptions;
-use crate::llm::agent::{AgentError, AgentEvent, AgentResponse};
+use crate::llm::agent::{AgentError, AgentEvent, AgentResponse, ChatMode};
 use crate::verification::engine::{Event, Scope, Watcher};
 use crate::verification::propose::Proposal;
 use crate::verification::report::seconds;
@@ -268,6 +269,13 @@ impl App {
             task_id: None,
         };
         let writes = fix || plan.is_some();
+        self.request_mode = writes.then_some(RequestMode {
+            mode: ChatMode::Code,
+            why: match plan {
+                Some(_) => ModeReason::Plan,
+                None => ModeReason::ThisMessage,
+            },
+        });
         let recorder = writes.then(|| agent.recorder(session, step, "checks"));
         let sender = self.event_sender();
         let (events, mut reported) = mpsc::unbounded_channel::<AgentEvent>();

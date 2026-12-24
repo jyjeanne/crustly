@@ -518,6 +518,21 @@ pub(crate) fn other_spellings(inputs: &Value, root: &Path) -> Vec<Value> {
     }
 }
 
+/// Why `policy` denies this call, or `None`. Paths are also checked resolved
+/// against `root`, so a rule holds however the path is spelled.
+pub(crate) fn denial(
+    policy: &dyn PermissionPolicy,
+    tool_name: &str,
+    inputs: &Value,
+    root: &Path,
+) -> Option<String> {
+    let denied = |inputs: &Value| match policy.evaluate(tool_name, inputs) {
+        PolicyDecision::Deny(reason) => Some(reason),
+        PolicyDecision::Allow | PolicyDecision::Trusted => None,
+    };
+    denied(inputs).or_else(|| other_spellings(inputs, root).iter().find_map(denied))
+}
+
 // ── Private helpers ───────────────────────────────────────────────────────────
 
 /// Resolve `..` components in a path without requiring the path to exist.

@@ -121,6 +121,10 @@ impl Tool for GrepTool {
         vec![ToolCapability::ReadFiles]
     }
 
+    fn is_read_only(&self, _input: &Value) -> bool {
+        true
+    }
+
     fn requires_approval(&self) -> bool {
         false // Searching is safe
     }

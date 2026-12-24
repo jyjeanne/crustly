@@ -124,6 +124,8 @@ fn response(content: &str) -> crate::llm::agent::AgentResponse {
         context: None,
         tool_summary: None,
         tool_log: Vec::new(),
+        refusals: None,
+        chat_mode: Default::default(),
         task: None,
         verification: None,
         stopped: None,
@@ -679,6 +681,7 @@ async fn fill(f: &mut Fixture, mode: AppMode) {
                     command: "cmd".to_string(),
                     connected: false,
                     tool_count: 0,
+                    unknown_read_only: Vec::new(),
                     error: Some("failed ".repeat(20)),
                 })
                 .collect();

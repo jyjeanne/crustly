@@ -36,7 +36,8 @@ pub(super) fn render_welcome(f: &mut Frame, app: &App, area: Rect) {
     let init = ("/init", "write a guide to this project");
     let entries = [
         ("/", "every command"),
-        ("@", "attach a file"),
+        ("/ask", "read-only: nothing is changed"),
+        ("@", "attach an image or a path"),
         ("F1", "every key"),
     ];
     let entries = app.offers_init.then_some(init).into_iter().chain(entries);
@@ -78,7 +79,8 @@ mod tests {
         for text in [
             "Welcome to Crustly",
             "/init",
-            "attach a file",
+            "attach an image",
+            "/ask",
             "F1",
             "Last session: Parser errors · 2 h ago · Ctrl+L",
         ] {

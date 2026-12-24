@@ -45,4 +45,6 @@ with Y because of a version conflict" does.
 | [0010](0010-architect-editor-extends-plan-mode.md) | Architect / Editor extends Plan Mode | Accepted |
 | [0011](0011-verification-engine.md) | Crustly runs the project's checks and gives the verdict | Accepted |
 | [0012](0012-git-checkpoints.md) | Git checkpoints in private refs, read through libgit2 | Accepted |
-| [0013](0013-approvals-are-a-queue-not-a-mode.md) | Approval requests are a queue shown over any screen, not a mode | Accepted |
+| [0013](0013-images-are-stored-attachments.md) | Images are stored attachments, resolved per request | Accepted |
+| [0014](0014-ask-and-code-modes.md) | Ask and Code modes, and a read-only that holds | Accepted |
+| [0015](0015-approvals-are-a-queue-not-a-mode.md) | Approval requests are a queue shown over any screen, not a mode | Accepted |

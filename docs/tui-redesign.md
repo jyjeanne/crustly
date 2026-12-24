@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Lots 1 to 3 implemented, lot 4 proposed |
-| Version | 5.5 (lot 3 delivered, merged with the verification engine and Git checkpoints) |
+| Version | 5.5 (lot 3 delivered, merged with verification, Git checkpoints, images and Ask / Code) |
 | Date | 23 December 2026 |
 | Target project | Crustly 0.6.0, baseline `13ac497b` |
 | Supersedes | "Refonte de l'interface TUI — Crustly (v4)", a PDF written against `e662ae5` |
@@ -366,6 +366,7 @@ A single function next to `gate` returns the sentence shown on the Plan and Prop
 | `ProjectInit`, `ProjectText` | §7.13 | `/init`, `/map` |
 | `GitReview` | Files, message and diff of an undo, a commit or a revert ([spec](git-checkpoints.md)) | `/git` |
 | `Verify` | Trust in the project's checks ([spec](verification-engine.md)) | Automatic, or `/verify` |
+| `Attachments` | The session's images, with a preview ([guide](guides/IMAGES_GUIDE.md)) | `/attach` |
 | `Settings` | §7.14 | `/settings` |
 
 ### 7.1 Common template
@@ -373,7 +374,7 @@ A single function next to `gate` returns the sentence shown on the Plan and Prop
 - **Title, 1 row:** `◆ crustly › Screen` on the left; tabs, position or counters on the right, plus the activity if a reply is running.
 - **List:** titled groups, one row per item. The chosen row has `▌`, the `selection` background and bold text. Scrolling always follows the selection. One shared component replaces the separate lists.
 - **Details:** under the list, or on the right from 110 columns. They follow the selection without a key.
-- **Status, 1 row:** the mode, then the keys of the screen.
+- **Status, 1 row:** the mode, then the keys of the screen. The badge names the chat mode and the Auto Mode (`Code · Interactive`); in Ask, where the Auto Mode has no effect, `Ask · read-only` ([spec](ask-code-modes.md)).
 
 | Key | Effect in every list |
 |---|---|

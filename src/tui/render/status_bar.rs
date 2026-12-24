@@ -1,6 +1,7 @@
 //! The status bar: the mode, what just happened, and the keys that matter.
 
 use crate::config::PlanExecMode;
+use crate::llm::agent::ChatMode;
 use crate::tui::app::App;
 use crate::tui::events::AppMode;
 use crate::tui::keymap::{self, Key};
@@ -83,6 +84,7 @@ fn screen_keys(app: &App) -> Vec<Hint> {
         AppMode::ProjectInit => [WRITE, BACK, TOGGLE, EDIT].map(hint).to_vec(),
         // Its actions are on the screen.
         AppMode::Plan | AppMode::Proposal => vec![hint(BACK), ("↑↓", "move")],
+        AppMode::Attachments => vec![hint(BACK), hint(REMOVE_IMAGE), ("↑↓", "move")],
         AppMode::GitReview | AppMode::Verify => vec![hint(BACK), ("PgDn", "scroll")],
         AppMode::ProjectText | AppMode::ModelInfo | AppMode::Settings => vec![hint(BACK)],
     };
@@ -94,14 +96,24 @@ fn screen_keys(app: &App) -> Vec<Hint> {
 
 pub(super) fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
     let t = &app.theme;
-    let (name, color) = match app.auto_mode() {
+    let (auto, color) = match app.auto_mode() {
         PlanExecMode::Interactive => ("Interactive", t.success),
         PlanExecMode::AutoPlan => ("AutoPlan", t.warning),
         PlanExecMode::FullAuto => ("FullAuto", t.danger),
     };
+    let shown = app.shown_mode();
+    let ask = shown.mode == ChatMode::Ask;
+    let small = Size::of(f.area()) == Size::Small;
+    // What asks before a change has no effect in Ask: it is not shown there.
+    let (name, color) = match (ask, small) {
+        (true, true) => ("Ask".to_string(), t.accent_soft),
+        (true, false) => (format!("{} · read-only", shown.label()), t.accent_soft),
+        (false, true) => (auto.to_string(), color),
+        (false, false) => (format!("{} · {auto}", shown.label()), color),
+    };
     f.buffer_mut().set_style(area, Style::new().bg(t.surface));
     let mut left = vec![Span::styled(format!(" {name} "), t.badge(color))];
-    let mut room = (area.width as usize).saturating_sub(name.len() + 2);
+    let mut room = (area.width as usize).saturating_sub(name.width() + 2);
 
     let mut keys = if !app.approvals.is_empty() {
         vec![("Esc", "deny")]
@@ -134,7 +146,6 @@ pub(super) fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
     let wanted = said.map_or(0, |(mark, text, _)| {
         mark.width() + text.lines().next().unwrap_or_default().width() + 2
     });
-    let small = Size::of(f.area()) == Size::Small;
     let least = usize::from(!app.approvals.is_empty() || !small);
     while keys.len() > least && total(&keys) + wanted > room {
         keys.pop();
@@ -145,7 +156,9 @@ pub(super) fn render_status_bar(f: &mut Frame, app: &App, area: Rect) {
         let first = text.lines().next().unwrap_or_default();
         let text = cut(&format!("{mark}{first}"), room.saturating_sub(2).max(1));
         left.push(Span::styled(format!(" {text}"), t.fg(color)));
-    } else if room >= 18 {
+    } else if ask && room >= 25 {
+        left.push(Span::styled(" /code <text> implements", t.muted()));
+    } else if !ask && room >= 18 {
         let mode = keymap::MODE;
         left.push(Span::styled(
             format!(" {} {}", mode.first(), mode.short),

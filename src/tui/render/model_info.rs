@@ -68,7 +68,14 @@ fn context(app: &App, width: usize) -> Vec<Line<'static>> {
         legend(
             "▓ ",
             t.accent,
-            format!("{} messages", short_count(messages.into())),
+            match usage.image_tokens {
+                0 => format!("{} messages", short_count(messages.into())),
+                images => format!(
+                    "{} messages, about {} of them images",
+                    short_count(messages.into()),
+                    short_count(images.into())
+                ),
+            },
         ),
         legend(
             "░ ",
@@ -206,6 +213,8 @@ mod tests {
                 ..Default::default()
             }),
             tokens_per_second: Some(43.0),
+            chat_mode: None,
+            attachments: Vec::new(),
         });
 
         // Taller terminal than the other tests: the panel has enough lines
@@ -245,6 +254,8 @@ mod tests {
             provider_name: Some("strata".to_string()),
             perf_metrics: Some(perf),
             tokens_per_second: Some(40.0),
+            chat_mode: None,
+            attachments: Vec::new(),
         };
 
         let mut app = test_app().await;

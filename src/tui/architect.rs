@@ -3,15 +3,18 @@
 //! `llm::agent::architect`; here are its command, review and events.
 
 use super::app::{App, Ended};
+use super::chat_mode::{ModeReason, RequestMode};
 use super::events::{AppMode, TuiEvent};
 use super::keymap;
 use super::render::list::Item;
 use super::review::{self, Position};
 use crate::llm::agent::architect::{
-    Approval, Control, Outcome, Proposed, Report, Workflow, WorkflowError,
+    Approval, Control, Outcome, Proposed, Report, Workflow, WorkflowError, NO_DISCUSSION,
 };
 use crate::llm::agent::authorization::Approving;
+use crate::llm::agent::handoff::ask_exchanges;
 use crate::llm::agent::proposal::{content_hash, is_sensitive};
+use crate::llm::agent::ChatMode;
 use crate::plan::{PlanDocument, PlanStatus, RoleUsage};
 use anyhow::Result;
 use crossterm::event::KeyEvent;
@@ -24,6 +27,15 @@ use uuid::Uuid;
 
 /// Starts a request for changes to the proposal on screen.
 const REVISE: &str = "--revise";
+
+/// Starts from what was discussed in Ask.
+const FROM_CHAT: &str = "--from-chat";
+
+/// The text after `option`, when `request` starts with it.
+fn after<'a>(request: &'a str, option: &str) -> Option<&'a str> {
+    let rest = request.strip_prefix(option)?;
+    (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim())
+}
 
 /// The proposal under review.
 #[derive(Debug, Clone)]
@@ -63,6 +75,8 @@ impl From<WorkflowError> for ArchitectEvent {
 /// What to run in the background.
 enum Job {
     Propose(String),
+    /// From the Ask discussion, with the text of the command.
+    FromChat(String),
     Revise(Uuid, String),
     /// Approve what was on screen, or continue it, then apply it.
     Apply {
@@ -83,28 +97,45 @@ impl App {
                     "No proposal in this session. `/architect <request>` has an architect design \
                      a change for your review; an editor applies it once you approve. The \
                      architect sees the project and your request, not this conversation, so \
-                     say everything it needs.",
+                     say everything it needs. After a discussion in Ask, `/architect --from-chat` \
+                     gives it a brief of that discussion instead.",
                 );
             }
             return Ok(());
         }
-        let job = match request.strip_prefix(REVISE) {
-            Some(changes) if changes.is_empty() || changes.starts_with(char::is_whitespace) => {
-                let changes = changes.trim();
-                let Some(plan) = self.newest_proposal().await else {
-                    self.say("There is no proposal to revise.");
-                    return Ok(());
-                };
-                if changes.is_empty() {
-                    self.say("Say what to change: `/architect --revise <changes>`.");
-                    return Ok(());
-                }
-                Job::Revise(plan.id, changes.to_string())
+        let job = if let Some(changes) = after(request, REVISE) {
+            let Some(plan) = self.newest_proposal().await else {
+                self.say("There is no proposal to revise.");
+                return Ok(());
+            };
+            if changes.is_empty() {
+                self.say("Say what to change: `/architect --revise <changes>`.");
+                return Ok(());
             }
-            _ => Job::Propose(request.to_string()),
+            Job::Revise(plan.id, changes.to_string())
+        } else if let Some(text) = after(request, FROM_CHAT) {
+            if !self.has_discussion().await? {
+                self.say(NO_DISCUSSION);
+                return Ok(());
+            }
+            Job::FromChat(text.to_string())
+        } else {
+            Job::Propose(request.to_string())
         };
         self.start_architect(job, Some(command));
         Ok(())
+    }
+
+    /// Whether the session holds an Ask answer to start from.
+    async fn has_discussion(&self) -> Result<bool> {
+        let Some(session) = self.current_session.as_ref().map(|s| s.id) else {
+            return Ok(false);
+        };
+        let messages = self
+            .message_service
+            .list_messages_for_session(session)
+            .await?;
+        Ok(!ask_exchanges(&messages).is_empty())
     }
 
     async fn newest_proposal(&self) -> Option<PlanDocument> {
@@ -187,6 +218,17 @@ impl App {
         }
         if let Some(command) = shown {
             self.show_user_message(command);
+            let images = self.pending_images().len();
+            if images > 0 {
+                self.say(format!(
+                    "`/architect` takes no images: {} still attached, for your next message.",
+                    if images == 1 {
+                        "1 image is".to_string()
+                    } else {
+                        format!("{images} images are")
+                    }
+                ));
+            }
         }
         let revise = Arc::new(AtomicBool::new(false));
         let sender = self.event_sender();
@@ -201,6 +243,12 @@ impl App {
             }),
             ..Default::default()
         };
+        // Its own authority, whatever the session's mode: the editor holds an
+        // approval, and the architect is read-only.
+        self.request_mode = matches!(job, Job::Apply { .. }).then_some(RequestMode {
+            mode: ChatMode::Code,
+            why: ModeReason::Proposal,
+        });
         self.is_processing = true;
         self.processing_session = Some(session);
         self.processing_started = Some(std::time::Instant::now());
@@ -420,6 +468,7 @@ async fn run(
 ) -> std::result::Result<ArchitectEvent, WorkflowError> {
     let proposed = match job {
         Job::Propose(request) => workflow.propose(session, &request, control).await?,
+        Job::FromChat(text) => workflow.propose_from_chat(session, &text, control).await?,
         Job::Revise(id, changes) => workflow.revise(id, &changes, control).await?,
         Job::Apply {
             id,

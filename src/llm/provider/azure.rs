@@ -3,6 +3,8 @@
 //! Wrapper around OpenAI provider for Azure OpenAI Service.
 //! Azure OpenAI uses the same API format as OpenAI but with different endpoints.
 
+use super::capability::Cap;
+use super::vision::ImageSettings;
 use super::{openai::OpenAIProvider, LLMRequest, LLMResponse, Provider, Result};
 use async_trait::async_trait;
 
@@ -75,6 +77,12 @@ impl AzureOpenAIProvider {
         }
     }
 
+    /// The user's `vision` and `image_tokens` keys.
+    pub fn with_images(mut self, images: ImageSettings) -> Self {
+        self.inner = self.inner.with_images(images);
+        self
+    }
+
     /// Set a custom default model
     pub fn with_default_model(mut self, model: String) -> Self {
         self.inner = self.inner.with_default_model(model);
@@ -90,6 +98,20 @@ impl Provider for AzureOpenAIProvider {
 
     fn default_model(&self) -> &str {
         "gpt-35-turbo"
+    }
+
+    /// A deployment name says nothing about the model behind it: only the
+    /// user's `vision` key does.
+    fn vision(&self, model: &str) -> Cap {
+        self.inner.vision(model)
+    }
+
+    fn image_tokens(&self, model: &str) -> Option<u32> {
+        self.inner.image_tokens(model)
+    }
+
+    fn endpoint(&self) -> String {
+        self.inner.endpoint()
     }
 
     async fn complete(&self, request: LLMRequest) -> Result<LLMResponse> {

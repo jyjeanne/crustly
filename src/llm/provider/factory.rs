@@ -54,6 +54,13 @@ impl FailoverProvider {
         request
     }
 
+    /// Whether `err` moves `request` on to the next provider. Never with
+    /// images: which provider may receive them is decided by the agent
+    /// (`agent::images::plan_images`), for one provider at a time.
+    fn moves_on(err: &ProviderError, request: &super::types::LLMRequest) -> bool {
+        Self::is_failover_error(err) && !request.has_images()
+    }
+
     fn is_failover_error(err: &ProviderError) -> bool {
         matches!(
             err,
@@ -74,7 +81,7 @@ impl Provider for FailoverProvider {
         for (i, provider) in self.chain.iter().enumerate() {
             match provider.complete(self.request_for(i, &request)).await {
                 Ok(resp) => return Ok(resp),
-                Err(e) if Self::is_failover_error(&e) => {
+                Err(e) if Self::moves_on(&e, &request) => {
                     tracing::warn!(
                         "[FAILOVER] provider '{}' (index {}) failed: {}; trying next",
                         provider.name(),
@@ -97,7 +104,7 @@ impl Provider for FailoverProvider {
         for (i, provider) in self.chain.iter().enumerate() {
             match provider.stream(self.request_for(i, &request)).await {
                 Ok(s) => return Ok(s),
-                Err(e) if Self::is_failover_error(&e) => {
+                Err(e) if Self::moves_on(&e, &request) => {
                     tracing::warn!(
                         "[FAILOVER] provider '{}' (index {}) stream failed: {}; trying next",
                         provider.name(),
@@ -118,6 +125,38 @@ impl Provider for FailoverProvider {
 
     fn is_local(&self) -> bool {
         self.chain.iter().all(|p| p.is_local())
+    }
+
+    fn vision(&self, model: &str) -> super::capability::Cap {
+        self.chain
+            .first()
+            .map(|p| p.vision(model))
+            .unwrap_or_default()
+    }
+
+    async fn describe_model(&self, model: &str) {
+        if let Some(first) = self.chain.first() {
+            first.describe_model(model).await;
+        }
+    }
+
+    fn relay(&self, model: &str) -> super::vision::Relay {
+        self.chain
+            .first()
+            .map(|p| p.relay(model))
+            .unwrap_or_default()
+    }
+
+    fn endpoint(&self) -> String {
+        self.chain.first().map(|p| p.endpoint()).unwrap_or_default()
+    }
+
+    fn fingerprint(&self, model: &str) -> Option<super::capability::Fingerprint> {
+        self.chain.first().and_then(|p| p.fingerprint(model))
+    }
+
+    fn image_tokens(&self, model: &str) -> Option<u32> {
+        self.chain.first().and_then(|p| p.image_tokens(model))
     }
 
     fn default_model(&self) -> &str {
@@ -278,7 +317,8 @@ fn try_create_azure(config: &Config) -> Result<Option<Arc<dyn Provider>>> {
 
     tracing::info!("Using Azure OpenAI provider");
 
-    let mut provider = AzureOpenAIProvider::with_endpoint(api_key, base_url);
+    let mut provider =
+        AzureOpenAIProvider::with_endpoint(api_key, base_url).with_images(azure_config.images);
     if let Some(model) = &azure_config.default_model {
         tracing::info!("Using custom default model: {}", model);
         provider = provider.with_default_model(model.clone());
@@ -308,7 +348,8 @@ fn try_create_gemini(config: &Config) -> Result<Option<Arc<dyn Provider>>> {
     let mut provider = match &gemini_config.base_url {
         Some(base_url) => GeminiProvider::with_base_url(api_key, base_url.clone()),
         None => GeminiProvider::new(api_key),
-    };
+    }
+    .with_images(gemini_config.images);
 
     if let Some(model) = &gemini_config.default_model {
         tracing::info!("Using custom default model: {}", model);
@@ -369,7 +410,9 @@ pub fn ollama_provider_from_config(
     if let Some(num_ctx) = cfg.num_ctx {
         provider = provider.with_num_ctx(num_ctx);
     }
-    provider = provider.with_sampling(cfg.temperature, cfg.top_p, cfg.top_k);
+    provider = provider
+        .with_sampling(cfg.temperature, cfg.top_p, cfg.top_k)
+        .with_images(cfg.images);
     if let Some(think) = &cfg.think {
         provider = provider.with_think(think.as_str());
     }
@@ -385,14 +428,17 @@ pub fn ollama_provider_from_config(
             .map(|(name, m)| {
                 (
                     name.clone(),
-                    ModelOverrides::from_config(
-                        m.temperature,
-                        m.top_p,
-                        m.top_k,
-                        m.num_ctx,
-                        m.keep_alive.as_deref(),
-                        m.think.as_ref().map(|t| t.as_str()),
-                    ),
+                    ModelOverrides {
+                        images: m.images,
+                        ..ModelOverrides::from_config(
+                            m.temperature,
+                            m.top_p,
+                            m.top_k,
+                            m.num_ctx,
+                            m.keep_alive.as_deref(),
+                            m.think.as_ref().map(|t| t.as_str()),
+                        )
+                    },
                 )
             })
             .collect();
@@ -491,7 +537,8 @@ fn try_create_qwen(config: &Config) -> Result<Option<Arc<dyn Provider>>> {
 }
 
 /// Configure Qwen provider with tool parser, thinking mode, and model
-fn configure_qwen(mut provider: QwenProvider, config: &QwenProviderConfig) -> QwenProvider {
+fn configure_qwen(provider: QwenProvider, config: &QwenProviderConfig) -> QwenProvider {
+    let mut provider = provider.with_images(config.images);
     // Set tool parser
     if let Some(parser) = &config.tool_parser {
         let tool_parser = match parser.as_str() {
@@ -684,7 +731,8 @@ fn create_openai_compatible(
         oc::HttpTimeouts::from(&instance.timeouts),
         local,
         instance.context_window,
-    );
+    )
+    .with_images(instance.images);
     if instance.discover {
         provider.spawn_context_discovery();
     }
@@ -692,7 +740,8 @@ fn create_openai_compatible(
 }
 
 /// Configure OpenAI provider with custom model
-fn configure_openai(mut provider: OpenAIProvider, config: &ProviderConfig) -> OpenAIProvider {
+fn configure_openai(provider: OpenAIProvider, config: &ProviderConfig) -> OpenAIProvider {
+    let mut provider = provider.with_images(config.images);
     if let Some(model) = &config.default_model {
         tracing::info!("Using custom default model: {}", model);
         provider = provider.with_default_model(model.clone());
@@ -725,7 +774,9 @@ fn create_anthropic(config: &Config) -> Result<Arc<dyn Provider>> {
 
     tracing::info!("Using Anthropic provider");
 
-    Ok(Arc::new(AnthropicProvider::new(api_key)))
+    Ok(Arc::new(
+        AnthropicProvider::new(api_key).with_images(anthropic_config.images),
+    ))
 }
 
 #[cfg(test)]
@@ -951,6 +1002,7 @@ mod tests {
                     api_key: Some("test-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -972,12 +1024,14 @@ mod tests {
                     api_key: Some("test-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 anthropic: Some(ProviderConfig {
                     enabled: true,
                     api_key: Some("anthropic-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -1007,12 +1061,14 @@ mod tests {
                             .to_string(),
                     ),
                     default_model: None,
+                    images: Default::default(),
                 }),
                 anthropic: Some(ProviderConfig {
                     enabled: true,
                     api_key: Some("anthropic-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -1036,12 +1092,14 @@ mod tests {
                     api_key: Some("azure-key".to_string()),
                     base_url: Some("https://my-resource.openai.azure.com/...".to_string()),
                     default_model: None,
+                    images: Default::default(),
                 }),
                 anthropic: Some(ProviderConfig {
                     enabled: true,
                     api_key: Some("anthropic-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -1062,12 +1120,14 @@ mod tests {
                     api_key: Some("test-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 anthropic: Some(ProviderConfig {
                     enabled: true,
                     api_key: Some("anthropic-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -1088,6 +1148,7 @@ mod tests {
                     api_key: Some("test-key".to_string()),
                     base_url: Some("https://gemini-proxy.internal/v1beta".to_string()),
                     default_model: Some("gemma-4-31b-it".to_string()),
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -1108,12 +1169,14 @@ mod tests {
                     api_key: None,
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 anthropic: Some(ProviderConfig {
                     enabled: true,
                     api_key: Some("anthropic-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -1137,12 +1200,14 @@ mod tests {
                     api_key: Some("test-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 anthropic: Some(ProviderConfig {
                     enabled: true,
                     api_key: Some("anthropic-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -1171,12 +1236,14 @@ mod tests {
                     api_key: Some("test-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 anthropic: Some(ProviderConfig {
                     enabled: true,
                     api_key: Some("anthropic-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -1205,6 +1272,7 @@ mod tests {
                     api_key: Some("anthropic-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -1241,6 +1309,7 @@ mod tests {
                     api_key: Some("anthropic-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -1268,6 +1337,7 @@ mod tests {
                     api_key: Some("anthropic-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -1290,6 +1360,7 @@ mod tests {
                     api_key: Some("anthropic-key".to_string()),
                     base_url: None,
                     default_model: None,
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -1323,6 +1394,7 @@ mod tests {
                     top_p: None,
                     top_k: None,
                     repetition_penalty: None,
+                    images: Default::default(),
                 }),
                 ..Default::default()
             },
@@ -1354,6 +1426,7 @@ mod tests {
             top_p: None,
             top_k: None,
             repetition_penalty: None,
+            images: Default::default(),
         };
 
         let provider = configure_qwen(
@@ -1380,6 +1453,7 @@ mod tests {
             top_p: None,
             top_k: None,
             repetition_penalty: None,
+            images: Default::default(),
         };
 
         let provider = configure_qwen(
@@ -1406,6 +1480,7 @@ mod tests {
             top_p: None,
             top_k: None,
             repetition_penalty: None,
+            images: Default::default(),
         };
 
         let provider = configure_qwen(

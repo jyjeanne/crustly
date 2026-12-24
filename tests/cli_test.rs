@@ -55,6 +55,20 @@ fn test_cli_parse_run_command() {
 }
 
 #[test]
+fn test_cli_parse_run_with_images() {
+    let args = [
+        "crustly", "run", "--image", "a.png", "--image", "b c.png", "why?",
+    ];
+    match Cli::try_parse_from(args).unwrap().command {
+        Some(Commands::Run { prompt, images, .. }) => {
+            assert_eq!(prompt, "why?");
+            assert_eq!(images, ["a.png", "b c.png"].map(std::path::PathBuf::from));
+        }
+        _ => panic!("Expected Run command"),
+    }
+}
+
+#[test]
 fn test_cli_parse_run_with_json_format() {
     let cli = Cli::try_parse_from(["crustly", "run", "--format", "json", "Test prompt"]).unwrap();
     match cli.command {

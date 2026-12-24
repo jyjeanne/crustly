@@ -1,15 +1,18 @@
 //! Context compaction: frees context so a session keeps fitting its window.
 //!
-//! Two tiers, cheapest first:
+//! Three tiers, cheapest first:
 //! 1. [`elide_tool_results`] replaces the output of older tool calls with a
 //!    one-line stub. Nothing is summarized and nothing is written to the DB:
 //!    tool output is never persisted anyway, and the model can re-run a tool.
-//! 2. [`compact_keeping`] drops older messages, records a [`CompactionRecord`]
+//! 2. [`drop_oldest_image`] replaces an image of an earlier message with a
+//!    note. The stored image stays, and the user can attach it again.
+//! 3. [`compact_keeping`] drops older messages, records a [`CompactionRecord`]
 //!    and keeps a plain-text summary of them in
 //!    [`AgentContext::compacted_summary`], which rides in the system prompt.
 
 use crate::llm::agent::context::{token_count, AgentContext};
-use crate::llm::provider::types::{ContentBlock, Message, Role};
+use crate::llm::agent::images::references;
+use crate::llm::provider::types::{ContentBlock, ImageSource, Message, Role};
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
@@ -55,7 +58,8 @@ pub async fn compact(ctx: &mut AgentContext, pool: &sqlx::SqlitePool) -> Result<
 /// tool use was dropped. When that user message sits before the cut (one
 /// long request with many tool rounds), it is kept as the anchor and the tool
 /// rounds between it and the cut are dropped: the model keeps its task and
-/// its latest work.
+/// its latest work. A request with images keeps the message that holds them:
+/// they are never dropped while it is being answered.
 ///
 /// The whole post-compaction result is computed first and written to the DB
 /// in a single INSERT; `ctx` is only mutated after that write succeeds, so a
@@ -66,7 +70,10 @@ pub async fn compact_keeping(
     pool: &sqlx::SqlitePool,
     keep: usize,
 ) -> Result<CompactionRecord> {
-    let plan = plan_compaction(&ctx.messages, keep.max(1)).ok_or_else(|| {
+    let pinned = ctx.messages.iter().position(|m| {
+        references(std::slice::from_ref(m)).any(|image| ctx.images.current.contains(&image.id))
+    });
+    let plan = plan_compaction(&ctx.messages, keep.max(1), pinned).ok_or_else(|| {
         anyhow::anyhow!(
             "nothing to compact ({} messages, keeping {})",
             ctx.messages.len(),
@@ -74,23 +81,39 @@ pub async fn compact_keeping(
         )
     })?;
 
-    let tokens_before = ctx.token_count as i32;
+    let tokens_before = ctx.token_count as i32 + ctx.image_tokens() as i32;
 
+    // A pinned exchange stays, ahead of the anchor: it opens with a user
+    // message too, so the kept slice remains valid.
+    let is_pinned = |i: usize| ctx.pinned.is_some_and(|p| i == p || i == p + 1);
+    let is_kept = |i: usize| i == plan.anchor || i >= plan.tail_from || is_pinned(i);
     let dropped: Vec<(usize, &Message)> = ctx
         .messages
         .iter()
         .enumerate()
-        .filter(|(i, _)| *i < plan.anchor || (*i > plan.anchor && *i < plan.tail_from))
+        .filter(|(i, _)| !is_kept(*i))
         .collect();
+    if dropped.is_empty() {
+        anyhow::bail!("nothing to compact but the pinned exchange");
+    }
     let summary = summarise_turns(&dropped);
     let turn_range_end = dropped.last().map_or(0, |(i, _)| *i as i32 + 1);
 
     let mut new_messages = Vec::with_capacity(ctx.messages.len() - dropped.len());
-    new_messages.push(ctx.messages[plan.anchor].clone());
-    let tail_start = plan.tail_from.max(plan.anchor + 1);
-    new_messages.extend(ctx.messages[tail_start..].iter().cloned());
+    let mut pinned = None;
+    for (i, message) in ctx.messages.iter().enumerate().filter(|(i, _)| is_kept(*i)) {
+        if ctx.pinned == Some(i) {
+            pinned = Some(new_messages.len());
+        }
+        let mut message = message.clone();
+        if ctx.pinned.is_some_and(|p| i == p + 1) {
+            cut_answer(&mut message, ctx.max_tokens / 4);
+        }
+        new_messages.push(message);
+    }
 
     let mut probe = AgentContext::new(ctx.session_id, ctx.max_tokens);
+    probe.images = ctx.images.clone();
     for message in &new_messages {
         probe.add_message(message.clone());
     }
@@ -102,7 +125,7 @@ pub async fn compact_keeping(
         turn_range_start: 0,
         turn_range_end,
         tokens_before,
-        tokens_after: new_token_count as i32,
+        tokens_after: new_token_count as i32 + probe.image_tokens() as i32,
         summary_text: summary.clone(),
         created_at: Utc::now(),
     };
@@ -128,10 +151,36 @@ pub async fn compact_keeping(
 
     // Only mutate the live context after the DB write has succeeded.
     ctx.messages = new_messages;
+    ctx.pinned = pinned;
     ctx.token_count = new_token_count;
     ctx.compacted_summary = Some(merge_summaries(ctx.compacted_summary.take(), &summary));
 
     Ok(record)
+}
+
+/// Cut a pinned answer to `max` tokens, saying so.
+fn cut_answer(message: &mut Message, max: usize) {
+    const MARKER: &str = "\n[... the rest of this answer was cut to fit the context window]";
+    for block in &mut message.content {
+        if let ContentBlock::Text { text } = block {
+            if !text.ends_with(MARKER) && token_count(text) as usize > max {
+                *text = format!("{}{MARKER}", first_tokens(text, max));
+            }
+        }
+    }
+}
+
+/// The start of `text`, at most `max` tokens of it.
+pub(crate) fn first_tokens(text: &str, max: usize) -> &str {
+    let mut kept = text;
+    loop {
+        let tokens = token_count(kept) as usize;
+        if tokens <= max {
+            return kept;
+        }
+        let bytes = (kept.len() * max / tokens).min(kept.len().saturating_sub(1));
+        kept = crate::utils::truncate_at_char_boundary(kept, bytes);
+    }
 }
 
 /// Replace the output of all but the `keep_recent` most recent tool-result
@@ -174,6 +223,20 @@ pub fn elide_tool_results(ctx: &mut AgentContext, keep_recent: usize) -> usize {
     before.saturating_sub(ctx.token_count)
 }
 
+/// Replace the oldest image still sent, those of the message being answered
+/// aside, with a note. Returns whether there was one.
+pub fn drop_oldest_image(ctx: &mut AgentContext) -> bool {
+    let oldest = references(&ctx.messages)
+        .find(|image| !ctx.images.current.contains(&image.id) && !ctx.images.is_note(image))
+        .map(|image| image.id);
+    let Some(id) = oldest else {
+        return false;
+    };
+    ctx.images.dropped.insert(id);
+    ctx.recount_tokens();
+    true
+}
+
 /// Which messages [`compact_keeping`] keeps: the user message at `anchor`,
 /// then everything from `tail_from` on. Everything else is dropped.
 struct CompactionPlan {
@@ -181,7 +244,12 @@ struct CompactionPlan {
     tail_from: usize,
 }
 
-fn plan_compaction(messages: &[Message], keep: usize) -> Option<CompactionPlan> {
+/// `pinned` is a user message that must stay.
+fn plan_compaction(
+    messages: &[Message],
+    keep: usize,
+    pinned: Option<usize>,
+) -> Option<CompactionPlan> {
     // Never start the kept tail on a tool result: its tool use would be
     // dropped, and providers reject an unmatched tool result.
     let mut tail_from = messages.len().checked_sub(keep)?;
@@ -191,9 +259,12 @@ fn plan_compaction(messages: &[Message], keep: usize) -> Option<CompactionPlan> 
 
     // The kept slice opens with the latest plain user message at or before
     // the cut: providers require a user turn first.
-    let anchor = (0..=tail_from)
-        .rev()
-        .find(|&i| is_plain_user_message(&messages[i]))?;
+    let anchor = match pinned.filter(|&i| i <= tail_from) {
+        Some(pinned) => pinned,
+        None => (0..=tail_from)
+            .rev()
+            .find(|&i| is_plain_user_message(&messages[i]))?,
+    };
 
     let dropped = anchor + (tail_from - anchor).saturating_sub(1);
     (dropped > 0).then_some(CompactionPlan { anchor, tail_from })
@@ -222,6 +293,14 @@ fn summarise_turns(messages: &[(usize, &Message)]) -> String {
             match block {
                 ContentBlock::Text { text } if !text.trim().is_empty() => {
                     pieces.push(cut(text.trim(), 200).to_string());
+                }
+                ContentBlock::Image {
+                    source: ImageSource::Attachment(image),
+                } => {
+                    pieces.push(format!(
+                        "attached image #{} \"{}\"",
+                        image.number, image.name
+                    ));
                 }
                 ContentBlock::ToolUse { name, input, .. } => {
                     pieces.push(format!("called {name} {}", cut(&input.to_string(), 120)));
@@ -273,6 +352,7 @@ fn merge_summaries(previous: Option<String>, new: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::attachments::AttachmentRef;
     use crate::llm::agent::context::AgentContext;
     use crate::llm::provider::types::{ContentBlock, Message, Role};
     use uuid::Uuid;
@@ -462,6 +542,58 @@ mod tests {
         let prompt = ctx.effective_system_prompt().unwrap();
         assert!(prompt.contains("Earlier in this conversation (compacted)"));
         assert!(prompt.contains(summary));
+    }
+
+    fn picture(number: u32) -> AttachmentRef {
+        AttachmentRef {
+            id: Uuid::new_v4(),
+            number,
+            name: format!("shot{number}.png"),
+            media_type: "image/png".to_string(),
+            width: 280,
+            height: 280,
+            missing: false,
+        }
+    }
+
+    fn with_picture(image: &AttachmentRef, text: &str) -> Message {
+        let mut message = Message::user(text);
+        message.content.insert(
+            0,
+            ContentBlock::Image {
+                source: ImageSource::Attachment(image.clone()),
+            },
+        );
+        message
+    }
+
+    /// AT-21. The summary names a dropped image; the message being answered
+    /// keeps its own, however many rounds it took.
+    #[tokio::test]
+    async fn a_dropped_image_is_named_and_the_current_one_stays() {
+        let pool = pool_with_compaction_table().await;
+        let (old, current) = (picture(1), picture(2));
+        let mut ctx = AgentContext::new(Uuid::new_v4(), 8192);
+        ctx.add_message(with_picture(&old, "why is this broken?"));
+        ctx.add_message(Message::assistant("the margin"));
+        ctx.add_message(with_picture(&current, "and now?"));
+        ctx.images.current.insert(current.id);
+        for i in 0..8 {
+            for m in tool_round(i, "some output") {
+                ctx.add_message(m);
+            }
+        }
+
+        compact_keeping(&mut ctx, &pool, 4).await.unwrap();
+
+        let summary = ctx.compacted_summary.as_deref().unwrap();
+        assert!(
+            summary.contains("attached image #1 \"shot1.png\""),
+            "{summary}"
+        );
+        let kept: Vec<_> = references(&ctx.messages).map(|image| image.id).collect();
+        assert_eq!(kept, [current.id]);
+        assert!(!drop_oldest_image(&mut ctx), "the current image never goes");
     }
 
     #[tokio::test]

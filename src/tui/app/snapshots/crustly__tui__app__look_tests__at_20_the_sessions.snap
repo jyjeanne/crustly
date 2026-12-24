@@ -29,7 +29,7 @@ expression: at_every_size(&app)
 
 
 
- Interactive       Enter open   Esc back   n new   e rename
+ Code · Interactive           Enter open   Esc back   n new
 ── 80×24
  ◆ crustly › Sessions                                                       2/3
 
@@ -54,7 +54,7 @@ expression: at_every_size(&app)
 
 
 
- Interactive               Enter open   Esc back   n new   e rename   x archive
+ Code · Interactive        Enter open   Esc back   n new   e rename   x archive
 ── 109×30
  ◆ crustly › Sessions                                                                                    2/3
 
@@ -85,7 +85,7 @@ expression: at_every_size(&app)
 
 
 
- Interactive          Enter open   Esc back   n new   e rename   x archive   v archives   / filter   F1 help
+ Code · Interactive   Enter open   Esc back   n new   e rename   x archive   v archives   / filter   F1 help
 ── 110×30
  ◆ crustly › Sessions                                                                                     2/3
 
@@ -116,7 +116,7 @@ expression: at_every_size(&app)
 
 
 
- Interactive           Enter open   Esc back   n new   e rename   x archive   v archives   / filter   F1 help
+ Code · Interactive    Enter open   Esc back   n new   e rename   x archive   v archives   / filter   F1 help
 ── 140×42
  ◆ crustly › Sessions                                                                                                                   2/3
 
@@ -159,4 +159,4 @@ expression: at_every_size(&app)
 
 
 
- Interactive  Shift+Tab mode                         Enter open   Esc back   n new   e rename   x archive   v archives   / filter   F1 help
+ Code · Interactive  Shift+Tab mode                  Enter open   Esc back   n new   e rename   x archive   v archives   / filter   F1 help

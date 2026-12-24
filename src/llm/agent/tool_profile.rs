@@ -6,6 +6,7 @@
 //! tools needed to read, search, edit and run code, plus any configured
 //! `extra` tools and MCP tools (which the user configured explicitly).
 
+use super::profiles::SUBMIT_TOOL;
 use crate::config::{McpExpose, ToolProfile};
 
 /// Tools every profile exposes.
@@ -18,6 +19,21 @@ pub const CORE_TOOLS: &[&str] = &[
     "glob",
     "ls",
 ];
+
+/// Read-only tools offered in Ask mode whatever the profile.
+const ASK_TOOLS: &[&str] = &[
+    "read_file",
+    "grep",
+    "glob",
+    "ls",
+    "git_inspect",
+    "read_diagnostics",
+    "repo_map",
+];
+
+/// Tools a Code request is never offered: it has a shell, and its prompt
+/// must not grow for them. A sub-agent profile can list them.
+const ASK_ONLY_TOOLS: &[&str] = &["git_inspect", "read_diagnostics"];
 
 /// Context window at or above which the `auto` profile exposes every tool.
 pub const AUTO_FULL_MIN_WINDOW: u32 = 32_768;
@@ -32,6 +48,12 @@ pub struct ToolSelection {
     /// MCP servers whose tools are not offered with every profile:
     /// (server name, setting). A server not listed is `Always`.
     mcp_exposure: Vec<(String, McpExpose)>,
+    /// In a read-only request: the tools that can run in one. Hiding the
+    /// others saves tokens and wrong attempts; what stops them is
+    /// `ToolRegistry::read_only_refusal`.
+    read_only: Option<Vec<String>>,
+    /// Whether the request is in Ask mode.
+    ask: bool,
 }
 
 impl ToolSelection {
@@ -42,6 +64,8 @@ impl ToolSelection {
             extra: Vec::new(),
             only: None,
             mcp_exposure: Vec::new(),
+            read_only: None,
+            ask: false,
         }
     }
 
@@ -53,6 +77,8 @@ impl ToolSelection {
             extra: Vec::new(),
             only: Some(names.to_vec()),
             mcp_exposure: Vec::new(),
+            read_only: None,
+            ask: false,
         }
     }
 
@@ -61,6 +87,26 @@ impl ToolSelection {
     pub fn with_mcp_exposure(mut self, exposure: &[(String, McpExpose)]) -> Self {
         self.mcp_exposure = exposure.to_vec();
         self
+    }
+
+    /// The same selection for a read-only request, given the tools that can
+    /// run in one; `ask` adds what Ask mode always offers.
+    pub fn for_read_only(mut self, runnable: Vec<String>, ask: bool) -> Self {
+        self.read_only = Some(runnable);
+        self.ask = ask;
+        self
+    }
+
+    /// The same selection, with at most the tools in `names`.
+    pub fn limited_to(mut self, names: &[String]) -> Self {
+        let kept = names.iter().filter(|n| self.exposes(n)).cloned().collect();
+        self.only = Some(kept);
+        self
+    }
+
+    /// Whether the request is in Ask mode.
+    pub fn is_ask(&self) -> bool {
+        self.ask
     }
 
     /// Whether an MCP tool (`mcp__<server>__<tool>`) is offered, by its
@@ -99,6 +145,8 @@ impl ToolSelection {
             },
             only: None,
             mcp_exposure: Vec::new(),
+            read_only: None,
+            ask: false,
         }
     }
 
@@ -110,8 +158,20 @@ impl ToolSelection {
     /// Whether the tool registered as `name` is exposed. `name` must be the
     /// canonical registered name, not an alias.
     pub fn exposes(&self, name: &str) -> bool {
+        if let Some(runnable) = &self.read_only {
+            if !runnable.iter().any(|n| n == name) {
+                return false;
+            }
+        }
         if let Some(only) = &self.only {
             return only.iter().any(|n| n == name);
+        }
+        if self.ask && ASK_TOOLS.contains(&name) {
+            return true;
+        }
+        // The architect gets its own tool by name, above.
+        if ASK_ONLY_TOOLS.contains(&name) || (self.ask && name == SUBMIT_TOOL) {
+            return false;
         }
         if name.starts_with("mcp__") {
             return self.exposes_mcp(name);

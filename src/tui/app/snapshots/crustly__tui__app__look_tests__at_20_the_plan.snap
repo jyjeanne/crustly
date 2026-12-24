@@ -29,7 +29,7 @@ expression: at_every_size(&app)
  Asks: other edits, destructive operations, other commands.
  Destructive git always asks.
  y approve and run   n reject   e ask for changes
- AutoPlan  Shift+Tab mode      Esc back   ↑↓ move   F1 help
+ Code · AutoPlan               Esc back   ↑↓ move   F1 help
 ── 80×24
  ◆ crustly › Plan                                              Pending Approval
 
@@ -54,7 +54,7 @@ expression: at_every_size(&app)
 
 
 
- AutoPlan  Shift+Tab mode                          Esc back   ↑↓ move   F1 help
+ Code · AutoPlan  Shift+Tab mode                   Esc back   ↑↓ move   F1 help
 ── 109×30
  ◆ crustly › Plan                                                                           Pending Approval
 
@@ -85,7 +85,7 @@ expression: at_every_size(&app)
 
 
 
- AutoPlan  Shift+Tab mode                                                       Esc back   ↑↓ move   F1 help
+ Code · AutoPlan  Shift+Tab mode                                                Esc back   ↑↓ move   F1 help
 ── 110×30
  ◆ crustly › Plan                                                                            Pending Approval
 
@@ -116,7 +116,7 @@ expression: at_every_size(&app)
 
 
 
- AutoPlan  Shift+Tab mode                                                        Esc back   ↑↓ move   F1 help
+ Code · AutoPlan  Shift+Tab mode                                                 Esc back   ↑↓ move   F1 help
 ── 140×42
  ◆ crustly › Plan                                                                                                          Pending Approval
 
@@ -159,4 +159,4 @@ expression: at_every_size(&app)
 
 
 
- AutoPlan  Shift+Tab mode                                                                                      Esc back   ↑↓ move   F1 help
+ Code · AutoPlan  Shift+Tab mode                                                                               Esc back   ↑↓ move   F1 help
