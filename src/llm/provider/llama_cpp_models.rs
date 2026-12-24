@@ -1002,8 +1002,14 @@ pub fn download_file_name(source: &str) -> Option<String> {
 /// What `<file>.part.json` holds, next to `<file>.part`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct PartRecord {
-    /// What was asked for: a URL or the `hf:` shorthand.
-    source: String,
+    /// What was asked for: a URL or the `hf:` shorthand. None when it may
+    /// hold a secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
+    /// The SHA-256 of what was asked for, in place of `source`: enough to
+    /// know the same address again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_sha256: Option<String>,
     /// Bytes of the whole file, once the server said so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     size: Option<u64>,
@@ -1017,7 +1023,8 @@ pub struct PartialDownload {
     pub downloaded: u64,
     pub total: Option<u64>,
     /// Where it comes from. `None` when that was not written down: an older
-    /// version of Crustly, or an address that may hold a secret.
+    /// version of Crustly, or an address that may hold a secret. See
+    /// [`part_comes_from`].
     pub source: Option<String>,
 }
 
@@ -1034,37 +1041,58 @@ fn read_record(models_dir: &Path, name: &str) -> Option<PartRecord> {
     serde_json::from_str(&text).ok()
 }
 
-/// Whether `source` can be written to a file: credentials and signed
-/// addresses cannot.
-fn can_be_recorded(source: &str) -> bool {
+/// What can be written of `source`. A query can be a signature: only its hash
+/// is kept. A password could be guessed from a hash: nothing is.
+fn record_of(source: &str) -> Option<PartRecord> {
+    let known = PartRecord {
+        source: Some(source.to_string()),
+        ..Default::default()
+    };
     if parse_hf_shorthand(source).is_some() {
-        return true;
+        return Some(known);
     }
-    reqwest::Url::parse(source).is_ok_and(|url| {
-        url.username().is_empty()
-            && url.password().is_none()
-            && url.query().is_none()
-            && url.fragment().is_none()
+    let url = reqwest::Url::parse(source).ok()?;
+    if !url.username().is_empty() || url.password().is_some() {
+        return None;
+    }
+    if url.query().is_none() && url.fragment().is_none() {
+        return Some(known);
+    }
+    Some(PartRecord {
+        source_sha256: Some(to_hex(&Sha256::digest(source))),
+        ..Default::default()
     })
 }
 
 /// Write down where a download comes from, so that it can be resumed by a
 /// later run. Best effort: without it the user is asked for the address.
 fn record_source(models_dir: &Path, name: &str, source: &str, size: Option<u64>) {
-    let path = record_path(models_dir, name);
-    if !can_be_recorded(source) {
-        let _ = std::fs::remove_file(path);
-        return;
+    match record_of(source) {
+        Some(record) => write_record(models_dir, name, &PartRecord { size, ..record }),
+        None => {
+            let _ = std::fs::remove_file(record_path(models_dir, name));
+        }
     }
-    let record = PartRecord {
-        source: source.to_string(),
-        size,
-    };
-    let written = serde_json::to_vec_pretty(&record)
+}
+
+fn write_record(models_dir: &Path, name: &str, record: &PartRecord) {
+    let path = record_path(models_dir, name);
+    let written = serde_json::to_vec_pretty(record)
         .map_err(std::io::Error::from)
         .and_then(|text| std::fs::write(&path, text));
     if let Err(e) = written {
         tracing::warn!("Could not write {}: {e}", path.display());
+    }
+}
+
+/// Whether the unfinished download of `name` comes from `source`. None when
+/// nothing says where it comes from.
+pub fn part_comes_from(models_dir: &Path, name: &str, source: &str) -> Option<bool> {
+    let record = read_record(models_dir, name)?;
+    match (&record.source, &record.source_sha256) {
+        (Some(from), _) => Some(from == source),
+        (None, Some(hash)) => Some(*hash == to_hex(&Sha256::digest(source))),
+        (None, None) => None,
     }
 }
 
@@ -1076,7 +1104,7 @@ pub fn partial_download(models_dir: &Path, name: &str) -> Option<PartialDownload
         name: name.to_string(),
         downloaded: file.len(),
         total: record.as_ref().and_then(|record| record.size),
-        source: record.map(|record| record.source),
+        source: record.and_then(|record| record.source),
     })
 }
 
@@ -1108,7 +1136,7 @@ pub fn delete_partial(models_dir: &Path, name: &str) -> Result<()> {
 }
 
 /// Download `source` into `models_dir`, going on from an unfinished download
-/// of the same name. The caller has checked with [`partial_download`] that it
+/// of the same name. The caller has checked with [`part_comes_from`] that it
 /// comes from the same place.
 pub async fn fetch_model(
     source: &str,
@@ -1126,8 +1154,10 @@ pub async fn fetch_resolved(
     models_dir: &Path,
     progress_tx: UnboundedSender<DownloadProgress>,
 ) -> Result<PathBuf> {
+    // From `source`, like everyone who looks for the file: in a URL, a space
+    // or an accent is written another way.
     let name =
-        download_file_name(&url).context("Could not determine a filename from the download URL")?;
+        download_file_name(source).context("Could not determine a filename from the address")?;
     tokio::fs::create_dir_all(models_dir)
         .await
         .with_context(|| {
@@ -1139,10 +1169,24 @@ pub async fn fetch_resolved(
     // Before anything is downloaded: whatever stops it, its source is known.
     let size = read_record(models_dir, &name).and_then(|record| record.size);
     record_source(models_dir, &name, source, size);
-    download_model(&url, models_dir, expected_sha256.as_deref(), progress_tx).await
+    let sha256 = expected_sha256.as_deref();
+    download_as(&name, &url, models_dir, sha256, progress_tx).await
 }
 
-/// Download `url` into `models_dir`, streaming progress through
+/// Download `url` into `models_dir`, under the last part of its path. See
+/// [`download_as`].
+pub async fn download_model(
+    url: &str,
+    models_dir: &Path,
+    expected_sha256: Option<&str>,
+    progress_tx: UnboundedSender<DownloadProgress>,
+) -> Result<PathBuf> {
+    let name =
+        download_file_name(url).context("Could not determine a filename from the download URL")?;
+    download_as(&name, url, models_dir, expected_sha256, progress_tx).await
+}
+
+/// Download `url` into `models_dir` as `filename`, streaming progress through
 /// `progress_tx`. Ollama's `pull_model()` equivalent; same
 /// `UnboundedSender<Progress>` callback shape, reusing the crate's own
 /// `reqwest` (no isolated client needed - unlike `ollama-rs`, this module
@@ -1153,7 +1197,8 @@ pub async fn fetch_resolved(
 /// before the file is left in `models_dir`; a mismatch deletes the partial
 /// file and returns an error naming both hashes, rather than silently
 /// keeping a corrupted/tampered file.
-pub async fn download_model(
+async fn download_as(
+    filename: &str,
     url: &str,
     models_dir: &Path,
     expected_sha256: Option<&str>,
@@ -1168,8 +1213,6 @@ pub async fn download_model(
             )
         })?;
 
-    let filename =
-        &download_file_name(url).context("Could not determine a filename from the download URL")?;
     let final_path = models_dir.join(filename);
     let partial_path = part_path(models_dir, filename);
 
@@ -1251,7 +1294,8 @@ pub async fn download_model(
     }
 
     if let Some(record) = read_record(models_dir, filename) {
-        record_source(models_dir, filename, &record.source, total_bytes);
+        let size = total_bytes;
+        write_record(models_dir, filename, &PartRecord { size, ..record });
     }
 
     let mut file = if resumed {
@@ -1805,6 +1849,11 @@ mod tests {
             source: Some(url.clone()),
         };
         assert_eq!(found, [expected]);
+        assert_eq!(part_comes_from(tmp.path(), "m.gguf", &url), Some(true));
+        assert_eq!(
+            part_comes_from(tmp.path(), "m.gguf", "https://b/m.gguf"),
+            Some(false)
+        );
 
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         fetch_model(&url, tmp.path(), tx).await.unwrap();
@@ -1814,25 +1863,56 @@ mod tests {
         assert!(!tmp.path().join("m.gguf.part.json").exists());
     }
 
+    /// The server is asked for `my%20mod%C3%A8le.gguf`; the file and its part
+    /// have the name everyone else looks for.
+    #[tokio::test]
+    async fn a_name_with_a_space_or_an_accent_is_kept_as_it_was_asked_for() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = "hf:org/repo/sub/my modèle.gguf";
+        let name = "my modèle.gguf";
+        assert_eq!(download_file_name(source).as_deref(), Some(name));
+        let fetch = |server: String| {
+            let resolved = (format!("{server}/sub/{name}"), None);
+            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+            fetch_resolved(source, resolved, tmp.path(), tx)
+        };
+        let nobody = "http://127.0.0.1:1".to_string();
+        fetch(nobody).await.unwrap_err();
+        assert_eq!(part_comes_from(tmp.path(), name, source), Some(true));
+        let server = mock_http_server(b"weights".to_vec()).await;
+        let path = fetch(server).await.unwrap();
+        assert_eq!(path, tmp.path().join(name));
+        let left = std::fs::read_dir(tmp.path()).unwrap().count();
+        assert_eq!(left, 1);
+    }
+
     #[tokio::test]
     async fn the_source_and_the_size_are_written_down_but_never_a_secret() {
         let tmp = tempfile::tempdir().unwrap();
         let record = || read_record(tmp.path(), "m.gguf");
         // Nobody listens there: it fails after the source was written.
         let plain = "http://127.0.0.1:1/m.gguf";
-        for (source, kept) in [
-            (plain.to_string(), true),
-            ("http://127.0.0.1:1/m.gguf?sig=sig-value".to_string(), false),
+        // A query is known again by its hash; of a password nothing is kept.
+        for (source, kept, known) in [
+            (plain.to_string(), true, Some(true)),
+            (format!("{plain}?sig=sig-value"), false, Some(true)),
             (
                 format!("http://me:{}@127.0.0.1:1/m.gguf", "pass-value"),
                 false,
+                None,
             ),
         ] {
             let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
             let e = fetch_model(&source, tmp.path(), tx).await.unwrap_err();
             let said = format!("{e:#}");
             assert!(!said.contains("-value"), "{said}");
-            assert_eq!(record().map(|r| r.source), kept.then_some(source));
+            let dir = tmp.path();
+            assert_eq!(part_comes_from(dir, "m.gguf", &source), known);
+            let other = format!("{plain}?sig=other");
+            assert_eq!(part_comes_from(dir, "m.gguf", &other), known.map(|_| false));
+            let written = std::fs::read_to_string(record_path(dir, "m.gguf"));
+            assert!(!written.unwrap_or_default().contains("-value"));
+            assert_eq!(record().and_then(|r| r.source), kept.then_some(source));
         }
 
         let server = mock_http_server(b"short".to_vec()).await;

@@ -41,8 +41,10 @@ struct Word {
     row: usize,
     /// In characters.
     start: usize,
-    /// After the `/` or `@`.
+    /// After the `/`, `@` or `@"`.
     query: String,
+    /// Written `@"like this`, for a path with spaces.
+    quoted: bool,
 }
 
 impl Word {
@@ -127,6 +129,15 @@ impl App {
         let cursor = self.textarea.cursor();
         let line = self.textarea.lines().get(cursor.0)?;
         let before: Vec<char> = line.chars().take(cursor.1).collect();
+        if let Some(start) = open_quote(&before) {
+            return Some(Word {
+                kind: Kind::Path,
+                row: cursor.0,
+                start,
+                query: before[start + 2..].iter().collect(),
+                quoted: true,
+            });
+        }
         let start = before
             .iter()
             .rposition(|c| c.is_whitespace())
@@ -141,6 +152,7 @@ impl App {
             row: cursor.0,
             start,
             query: before[start + 1..].iter().collect(),
+            quoted: false,
         })
     }
 
@@ -194,7 +206,8 @@ impl App {
         let Some(open) = self.menus.open.take() else {
             return;
         };
-        let length = open.word.query.chars().count() + 1;
+        let mark = if open.word.quoted { 2 } else { 1 };
+        let length = open.word.query.chars().count() + mark;
         for _ in 0..length {
             self.textarea.move_cursor(CursorMove::Back);
         }
@@ -216,7 +229,10 @@ impl App {
             Choice::File(_) => self.replace_word(&quoted(&item.text)),
             // What is in it comes next.
             Choice::Directory(_) => {
-                self.replace_word(&format!("@{}", item.text));
+                // The quote stays open until a file is chosen.
+                let spaced = item.text.contains(char::is_whitespace);
+                let mark = if spaced { "@\"" } else { "@" };
+                self.replace_word(&format!("{mark}{}", item.text));
                 self.open_menu();
             }
         }
@@ -500,6 +516,14 @@ impl App {
 pub(super) fn hidden_by_a_command(name: &str) -> bool {
     let typed = format!("/{name}");
     keymap::find_command(&typed).is_some() || parse_mode_command(&typed).is_some()
+}
+
+/// Where a path written `@"like this`, not closed yet, starts.
+fn open_quote(before: &[char]) -> Option<usize> {
+    let quote = before.iter().rposition(|c| *c == '"')?;
+    let start = quote.checked_sub(1).filter(|at| before[*at] == '@')?;
+    let begins = start == 0 || before[start - 1].is_whitespace();
+    begins.then_some(start)
 }
 
 /// `path` as it goes into a message.

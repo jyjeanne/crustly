@@ -287,7 +287,8 @@ async fn at_45_y_leaves_nothing() {
 async fn a_part_from_another_address_is_not_resumed() {
     let dir = tempfile::tempdir().unwrap();
     let server = file_server().await;
-    let signed = format!("{}/m.gguf?signature=abc", server.url);
+    let place = server.url.strip_prefix("http://").unwrap();
+    let signed = format!("http://me:{}@{place}/m.gguf", "word");
     let mut first = app(dir.path()).await;
     download_file(&mut first, &signed).await;
     until(&mut first, |app| far(app).as_deref() == Some("41%")).await;
@@ -693,6 +694,43 @@ async fn a_file_is_used_once_loaded_and_no_answer_is_in_progress() {
     assert_eq!(app.mode, AppMode::Models);
     let session = app.current_session.as_ref().unwrap();
     assert_eq!(session.provider.as_deref(), Some("llama-cpp"));
+}
+
+#[tokio::test]
+async fn a_model_being_deleted_is_not_used_nor_one_being_loaded_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app(dir.path()).await;
+    let before = app.provider_model().to_string();
+    held(&mut app, KeyCode::Char('w'), KeyModifiers::CONTROL).await;
+    until(&mut app, |app| idle(app, Engine::Ollama)).await;
+    app.handle_event(installed(&["demo:1b"])).await.unwrap();
+    app.models.ollama.deleting = Some("demo:1b".into());
+    key(&mut app, KeyCode::Enter).await;
+    assert_eq!(app.notice(), Some("demo:1b is being deleted"));
+    assert_eq!(app.provider_model(), before);
+    assert_eq!(app.mode, AppMode::Models);
+
+    key(&mut app, KeyCode::Tab).await;
+    until(&mut app, |app| idle(app, Engine::LlamaCpp)).await;
+    let path = dir.path().join("m.gguf");
+    app.models.files = vec![file(path.clone(), None)];
+    app.models.llama_cpp.deleting = Some("m.gguf".into());
+    key(&mut app, KeyCode::Enter).await;
+    assert_eq!(app.notice(), Some("m.gguf is being deleted"));
+    assert!(app.models.loading.is_none());
+
+    app.models.llama_cpp.deleting = None;
+    app.models.loading = Some((path.clone(), Instant::now()));
+    letter(&mut app, 'x').await;
+    assert!(app.confirm.is_none());
+    app.models.loading = None;
+    // Loaded, it waits for the end of an answer.
+    app.is_processing = true;
+    let provider: Arc<dyn Provider> = Arc::new(Scripted::new(vec![]));
+    app.models.loaded = Some((path, provider));
+    letter(&mut app, 'x').await;
+    assert!(app.confirm.is_none());
+    assert_eq!(app.notice(), Some("m.gguf is about to be used"));
 }
 
 #[test]

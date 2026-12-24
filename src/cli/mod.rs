@@ -3137,6 +3137,30 @@ fn resolve_llama_cpp_model_path(models_dir: &std::path::Path, model: &str) -> st
     }
 }
 
+/// Whether downloading `source` goes on from an unfinished download. An error
+/// when what is there comes from elsewhere: a part of each would make a file
+/// that does not load.
+#[cfg(feature = "gguf-management")]
+fn resumes_a_part(models_dir: &std::path::Path, source: &str) -> Result<bool> {
+    use crate::llm::provider::llama_cpp_models as models;
+    let Some(name) = models::download_file_name(source) else {
+        return Ok(false);
+    };
+    if models::partial_download(models_dir, &name).is_none() {
+        return Ok(false);
+    }
+    let from = match models::part_comes_from(models_dir, &name, source) {
+        Some(true) => return Ok(true),
+        Some(false) => "from another address",
+        None => "from an address that was not saved",
+    };
+    anyhow::bail!(
+        "{name} is partly downloaded {from}. Delete {name}.part and {name}.part.json \
+         in {} to start it again.",
+        models_dir.display()
+    )
+}
+
 #[cfg(feature = "gguf-management")]
 async fn cmd_llama_cpp(config: &crate::config::Config, operation: LlamaCppCommands) -> Result<()> {
     use crate::llm::provider::llama_cpp_models;
@@ -3260,20 +3284,8 @@ async fn cmd_llama_cpp(config: &crate::config::Config, operation: LlamaCppComman
         }
 
         LlamaCppCommands::Pull { source } => {
-            let name = llama_cpp_models::download_file_name(&source);
-            let partial = name
-                .as_ref()
-                .and_then(|name| llama_cpp_models::partial_download(&models_dir, name));
-            if let Some(partial) = partial {
-                if partial.source.as_ref().is_some_and(|from| *from != source) {
-                    anyhow::bail!(
-                        "{0} is partly downloaded from another address. Delete {0}.part and \
-                         {0}.part.json in {1} to start it again.",
-                        partial.name,
-                        models_dir.display()
-                    );
-                }
-                println!("Resuming {}...\n", partial.name);
+            if resumes_a_part(&models_dir, &source)? {
+                println!("Resuming an earlier download...\n");
             }
             println!("🦙 Resolving '{}'...\n", source);
             let (url, expected_sha256) = llama_cpp_models::resolve_download_source(&source).await?;
@@ -3980,6 +3992,28 @@ mod tests {
             }) => assert_eq!(model, "qwen2.5-coder:7b"),
             other => panic!("expected Ollama Pull command, got {other:?}"),
         }
+    }
+
+    #[cfg(feature = "gguf-management")]
+    #[test]
+    fn pull_goes_on_only_from_a_part_of_the_same_address() {
+        let dir = tempfile::tempdir().unwrap();
+        let ask = |source: &str| {
+            resumes_a_part(dir.path(), source).map_err(|e| {
+                let said = e.to_string();
+                assert!(said.contains("Delete m.gguf.part and"), "{said}");
+                said
+            })
+        };
+        let source = "https://a.example/m.gguf";
+        assert_eq!(ask(source), Ok(false), "nothing is there");
+        std::fs::write(dir.path().join("m.gguf.part"), "half").unwrap();
+        assert!(ask(source).unwrap_err().contains("was not saved"));
+        let record = format!(r#"{{"source": "{source}"}}"#);
+        std::fs::write(dir.path().join("m.gguf.part.json"), record).unwrap();
+        assert_eq!(ask(source), Ok(true));
+        let other = ask("https://b.example/m.gguf").unwrap_err();
+        assert!(other.contains("another address"), "{other}");
     }
 
     #[test]

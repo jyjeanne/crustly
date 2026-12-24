@@ -542,7 +542,7 @@ Crustly validates dependencies before finalization:
 
 ### Q: Can I pause execution mid-plan?
 
-**A:** No, once approved, tasks execute sequentially to completion. Design your plans with this in mind.
+**A:** Open another session (`Ctrl+L` or `Ctrl+N`): the task in progress ends, and the plan pauses there. Back in its session, `Ctrl+P` then `y` continues it. `Esc` stops the task in progress and the plan; `Ctrl+P` then `y` runs that task again.
 
 ### Q: What if a task fails during execution?
 

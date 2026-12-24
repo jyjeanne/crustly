@@ -93,9 +93,10 @@ crustly llama-cpp pull hf:Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/qwen2.5-coder-7b-i
 
 A download that was interrupted goes on from where it stopped when you run the
 same command again. Crustly keeps the part in `<file>.part` and writes where it
-comes from in `<file>.part.json`, unless the address holds credentials or a
-query string. A part that comes from another address is never mixed with the
-new file: the command stops and says what to delete.
+comes from in `<file>.part.json`: the address, only its hash when it has a query
+string, and nothing when it holds a password. A part that comes from another
+address, or from one that was not saved, is never mixed with the new file: the
+command stops and says what to delete.
 
 The `hf:` shorthand also looks up the file's published SHA-256 (Hugging
 Face publishes this for LFS-tracked files, which `.gguf` files always are

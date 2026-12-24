@@ -66,7 +66,7 @@ impl App {
 
     /// What the status bar shows: the request in flight, else the session.
     pub fn shown_mode(&self) -> RequestMode {
-        if self.executing_plan {
+        if self.plan_in_progress() {
             return RequestMode {
                 mode: ChatMode::Code,
                 why: ModeReason::Plan,

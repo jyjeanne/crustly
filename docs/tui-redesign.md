@@ -498,9 +498,9 @@ Corrections the code needs:
 1. Remove `switch_mode(AppMode::Chat)` from the five events that end a download, a deletion or a switch (D-05).
 2. Move the download state out of the dialogs, so that opening them no longer resets it (G-07).
 3. Sum Ollama's layers by `digest`: today the percentage restarts for each layer. A new layer raises the total, so the displayed percentage is the highest reached so far. While every known layer is complete it does not move: a small layer, or one Ollama already has, would otherwise show 100% before the model arrives. `ModelPullProgress` must carry the digest, which it drops today.
-4. Write `<file>.part.json` with the source and the expected size, and remove it with the `.part` (G-08). A URL that carries credentials or a query string is not written; such a download resumes only while the application runs. A `.part` whose recorded source differs is not resumed: ask before replacing it. **[Decision]**
+4. Write `<file>.part.json` with the source and the expected size, and remove it with the `.part` (G-08). Of a URL with a query string only the SHA-256 is written, which is enough to know the same address again; of one with credentials, nothing, and such a download resumes only while the application runs. A `.part` whose source differs or is unknown is not resumed: ask before replacing it. **[Decision]**
 
-**As implemented.** `src/tui/models.rs` holds the state, `render/models.rs` draws it. `crustly llama-cpp pull` writes the same `.part.json`; it asks nothing and stops when the recorded source differs. If the server's file changed size since the part was written, the download starts again from nothing. A `.gguf` that finishes loading while an answer runs is used when the answer ends.
+**As implemented.** `src/tui/models.rs` holds the state, `render/models.rs` draws it. `crustly llama-cpp pull` writes the same `.part.json`; it asks nothing and stops when the recorded source differs or is missing. If the server's file changed size since the part was written, the download starts again from nothing. A `.gguf` that finishes loading while an answer runs is used when the answer ends.
 
 **Switching** is refused during a reply: `Finish or stop the answer first`. Loading a `.gguf` shows `loading 14s`, and the previous model stays active if it fails. `fits`, `tight` and `won't fit` reuse `hardware_fit`; loading a `won't fit` model asks for confirmation.
 
@@ -783,7 +783,7 @@ v4 asked for the whole 400-character line to be readable. At 80×24 the input ha
 
 - [x] AT-30 A tool appears when it starts, and its row is updated in place.
 - [x] AT-31 Text and tools keep the order in which they were produced. Every started tool finishes, after a denial and a cancellation too.
-- [x] AT-32 Events of another session change nothing on screen.
+- [x] AT-32 Events of another session change nothing on screen. A plan whose session was left pauses after its task, and is continued from there.
 - [x] AT-33 No file read, SQL query or git command during rendering.
 - [x] AT-34 A reloaded session shows its `tool_log` summary as one muted line, and no tool argument or output is written to the database for it.
 

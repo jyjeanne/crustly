@@ -41,6 +41,12 @@ impl App {
         queue.map_or(0, |queue| queue.waiting.len())
     }
 
+    /// The images of the messages of `session` that wait.
+    pub(super) fn queued_images(&self, session: Uuid) -> impl Iterator<Item = &PendingAttachment> {
+        let queue = self.queues.get(&session).into_iter();
+        queue.flat_map(|queue| queue.waiting.iter().flat_map(|message| &message.images))
+    }
+
     /// Whether a new message has to wait for what is in progress.
     pub(super) fn must_queue(&self) -> bool {
         self.is_busy() || self.plan_in_progress() || self.queued() > 0
@@ -48,10 +54,15 @@ impl App {
 
     /// Whether a plan of this session is being carried out. Between two of
     /// its tasks nothing runs.
-    fn plan_in_progress(&self) -> bool {
-        let session = self.open_session();
+    pub(super) fn plan_in_progress(&self) -> bool {
+        self.open_session()
+            .is_some_and(|session| self.plan_runs_in(session))
+    }
+
+    /// Whether the plan being carried out is one of `session`.
+    pub(super) fn plan_runs_in(&self, session: Uuid) -> bool {
         let plan = self.current_plan.as_ref();
-        self.executing_plan && plan.is_none_or(|plan| Some(plan.session_id) == session)
+        self.executing_plan && plan.is_none_or(|plan| plan.session_id == session)
     }
 
     /// Queue what is in the input, with the images attached to it.

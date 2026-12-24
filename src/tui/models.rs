@@ -716,6 +716,9 @@ impl App {
 
     /// `Enter` on a row.
     async fn use_model(&mut self, engine: Engine, row: Row) -> Result<()> {
+        if self.is_being_deleted(engine, &self.model_key(engine, row)) {
+            return Ok(());
+        }
         match row {
             Row::Download => {
                 let download = self.models.tab_mut(engine).download.take();
@@ -764,6 +767,15 @@ impl App {
             }
         }
         Ok(())
+    }
+
+    /// Whether `key` is on its way out. Says so if it is.
+    fn is_being_deleted(&mut self, engine: Engine, key: &str) -> bool {
+        let deleting = self.models.tab(engine).deleting.as_deref() == Some(key);
+        if deleting {
+            self.notify(format!("{key} is being deleted"));
+        }
+        deleting
     }
 
     /// Whether nothing uses the model or the tools now. Says so if not.
@@ -888,15 +900,20 @@ impl App {
                 Err(e) => return self.notify(e),
             },
         };
+        if self.is_being_deleted(engine, &name) {
+            return;
+        }
         if engine == Engine::LlamaCpp {
             let dir = &self.models.models_dir;
             if self.models.files.iter().any(|m| m.path == dir.join(&name)) {
                 return self.notify(format!("{name} is already here"));
             }
             if let Some(partial) = gguf::partial(dir, &name) {
-                let from = partial.source.as_ref().or(self.models.sources.get(&name));
-                if from != Some(&source) {
-                    let from = match from {
+                let known = self.models.sources.get(&name);
+                let same =
+                    gguf::comes_from(dir, &name, &source).or(known.map(|known| *known == source));
+                if same != Some(true) {
+                    let from = match same {
                         Some(_) => "comes from another address",
                         None => "comes from an address that was not saved",
                     };
@@ -988,6 +1005,15 @@ impl App {
         let key = self.model_key(engine, row);
         if self.models.tab(engine).deleting.is_some() {
             return;
+        }
+        if let Row::File(at) = row {
+            let path = &self.models.files[at].path;
+            let loading = self.models.loading.as_ref().map(|(path, _)| path);
+            let loaded = self.models.loaded.as_ref().map(|(path, _)| path);
+            if loading.or(loaded) == Some(path) {
+                self.notify(format!("{key} is about to be used"));
+                return;
+            }
         }
         let used = if self.model_in_use(row) {
             "It is the model in use. "

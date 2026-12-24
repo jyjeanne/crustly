@@ -287,6 +287,18 @@ pub fn partial(_models_dir: &Path, _name: &str) -> Option<Partial> {
     None
 }
 
+/// Whether the unfinished download of `name` comes from `source`. None when
+/// that was not written down.
+#[cfg(feature = "gguf-management")]
+pub fn comes_from(models_dir: &Path, name: &str, source: &str) -> Option<bool> {
+    crate::llm::provider::llama_cpp_models::part_comes_from(models_dir, name, source)
+}
+
+#[cfg(not(feature = "gguf-management"))]
+pub fn comes_from(_models_dir: &Path, _name: &str, _source: &str) -> Option<bool> {
+    None
+}
+
 /// Every unfinished download.
 #[cfg(feature = "gguf-management")]
 pub fn partials(models_dir: &Path) -> Vec<Partial> {

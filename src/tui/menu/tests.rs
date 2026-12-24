@@ -194,6 +194,28 @@ async fn other_directories_are_listed() {
     assert_eq!(offered(&app), [&absolute.replace("/tw", "/two.txt")[1..]]);
 }
 
+#[tokio::test]
+async fn a_directory_with_a_space_is_entered_too() {
+    let (mut app, _dir) = app(&["My Project/a file.txt", "My Project/sub dir/b.txt"]).await;
+    type_in(&mut app, "see @../my").await;
+    assert_eq!(offered(&app), ["../My Project/"]);
+    press(&mut app, KeyCode::Tab).await;
+    type_in(&mut app, "").await;
+    assert_eq!(app.input_text(), "see @\"../My Project/");
+    let inside = ["../My Project/sub dir/", "../My Project/a file.txt"];
+    assert_eq!(offered(&app).len(), 2);
+    assert!(inside.iter().all(|name| offered(&app).contains(name)));
+    // A space is a letter like the others there.
+    type_in(&mut app, "sub d").await;
+    press(&mut app, KeyCode::Tab).await;
+    type_in(&mut app, "").await;
+    assert_eq!(app.input_text(), "see @\"../My Project/sub dir/");
+    press(&mut app, KeyCode::Enter).await;
+    assert_eq!(app.input_text(), "see \"../My Project/sub dir/b.txt\"");
+    type_in(&mut app, " and @").await;
+    assert!(!app.menu_word().unwrap().quoted, "that one is closed");
+}
+
 #[test]
 fn a_large_project_is_read_in_part() {
     let mut files = Files {

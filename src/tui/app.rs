@@ -1290,7 +1290,7 @@ impl App {
                 if self.event_belongs_to_current_session(session_id) {
                     let changed = response.task.as_ref().is_some_and(|task| task.files > 0);
                     // Within a plan, once it is done.
-                    if changed && !self.executing_plan {
+                    if changed && !self.plan_in_progress() {
                         self.offer_commit(session_id);
                     }
                     self.complete_response(response).await?;
@@ -1299,6 +1299,7 @@ impl App {
                         self.say(closing);
                     }
                 } else {
+                    self.plan_ended_elsewhere(session_id, Ok(&response)).await?;
                     // The request itself has genuinely finished, even
                     // though its result isn't being shown - if we don't
                     // clear this, switching back to `session_id` later
@@ -1328,7 +1329,7 @@ impl App {
                 }
                 if self.event_belongs_to_current_session(session_id) {
                     let reply = self.live_reply.take();
-                    if self.executing_plan {
+                    if self.plan_in_progress() {
                         self.fail_current_plan_task(&error).await?;
                     }
                     self.keep_interrupted_reply(session_id, reply.unwrap_or_default())
@@ -1339,6 +1340,7 @@ impl App {
                         self.notify("Nothing was sent: your message is back in the input");
                     }
                 } else {
+                    self.plan_ended_elsewhere(session_id, Err(&error)).await?;
                     if self.processing_session == Some(session_id) {
                         self.processing_session = None;
                     }
@@ -2005,6 +2007,7 @@ impl App {
         self.sync_processing_state_for_current_session();
         self.check_stored_mode();
         self.announce_open_proposal().await;
+        self.announce_unfinished_plan(session_id).await;
         self.refresh_welcome().await;
 
         Ok(())
@@ -2270,7 +2273,7 @@ impl App {
         }
 
         // Check task completion FIRST (before moving response.content)
-        let task_failed = if self.executing_plan {
+        let task_failed = if self.plan_in_progress() {
             self.check_task_completion(&response).await?
         } else {
             false
@@ -2326,7 +2329,7 @@ impl App {
         }
 
         // Handle plan execution
-        if self.executing_plan {
+        if self.plan_in_progress() {
             if task_failed {
                 // Stop execution on failure
                 self.executing_plan = false;
@@ -2348,6 +2351,53 @@ impl App {
         }
 
         Ok(())
+    }
+
+    /// A task of the plan ended while its session was not on screen. What it
+    /// did is recorded, and the plan stops there: the next task would be sent
+    /// to the session that is open. The user continues it from the plan.
+    async fn plan_ended_elsewhere(
+        &mut self,
+        session: Uuid,
+        ended: std::result::Result<&crate::llm::agent::AgentResponse, &str>,
+    ) -> Result<()> {
+        if !self.plan_runs_in(session) {
+            return Ok(());
+        }
+        let failed = match ended {
+            Ok(response) => self.check_task_completion(response).await?,
+            Err(error) => {
+                self.fail_current_plan_task(error).await?;
+                true
+            }
+        };
+        self.executing_plan = false;
+        self.plan_scope = None;
+        // They were written to follow the plan.
+        self.stop_queue(session);
+        if let Some(plan) = &self.current_plan {
+            let what = if failed { "stopped" } else { "paused" };
+            let says = format!("The plan '{}' is {what}: Ctrl+P in its session", plan.title);
+            self.notify(says);
+        }
+        Ok(())
+    }
+
+    /// Say that a plan of the session that was opened waits to be continued.
+    async fn announce_unfinished_plan(&mut self, session: Uuid) {
+        if self.is_processing || self.plan_runs_in(session) {
+            return;
+        }
+        match self.plan_service.get_most_recent_plan(session).await {
+            Ok(Some(plan)) if plan.status == crate::plan::PlanStatus::InProgress => {
+                self.say(format!(
+                    "The plan '{}' was interrupted. Ctrl+P opens it, and `y` continues it.",
+                    plan.title
+                ));
+            }
+            Ok(_) => {}
+            Err(e) => tracing::warn!("Could not read the plans of session {session}: {e:#}"),
+        }
     }
 
     /// Check if the current task completed successfully or failed, from what
@@ -2388,8 +2438,11 @@ impl App {
         }
         task.notes = Some(notes.clone());
         if failed {
+            let session = plan.session_id;
             plan.fail();
-            self.say(format!("Task #{order}: {notes}"));
+            if self.event_belongs_to_current_session(session) {
+                self.say(format!("Task #{order}: {notes}"));
+            }
         }
 
         // Save updated plan
@@ -2437,6 +2490,11 @@ impl App {
 
     /// After a reply: offer the newest plan that waits for approval, once.
     async fn check_and_load_plan(&mut self) -> Result<()> {
+        // The plan of another session is being carried out, and needs its
+        // place. This one is offered after a later reply.
+        if self.executing_plan {
+            return Ok(());
+        }
         let Some(session_id) = self.current_session.as_ref().map(|s| s.id) else {
             return Ok(());
         };
@@ -2592,14 +2650,8 @@ impl App {
 
     pub(super) async fn save_plan(&self) -> Result<()> {
         if let Some(plan) = &self.current_plan {
-            // Get session ID for session-scoped operations
-            let session_id = match &self.current_session {
-                Some(session) => session.id,
-                None => {
-                    tracing::warn!("Cannot save plan: no current session");
-                    return Ok(());
-                }
-            };
+            // Not always the session on screen.
+            let session_id = plan.session_id;
 
             // Primary: Save to database
             // Try to update first (plan may already exist)

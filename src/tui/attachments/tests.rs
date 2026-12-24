@@ -399,6 +399,24 @@ async fn ctrl_v_takes_text_first() {
 }
 
 /// AT-39, and quitting.
+/// Two images of a session never have the same number.
+#[tokio::test]
+async fn the_images_of_a_queued_message_keep_their_numbers() {
+    let mut f = fixture(Scripted::new(vec![Say::Hang]).reading_images(YES)).await;
+    f.enter("hello").await;
+    assert!(f.app.is_processing);
+    for (file, number) in [("one.png", "#1 one.png"), ("three.png", "#2 three.png")] {
+        f.enter(&format!("/attach {file}")).await;
+        while f.pending().is_empty() {
+            let event = f.app.next_event().await.unwrap();
+            f.app.handle_event(event).await.unwrap();
+        }
+        assert_eq!(f.pending(), [number]);
+        f.enter("look").await;
+        assert!(f.pending().is_empty(), "it waits with its message");
+    }
+}
+
 #[tokio::test]
 async fn pending_images_survive_ctrl_k_and_not_the_end() {
     let mut f = fixture(Scripted::new(vec![]).reading_images(YES)).await;

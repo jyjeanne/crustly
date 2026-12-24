@@ -326,6 +326,7 @@ impl App {
         let sending = sending.into_iter().flat_map(|f| &f.message.images);
         let highest = pending
             .chain(sending)
+            .chain(self.queued_images(session))
             .map(|image| image.reference.number)
             .fold(stored, u32::max);
         Ok(highest + 1)
