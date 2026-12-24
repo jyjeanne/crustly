@@ -28,7 +28,6 @@ tokio-stream = "0.1"
 tokio-util = { version = "0.7", features = ["codec"] }
 futures = "0.3"
 async-trait = "0.1"
-pin-project = "1.1"
 
 # CLI Framework
 clap = { version = "4.5", features = ["derive", "env", "cargo"] }
@@ -145,7 +144,6 @@ tiktoken-rs = "0.12"
 dashmap = "6.2"
 parking_lot = "0.12"
 once_cell = "1.19"
-arc-swap = "1.6"
 
 # Security
 zeroize = { version = "1.7", features = ["derive"] }
@@ -153,7 +151,6 @@ keyring = "4.1"
 
 # Misc
 bytes = "1.5"
-mime = "0.3"
 base64 = "0.23"
 
 # Document Parsing
