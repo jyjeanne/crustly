@@ -1,26 +1,29 @@
 //! `/verify` (docs/verification-engine.md §11): the project's checks from the
 //! chat, the question whether to trust them, and their progress.
 
-use super::app::App;
+use super::app::{App, Ended};
 use super::chat_mode::{ModeReason, RequestMode};
 use super::events::{keys, AppMode, TuiEvent};
+use super::keymap;
+use super::text::wrap;
+use super::theme::Theme;
+use super::transcript::LiveReply;
 use crate::cli::verify as commands;
 use crate::llm::agent::authorization::RunAuthority;
 use crate::llm::agent::service::gate::{
     Trust, TrustAnswer, TrustCallback, TrustRequest, TRUST_WARNING,
 };
 use crate::llm::agent::service::RequestOptions;
-use crate::llm::agent::{AgentResponse, ChatMode};
+use crate::llm::agent::{AgentError, AgentEvent, AgentResponse, ChatMode};
 use crate::verification::engine::{Event, Scope, Watcher};
 use crate::verification::propose::Proposal;
 use crate::verification::report::seconds;
 use crate::verification::{Report, Verdict};
 use anyhow::Result;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use crossterm::event::{KeyCode, KeyEvent};
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
-use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
+use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 use std::cell::Cell;
 use std::collections::{BTreeSet, VecDeque};
@@ -245,9 +248,8 @@ impl App {
         let Some(session) = self.current_session.as_ref().map(|s| s.id) else {
             return;
         };
-        if self.executing_plan || self.processing_session == Some(session) {
-            self.error_message =
-                Some("⏳ Wait for the current request to finish, or cancel it.".to_string());
+        if self.executing_plan || self.is_busy() {
+            self.notify("Wait for the answer, or press Esc to stop it");
             return;
         }
         let cancel = CancellationToken::new();
@@ -255,7 +257,9 @@ impl App {
         self.processing_session = Some(session);
         self.processing_started = Some(Instant::now());
         self.error_message = None;
-        self.request_cancel = Some(cancel.clone());
+        self.runs.insert(session, cancel.clone());
+        // A correction is shown like any other reply.
+        self.live_reply = Some(LiveReply::default());
         self.verify.running = Running::default();
 
         let agent = self.agent_service.clone();
@@ -273,17 +277,32 @@ impl App {
             },
         });
         let recorder = writes.then(|| agent.recorder(session, step, "checks"));
+        let sender = self.event_sender();
+        let (events, mut reported) = mpsc::unbounded_channel::<AgentEvent>();
         self.in_background(async move {
             let options = RequestOptions {
                 cancel,
                 authority,
+                events: Some(events),
                 recorder: recorder.flatten(),
                 ..Default::default()
             };
-            let result = agent
-                .verify(scope, edits, fix.then_some(session), options)
-                .await
-                .map_err(|e| e.to_string());
+            let run = agent.verify(scope, edits, fix.then_some(session), options);
+            tokio::pin!(run);
+            let forward = |event| {
+                let _ = sender.send(TuiEvent::Agent(session, event));
+            };
+            let result = loop {
+                tokio::select! {
+                    biased;
+                    Some(event) = reported.recv() => forward(event),
+                    result = &mut run => break result,
+                }
+            };
+            while let Ok(event) = reported.try_recv() {
+                forward(event);
+            }
+            let result = result.map_err(|e| e.to_string());
             VerifyEvent::Done(session, Box::new(Done { plan, result }))
         });
     }
@@ -330,7 +349,7 @@ impl App {
             return self.plan_verdict(id, Ok(&report)).await;
         }
         self.save_plan().await?;
-        self.say("🔎 All tasks are done. Checking the project…");
+        self.say("All tasks are done. Checking the project…");
         // Without its files, old problems and those of the plan look alike.
         let edits = self.verify.plan_changed.clone();
         let fix = self.config.verification.auto_correct && edits.is_some();
@@ -360,16 +379,16 @@ impl App {
         let text = if completed {
             plan.complete();
             format!(
-                "✅ Plan '{}' completed successfully!\nAll {} tasks have been executed.\n\n{verdict}",
+                "✓ Plan '{}' completed successfully!\nAll {} tasks have been executed.\n\n{verdict}",
                 plan.title,
                 plan.tasks.len()
             )
         } else {
             plan.fail();
             format!(
-                "⚠️ All {} tasks of plan '{}' were executed, but it is not completed.\n\n\
+                "! All {} tasks of plan '{}' were executed, but it is not completed.\n\n\
                  {verdict}\n\n`/verify fix` has the model correct failed checks; approving the \
-                 plan again (Ctrl+P, Ctrl+A) checks it again.",
+                 plan again (Ctrl+P, then y) checks it again.",
                 plan.tasks.len(),
                 plan.title
             )
@@ -397,21 +416,22 @@ impl App {
             VerifyEvent::Proposed(proposal) => {
                 let mut text = proposal.text.clone();
                 for warning in &proposal.warnings {
-                    text.push_str(&format!("\n⚠ {warning}"));
+                    text.push_str(&format!("\n! {warning}"));
                 }
                 self.ask(text, Question::Init(proposal));
             }
             VerifyEvent::Done(session, done) => {
                 let here = self.current_session.as_ref().map(|s| s.id) == Some(session);
+                self.runs.remove(&session);
+                self.refresh_branch();
                 if self.processing_session == Some(session) {
                     self.processing_session = None;
-                    self.request_cancel = None;
                     self.verify.running = Running::default();
                 }
-                if here {
-                    self.is_processing = false;
-                }
                 let result = done.result.as_ref();
+                if result.is_err() {
+                    self.stop_queue(session);
+                }
                 match result {
                     Ok((_, Some(response))) if here => {
                         // The verdict is under the answer.
@@ -420,9 +440,25 @@ impl App {
                             self.offer_commit(session);
                         }
                     }
-                    Ok((report, _)) if here && done.plan.is_none() => self.say(report.to_string()),
-                    Err(error) if here && done.plan.is_none() => {
-                        self.show_error(format!("/verify: {error}"));
+                    Ok((report, None)) if here => {
+                        self.live_reply = None;
+                        self.end_reply(match report.verdict {
+                            _ if report.cancelled => Ended::Stopped,
+                            Verdict::Failed => Ended::Failed,
+                            _ => Ended::Done,
+                        });
+                        if done.plan.is_none() {
+                            self.say(report.to_string());
+                        }
+                    }
+                    Err(error) if here => {
+                        let reply = self.live_reply.take().unwrap_or_default();
+                        self.keep_interrupted_reply(session, reply).await;
+                        if *error == AgentError::Cancelled.to_string() {
+                            self.show_error(error.clone());
+                        } else {
+                            self.show_error(format!("/verify: {error}"));
+                        }
                     }
                     _ => {}
                 }
@@ -461,7 +497,8 @@ impl App {
             self.verify.dialog = self.verify.waiting.pop_front();
         }
         // Not over a screen or a text the user is busy with.
-        if self.mode == AppMode::Chat && self.input_is_blank() {
+        let free = self.approvals.is_empty() && self.confirm.is_none();
+        if self.mode == AppMode::Chat && self.input_is_blank() && free {
             if let Some(dialog) = &mut self.verify.dialog {
                 dialog.quiet_since = Instant::now();
                 self.mode = AppMode::Verify;
@@ -470,12 +507,12 @@ impl App {
     }
 
     pub(super) async fn handle_verify_key(&mut self, event: KeyEvent) -> Result<()> {
+        // Not either what answered a permission request just before.
+        let quiet_keys = self.review_ready;
         let Some(dialog) = &mut self.verify.dialog else {
             return self.switch_mode(AppMode::Chat).await;
         };
         let max = dialog.max_scroll.get();
-        // Ctrl+T is not `t`.
-        let plain = (event.modifiers - KeyModifiers::SHIFT).is_empty();
         let answer = match event.code {
             KeyCode::Up => {
                 dialog.scroll = dialog.scroll.saturating_sub(1);
@@ -493,20 +530,20 @@ impl App {
                 dialog.scroll = (dialog.scroll + 10).min(max);
                 return Ok(());
             }
-            KeyCode::Char('y' | 'Y') if plain => TrustAnswer::Once,
-            KeyCode::Char('t' | 'T') if plain && !matches!(dialog.question, Question::Init(_)) => {
+            _ if keymap::RUN_ONCE.pressed(&event) => TrustAnswer::Once,
+            _ if keymap::TRUST.pressed(&event) && !matches!(dialog.question, Question::Init(_)) => {
                 TrustAnswer::Project
             }
-            KeyCode::Char('n' | 'N') if plain => TrustAnswer::No,
+            _ if keymap::NOT_NOW.pressed(&event) => TrustAnswer::No,
             _ if keys::is_cancel(&event) => TrustAnswer::No,
             _ => {
                 dialog.quiet_since = Instant::now();
                 return Ok(());
             }
         };
-        if matches!(event.code, KeyCode::Char(_)) && plain {
+        if matches!(event.code, KeyCode::Char(_)) {
             let quiet = std::mem::replace(&mut dialog.quiet_since, Instant::now());
-            if quiet.elapsed() < TYPING {
+            if quiet.elapsed() < TYPING || !quiet_keys {
                 return Ok(());
             }
         }
@@ -547,12 +584,18 @@ impl App {
 
     /// The checks that are running, under the transcript.
     pub(super) fn verify_progress(&self) -> Vec<Line<'static>> {
-        let mut lines = self.verify.running.lines();
+        let t = &self.theme;
+        let mut lines = self.verify.running.lines(t);
         if self.verify.dialog.is_some() && self.mode == AppMode::Chat {
             let text = "A question about the checks waits: send or clear your text to see it.";
-            lines.push(Line::styled(text, Style::default().fg(Color::Yellow)));
+            lines.push(Line::styled(text, t.fg(t.warning)));
         }
         lines
+    }
+
+    /// Whether checks run by now, not the model.
+    pub(super) fn checking(&self) -> bool {
+        self.verify.running.waiting || self.verify.running.now.is_some()
     }
 
     pub(super) fn clear_verify_progress(&mut self) {
@@ -590,7 +633,7 @@ impl Running {
         }
     }
 
-    fn lines(&self) -> Vec<Line<'static>> {
+    fn lines(&self, t: &Theme) -> Vec<Line<'static>> {
         let mut head = Vec::new();
         if self.waiting {
             head.push("waiting for another verification".to_string());
@@ -603,11 +646,18 @@ impl Running {
         if head.is_empty() {
             return Vec::new();
         }
-        let mut lines = vec![Line::from(format!("Checks  {}", head.join(" · ")))];
-        lines.extend(self.finished.iter().cloned().map(Line::from));
+        let mut lines = vec![Line::styled(
+            format!("Checks  {}", head.join(" · ")),
+            t.bold(t.accent_soft),
+        )];
+        let finished = self.finished.iter().cloned();
+        lines.extend(finished.map(|line| Line::styled(line, t.text())));
         if let Some((id, since)) = &self.now {
             let ms = u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX);
-            lines.push(Line::from(format!("  ▸ {id:<14} {}", seconds(ms))));
+            lines.push(Line::styled(
+                format!("  ▸ {id:<14} {}", seconds(ms)),
+                t.muted(),
+            ));
         }
         lines
     }
@@ -626,30 +676,34 @@ pub(super) fn render(f: &mut Frame, app: &App, area: Rect) {
     let Some(dialog) = &app.verify.dialog else {
         return;
     };
-    let title = match dialog.question {
-        Question::Ask(_) => " Run these checks?  y once · t trust in this project · n not now ",
-        Question::Trust(..) => " Trust these checks in this project?  t trust · n no ",
-        Question::Init(_) => " Write .crustly/verification.toml?  y yes · n no ",
+    let t = &app.theme;
+    let (question, keys) = match dialog.question {
+        Question::Ask(_) => (
+            "Run these checks?",
+            "y once   t trust in this project   n not now",
+        ),
+        Question::Trust(..) => ("Trust these checks in this project?", "t trust   n no"),
+        Question::Init(_) => ("Write .crustly/verification.toml?", "y yes   n no"),
     };
-    let widget = Paragraph::new(dialog.text.as_str())
-        .wrap(Wrap { trim: false })
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Yellow))
-                .title(title),
-        );
-    let width = usize::from(area.width.saturating_sub(2).max(1));
-    // Wrapped lines, slightly over: all of the text must be reachable.
-    let rows: usize = dialog
-        .text
-        .lines()
-        .map(|l| 1 + l.chars().count() * 5 / 4 / width)
-        .sum();
-    let max = rows.saturating_sub(area.height.saturating_sub(2) as usize);
+    // The question and the keys keep their rows.
+    let [head, body, foot] = Layout::vertical([
+        Constraint::Length(2),
+        Constraint::Min(0),
+        Constraint::Length(1),
+    ])
+    .areas(area);
+    f.render_widget(Line::styled(question, t.bold(t.warning)), head);
+    f.render_widget(Line::styled(keys, t.fg(t.accent)), foot);
+    // Hidden characters are written out: what is trusted is what is read.
+    let rows = wrap(&dialog.text, body.width.max(1) as usize);
+    let max = rows.len().saturating_sub(body.height as usize);
     dialog.max_scroll.set(max);
-    let scroll = u16::try_from(dialog.scroll.min(max)).unwrap_or(u16::MAX);
-    f.render_widget(widget.scroll((scroll, 0)), area);
+    let shown = rows.into_iter().skip(dialog.scroll.min(max));
+    let shown: Vec<Line> = shown
+        .take(body.height as usize)
+        .map(|row| Line::styled(row, t.text()))
+        .collect();
+    f.render_widget(Paragraph::new(shown), body);
 }
 
 #[cfg(all(test, unix))]

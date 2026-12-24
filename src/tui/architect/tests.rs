@@ -4,6 +4,7 @@ use crate::llm::agent::proposal::StepDraft;
 use crate::llm::agent::test_support::{self, draft, read, step, write, Say, Scripted};
 use crate::llm::agent::AgentService;
 use crate::plan::FileOperation::{Create, Modify};
+use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{backend::TestBackend, Terminal};
 
 struct Fixture {
@@ -55,7 +56,7 @@ impl Fixture {
 
     /// Handle events until the workflow ends or asks.
     async fn settle(&mut self) {
-        while self.app.is_processing && self.app.mode != AppMode::ToolApproval {
+        while self.app.is_processing && self.app.approvals.is_empty() {
             self.next().await;
         }
     }
@@ -121,11 +122,11 @@ async fn a_request_is_reviewed_approved_and_applied() {
     for expected in [
         "Change a",
         "modify a.txt",
-        "This proposal also changes",
+        "can run code later",
         "build.rs",
         "scripted-model",
-        "[Ctrl+A]",
-        "[Tab]",
+        "y approve",
+        "e ask for changes",
     ] {
         assert!(screen.contains(expected), "{expected}\n{screen}");
     }
@@ -154,6 +155,10 @@ async fn a_request_is_reviewed_approved_and_applied() {
     assert_eq!(f.text("a.txt"), "two\n");
     let plan = f.app.newest_proposal().await.unwrap();
     assert_eq!(plan.status, PlanStatus::Completed);
+    // The drawer lists what the editor changed.
+    while f.app.session_log().map_or(0, |log| log.files.len()) < 2 {
+        f.next().await;
+    }
     // The plan never reaches the project directory.
     let left: Vec<_> = std::fs::read_dir(f.dir.path()).unwrap().collect();
     assert_eq!(left.len(), 3, "{left:?}");
@@ -196,7 +201,10 @@ async fn a_stale_proposal_asks_again() {
     f.settle().await;
     assert_eq!(f.app.mode, AppMode::Proposal);
     assert!(f.screen().contains("Changed since the proposal"));
+    // The key that approves does not decide this one.
+    f.app.wait(crate::tui::approvals::TYPING_DELAY);
     f.ctrl('a').await;
+    f.press(KeyCode::Char('y'), KeyModifiers::NONE).await;
     assert!(!f.app.is_processing);
     assert_eq!(f.model.requests().len(), 1);
 
@@ -205,7 +213,8 @@ async fn a_stale_proposal_asks_again() {
         write("a.txt", "two\n"),
         Say::Text("ok"),
     ]);
-    f.press(KeyCode::Char('y'), KeyModifiers::NONE).await;
+    f.app.wait(crate::tui::approvals::TYPING_DELAY);
+    f.press(KeyCode::Char('g'), KeyModifiers::NONE).await;
     f.settle().await;
     assert_eq!(f.text("a.txt"), "two\n");
 }
@@ -219,9 +228,10 @@ async fn an_edit_outside_can_stop_the_editor_for_a_revision() {
     f.model.say(vec![read("b.txt"), write("b.txt", "two\n")]);
     f.ctrl('a').await;
     f.settle().await;
-    assert_eq!(f.app.mode, AppMode::ToolApproval);
+    assert!(!f.app.approvals.is_empty());
     let screen = f.screen();
     assert!(screen.contains("Outside the approval"), "{screen}");
+    f.app.approvals.wait(crate::tui::approvals::TYPING_DELAY);
     f.press(KeyCode::Char('r'), KeyModifiers::NONE).await;
     while f.app.is_processing {
         f.next().await;
@@ -323,7 +333,7 @@ async fn a_discussion_becomes_a_proposal() {
     f.ctrl('a').await;
     f.settle().await;
     assert_eq!(f.text("a.txt"), "two\n");
-    assert_eq!(f.app.mode, AppMode::ToolApproval, "{}", f.said());
+    assert!(!f.app.approvals.is_empty(), "{}", f.said());
     assert_eq!(f.text("b.txt"), "one\n");
 }
 

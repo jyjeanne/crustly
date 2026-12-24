@@ -1,35 +1,16 @@
-//! Backend glue for the TUI's "Local Models" dialog (Ctrl+G in Chat mode) -
-//! the `llama.cpp` equivalent of `ollama_download.rs`'s Ctrl+D dialog.
+//! What the llama.cpp tab of the Models screen (`models.rs`) does with
+//! `.gguf` files: list, download, delete and load them.
 //!
-//! Unlike Ollama, there is no server and no online search API: this dialog
-//! lists `.gguf` files already present under `providers.llama_cpp.models_dir`
-//! (`llama_cpp_models::list_local_models`) and lets the user either switch to
-//! one of them or type a direct URL / `hf:org/repo/file.gguf` shorthand to
-//! download a new one (`llama_cpp_models::download_model`).
+//! There is no server and no online search: a file is downloaded from a URL or
+//! `hf:org/repo/file.gguf`.
 //!
-//! Switching to a local model is not instant the way Ollama's Ctrl+W swap
-//! is: `LlamaCppProvider::new()` blocks while it loads the whole model file
-//! and spawns its worker thread (`llama-cpp-2-integration-plan.md` §4.5), so
-//! it always runs inside `tokio::task::spawn_blocking` here, off the async
-//! runtime, while the dialog shows a "Loading model…" state.
-//!
-//! Every function is compiled unconditionally so `AppMode::LlamaCppModelPicker`
-//! always exists and always says something sensible; the real implementations
-//! are split across two build-time gates
-//! (`ccguf-managment-imrpoment-plan.md` Phase M0). `list_local`/
-//! `spawn_download`/`spawn_delete` (pure filesystem/HTTP, no FFI) only need
-//! `--features gguf-management` (on by `default`); `build_llama_cpp_provider`/
-//! `spawn_switch` (loads model weights via `LlamaCppProvider::new()`) still
-//! need the heavier `--features llama-cpp`. Each not-compiled-in fallback
-//! degrades to "nothing found" / a clear "rebuild with..." error naming the
-//! specific feature it needs, mirroring `ollama_download.rs`'s not-compiled-in
-//! fallbacks.
+//! Every function exists in every build. Files need `gguf-management` (a
+//! default feature); loading one needs `llama-cpp`. Without them the
+//! functions find nothing, or return an error naming the feature to build
+//! with.
 
-use super::events::TuiEvent;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use tokio::sync::mpsc::UnboundedSender;
-use tokio::task::JoinHandle;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// A locally-present `.gguf` file, decoupled from the `llama-cpp` feature so
 /// it can live on the always-compiled `TuiEvent`/`App` state - the TUI
@@ -60,19 +41,24 @@ pub struct LlamaCppModelSummary {
     pub mmproj_path: Option<PathBuf>,
 }
 
-/// One progress update from an in-flight download, decoupled from the
-/// `llama-cpp` feature for the same reason as `LlamaCppModelSummary`.
-#[derive(Debug, Clone, Default)]
-pub struct LlamaCppDownloadProgress {
-    pub bytes_downloaded: u64,
-    pub total_bytes: Option<u64>,
+/// An unfinished download, the mirror of `llama_cpp_models::PartialDownload`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Partial {
+    pub name: String,
+    pub downloaded: u64,
+    pub total: Option<u64>,
+    pub source: Option<String>,
 }
 
-impl LlamaCppDownloadProgress {
-    /// Completion fraction (0.0-1.0), if the server reported Content-Length.
-    pub fn fraction(&self) -> Option<f64> {
-        let total = self.total_bytes.filter(|t| *t > 0)? as f64;
-        Some((self.bytes_downloaded as f64 / total).clamp(0.0, 1.0))
+#[cfg(feature = "gguf-management")]
+impl From<crate::llm::provider::llama_cpp_models::PartialDownload> for Partial {
+    fn from(partial: crate::llm::provider::llama_cpp_models::PartialDownload) -> Self {
+        Self {
+            name: partial.name,
+            downloaded: partial.downloaded,
+            total: partial.total,
+            source: partial.source,
+        }
     }
 }
 
@@ -88,12 +74,6 @@ pub struct LlamaCppModelDetails {
     pub context_length: Option<u64>,
     pub has_chat_template: bool,
 }
-
-/// Shared slot the background switch task drops a freshly-built provider
-/// into. Not carried on `TuiEvent` itself: `Provider` trait objects aren't
-/// `Clone`/`Debug`, which `TuiEvent` derives - the event only signals "check
-/// the slot", the provider crosses the thread boundary through this instead.
-pub type PendingProvider = Arc<Mutex<Option<Arc<dyn crate::llm::provider::Provider>>>>;
 
 /// The Local Models dialog's (Ctrl+G) host-info row - the TUI equivalent of
 /// `hardware_detect::HardwareInfo`, decoupled from the `gguf-management`
@@ -266,255 +246,126 @@ pub fn build_llama_cpp_provider(
     )
 }
 
-/// Start loading `model_path` as the active provider in the background.
-/// Runs the blocking model load via `spawn_blocking`; on success the built
-/// provider is left in `slot` for the caller to pick up (see
-/// `PendingProvider`'s doc comment for why it doesn't ride on `TuiEvent`),
-/// and `TuiEvent::LlamaCppSwitchFinished` signals completion either way.
-pub async fn spawn_switch(
-    model_path: PathBuf,
-    config: Option<crate::config::LlamaCppProviderConfig>,
-    slot: PendingProvider,
-    event_sender: UnboundedSender<TuiEvent>,
-) -> JoinHandle<()> {
-    tokio::spawn(async move {
-        let path_for_event = model_path.clone();
-        let result = tokio::task::spawn_blocking(move || {
-            build_llama_cpp_provider(model_path, config.as_ref())
-        })
-        .await;
-
-        let error = match result {
-            Ok(Ok(provider)) => {
-                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(provider);
-                None
-            }
-            Ok(Err(e)) => Some(e),
-            Err(join_err) => Some(format!("Model load task panicked: {join_err}")),
-        };
-
-        let _ = event_sender.send(TuiEvent::LlamaCppSwitchFinished {
-            model_path: path_for_event,
-            error,
-        });
-    })
-}
-
-/// Start downloading `source` (a direct URL or `hf:org/repo/file.gguf`
-/// shorthand) into `models_dir` in the background, forwarding progress and
-/// the final result through `event_sender`.
+/// Whether the estimate of `model` exceeds what this machine has.
 #[cfg(feature = "gguf-management")]
-pub async fn spawn_download(
-    source: String,
-    models_dir: PathBuf,
-    event_sender: UnboundedSender<TuiEvent>,
-) -> JoinHandle<()> {
-    use crate::llm::provider::llama_cpp_models;
-
-    tokio::spawn(async move {
-        let (url, expected_sha256) = match llama_cpp_models::resolve_download_source(&source).await
-        {
-            Ok(resolved) => resolved,
-            Err(e) => {
-                let _ = event_sender.send(TuiEvent::LlamaCppDownloadFinished {
-                    source,
-                    error: Some(e.to_string()),
-                });
-                return;
-            }
-        };
-
-        let (progress_tx, mut progress_rx) =
-            tokio::sync::mpsc::unbounded_channel::<llama_cpp_models::DownloadProgress>();
-        let forward_sender = event_sender.clone();
-        tokio::spawn(async move {
-            while let Some(p) = progress_rx.recv().await {
-                let _ = forward_sender.send(TuiEvent::LlamaCppDownloadProgress(
-                    LlamaCppDownloadProgress {
-                        bytes_downloaded: p.bytes_downloaded,
-                        total_bytes: p.total_bytes,
-                    },
-                ));
-            }
-        });
-
-        let result = llama_cpp_models::download_model(
-            &url,
-            &models_dir,
-            expected_sha256.as_deref(),
-            progress_tx,
-        )
-        .await;
-        let _ = event_sender.send(TuiEvent::LlamaCppDownloadFinished {
-            source,
-            error: result.err().map(|e| e.to_string()),
-        });
-    })
+pub fn wont_fit(model: &LlamaCppModelSummary, hardware: Option<&HardwareSummary>) -> bool {
+    use crate::llm::provider::llama_cpp_models::{hardware_fit, HardwareFit};
+    let budget = hardware.and_then(HardwareSummary::budget_bytes);
+    hardware_fit(model.estimated_memory_bytes, budget) == HardwareFit::WontFit
 }
 
 #[cfg(not(feature = "gguf-management"))]
-pub async fn spawn_download(
-    source: String,
-    _models_dir: PathBuf,
-    event_sender: UnboundedSender<TuiEvent>,
-) -> JoinHandle<()> {
-    tokio::spawn(async move {
-        let _ = event_sender.send(TuiEvent::LlamaCppDownloadFinished {
-            source,
-            error: Some(
-                "This build of crustly was compiled without the 'gguf-management' feature. \
-                 Rebuild with `--features gguf-management`."
-                    .to_string(),
-            ),
-        });
-    })
+pub fn wont_fit(_model: &LlamaCppModelSummary, _hardware: Option<&HardwareSummary>) -> bool {
+    false
 }
 
-/// Start deleting the `.gguf` file at `path` in the background, forwarding
-/// the result through `event_sender`.
-#[cfg(feature = "gguf-management")]
-pub async fn spawn_delete(
-    path: PathBuf,
-    event_sender: UnboundedSender<TuiEvent>,
-) -> JoinHandle<()> {
-    use crate::llm::provider::llama_cpp_models;
+/// Said by a build without them.
+pub const NOT_BUILT: &str =
+    "This build cannot manage .gguf files. Rebuild with --features gguf-management.";
 
-    tokio::spawn(async move {
-        let result = llama_cpp_models::delete_model(&path);
-        let _ = event_sender.send(TuiEvent::LlamaCppDeleteFinished {
-            path,
-            error: result.err().map(|e| e.to_string()),
-        });
-    })
+/// The name `source` (a URL or `hf:org/repo/file.gguf`) is saved under, or
+/// what is wrong with it.
+#[cfg(feature = "gguf-management")]
+pub fn file_name(source: &str) -> Result<String, String> {
+    crate::llm::provider::llama_cpp_models::download_file_name(source)
+        .ok_or_else(|| "Type a URL, or hf:org/repo/file.gguf".to_string())
 }
 
 #[cfg(not(feature = "gguf-management"))]
-pub async fn spawn_delete(
-    path: PathBuf,
-    event_sender: UnboundedSender<TuiEvent>,
-) -> JoinHandle<()> {
-    tokio::spawn(async move {
-        let _ = event_sender.send(TuiEvent::LlamaCppDeleteFinished {
-            path,
-            error: Some(
-                "This build of crustly was compiled without the 'gguf-management' feature. \
-                 Rebuild with `--features gguf-management`."
-                    .to_string(),
-            ),
-        });
-    })
+pub fn file_name(_source: &str) -> Result<String, String> {
+    Err(NOT_BUILT.to_string())
 }
 
-/// Filter `models` to those whose `display_name` (when set) or file name
-/// contains `query` (case-insensitive substring). Empty query returns every
-/// model unfiltered - same shape as `ollama_download::filter_suggestions`,
-/// minus the curated-list/installed-merge logic Ollama needs and this
-/// dialog doesn't (there's only ever one source: the local directory scan).
-/// Matching against `display_name` too (not just the raw filename) matters
-/// most for Ollama-sourced entries, whose file name is a meaningless
-/// `sha256-<hex>` blob name - `llama_cpp_model_lines` (`render.rs`) already
-/// prefers `display_name` for exactly that reason, so the search here must
-/// find what that row actually shows.
-pub fn filter_local(models: &[LlamaCppModelSummary], query: &str) -> Vec<LlamaCppModelSummary> {
-    let query_lc = query.trim().to_lowercase();
-    if query_lc.is_empty() {
-        return models.to_vec();
-    }
-    models
-        .iter()
-        .filter(|m| {
-            let name_matches = m
-                .path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_lowercase().contains(&query_lc))
-                .unwrap_or(false);
-            let display_name_matches = m
-                .display_name
-                .as_deref()
-                .is_some_and(|n| n.to_lowercase().contains(&query_lc));
-            name_matches || display_name_matches
-        })
-        .cloned()
-        .collect()
+/// The unfinished download of the file `name`, if there is one.
+#[cfg(feature = "gguf-management")]
+pub fn partial(models_dir: &Path, name: &str) -> Option<Partial> {
+    crate::llm::provider::llama_cpp_models::partial_download(models_dir, name).map(Partial::from)
+}
+
+#[cfg(not(feature = "gguf-management"))]
+pub fn partial(_models_dir: &Path, _name: &str) -> Option<Partial> {
+    None
+}
+
+/// Whether the unfinished download of `name` comes from `source`. None when
+/// that was not written down.
+#[cfg(feature = "gguf-management")]
+pub fn comes_from(models_dir: &Path, name: &str, source: &str) -> Option<bool> {
+    crate::llm::provider::llama_cpp_models::part_comes_from(models_dir, name, source)
+}
+
+#[cfg(not(feature = "gguf-management"))]
+pub fn comes_from(_models_dir: &Path, _name: &str, _source: &str) -> Option<bool> {
+    None
+}
+
+/// Every unfinished download.
+#[cfg(feature = "gguf-management")]
+pub fn partials(models_dir: &Path) -> Vec<Partial> {
+    let found = crate::llm::provider::llama_cpp_models::partial_downloads(models_dir);
+    found.into_iter().map(Partial::from).collect()
+}
+
+#[cfg(not(feature = "gguf-management"))]
+pub fn partials(_models_dir: &Path) -> Vec<Partial> {
+    Vec::new()
+}
+
+/// Delete the unfinished download of the file `name`.
+#[cfg(feature = "gguf-management")]
+pub fn delete_partial(models_dir: &Path, name: &str) -> Result<(), String> {
+    let deleted = crate::llm::provider::llama_cpp_models::delete_partial(models_dir, name);
+    deleted.map_err(|e| format!("{e:#}"))
+}
+
+#[cfg(not(feature = "gguf-management"))]
+pub fn delete_partial(_models_dir: &Path, _name: &str) -> Result<(), String> {
+    Err(NOT_BUILT.to_string())
+}
+
+/// Download `source`, telling `progress` the bytes so far and in all.
+#[cfg(feature = "gguf-management")]
+pub async fn download(
+    source: &str,
+    models_dir: &Path,
+    progress: impl Fn(u64, Option<u64>),
+) -> Result<(), String> {
+    let (sender, mut reports) = tokio::sync::mpsc::unbounded_channel();
+    let fetch = crate::llm::provider::llama_cpp_models::fetch_model(source, models_dir, sender);
+    let follow = async {
+        while let Some(report) = reports.recv().await {
+            progress(report.bytes_downloaded, report.total_bytes);
+        }
+    };
+    let (fetched, ()) = tokio::join!(fetch, follow);
+    fetched.map(|_| ()).map_err(|e| format!("{e:#}"))
+}
+
+#[cfg(not(feature = "gguf-management"))]
+pub async fn download(
+    _source: &str,
+    _models_dir: &Path,
+    _progress: impl Fn(u64, Option<u64>),
+) -> Result<(), String> {
+    Err(NOT_BUILT.to_string())
+}
+
+/// Delete the `.gguf` file at `path`.
+#[cfg(feature = "gguf-management")]
+pub fn delete(path: &Path) -> Result<(), String> {
+    let deleted = crate::llm::provider::llama_cpp_models::delete_model(path);
+    deleted.map_err(|e| format!("{e:#}"))
+}
+
+#[cfg(not(feature = "gguf-management"))]
+pub fn delete(_path: &Path) -> Result<(), String> {
+    Err(NOT_BUILT.to_string())
 }
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)] // Not in every build.
     use super::*;
-
-    fn model(name: &str) -> LlamaCppModelSummary {
-        LlamaCppModelSummary {
-            path: PathBuf::from(name),
-            size_bytes: 1_000_000,
-            quantization_hint: Some("Q4_K_M".to_string()),
-            architecture: None,
-            parameter_count: None,
-            context_length: None,
-            has_chat_template: false,
-            display_name: None,
-            estimated_memory_bytes: None,
-            estimated_memory_includes_kv_cache: false,
-            estimated_memory_context_length: None,
-            is_mmproj: false,
-            mmproj_path: None,
-        }
-    }
-
-    #[test]
-    fn download_progress_fraction() {
-        let p = LlamaCppDownloadProgress {
-            bytes_downloaded: 50,
-            total_bytes: Some(200),
-        };
-        assert_eq!(p.fraction(), Some(0.25));
-    }
-
-    #[test]
-    fn download_progress_fraction_unknown_total_is_none() {
-        let p = LlamaCppDownloadProgress {
-            bytes_downloaded: 50,
-            total_bytes: None,
-        };
-        assert_eq!(p.fraction(), None);
-    }
-
-    #[test]
-    fn filter_local_empty_query_returns_all() {
-        let models = vec![model("qwen.gguf"), model("llama.gguf")];
-        assert_eq!(filter_local(&models, "").len(), 2);
-    }
-
-    #[test]
-    fn filter_local_matches_substring_case_insensitive() {
-        let models = vec![model("Qwen2.5-Coder-7B-Q4_K_M.gguf"), model("llama3.gguf")];
-        let filtered = filter_local(&models, "qwen");
-        assert_eq!(filtered.len(), 1);
-        assert_eq!(
-            filtered[0].path,
-            PathBuf::from("Qwen2.5-Coder-7B-Q4_K_M.gguf")
-        );
-    }
-
-    #[test]
-    fn filter_local_no_match_returns_empty() {
-        let models = vec![model("qwen.gguf")];
-        assert!(filter_local(&models, "mistral").is_empty());
-    }
-
-    #[test]
-    fn filter_local_matches_display_name_even_when_filename_does_not() {
-        // Ollama-sourced entries have a meaningless `sha256-<hex>` file
-        // name; the display name is the only thing a user would type.
-        let mut ollama_model = model("sha256-3a8f9c2b1d.gguf");
-        ollama_model.display_name = Some("qwen2.5-coder:7b".to_string());
-        let models = vec![ollama_model, model("llama3.gguf")];
-        let filtered = filter_local(&models, "qwen");
-        assert_eq!(filtered.len(), 1);
-        assert_eq!(
-            filtered[0].display_name.as_deref(),
-            Some("qwen2.5-coder:7b")
-        );
-    }
 
     #[cfg(not(feature = "gguf-management"))]
     #[tokio::test]

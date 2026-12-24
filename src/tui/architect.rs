@@ -2,25 +2,25 @@
 //! (docs/architect-editor.md §7.1). The workflow itself is in
 //! `llm::agent::architect`; here are its command, review and events.
 
-use super::app::App;
+use super::app::{App, Ended};
 use super::chat_mode::{ModeReason, RequestMode};
-use super::events::{keys, AppMode, TuiEvent};
+use super::events::{AppMode, TuiEvent};
+use super::keymap;
+use super::render::list::Item;
+use super::review::{self, Position};
 use crate::llm::agent::architect::{
-    review_text, Approval, Control, Outcome, Proposed, Report, Workflow, WorkflowError,
-    NO_DISCUSSION,
+    Approval, Control, Outcome, Proposed, Report, Workflow, WorkflowError, NO_DISCUSSION,
 };
+use crate::llm::agent::authorization::Approving;
 use crate::llm::agent::handoff::ask_exchanges;
-use crate::llm::agent::proposal::content_hash;
+use crate::llm::agent::proposal::{content_hash, is_sensitive};
 use crate::llm::agent::ChatMode;
 use crate::plan::{PlanDocument, PlanStatus, RoleUsage};
 use anyhow::Result;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::KeyEvent;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
 use ratatui::Frame;
-use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -45,8 +45,7 @@ pub struct ProposalView {
     hash: String,
     /// Files that changed since; the user then decides again.
     stale: Vec<String>,
-    scroll: usize,
-    max_scroll: Cell<usize>,
+    position: Position,
 }
 
 /// What the workflow, in the background, tells the event loop.
@@ -165,8 +164,7 @@ impl App {
             hash: content_hash(&plan),
             plan,
             stale: Vec::new(),
-            scroll: 0,
-            max_scroll: Cell::new(0),
+            position: Position::default(),
         });
         self.switch_mode(AppMode::Proposal).await
     }
@@ -205,7 +203,7 @@ impl App {
             _ => return,
         };
         self.say(format!(
-            "🏛 The proposal '{}' {what}. `/architect` opens it.",
+            "The proposal '{}' {what}. `/architect` opens it.",
             plan.title
         ));
     }
@@ -214,9 +212,8 @@ impl App {
         let Some(session) = self.current_session.as_ref().map(|s| s.id) else {
             return;
         };
-        if self.executing_plan || self.processing_session == Some(session) {
-            self.error_message =
-                Some("⏳ Wait for the current request to finish, or cancel it.".to_string());
+        if self.executing_plan || self.is_busy() {
+            self.notify("Wait for the answer, or press Esc to stop it");
             return;
         }
         if let Some(command) = shown {
@@ -224,7 +221,7 @@ impl App {
             let images = self.pending_images().len();
             if images > 0 {
                 self.say(format!(
-                    "📎 `/architect` takes no images: {} still attached, for your next message.",
+                    "`/architect` takes no images: {} still attached, for your next message.",
                     if images == 1 {
                         "1 image is".to_string()
                     } else {
@@ -236,8 +233,10 @@ impl App {
         let revise = Arc::new(AtomicBool::new(false));
         let sender = self.event_sender();
         let progress = sender.clone();
+        let (changes, mut changed) = tokio::sync::mpsc::unbounded_channel();
         let control = Control {
             revise: revise.clone(),
+            changes: Some(changes),
             progress: Arc::new(move |line| {
                 let event = ArchitectEvent::Progress(line);
                 let _ = progress.send(TuiEvent::Architect(session, event));
@@ -254,10 +253,16 @@ impl App {
         self.processing_session = Some(session);
         self.processing_started = Some(std::time::Instant::now());
         self.error_message = None;
-        self.request_cancel = Some(control.cancel.clone());
+        self.runs.insert(session, control.cancel.clone());
         self.architect_revise = revise;
 
         let workflow = Workflow::new(self.agent_service.clone(), &self.config.architect);
+        let files = sender.clone();
+        tokio::spawn(async move {
+            while let Some(event) = changed.recv().await {
+                let _ = files.send(TuiEvent::Agent(session, event));
+            }
+        });
         tokio::spawn(async move {
             let event = run(&workflow, session, job, &control)
                 .await
@@ -283,12 +288,23 @@ impl App {
         // so another session on screen loses nothing.
         if self.processing_session == Some(session) {
             self.processing_session = None;
-            self.request_cancel = None;
         }
+        self.runs.remove(&session);
+        if matches!(
+            event,
+            ArchitectEvent::Cancelled | ArchitectEvent::Failed(_) | ArchitectEvent::Stale(_)
+        ) {
+            self.stop_queue(session);
+        }
+        self.refresh_branch();
         if !here {
             return Ok(());
         }
-        self.is_processing = false;
+        self.end_reply(match event {
+            ArchitectEvent::Cancelled => Ended::Stopped,
+            ArchitectEvent::Failed(_) | ArchitectEvent::Stale(_) => Ended::Failed,
+            _ => Ended::Done,
+        });
         match event {
             ArchitectEvent::Progress(_) => {}
             ArchitectEvent::Proposed(plan) => {
@@ -298,7 +314,7 @@ impl App {
                     .map(|m| m.usage.clone())
                     .unwrap_or_default();
                 let text = format!(
-                    "🏛 Proposal '{}' is ready: {} step(s). Nothing was edited yet. Ctrl+P or \
+                    "The proposal '{}' is ready: {} step(s). Nothing was edited yet. Ctrl+P or \
                      `/architect` opens it.",
                     plan.title,
                     plan.tasks.len()
@@ -311,7 +327,7 @@ impl App {
             }
             ArchitectEvent::Answer(text) => {
                 self.say(format!(
-                    "🏛 The architect made no proposal. It says:\n\n{text}"
+                    "The architect made no proposal. It says:\n\n{text}"
                 ));
             }
             ArchitectEvent::Stale(files) => {
@@ -330,11 +346,11 @@ impl App {
                     self.say("`/git undo` takes back what the editor changed.");
                 }
                 if report.outcome == Outcome::Revise {
-                    self.ask_for_changes().await?;
+                    self.ask_for_changes("").await?;
                 }
             }
             ArchitectEvent::Failed(error) => {
-                self.show_error(format!("Architect/Editor: {error}"));
+                self.tell_error(format!("Architect/Editor: {error}"));
             }
             ArchitectEvent::Cancelled => self.say("Architect/Editor: cancelled."),
         }
@@ -342,67 +358,71 @@ impl App {
     }
 
     /// Let the user type what to change.
-    async fn ask_for_changes(&mut self) -> Result<()> {
+    async fn ask_for_changes(&mut self, changes: &str) -> Result<()> {
         self.switch_mode(AppMode::Chat).await?;
-        self.set_input_text(&format!("/architect {REVISE} "));
+        self.prefill(&format!("/architect {REVISE} {changes}"));
         self.notify("Say what to change, then press Enter".to_string());
         Ok(())
     }
 
     /// Stop the editor from an approval prompt, to have the proposal revised.
-    pub(super) fn stop_and_revise(&mut self) {
+    pub(super) fn stop_and_revise(&mut self, session: Uuid) {
         self.architect_revise.store(true, Ordering::SeqCst);
-        self.cancel_request();
+        self.cancel_run(session);
     }
 
     /// Keys of the review.
     pub(super) async fn handle_proposal_key(&mut self, event: KeyEvent) -> Result<()> {
-        let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
-        let Some(view) = &mut self.proposal else {
+        if self.proposal.is_none() {
             return self.switch_mode(AppMode::Chat).await;
-        };
-        if keys::is_cancel(&event) {
+        }
+        if keymap::BACK.pressed(&event) {
             self.proposal = None;
             return self.switch_mode(AppMode::Chat).await;
         }
-        let max = view.max_scroll.get();
+        if self.letter_for_the_draft(&event) {
+            return Ok(());
+        }
+        let Some(view) = &mut self.proposal else {
+            return Ok(());
+        };
+        if view.position.moves(&event, view.plan.tasks.len() + 1) {
+            return Ok(());
+        }
         let (id, hash, status) = (view.plan.id, view.hash.clone(), view.plan.status.clone());
-        let stale = !view.stale.is_empty();
-        let running = self.processing_session == Some(view.plan.session_id);
-        let can_revise = !running && (status == PlanStatus::Failed || !status.is_terminal());
-        match event.code {
-            KeyCode::Up => view.scroll = view.scroll.saturating_sub(1),
-            KeyCode::Down => view.scroll = (view.scroll + 1).min(max),
-            KeyCode::PageUp => view.scroll = view.scroll.saturating_sub(10),
-            KeyCode::PageDown => view.scroll = (view.scroll + 10).min(max),
-            _ if running => {}
-            KeyCode::Char('a') if ctrl && !stale => self.approve_proposal(id, hash, false).await?,
-            // Another key than the first time: a second Ctrl+A out of
-            // impatience must not decide this.
-            KeyCode::Char('y') if stale => self.approve_proposal(id, hash, true).await?,
-            KeyCode::Char('r') if ctrl => {
-                let workflow = Workflow::new(self.agent_service.clone(), &self.config.architect);
-                match workflow.reject(id).await {
-                    Ok(()) => {
-                        self.say("Proposal rejected.");
-                        self.proposal = None;
-                        self.switch_mode(AppMode::Chat).await?;
-                    }
-                    Err(e) => self.error_message = Some(e.to_string()),
+        let stale = view.stale.join(", ");
+        if self.processing_session == Some(view.plan.session_id) {
+            return Ok(());
+        }
+        if keymap::APPROVE.pressed(&event) {
+            // Files changed: another key than the first time, so that a
+            // second press out of impatience does not decide this.
+            if stale.is_empty() {
+                self.approve_proposal(id, hash, false).await?;
+            }
+        } else if keymap::GO_ON.pressed(&event) {
+            if !stale.is_empty() {
+                self.approve_proposal(id, hash, true).await?;
+            }
+        } else if keymap::REJECT.pressed(&event) {
+            let workflow = Workflow::new(self.agent_service.clone(), &self.config.architect);
+            match workflow.reject(id).await {
+                Ok(()) => {
+                    self.say("Proposal rejected.");
+                    self.proposal = None;
+                    self.switch_mode(AppMode::Chat).await?;
                 }
+                Err(e) => self.tell_error(e.to_string()),
             }
-            // Terminals without the enhanced protocol send Ctrl+I as Tab.
-            KeyCode::Char('i') if ctrl && can_revise => self.ask_for_changes().await?,
-            KeyCode::Tab if can_revise => self.ask_for_changes().await?,
-            KeyCode::Enter if stale && can_revise => {
-                let files = view.stale.join(", ");
-                self.ask_for_changes().await?;
-                self.set_input_text(&format!(
-                    "/architect {REVISE} These files changed since: {files}. Bring the proposal \
-                     up to date."
-                ));
-            }
-            _ => {}
+        } else if keymap::CHANGE.pressed(&event)
+            && (status == PlanStatus::Failed || !status.is_terminal())
+        {
+            let changes = if stale.is_empty() {
+                String::new()
+            } else {
+                format!("These files changed since: {stale}. Bring the proposal up to date.")
+            };
+            self.ask_for_changes(&changes).await?;
         }
         Ok(())
     }
@@ -415,8 +435,8 @@ impl App {
             PlanStatus::PendingApproval => false,
             PlanStatus::Approved | PlanStatus::InProgress | PlanStatus::Failed => true,
             _ => {
-                self.error_message = Some(format!(
-                    "This proposal is {} and cannot be approved.",
+                self.notify(format!(
+                    "This proposal is {} and cannot be approved",
                     view.plan.status
                 ));
                 return Ok(());
@@ -481,72 +501,108 @@ pub(super) fn render_proposal(f: &mut Frame, app: &App, area: Rect) {
     let Some(view) = &app.proposal else {
         return;
     };
-    let running = app.processing_session == Some(view.plan.session_id);
-    let paragraph = Paragraph::new(review_lines(view, running))
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title(" 🏛 PROPOSAL ")
-                .border_style(Style::default().fg(Color::Cyan)),
-        )
-        .wrap(Wrap { trim: false });
-    let height = paragraph.line_count(area.width.saturating_sub(2)) + 2;
-    view.max_scroll
-        .set(height.saturating_sub(area.height as usize));
-    let scroll = view.scroll.min(view.max_scroll.get());
-    f.render_widget(
-        paragraph.scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0)),
-        area,
-    );
+    let (t, plan) = (&app.theme, &view.plan);
+    let empty = Default::default();
+    let meta = plan.architect.as_ref().unwrap_or(&empty);
+    let title = Line::from(vec![
+        Span::styled(plan.title.clone(), t.bold(t.text)),
+        Span::styled(format!("  revision {}", meta.revision), t.muted()),
+    ]);
+    let mut body = Vec::new();
+    if !meta.usage.model.is_empty() {
+        let cost = match meta.usage.cost {
+            0.0 => String::new(),
+            cost => format!(", ${cost:.4}"),
+        };
+        body.push(Line::styled(
+            format!("By {}{cost}", meta.usage.model),
+            t.muted(),
+        ));
+    }
+    let mut sensitive: Vec<String> = Vec::new();
+    for file in plan.tasks.iter().flat_map(|task| &task.files) {
+        if is_sensitive(&file.path) && !sensitive.contains(&file.path) {
+            sensitive.push(file.path.clone());
+        }
+    }
+    if !sensitive.is_empty() {
+        body.push(Line::styled(
+            "! These files can run code later or change permissions:",
+            t.bold(t.warning),
+        ));
+        let sensitive = sensitive.iter();
+        body.extend(sensitive.map(|file| Line::styled(format!("- {file}"), t.fg(t.warning))));
+    }
+    if !meta.request.trim().is_empty() {
+        body.push(review::heading(app, "Request"));
+        body.extend(review::prose(app, &meta.request));
+    }
+    if !plan.description.trim().is_empty() {
+        body.push(review::heading(app, "Summary"));
+        body.extend(review::prose(app, &plan.description));
+    }
+    body.extend(review::files(app, &plan.tasks));
+    for (title, entries) in [
+        ("Open questions", &meta.open_questions),
+        ("Assumptions", &meta.assumptions),
+        ("Out of scope", &meta.out_of_scope),
+        ("Risks", &plan.risks),
+        ("Suggested checks (not run)", &meta.suggested_checks),
+        ("Warnings", &meta.warnings),
+    ] {
+        body.extend(review::section(app, title, entries));
+    }
+    let mut items = vec![Item {
+        lines: vec![title],
+        body,
+        ..Default::default()
+    }];
+    let tasks = plan.tasks.iter();
+    items.extend(tasks.map(|task| review::task_item(app, plan, task)));
+
+    let mut foot = Vec::new();
+    if app.processing_session == Some(plan.session_id) {
+        foot.push(Line::styled("Running.", t.muted()));
+    } else if !view.stale.is_empty() {
+        foot.push(Line::styled(
+            format!("! Changed since the proposal: {}", view.stale.join(", ")),
+            t.bold(t.warning),
+        ));
+        foot.push(review::permission(app, plan, Approving::Proposal));
+        foot.push(review::actions(
+            app,
+            &[
+                (keymap::CHANGE, "bring it up to date"),
+                (keymap::GO_ON, "go on anyway"),
+                (keymap::REJECT, "reject"),
+            ],
+        ));
+    } else {
+        let approve = match plan.status {
+            PlanStatus::PendingApproval => Some("approve"),
+            PlanStatus::Approved | PlanStatus::InProgress | PlanStatus::Failed => Some("continue"),
+            _ => None,
+        };
+        if let Some(approve) = approve {
+            foot.push(review::permission(app, plan, Approving::Proposal));
+            foot.push(review::actions(
+                app,
+                &[
+                    (keymap::APPROVE, approve),
+                    (keymap::REJECT, "reject"),
+                    (keymap::CHANGE, "ask for changes"),
+                ],
+            ));
+        }
+    }
+    review::render(f, app, area, &view.position, items, foot);
 }
 
-fn review_lines(view: &ProposalView, running: bool) -> Vec<Line<'static>> {
-    let colored =
-        |text: &str, color| Line::from(Span::styled(text.to_string(), Style::default().fg(color)));
-    let mut lines: Vec<Line> = review_text(&view.plan)
-        .lines()
-        .map(|line| match line.trim_start_matches('#') {
-            title if title.len() < line.len() => Line::from(Span::styled(
-                title.trim().to_string(),
-                Style::default()
-                    .fg(if title.contains('⚠') {
-                        Color::Yellow
-                    } else {
-                        Color::Cyan
-                    })
-                    .add_modifier(Modifier::BOLD),
-            )),
-            _ => Line::from(line.to_string()),
-        })
-        .collect();
-    lines.push(Line::from(""));
-    if !view.stale.is_empty() {
-        lines.push(colored("⚠ Changed since the proposal:", Color::Yellow));
-        for file in &view.stale {
-            lines.push(colored(&format!("  • {file}"), Color::Yellow));
-        }
-        lines.push(colored(
-            "[Enter] Revise   [Y] Go on anyway   [Ctrl+R] Reject   [Esc] Close",
-            Color::Green,
-        ));
-        return lines;
+impl App {
+    /// The proposal on screen.
+    pub(super) fn proposed_plan(&self) -> Option<&PlanDocument> {
+        self.proposal.as_ref().map(|view| &view.plan)
     }
-    lines.push(colored(
-        match view.plan.status {
-            _ if running => "Running. [Esc] Close",
-            PlanStatus::PendingApproval => {
-                "[Ctrl+A] Approve: edits to these files then run without asking   \
-                 [Ctrl+R] Reject   [Tab] Request changes   [Esc] Close"
-            }
-            PlanStatus::Approved | PlanStatus::InProgress | PlanStatus::Failed => {
-                "[Ctrl+A] Continue from the first unfinished step   [Tab] Request changes   \
-                 [Esc] Close"
-            }
-            _ => "[Esc] Close",
-        },
-        Color::Green,
-    ));
-    lines
 }
 
 #[cfg(test)]

@@ -11,6 +11,8 @@ use super::app::{plural, App};
 use super::chat_mode::RequestMode;
 use super::clipboard::{remote_hint, Clipboard};
 use super::events::{keys, AppMode, TuiEvent};
+use super::keymap;
+use super::theme::Theme;
 use crate::attachments::{
     self, AttachError, AttachmentRef, AttachmentStore, PendingAttachment, IMAGE_EXTENSIONS,
 };
@@ -23,9 +25,8 @@ use crate::llm::agent::{AgentResponse, ChatMode};
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, BorderType, Borders, Paragraph, Wrap};
 use ratatui::Frame;
 use ratatui_image::picker::Picker;
 use ratatui_image::protocol::StatefulProtocol;
@@ -269,7 +270,7 @@ impl App {
     }
 
     /// Whether an image for this session is still being read.
-    fn attaching(&self) -> bool {
+    pub(super) fn attaching(&self) -> bool {
         self.images.working.is_some() && self.images.working == self.session_id()
     }
 
@@ -325,6 +326,7 @@ impl App {
         let sending = sending.into_iter().flat_map(|f| &f.message.images);
         let highest = pending
             .chain(sending)
+            .chain(self.queued_images(session))
             .map(|image| image.reference.number)
             .fold(stored, u32::max);
         Ok(highest + 1)
@@ -335,7 +337,7 @@ impl App {
         let words = match attachments::split_arguments(arguments) {
             Ok(words) => words,
             Err(e) => {
-                self.say(format!("⚠ Nothing attached: {e}."));
+                self.say(format!("! Nothing attached: {e}."));
                 return Ok(());
             }
         };
@@ -379,7 +381,7 @@ impl App {
 
     fn say_refused(&mut self, refused: &[String]) {
         if !refused.is_empty() {
-            self.say(format!("⚠ Not attached: {}", refused.join("\n")));
+            self.say(format!("! Not attached: {}", refused.join("\n")));
         }
     }
 
@@ -415,7 +417,7 @@ impl App {
             return Ok(false);
         };
         if self.images.working.is_some() {
-            self.error_message = Some("⏳ Wait until the last image is attached.".to_string());
+            self.error_message = Some("Wait until the last image is attached.".to_string());
             return Ok(false);
         }
         let Some(store) = self.attachment_store.clone() else {
@@ -481,15 +483,42 @@ impl App {
     pub(super) fn discard_pending(&mut self) {
         let pending = std::mem::take(&mut self.images.pending);
         self.discard(pending.values().flatten());
+        let queued = self.drop_queues();
+        self.discard(&queued);
         if let Some(question) = self.images.question.take() {
             self.discard(&question.message.images);
+        }
+    }
+
+    pub(super) fn take_pending_images(&mut self, session: Uuid) -> Vec<PendingAttachment> {
+        self.images.pending.remove(&session).unwrap_or_default()
+    }
+
+    /// Images a message had, before those attached since.
+    pub(super) fn give_back_images(&mut self, session: Uuid, images: Vec<PendingAttachment>) {
+        if !images.is_empty() {
+            let pending = self.images.pending.entry(session).or_default();
+            pending.splice(0..0, images);
+        }
+    }
+
+    pub(super) fn add_pending_images(&mut self, session: Uuid, images: Vec<PendingAttachment>) {
+        if !images.is_empty() {
+            self.images
+                .pending
+                .entry(session)
+                .or_default()
+                .extend(images);
         }
     }
 
     /// Send what the user typed as `draft`, with the images attached.
     /// `content` differs for a skill.
     pub(super) async fn send_typed(&mut self, draft: String, content: String) -> Result<()> {
-        let request = RequestMode::session(self.session_mode());
+        let request = match self.queued_mode {
+            Some(mode) => self.request_in(mode),
+            None => RequestMode::session(self.session_mode()),
+        };
         self.send_typed_in(draft, content, request).await
     }
 
@@ -501,7 +530,7 @@ impl App {
         request: RequestMode,
     ) -> Result<()> {
         if self.attaching() {
-            self.error_message = Some("⏳ Wait until the image is attached.".to_string());
+            self.error_message = Some("Wait until the image is attached.".to_string());
             self.give_back_draft(&draft);
             return Ok(());
         }
@@ -513,7 +542,7 @@ impl App {
         }
         let images = self
             .session_id()
-            .and_then(|session| self.images.pending.remove(&session))
+            .map(|session| self.take_pending_images(session))
             .unwrap_or_default();
         self.send(Outgoing {
             draft,
@@ -551,6 +580,8 @@ impl App {
 
     /// Undo everything a message that was not sent took.
     pub(super) fn give_back(&mut self, session: Uuid, message: Outgoing) {
+        // What was queued behind it comes after it.
+        self.stop_queue(session);
         let Outgoing {
             draft,
             images,
@@ -561,13 +592,7 @@ impl App {
             .into_iter()
             .partition(|image| made.contains(&image.reference.id));
         self.discard(&made);
-        if !kept.is_empty() {
-            self.images
-                .pending
-                .entry(session)
-                .or_default()
-                .splice(0..0, kept);
-        }
+        self.give_back_images(session, kept);
         if self.session_id() == Some(session) {
             self.give_back_draft(&draft);
         }
@@ -620,14 +645,14 @@ impl App {
                 let model = self.provider_model().to_string();
                 if sent > 0 {
                     self.say(format!(
-                        "📎 {} of this conversation will be sent to {model} with your next \
+                        "{} of this conversation will be sent to {model} with your next \
                          message.",
                         plural(sent, "earlier image")
                     ));
                 }
                 if left_out > 0 {
                     self.say(format!(
-                        "📎 {} of this conversation will not be sent to {model}: it gets a \
+                        "{} of this conversation will not be sent to {model}: it gets a \
                          note instead.",
                         plural(left_out, "earlier image")
                     ));
@@ -709,13 +734,14 @@ impl App {
 
     /// A message with images was refused: ask, or say why, and give it back.
     async fn refused(&mut self, session: Uuid, here: bool, refusal: &ImageRefusal) {
+        self.runs.remove(&session);
+        self.stop_queue(session);
         if self.processing_session == Some(session) {
             self.processing_session = None;
-            self.request_cancel = None;
         }
         if here {
             self.is_processing = false;
-            self.streaming_response = None;
+            self.live_reply = None;
         }
         let Some(message) = self.unsent(session).await else {
             // It was stored, then a later call was refused.
@@ -732,6 +758,8 @@ impl App {
             return;
         }
         if refusal.reason == Refused::UnknownVision {
+            // What is typed when it appears was meant for something else.
+            self.review_shown_at = Some(std::time::Instant::now());
             self.images.question = Some(Question {
                 session,
                 key: (*refusal.key).clone(),
@@ -766,6 +794,9 @@ impl App {
             KeyCode::Esc => None,
             _ => return Ok(()),
         };
+        if answer.is_some() && !self.review_ready {
+            return Ok(());
+        }
         let Some(Question {
             session,
             key,
@@ -822,7 +853,7 @@ impl App {
         };
         if let Err(why) = self.start_visual(session, command).await? {
             if let Some(why) = why {
-                self.say(format!("⚠ {why}"));
+                self.say(format!("! {why}"));
             }
             self.give_back_draft(command);
         }
@@ -839,7 +870,7 @@ impl App {
             Ok(request) => request,
             Err(e) => return Ok(Err(Some(format!("{e}.")))),
         };
-        if self.processing_session == Some(session) {
+        if self.is_busy() {
             return Ok(Err(Some(
                 "Wait for the current request to finish, or cancel it.".to_string(),
             )));
@@ -930,7 +961,7 @@ impl App {
             self.images.selected = before.saturating_sub(1);
         } else if keys::is_down(&event) {
             self.images.selected = (before + 1).min(last);
-        } else if event.code == KeyCode::Char('x') {
+        } else if keymap::REMOVE_IMAGE.pressed(&event) {
             let Some(row) = self.images.rows.get(before).filter(|row| row.pending) else {
                 return Ok(());
             };
@@ -986,11 +1017,11 @@ fn refusal_text(refusal: &ImageRefusal, images: usize) -> String {
     };
     let advice = match refusal.reason {
         Refused::Private(_) => {
-            "Choose a local vision model with Ctrl+W, or permit remote images in your own \
+            "Choose a local vision model with /model, or permit remote images in your own \
              config: `[privacy] allow_images = true`"
         }
         Refused::NoVision | Refused::UnknownVision => {
-            "Switch model with Ctrl+W, or remove the image with /detach."
+            "Switch model with /model, or remove the image with /detach."
         }
         Refused::ImageTooLarge(_) => "Crop it to the part that matters, and attach that.",
         Refused::TooMany => "Remove some with /detach.",
@@ -998,7 +1029,7 @@ fn refusal_text(refusal: &ImageRefusal, images: usize) -> String {
             "Crop them to the part that matters, or use a larger context window."
         }
     };
-    format!("⚠ {refusal}\n{still}\n{advice}")
+    format!("! {refusal}\n{still}\n{advice}")
 }
 
 /// One image in the attachments view.
@@ -1118,100 +1149,130 @@ fn encoder(
     sender
 }
 
-const DIM: Style = Style::new().fg(Color::DarkGray);
-const NAME: Style = Style::new().fg(Color::Magenta);
-
 /// The images that go with the next message, for the line above the input.
 fn pending_line(app: &App) -> Option<Line<'static>> {
+    let t = &app.theme;
     let mut spans: Vec<Span> = app
         .pending_images()
         .iter()
-        .map(|image| Span::styled(format!(" {}  ", image.reference.display()), NAME))
+        .map(|image| {
+            let shown = format!(" {}  ", image.reference.display());
+            Span::styled(shown, t.fg(t.accent_soft))
+        })
         .collect();
     if app.attaching() {
-        spans.push(Span::styled(" 📎 attaching…", DIM));
+        spans.push(Span::styled(" attaching…", t.muted()));
     }
     (!spans.is_empty()).then(|| Line::from(spans))
 }
 
 /// The question about the model, in place of the input.
-fn question_text(question: &Question) -> Text<'static> {
+fn question_text(t: &Theme, question: &Question) -> Vec<Line<'static>> {
     let Question { key, .. } = question;
-    let bold = Style::new().add_modifier(Modifier::BOLD);
     let mut ask = "Can this model process images?".to_string();
     if key.name_suggests_vision() {
         ask.push_str(" Its name suggests that it can.");
     }
-    let choice = |key: &'static str, color, what: &'static str| {
-        [
-            Span::styled(key, bold.fg(color)),
-            Span::raw(format!(" {what}   ")),
-        ]
-    };
-    Text::from(vec![
-        Line::from(format!("Model:    {}", key.model)),
-        Line::from(format!("Provider: {} ({})", key.provider, key.endpoint)),
-        Line::default(),
-        Line::styled(ask, bold),
-        Line::default(),
-        Line::from(
-            [
-                choice("[y]", Color::Green, "Yes, for this session"),
-                choice("[n]", Color::Red, "No, treat as unsupported"),
-                choice("[Esc]", Color::Yellow, "Do not send"),
-            ]
-            .concat(),
+    vec![
+        Line::styled(ask, t.bold(t.text)),
+        Line::styled(
+            format!("{} · {} ({})", key.model, key.provider, key.endpoint),
+            t.text(),
         ),
         Line::default(),
-        Line::styled(format!("To stop being asked: {}", key.setting()), DIM),
-    ])
+        Line::styled(format!("To stop being asked: {}", key.setting()), t.muted()),
+    ]
 }
+
+/// Its keys, dim until letters answer.
+fn question_keys(app: &App) -> Line<'static> {
+    let t = &app.theme;
+    let armed = app.review_armed();
+    let keys = [
+        ("y", "yes, for this session", armed),
+        ("n", "no", armed),
+        ("Esc", "do not send", true),
+    ];
+    let spans = keys.into_iter().flat_map(|(key, what, live)| {
+        let styles = match live {
+            true => (t.bold(t.accent), t.text()),
+            false => (t.muted(), t.muted()),
+        };
+        [
+            Span::styled(key, styles.0),
+            Span::styled(format!(" {what}   "), styles.1),
+        ]
+    });
+    Line::from(spans.collect::<Vec<_>>())
+}
+
+fn wrapped(lines: Vec<Line<'static>>) -> Paragraph<'static> {
+    Paragraph::new(lines).wrap(Wrap { trim: false })
+}
+
+fn rows_of(lines: Vec<Line<'static>>, width: u16) -> u16 {
+    u16::try_from(wrapped(lines).line_count(width)).unwrap_or(u16::MAX)
+}
+
+/// Rows of images above the input, at most.
+const MAX_IMAGE_ROWS: u16 = 4;
 
 /// Rows that images, or the question about them, add to an input of `height`.
 pub(super) fn input_height(app: &App, width: u16, height: u16) -> u16 {
     if let Some(question) = app.question() {
-        let text = Paragraph::new(question_text(question)).wrap(Wrap { trim: false });
-        return text.line_count(width.saturating_sub(2)) as u16 + 2;
+        let inside = width.saturating_sub(4);
+        let text = rows_of(question_text(&app.theme, question), inside);
+        return text + 1 + rows_of(vec![question_keys(app)], inside) + 2;
     }
-    pending_line(app).map_or(height, |line| height + rows_of(line, width))
-}
-
-fn rows_of(line: Line<'static>, width: u16) -> u16 {
-    let rows = Paragraph::new(line)
-        .wrap(Wrap { trim: false })
-        .line_count(width);
-    rows.clamp(1, 4) as u16
+    pending_line(app).map_or(height, |line| {
+        height + rows_of(vec![line], width).clamp(1, MAX_IMAGE_ROWS)
+    })
 }
 
 /// Draw what goes above the input, or in its place. Returns what is left for
 /// the input, `None` for nothing.
 pub(super) fn render_above_input(f: &mut Frame, app: &App, area: Rect) -> Option<Rect> {
+    let t = &app.theme;
     if let Some(question) = app.question() {
         let block = Block::default()
             .borders(Borders::ALL)
-            .border_style(Style::new().fg(Color::Yellow))
-            .title(" ⚠ Vision capability is unknown ");
-        let text = Paragraph::new(question_text(question))
-            .wrap(Wrap { trim: false })
-            .block(block);
-        f.render_widget(text, area);
+            .border_type(BorderType::Rounded)
+            .border_style(t.fg(t.warning))
+            .padding(ratatui::widgets::Padding::horizontal(1))
+            .title(" Vision capability is unknown ");
+        let inner = block.inner(area);
+        f.render_widget(block, area);
+        // The keys keep their rows, whatever is left for the text.
+        let keys = question_keys(app);
+        let rows = rows_of(vec![keys.clone()], inner.width);
+        let [text, foot] =
+            Layout::vertical([Constraint::Min(0), Constraint::Length(rows)]).areas(inner);
+        f.render_widget(wrapped(question_text(t, question)), text);
+        f.render_widget(wrapped(vec![keys]), foot);
         return None;
     }
     let Some(line) = pending_line(app) else {
         return Some(area);
     };
-    let rows = rows_of(line.clone(), area.width);
+    // The input comes first: a row of text and its borders.
+    let rows = rows_of(vec![line.clone()], area.width)
+        .clamp(1, MAX_IMAGE_ROWS)
+        .min(area.height.saturating_sub(3));
     let [above, input] =
         Layout::vertical([Constraint::Length(rows), Constraint::Min(0)]).areas(area);
-    f.render_widget(Paragraph::new(line).wrap(Wrap { trim: false }), above);
+    f.render_widget(wrapped(vec![line]), above);
     Some(input)
 }
 
 /// The images of a message, under its text in the transcript.
-pub(super) fn message_lines(images: &[AttachmentRef]) -> Vec<Line<'static>> {
+pub(super) fn message_lines(t: &Theme, images: &[AttachmentRef]) -> Vec<Line<'static>> {
+    let style = |missing| match missing {
+        true => t.muted(),
+        false => t.fg(t.accent_soft),
+    };
     images
         .iter()
-        .map(|image| Line::styled(image.display(), if image.missing { DIM } else { NAME }))
+        .map(|image| Line::styled(image.display(), style(image.missing)))
         .collect()
 }
 
@@ -1225,29 +1286,28 @@ fn size_text(bytes: u64) -> String {
     }
 }
 
+/// Where the selection is, for the title.
+pub(super) fn place(app: &App) -> String {
+    match app.images.rows.len() {
+        0 => String::new(),
+        count => format!("{}/{count}", app.images.selected + 1),
+    }
+}
+
 /// The attachments view.
 pub(super) fn render_view(f: &mut Frame, app: &App, area: Rect) {
     let images = &app.images;
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::new().fg(Color::Cyan))
-        .title(" Attachments ")
-        .title_bottom(Line::styled(
-            " ↑↓ select   x remove an attached one   Esc back ",
-            DIM,
-        ));
-    let inner = block.inner(area);
-    f.render_widget(block, area);
+    let t = &app.theme;
     let Some(selected) = images.rows.get(images.selected) else {
         let text = "No image in this session. /attach <file> adds one, /paste takes the one in \
                     the clipboard, and @ picks a file.";
-        f.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }), inner);
+        f.render_widget(wrapped(vec![Line::styled(text, t.muted())]), area);
         return;
     };
 
-    let list_width = (inner.width / 3).max(24).min(inner.width);
+    let list_width = (area.width / 3).max(24).min(area.width);
     let [list, right] =
-        Layout::horizontal([Constraint::Length(list_width), Constraint::Min(0)]).areas(inner);
+        Layout::horizontal([Constraint::Length(list_width), Constraint::Min(0)]).areas(area);
     let rows = list.height as usize;
     let first = (images.selected + 1).saturating_sub(rows);
     let lines: Vec<Line> = images
@@ -1258,23 +1318,21 @@ pub(super) fn render_view(f: &mut Frame, app: &App, area: Rect) {
         .take(rows)
         .map(|(i, row)| {
             let style = if i == images.selected {
-                Style::new().fg(Color::Black).bg(Color::Cyan)
+                t.bold(t.text).bg(t.selection)
             } else if row.pending {
-                NAME
+                t.fg(t.accent_soft)
             } else {
-                DIM
+                t.muted()
             };
-            Line::styled(row.reference.display(), style)
+            let mark = if i == images.selected { "▌ " } else { "  " };
+            Line::styled(format!("{mark}{}", row.reference.display()), style)
         })
         .collect();
     f.render_widget(Paragraph::new(lines), list);
 
     let image = &selected.reference;
     let details = vec![
-        Line::styled(
-            format!("#{} {}", image.number, image.name),
-            Style::new().add_modifier(Modifier::BOLD),
-        ),
+        Line::styled(format!("#{} {}", image.number, image.name), t.bold(t.text)),
         Line::from(format!(
             "{}×{} px, {}, {}",
             image.width,
@@ -1290,7 +1348,7 @@ pub(super) fn render_view(f: &mut Frame, app: &App, area: Rect) {
             } else {
                 "sent"
             },
-            DIM,
+            t.muted(),
         ),
     ];
     let [preview, _, below] = Layout::vertical([

@@ -88,7 +88,7 @@ After finalization, Crustly will **automatically switch to Plan Mode** and displ
 - All tasks with their details
 - Task types and complexity ratings
 - Dependencies between tasks
-- Action buttons (Ctrl+A, Ctrl+R, Esc)
+- The keys that decide (`y`, `n`, `e`)
 
 ---
 
@@ -97,44 +97,30 @@ After finalization, Crustly will **automatically switch to Plan Mode** and displ
 ### Plan Display
 
 ```
-┌─────────────────────────────────────────┐
-│          📋 PLAN MODE                   │
-├─────────────────────────────────────────┤
-│                                         │
-│ 📋 Implement User Authentication        │
-│                                         │
-│ Status: Pending Approval                │
-│                                         │
-│ 📝 Description:                         │
-│ Build authentication system with JWT    │
-│                                         │
-│ 📋 Tasks (3):                           │
-│                                         │
-│ ⏸️ 1. Create User Model                 │
-│    Type: Create | Complexity: ★★☆☆☆    │
-│                                         │
-│ ⏸️ 2. Implement Login API               │
-│    Type: Edit | Complexity: ★★★★☆      │
-│    Dependencies: Task 1                 │
-│                                         │
-│ ⏸️ 3. Create Login UI                   │
-│    Type: Create | Complexity: ★★★☆☆    │
-│    Dependencies: Task 2                 │
-│                                         │
-├─────────────────────────────────────────┤
-│ [Ctrl+A] Approve  [Ctrl+R] Reject       │
-│ [Esc] Cancel                            │
-└─────────────────────────────────────────┘
+ ◆ crustly › Plan                                          Pending Approval
+
+ ▌ Implement User Authentication  3 tasks
+   Description
+   Build authentication system with JWT
+   Files
+   - create src/models/user.rs
+   - modify src/api/login.rs
+
+ Tasks
+   ○ 1. Create User Model
+   ○ 2. Implement Login API
+   ○ 3. Create Login UI
+
+ Once approved, every edit and command asks.
+ y approve and run   n reject   e ask for changes
+
+ Interactive  Shift+Tab mode                     Esc back   ↑↓ move   F1 help
 ```
 
-### Status Bar
-
-At the bottom of the screen, you'll see:
-```
-[PLAN] Ready │ Ctrl+H: Help │ ...
-```
-
-The `[PLAN]` indicator shows you're in Plan Mode.
+The first entry sums the plan up. `↓` moves to a task and shows its
+description, files, dependencies and acceptance criteria. The sentence above
+the keys says what will still ask once you approve; it follows the mode, which
+`Shift+Tab` changes.
 
 ---
 
@@ -144,17 +130,21 @@ The `[PLAN]` indicator shows you're in Plan Mode.
 
 | Key | Action | Description |
 |-----|--------|-------------|
-| **Ctrl+A** | Approve | Approve plan and start execution immediately |
-| **Ctrl+R** | Reject | Reject plan and return to Chat Mode to revise |
-| **Tab** / **Ctrl+I** | Request changes | Return to Chat Mode to ask for a revision |
+| **y** | Approve | Approve plan and start execution immediately |
+| **n** | Reject | Reject plan and return to Chat Mode to revise |
+| **e** | Request changes | Return to Chat Mode to ask for a revision |
 | **Esc** | Cancel | Return to Chat Mode without approving/rejecting |
-| **↑/↓** | Scroll | Navigate through long task lists |
-| **Page Up/Down** | Fast Scroll | Jump through tasks quickly |
+| **↑/↓** | Move | Read the chosen entry to its end, then go to the next |
+| **Page Up/Down** | Move faster | The same, a page at a time |
 | **Ctrl+P** | Toggle | Switch between Plan Mode and Chat Mode |
+
+`y`, `n` and `e` decide only after half a second without typing: a letter typed
+as the plan opens goes to your message instead. `Ctrl+A`, `Ctrl+R` and `Tab`
+still work in this version.
 
 ### What to Check Before Approving
 
-Before pressing **Ctrl+A**, review:
+Before pressing **y**, review:
 
 1. **Task Accuracy** - Do the tasks match what you want?
 2. **File Paths** - Are the correct files being created/modified?
@@ -201,7 +191,7 @@ whole plan back.
 
 ## What Happens When You Approve
 
-When you press **Ctrl+A**:
+When you press **y**:
 
 1. **Plan Status Changes**
    - From: `PendingApproval`
@@ -251,7 +241,7 @@ Executing Task 3... ▶️
 
 ## What Happens When You Reject
 
-When you press **Ctrl+R**:
+When you press **n**:
 
 1. **Plan Status Changes**
    - From: `PendingApproval`
@@ -293,9 +283,9 @@ When you press **Esc**:
 | Situation | Action | Why |
 |-----------|--------|-----|
 | Need to check something first | **Esc (Cancel)** | Plan still available to review later |
-| Plan is wrong/incomplete | **Ctrl+R (Reject)** | Start over with new plan |
+| Plan is wrong/incomplete | **n (Reject)** | Start over with new plan |
 | Accidentally entered Plan Mode | **Esc (Cancel)** | Quick exit |
-| Want to make changes | **Ctrl+R (Reject)** | Clear plan and revise |
+| Want to make changes | **e (Ask for changes)** | The plan is revised |
 
 ---
 
@@ -484,16 +474,16 @@ Database already has users table."
 **Problem:** Plan finalized but not showing in Plan Mode
 
 **Solution:**
-1. Check status bar shows `[PLAN]`
+1. Check that the title row shows `Plan`
 2. Press `Ctrl+P` to manually switch to Plan Mode
 3. Check for errors in status bar
 
 ### Can't Approve Plan
 
-**Problem:** Ctrl+A doesn't work
+**Problem:** `y` doesn't work
 
 **Solution:**
-1. Ensure you're in Plan Mode (`[PLAN]` in status bar)
+1. Ensure you're in Plan Mode (`Plan` in the title row), and stop typing for half a second
 2. Check plan status is `PendingApproval`
 3. Try `Esc` then `Ctrl+P` to re-enter Plan Mode
 
@@ -548,15 +538,15 @@ Crustly validates dependencies before finalization:
 
 ### Q: Can I edit a plan after it's created?
 
-**A:** Not directly. If you want changes, reject the plan (Ctrl+R) and ask Crustly to create a new one with your modifications.
+**A:** Not directly. If you want changes, press `e` and say what to change.
 
 ### Q: Can I pause execution mid-plan?
 
-**A:** No, once approved, tasks execute sequentially to completion. Design your plans with this in mind.
+**A:** Open another session (`Ctrl+L` or `Ctrl+N`): the task in progress ends, and the plan pauses there. Back in its session, `Ctrl+P` then `y` continues it. `Esc` stops the task in progress and the plan; `Ctrl+P` then `y` runs that task again.
 
 ### Q: What if a task fails during execution?
 
-**A:** Execution stops, the failed task is marked as Failed (❌), and dependent tasks are marked as Blocked (🚫). You'll see error messages in Chat Mode.
+**A:** Execution stops, the failed task is marked as Failed (✗), and dependent tasks are marked as Blocked (!). You'll see error messages in Chat Mode.
 
 ### Q: Can I have multiple plans at once?
 
@@ -578,13 +568,14 @@ Crustly validates dependencies before finalization:
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+A` | Approve and execute plan |
-| `Ctrl+R` | Reject plan |
+| `y` | Approve and execute plan |
+| `n` | Reject plan |
+| `e` | Ask for changes |
 | `Esc` | Cancel/return to Chat |
-| `↑` / `↓` | Scroll through tasks |
-| `Page Up` / `Page Down` | Fast scroll |
+| `↑` / `↓` | Move through tasks |
+| `Page Up` / `Page Down` | Move faster |
 | `Ctrl+P` | Toggle to Chat Mode |
-| `Ctrl+H` | Show help |
+| `F1` | Show help |
 | `Ctrl+C` | Press twice to quit Crustly |
 
 ### In Chat Mode (with pending plan)
@@ -592,7 +583,7 @@ Crustly validates dependencies before finalization:
 | Shortcut | Action |
 |----------|--------|
 | `Ctrl+P` | Switch to Plan Mode to review |
-| `Ctrl+Enter` | Submit message (doesn't affect plan) |
+| `Enter` | Submit message (doesn't affect plan) |
 
 ---
 
@@ -608,7 +599,7 @@ Crustly validates dependencies before finalization:
 **Basic Workflow:**
 1. Request: "Create a plan to..."
 2. Review: Check tasks in Plan Mode
-3. Decide: Ctrl+A (approve), Ctrl+R (reject), or Esc (cancel)
+3. Decide: y (approve), n (reject), e (ask for changes), or Esc (leave it for later)
 4. Execute: If approved, watch tasks complete
 5. Document: Refer to PLAN.md for details
 
@@ -621,7 +612,7 @@ Crustly validates dependencies before finalization:
 ---
 
 **Need Help?**
-- Press `Ctrl+H` in Crustly for quick help
+- Press `F1` in Crustly for quick help
 - Check the status bar for current mode and shortcuts
 - Review example plans in the documentation
 - Experiment with simple plans first

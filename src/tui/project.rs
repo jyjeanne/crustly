@@ -3,21 +3,23 @@
 
 use super::app::App;
 use super::events::{keys, AppMode, TuiEvent};
+use super::lists::moved;
+use super::render::list::{render_list, Item, List};
+use super::theme::Theme;
 use crate::cli::project::{self as commands, InitArgs, MapArgs};
 use crate::config::Config;
 use crate::llm::agent::project_annotator;
 use crate::llm::provider::Provider;
-use crate::project::init::{self, Decision, Item, ItemKind, Plan};
+use crate::project::init::{self, Decision, Item as Finding, ItemKind, Plan};
 use crate::project::map::{self, MapRequest, MapService};
 use crate::project::report::{self, ModelUse, RunFacts};
 use crate::project::{check, root, write, ProjectError, StopSignal};
 use anyhow::Result;
 use clap::Parser;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
+use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -81,7 +83,7 @@ impl Delivery {
 }
 
 enum RowKind {
-    Item(Item),
+    Item(Finding),
     /// Id of an unresolved question.
     Question(String),
     Nested(String),
@@ -558,6 +560,7 @@ impl App {
 
     pub(super) async fn project_result(&mut self, delivery: Delivery) -> Result<()> {
         self.project_job = false;
+        self.refresh_welcome().await;
         let outcome = delivery.0.lock().unwrap_or_else(|e| e.into_inner()).take();
         // Another screen, an approval above all, is not taken away.
         let free = self.mode == AppMode::Chat;
@@ -630,19 +633,12 @@ impl App {
             }
             return Ok(());
         }
-        let last = review.rows.len().saturating_sub(1);
         if keys::is_cancel(&event) {
             self.init_review = None;
             self.push_memory_note("/init: nothing was written.".to_string());
             return self.switch_mode(AppMode::Chat).await;
-        } else if keys::is_up(&event) {
-            review.selected = review.selected.saturating_sub(1);
-        } else if keys::is_down(&event) {
-            review.selected = (review.selected + 1).min(last);
-        } else if keys::is_page_up(&event) {
-            review.selected = review.selected.saturating_sub(10);
-        } else if keys::is_page_down(&event) {
-            review.selected = (review.selected + 10).min(last);
+        } else if let Some(to) = moved(&event, review.selected, review.rows.len()) {
+            review.selected = to;
         } else {
             match event.code {
                 KeyCode::Char(' ') => {
@@ -670,128 +666,77 @@ impl App {
     }
 }
 
-fn frame_block(title: &str) -> Block<'_> {
-    let style = Style::default().fg(Color::Cyan);
-    Block::default()
-        .borders(Borders::ALL)
-        .border_style(style)
-        .title(Span::styled(
-            format!(" {title} "),
-            style.add_modifier(Modifier::BOLD),
-        ))
-}
-
 pub(super) fn render_text(f: &mut Frame, app: &App, area: Rect) {
     let view = &app.text_view;
-    let lines: Vec<Line> = view.text.lines().map(Line::from).collect();
-    let visible = area.height.saturating_sub(2) as usize;
-    let max = lines.len().saturating_sub(visible);
+    let mut lines = vec![
+        Line::styled(view.title.as_str(), app.theme.bold(app.theme.accent)),
+        Line::default(),
+    ];
+    let style = Theme::verbatim(app.theme.text());
+    lines.extend(view.text.lines().map(|line| Line::styled(line, style)));
+    let max = lines.len().saturating_sub(area.height as usize);
     view.max_scroll.set(max);
     let scroll = u16::try_from(view.scroll.min(max)).unwrap_or(u16::MAX);
-    let title = format!("{} (↑/↓ to scroll, Esc to close)", view.title);
-    f.render_widget(
-        Paragraph::new(lines)
-            .scroll((scroll, 0))
-            .block(frame_block(&title)),
-        area,
-    );
+    let text = Paragraph::new(lines).style(app.theme.text());
+    f.render_widget(text.scroll((scroll, 0)), area);
 }
 
 pub(super) fn render_init(f: &mut Frame, app: &App, area: Rect) {
     let Some(review) = &app.init_review else {
         return;
     };
-    let parts = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Min(4), Constraint::Length(9)])
-        .split(area);
-
-    let dim = Style::default().fg(Color::DarkGray);
-    let heading = Style::default()
-        .fg(Color::Cyan)
-        .add_modifier(Modifier::BOLD);
-    let mut lines = Vec::new();
-    let mut at = 0;
-    let mut title = "";
-    for (index, row) in review.rows.iter().enumerate() {
-        let next = InitReview::row_title(row);
-        if next != title {
-            title = next;
-            lines.push(Line::from(Span::styled(title, heading)));
-        }
-        let selected = index == review.selected;
-        if selected {
-            at = lines.len();
-        }
+    let t = &app.theme;
+    let mut head = Vec::new();
+    if review.partial {
+        head.push(Line::styled(
+            "PARTIAL: discovery ran out of time",
+            t.bold(t.warning),
+        ));
+    }
+    if review.rows.is_empty() {
+        head.push(Line::styled("Only derived data changed.", t.muted()));
+    }
+    let items = review.rows.iter().map(|row| {
         let mark = match row.kind {
             RowKind::Question(_) => " ? ",
             _ if row.accepted => "[x]",
             _ => "[ ]",
         };
-        let style = match (selected, row.accepted) {
-            (true, _) => Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-            (false, true) => Style::default().fg(Color::White),
-            (false, false) => dim,
-        };
-        let cursor = if selected { ">" } else { " " };
-        lines.push(Line::from(Span::styled(
-            format!("{cursor} {mark} {}", row.text),
-            style,
-        )));
-    }
-    if review.rows.is_empty() {
-        lines.push(Line::from("Only derived data changed."));
-    }
-    let visible = parts[0].height.saturating_sub(2) as usize;
-    let scroll = (at + 2)
-        .saturating_sub(visible)
-        .min(lines.len().saturating_sub(visible));
-    f.render_widget(
-        Paragraph::new(lines)
-            .scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0))
-            .block(frame_block(if review.partial {
-                "/init: review of a PARTIAL result, discovery ran out of time"
-            } else {
-                "/init: review"
-            })),
-        parts[0],
-    );
+        let style = if row.accepted { t.text() } else { t.muted() };
+        Item {
+            group: Some(InitReview::row_title(row).to_string()),
+            lines: vec![Line::styled(format!("{mark} {}", row.text), style)],
+            ..Default::default()
+        }
+    });
 
-    let mut detail = Vec::new();
-    match &review.editing {
-        Some(text) => {
-            detail.push(Line::from(format!("New value: {text}█")));
-            detail.push(Line::from(Span::styled(
-                "Enter to accept, Esc to cancel",
-                dim,
-            )));
-        }
-        None => {
-            detail.push(Line::from(Span::styled(
-                "Space: accept or decline   e: edit or answer   w: write the files   Esc: quit",
-                dim,
-            )));
-        }
-    }
+    let mut foot = Vec::new();
     if let Some(message) = &review.message {
-        detail.push(Line::from(Span::styled(
-            message.as_str(),
-            Style::default().fg(Color::Red),
-        )));
+        foot.push(Line::styled(message.as_str(), t.fg(t.danger)));
     }
-    if review.editing.is_none() {
-        if let Some(row) = review.rows.get(review.selected) {
-            detail.extend(row.detail.lines().map(Line::from));
-        }
+    if let Some(text) = &review.editing {
+        foot.push(Line::from(vec![
+            Span::styled("New value: ", t.muted()),
+            Span::styled(text.as_str(), t.text()),
+            t.cursor(),
+        ]));
+        foot.push(Line::styled("Enter keeps it, Esc cancels", t.muted()));
     }
-    f.render_widget(
-        Paragraph::new(detail)
-            .wrap(Wrap { trim: false })
-            .block(Block::default().borders(Borders::ALL).border_style(dim)),
-        parts[1],
-    );
+    let row = review.rows.get(review.selected);
+    let details = row.filter(|_| review.editing.is_none());
+    let details = details.map_or(Vec::new(), |row| {
+        let lines = row.detail.lines();
+        lines.map(|line| Line::styled(line, t.text())).collect()
+    });
+    let list = List {
+        head,
+        items: items.collect(),
+        selected: review.selected,
+        foot,
+        details,
+        ..Default::default()
+    };
+    render_list(f, app, area, list);
 }
 
 #[cfg(test)]

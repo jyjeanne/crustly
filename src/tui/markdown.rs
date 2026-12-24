@@ -4,11 +4,12 @@
 
 use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
 use ratatui::{
-    style::{Color, Modifier, Style},
+    style::Style,
     text::{Line, Span},
 };
 
 use super::highlight::highlight_code;
+use super::theme::Theme;
 
 /// Render text verbatim, with no markdown interpretation.
 ///
@@ -18,7 +19,10 @@ use super::highlight::highlight_code;
 /// `C:\Users\me.crustly`. A user typing a path means the path, not markup.
 pub fn parse_plain_text(text: &str) -> Vec<Line<'static>> {
     text.split('\n')
-        .map(|line| Line::from(Span::raw(line.to_string())))
+        .map(|line| {
+            let style = Theme::verbatim(Style::new());
+            Line::from(Span::styled(line.to_string(), style))
+        })
         .collect()
 }
 
@@ -28,25 +32,29 @@ pub fn parse_plain_text(text: &str) -> Vec<Line<'static>> {
 /// block, the current heading/list nesting, etc.) - kept together as a
 /// struct rather than threaded through free functions as separate `&mut`
 /// parameters.
-struct MarkdownRenderer {
+struct MarkdownRenderer<'a> {
+    theme: &'a Theme,
     lines: Vec<Line<'static>>,
     current_line: Vec<Span<'static>>,
     in_code_block: bool,
     code_language: String,
     code_content: String,
-    list_level: u32,
+    /// The lists around the current text: the number of the next item of a
+    /// numbered one.
+    lists: Vec<Option<u64>>,
     heading_level: u32,
 }
 
-impl MarkdownRenderer {
-    fn new() -> Self {
+impl<'a> MarkdownRenderer<'a> {
+    fn new(theme: &'a Theme) -> Self {
         Self {
+            theme,
             lines: Vec::new(),
             current_line: Vec::new(),
             in_code_block: false,
             code_language: String::new(),
             code_content: String::new(),
-            list_level: 0,
+            lists: Vec::new(),
             heading_level: 1,
         }
     }
@@ -68,14 +76,12 @@ impl MarkdownRenderer {
         if !self.code_language.is_empty() {
             self.flush_current_line();
             self.lines.push(Line::from(vec![
-                Span::styled("╭─ ", Style::default().fg(Color::DarkGray)),
+                Span::styled("╭─ ", self.theme.muted()),
                 Span::styled(
                     self.code_language.clone(),
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::BOLD),
+                    self.theme.bold(self.theme.accent),
                 ),
-                Span::styled(" ─", Style::default().fg(Color::DarkGray)),
+                Span::styled(" ─", self.theme.muted()),
             ]));
         }
     }
@@ -84,7 +90,11 @@ impl MarkdownRenderer {
         match tag {
             Tag::Heading { level, .. } => self.heading_level = level as u32,
             Tag::CodeBlock(kind) => self.start_code_block(kind),
-            Tag::List(_) => self.list_level += 1,
+            Tag::List(first) => {
+                self.flush_current_line();
+                self.lists.push(first);
+            }
+            Tag::Item => self.start_item(),
             Tag::BlockQuote(_) => self.flush_current_line(),
             _ => {}
         }
@@ -103,16 +113,11 @@ impl MarkdownRenderer {
         };
         let mut styled_line = vec![Span::styled(
             prefix.to_string(),
-            Style::default()
-                .fg(Color::Cyan)
-                .add_modifier(Modifier::BOLD),
+            self.theme.bold(self.theme.accent),
         )];
         for span in &mut self.current_line {
-            *span = span.clone().style(
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
-            );
+            let style = self.theme.bold(self.theme.accent);
+            *span = span.clone().style(Theme::verbatim(style).underlined());
         }
         styled_line.extend(std::mem::take(&mut self.current_line));
         self.lines.push(Line::from(styled_line));
@@ -124,9 +129,9 @@ impl MarkdownRenderer {
 
         if !self.code_content.is_empty() {
             let highlighted_lines = if !self.code_language.is_empty() {
-                highlight_code(&self.code_content, &self.code_language)
+                highlight_code(&self.code_content, &self.code_language, self.theme)
             } else {
-                highlight_code(&self.code_content, "text")
+                highlight_code(&self.code_content, "text", self.theme)
             };
             self.lines.extend(highlighted_lines);
         }
@@ -134,7 +139,7 @@ impl MarkdownRenderer {
         if !self.code_language.is_empty() {
             self.lines.push(Line::from(Span::styled(
                 "╰────".to_string(),
-                Style::default().fg(Color::DarkGray),
+                self.theme.muted(),
             )));
         }
 
@@ -144,9 +149,23 @@ impl MarkdownRenderer {
         self.code_content.clear();
     }
 
+    fn start_item(&mut self) {
+        self.flush_current_line();
+        let indent = "  ".repeat(self.lists.len().saturating_sub(1));
+        let marker = match self.lists.last_mut() {
+            Some(Some(number)) => {
+                *number += 1;
+                format!("{indent}{}. ", *number - 1)
+            }
+            _ => format!("{indent}• "),
+        };
+        let style = self.theme.fg(self.theme.accent_soft);
+        self.current_line.push(Span::styled(marker, style));
+    }
+
     fn end_list(&mut self) {
-        self.list_level = self.list_level.saturating_sub(1);
-        if self.list_level == 0 {
+        self.lists.pop();
+        if self.lists.is_empty() {
             self.lines.push(Line::from("")); // Add spacing after list
         }
     }
@@ -176,17 +195,14 @@ impl MarkdownRenderer {
         } else {
             // Regular text - add to current line
             self.current_line
-                .push(Span::styled(text_str, Style::default()));
+                .push(Span::styled(text_str, Theme::verbatim(Style::new())));
         }
     }
 
     fn handle_inline_code(&mut self, code: pulldown_cmark::CowStr<'_>) {
         self.current_line.push(Span::styled(
             format!("`{}`", code),
-            Style::default()
-                .fg(Color::Yellow)
-                .bg(Color::Black)
-                .add_modifier(Modifier::BOLD),
+            Theme::verbatim(self.theme.bold(self.theme.warning)).bg(self.theme.surface),
         ));
     }
 
@@ -194,7 +210,7 @@ impl MarkdownRenderer {
         self.flush_current_line();
         self.lines.push(Line::from(Span::styled(
             "────────────────────────────────────────".to_string(),
-            Style::default().fg(Color::DarkGray),
+            self.theme.muted(),
         )));
         self.lines.push(Line::from(""));
     }
@@ -213,8 +229,8 @@ impl MarkdownRenderer {
 }
 
 /// Parse markdown and convert to styled lines for Ratatui
-pub fn parse_markdown(markdown: &str) -> Vec<Line<'static>> {
-    let mut renderer = MarkdownRenderer::new();
+pub fn parse_markdown(markdown: &str, theme: &Theme) -> Vec<Line<'static>> {
+    let mut renderer = MarkdownRenderer::new(theme);
 
     for event in Parser::new(markdown) {
         match event {
@@ -304,6 +320,16 @@ mod tests {
     }
 
     #[test]
+    fn lists_keep_their_marks() {
+        let markdown = "Do:\n\n3. first\n4. second\n   - inner `code`\n\n- a\n- b\n\nEnd";
+        let text = rendered_text(&parse_markdown(markdown, &Theme::DARK));
+        assert_eq!(
+            text,
+            "Do:\n\n3. first\n4. second\n  • inner `code`\n\n• a\n• b\n\nEnd"
+        );
+    }
+
+    #[test]
     fn plain_text_keeps_markdown_syntax_literal() {
         // A user typing `*not italic*` means the asterisks.
         let text = rendered_text(&parse_plain_text("*not italic* and _not this_"));
@@ -320,7 +346,7 @@ mod tests {
     /// eat these backslashes. Assistant replies still go through it, on purpose.
     #[test]
     fn markdown_escapes_backslash_before_punctuation() {
-        let text = rendered_text(&parse_markdown(r"C:\Users\jerem\.crustly"));
+        let text = rendered_text(&parse_markdown(r"C:\Users\jerem\.crustly", &Theme::DARK));
         assert!(
             !text.contains(r"\.crustly"),
             "expected CommonMark to eat the escape; if this now fails, the \
@@ -331,21 +357,21 @@ mod tests {
     #[test]
     fn test_parse_simple_text() {
         let md = "Hello world";
-        let lines = parse_markdown(md);
+        let lines = parse_markdown(md, &Theme::DARK);
         assert!(!lines.is_empty());
     }
 
     #[test]
     fn test_parse_heading() {
         let md = "# Heading 1\n\nSome text";
-        let lines = parse_markdown(md);
+        let lines = parse_markdown(md, &Theme::DARK);
         assert!(lines.len() > 1);
     }
 
     #[test]
     fn test_parse_code_block() {
         let md = "```rust\nfn main() {}\n```";
-        let lines = parse_markdown(md);
+        let lines = parse_markdown(md, &Theme::DARK);
         assert!(lines.len() > 2); // Header, code, footer
     }
 
@@ -374,28 +400,28 @@ mod tests {
     #[test]
     fn test_parse_inline_code() {
         let md = "Use `cargo build` to compile";
-        let lines = parse_markdown(md);
+        let lines = parse_markdown(md, &Theme::DARK);
         assert!(!lines.is_empty());
     }
 
     #[test]
     fn test_parse_list() {
         let md = "- Item 1\n- Item 2\n- Item 3";
-        let lines = parse_markdown(md);
+        let lines = parse_markdown(md, &Theme::DARK);
         assert!(lines.len() >= 3);
     }
 
     #[test]
     fn test_parse_horizontal_rule() {
         let md = "Before\n\n---\n\nAfter";
-        let lines = parse_markdown(md);
+        let lines = parse_markdown(md, &Theme::DARK);
         assert!(lines.len() > 2);
     }
 
     #[test]
     fn test_empty_markdown() {
         let md = "";
-        let lines = parse_markdown(md);
+        let lines = parse_markdown(md, &Theme::DARK);
         assert!(lines.is_empty() || lines.iter().all(|l| l.spans.is_empty()));
     }
 }

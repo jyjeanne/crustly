@@ -3,8 +3,11 @@
 //! the commands, the reviews and what comes back from the background.
 
 use super::app::App;
-use super::events::{keys, AppMode, TuiEvent};
+use super::events::{AppMode, TuiEvent};
+use super::keymap;
 use super::project::TextView;
+use super::text::visible;
+use super::theme::Theme;
 use crate::git::message::Message;
 use crate::git::plan::{CommitClass, CommitPlan, CommitResult};
 use crate::git::report::find_checkpoint;
@@ -14,9 +17,9 @@ use crate::git::GitService;
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
+use ratatui::style::Style;
+use ratatui::text::Line;
+use ratatui::widgets::{Paragraph, Wrap};
 use ratatui::Frame;
 use std::cell::Cell;
 use std::collections::BTreeSet;
@@ -43,6 +46,8 @@ pub struct GitReview {
     scroll: Cell<usize>,
     /// Said below the review.
     hint: Option<String>,
+    /// The last character typed selected a file.
+    selecting: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -87,6 +92,7 @@ impl GitReview {
             cursor: 0,
             scroll: Cell::new(0),
             hint: None,
+            selecting: false,
         }
     }
 
@@ -315,7 +321,11 @@ impl App {
 
     pub(super) async fn git_event(&mut self, event: GitEvent) -> Result<()> {
         match event {
-            GitEvent::Said(text) => self.say(text),
+            GitEvent::Said(text) => {
+                self.say(text);
+                // A commit or a revert may be the first on a new branch.
+                self.refresh_branch();
+            }
             GitEvent::Files(files) => self.agent_service.files_changed(&files),
             GitEvent::Message(asked, message, why) => {
                 if let Some(GitReview {
@@ -356,12 +366,26 @@ impl App {
 
     /// Keys of the reviews.
     pub(super) async fn handle_git_key(&mut self, event: KeyEvent) -> Result<()> {
-        let Some(review) = &mut self.git_review else {
+        if self.git_review.is_none() {
             return self.switch_mode(AppMode::Chat).await;
-        };
-        if keys::is_cancel(&event) {
+        }
+        if keymap::BACK.pressed(&event) {
             self.git_review = None;
             return self.switch_mode(AppMode::Chat).await;
+        }
+        // The review can open by itself, while the user types. After a file
+        // was selected, another one can be at once; letters still wait.
+        let select = keymap::SELECT_FILE.pressed(&event);
+        let selecting = self.git_review.as_ref().is_some_and(|r| r.selecting);
+        let for_the_draft = !(select && selecting) && self.letter_for_the_draft(&event);
+        let Some(review) = &mut self.git_review else {
+            return Ok(());
+        };
+        if matches!(event.code, KeyCode::Char(_)) {
+            review.selecting = select && !for_the_draft;
+        }
+        if for_the_draft {
+            return Ok(());
         }
         let last = review.rows().saturating_sub(1);
         match event.code {
@@ -369,57 +393,58 @@ impl App {
             KeyCode::Down => review.cursor = (review.cursor + 1).min(last),
             KeyCode::PageUp => review.scroll.set(review.scroll.get().saturating_sub(10)),
             KeyCode::PageDown => review.scroll.set(review.scroll.get() + 10),
-            KeyCode::Char(' ') => review.toggle(),
-            code => return self.decide_git(code).await,
+            _ if select => review.toggle(),
+            _ => return self.decide_git(event).await,
         }
         Ok(())
     }
 
-    async fn decide_git(&mut self, code: KeyCode) -> Result<()> {
+    async fn decide_git(&mut self, event: KeyEvent) -> Result<()> {
         let Some(review) = &mut self.git_review else {
             return Ok(());
         };
+        let enter = keymap::OPEN.pressed(&event);
         match &mut review.kind {
             Kind::Undo { preview, selected } => {
                 let conflicts = preview.conflicts().next().is_some();
-                match code {
-                    KeyCode::Enter if conflicts => {
+                let partial = keymap::UNDO_PART.pressed(&event);
+                match () {
+                    () if enter && conflicts => {
                         review.hint = Some(
                             "Some files cannot be undone. Press p to undo the selected ones only."
                                 .to_string(),
                         );
                     }
-                    KeyCode::Enter | KeyCode::Char('p') => {
+                    () if enter || partial => {
                         if selected.is_empty() {
                             review.hint = Some("No file is selected.".to_string());
                             return Ok(());
                         }
-                        let partial = code == KeyCode::Char('p');
                         let (preview, selected) = (preview.clone(), selected.clone());
                         return self.undo_now(preview, selected, partial).await;
                     }
                     _ => {}
                 }
             }
-            Kind::Commit(commit) => match code {
-                KeyCode::Char('d') => commit.show_diff = !commit.show_diff,
-                KeyCode::Char('r') => self.ask_for_message(),
-                KeyCode::Char('e') => {
+            Kind::Commit(commit) => match () {
+                () if keymap::SHOW_DIFF.pressed(&event) => commit.show_diff = !commit.show_diff,
+                () if keymap::OTHER_MESSAGE.pressed(&event) => self.ask_for_message(),
+                () if keymap::EDIT_MESSAGE.pressed(&event) => {
                     let text = commit.message.as_ref().map(Message::text);
                     let text = text.unwrap_or_default();
                     // An answer on its way must not replace what is typed.
                     commit.asked = Uuid::new_v4();
                     self.switch_mode(AppMode::Chat).await?;
-                    self.set_input_text(&format!("{MESSAGE}\n{}", text.trim_end()));
+                    self.prefill(&format!("{MESSAGE}\n{}", text.trim_end()));
                     self.notify("Edit the message, then press Enter");
                 }
-                KeyCode::Enter | KeyCode::Char('y') if !commit.preview => {
+                () if !commit.preview && (enter || keymap::CONFIRM_COMMIT.pressed(&event)) => {
                     let refusal = commit.plan.refusal();
                     let hint = match &commit.message {
                         _ if refusal.is_some() => "This cannot be committed.",
                         _ if commit.plan.selected().next().is_none() => "No file is selected.",
                         None => "There is no message yet. Press e to write one.",
-                        Some(message) if message.is_breaking() && code == KeyCode::Enter => {
+                        Some(message) if message.is_breaking() && enter => {
                             "The message announces a BREAKING CHANGE. Press y to confirm."
                         }
                         Some(message) => {
@@ -432,7 +457,7 @@ impl App {
                 _ => {}
             },
             Kind::Revert(preview) => {
-                if code == KeyCode::Enter {
+                if enter {
                     let preview = (**preview).clone();
                     return self.revert_now(preview).await;
                 }
@@ -480,7 +505,7 @@ impl App {
             let event = match git.commit(&plan, &message, &approved).await {
                 Ok(CommitResult::Changed(now)) => GitEvent::Changed(now, message),
                 Ok(result) => GitEvent::Said(told(&result)),
-                Err(e) => GitEvent::Said(format!("⚠️ /git commit: {e:#}")),
+                Err(e) => GitEvent::Said(format!("! /git commit: {e:#}")),
             };
             let _ = sender.send(TuiEvent::Git(event));
         });
@@ -499,7 +524,7 @@ impl App {
                     let _ = sender.send(TuiEvent::Git(GitEvent::Files(files)));
                     told(&result)
                 }
-                Err(e) => format!("⚠️ /git revert: {e:#}"),
+                Err(e) => format!("! /git revert: {e:#}"),
             };
             let _ = sender.send(TuiEvent::Git(GitEvent::Said(text)));
         });
@@ -537,66 +562,68 @@ impl App {
 
 fn told(result: &CommitResult) -> String {
     match result {
-        CommitResult::Done(report) => format!("✅ {report}"),
+        CommitResult::Done(report) => format!("✓ {report}"),
         CommitResult::Changed(_) => "Something changed meanwhile: nothing was committed.".into(),
-        CommitResult::Refused(why) => format!("⚠️ Not committed: {why}"),
-        CommitResult::Failed(output) => format!("⚠️ Not committed:\n```text\n{output}\n```"),
+        CommitResult::Refused(why) => format!("! Not committed: {why}"),
+        CommitResult::Failed(output) => format!("! Not committed:\n```text\n{output}\n```"),
     }
 }
 
-/// File contents and names must not drive the terminal.
+/// File contents and names must not drive the terminal, nor hide anything.
 fn printable(text: &str) -> String {
-    text.replace('\t', "    ")
-        .chars()
-        .filter(|c| *c == '\n' || !c.is_control())
-        .collect()
+    visible(text)
+}
+
+/// The name of the review on screen.
+pub(super) fn title(app: &App) -> &'static str {
+    match app.git_review.as_ref().map(|review| &review.kind) {
+        Some(Kind::Undo { .. }) => "Undo",
+        Some(Kind::Commit(_)) => "Commit",
+        Some(Kind::Revert(_)) => "Revert",
+        None => "Git",
+    }
 }
 
 pub(super) fn render_git(f: &mut Frame, app: &App, area: Rect) {
     let Some(review) = &app.git_review else {
         return;
     };
-    let (title, lines) = match &review.kind {
-        Kind::Undo { .. } => (" UNDO ", undo_lines(review)),
-        Kind::Commit(_) => (" COMMIT ", commit_lines(review)),
-        Kind::Revert(_) => (" REVERT ", revert_lines(review)),
+    let t = &app.theme;
+    let lines = match &review.kind {
+        Kind::Undo { .. } => undo_lines(t, review),
+        Kind::Commit(_) => commit_lines(t, review),
+        Kind::Revert(_) => revert_lines(t, review),
     };
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .title(title)
-        .border_style(Style::default().fg(Color::Cyan));
     let paragraph = Paragraph::new(lines)
-        .block(block)
+        .style(t.text())
         .wrap(Wrap { trim: false });
-    let height = paragraph.line_count(area.width.saturating_sub(2)) + 2;
-    let max = height.saturating_sub(area.height as usize);
+    let max = paragraph
+        .line_count(area.width)
+        .saturating_sub(area.height as usize);
     review.scroll.set(review.scroll.get().min(max));
     let scroll = u16::try_from(review.scroll.get()).unwrap_or(u16::MAX);
     f.render_widget(paragraph.scroll((scroll, 0)), area);
 }
 
-fn colored(text: impl Into<String>, color: Color) -> Line<'static> {
-    Line::from(Span::styled(text.into(), Style::default().fg(color)))
-}
-
-fn row(text: String, at_cursor: bool, color: Color) -> Line<'static> {
+fn row(t: &Theme, text: String, at_cursor: bool, style: Style) -> Line<'static> {
     let mark = if at_cursor { "▶ " } else { "  " };
-    let mut style = Style::default().fg(color);
+    let line = Line::styled(format!("{mark}{text}"), style);
     if at_cursor {
-        style = style.add_modifier(Modifier::BOLD);
+        line.style(t.bold(style.fg.unwrap_or(t.text)))
+    } else {
+        line
     }
-    Line::from(Span::styled(format!("{mark}{text}"), style))
 }
 
-fn end(lines: &mut Vec<Line<'static>>, review: &GitReview, help: &'static str) {
-    lines.push(Line::from(""));
+fn end(t: &Theme, lines: &mut Vec<Line<'static>>, review: &GitReview, help: &'static str) {
+    lines.push(Line::default());
     if let Some(hint) = &review.hint {
-        lines.push(colored(printable(hint), Color::Yellow));
+        lines.push(Line::styled(printable(hint), t.fg(t.warning)));
     }
-    lines.push(colored(help, Color::Green));
+    lines.push(Line::styled(help, t.fg(t.accent)));
 }
 
-fn undo_lines(review: &GitReview) -> Vec<Line<'static>> {
+fn undo_lines(t: &Theme, review: &GitReview) -> Vec<Line<'static>> {
     let Kind::Undo { preview, selected } = &review.kind else {
         return Vec::new();
     };
@@ -610,17 +637,18 @@ fn undo_lines(review: &GitReview) -> Vec<Line<'static>> {
         format!("Task: {}", printable(&preview.label))
     })];
     if let Some(moved) = &preview.head_moved {
-        let text = format!("⚠ HEAD moved since: {moved}. It stays where it is.");
-        lines.push(colored(text, Color::Yellow));
+        let text = format!("! HEAD moved since: {moved}. It stays where it is.");
+        lines.push(Line::styled(text, t.fg(t.warning)));
     }
     lines.push(Line::from(""));
     for (i, item) in preview.items.iter().enumerate() {
         let (mark, color) = match item.can_be_undone() {
-            _ if selected.contains(&item.path) => ("[x]", Color::White),
-            true => ("[ ]", Color::DarkGray),
-            false => (" ! ", Color::Yellow),
+            _ if selected.contains(&item.path) => ("[x]", t.text()),
+            true => ("[ ]", t.muted()),
+            false => (" ! ", t.fg(t.warning)),
         };
         lines.push(row(
+            t,
             format!("{mark} {}", item.describe()),
             i == review.cursor,
             color,
@@ -629,18 +657,18 @@ fn undo_lines(review: &GitReview) -> Vec<Line<'static>> {
     if !preview.committed.is_empty() {
         let names = printable(&preview.committed.join(", "));
         let text = format!("Already committed, so left alone (`/git revert`): {names}");
-        lines.push(colored(text, Color::DarkGray));
+        lines.push(Line::styled(text, t.muted()));
     }
     let help = if preview.conflicts().next().is_some() {
         "[p] Undo the selected files only   [Space] Select   [Esc] Cancel"
     } else {
         "[Enter] Undo   [Space] Select   [Esc] Cancel"
     };
-    end(&mut lines, review, help);
+    end(t, &mut lines, review, help);
     lines
 }
 
-fn commit_lines(review: &GitReview) -> Vec<Line<'static>> {
+fn commit_lines(t: &Theme, review: &GitReview) -> Vec<Line<'static>> {
     let Kind::Commit(commit) = &review.kind else {
         return Vec::new();
     };
@@ -652,28 +680,24 @@ fn commit_lines(review: &GitReview) -> Vec<Line<'static>> {
     match &commit.message {
         Some(message) => {
             for (i, line) in message.text().trim_end().lines().enumerate() {
-                let style = Style::default().fg(Color::Cyan);
-                let style = if i == 0 {
-                    style.add_modifier(Modifier::BOLD)
-                } else {
-                    style
-                };
-                lines.push(Line::from(Span::styled(format!("  {line}"), style)));
+                let style = if i == 0 { t.bold(t.text) } else { t.text() };
+                let style = Theme::verbatim(style);
+                lines.push(Line::styled(format!("  {}", printable(line)), style));
             }
         }
         None if plan.refusal().is_none() => {
-            lines.push(colored("  The model writes the message…", Color::DarkGray));
+            lines.push(Line::styled("  The model writes the message…", t.muted()));
         }
         None => {}
     }
     lines.push(Line::from(""));
     for (i, file) in plan.files.iter().enumerate() {
         let color = match (file.selected, file.class) {
-            (true, CommitClass::Excluded(_)) => Color::Yellow,
-            (true, _) => Color::White,
-            (false, _) => Color::DarkGray,
+            (true, CommitClass::Excluded(_)) => t.fg(t.warning),
+            (true, _) => t.text(),
+            (false, _) => t.muted(),
         };
-        lines.push(row(file.line(), i == review.cursor, color));
+        lines.push(row(t, printable(&file.line()), i == review.cursor, color));
     }
     if !plan.hooks.is_empty() {
         let names: Vec<&str> = plan.hooks.keys().map(String::as_str).collect();
@@ -686,29 +710,32 @@ fn commit_lines(review: &GitReview) -> Vec<Line<'static>> {
     lines.push(Line::from(""));
     if let Some(why) = plan.refusal() {
         for line in format!("✗ Cannot be committed: {why}").lines() {
-            lines.push(colored(printable(line), Color::Red));
+            lines.push(Line::styled(printable(line), t.fg(t.danger)));
         }
     }
     for warning in plan.warnings(commit.message.as_ref()) {
-        lines.push(colored(format!("⚠ {}", printable(&warning)), Color::Yellow));
+        lines.push(Line::styled(
+            format!("! {}", printable(&warning)),
+            t.fg(t.warning),
+        ));
     }
     if let Some(file) = plan.files.get(review.cursor).filter(|_| commit.show_diff) {
         lines.push(Line::from(""));
         if let CommitClass::Excluded(why) = file.class {
             let text = format!("Includes your changes: this file {why}");
-            lines.push(colored(text, Color::Yellow));
+            lines.push(Line::styled(text, t.fg(t.warning)));
         }
         if file.diff.is_empty() {
             lines.push(Line::from("(no text to show)"));
         }
         for line in printable(&file.diff).lines() {
             let color = match line.chars().next() {
-                Some('+') => Color::Green,
-                Some('-') => Color::Red,
-                Some('@') => Color::Cyan,
-                _ => Color::Reset,
+                Some('+') => t.fg(t.success),
+                Some('-') => t.fg(t.danger),
+                Some('@') => t.fg(t.accent_soft),
+                _ => t.text(),
             };
-            lines.push(colored(line, color));
+            lines.push(Line::styled(line.to_string(), Theme::verbatim(color)));
         }
     }
     let help = if commit.preview {
@@ -717,17 +744,18 @@ fn commit_lines(review: &GitReview) -> Vec<Line<'static>> {
         "[Enter] Commit   [e] Edit message   [Space] Select   [d] Diff   [r] Another message   \
          [PgUp/PgDn] Scroll   [Esc] Cancel"
     };
-    end(&mut lines, review, help);
+    end(t, &mut lines, review, help);
     lines
 }
 
-fn revert_lines(review: &GitReview) -> Vec<Line<'static>> {
+fn revert_lines(t: &Theme, review: &GitReview) -> Vec<Line<'static>> {
     let Kind::Revert(preview) = &review.kind else {
         return Vec::new();
     };
     let text = printable(&preview.to_string());
     let mut lines: Vec<Line> = text.lines().map(|l| Line::from(l.to_string())).collect();
     end(
+        t,
         &mut lines,
         review,
         "[Enter] Write these files and commit   [Esc] Cancel",

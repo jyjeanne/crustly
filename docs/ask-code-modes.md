@@ -212,22 +212,19 @@ The name `ChatMode` is deliberate: `AppMode` already names the TUI's screens.
 
 ### 4.2 Display
 
-The status bar shows the chat mode next to the existing Auto Mode, and the input shows `ask>` or `code>`.
+The status bar shows the chat mode next to the existing Auto Mode, and the border of the input names the mode of the next message.
 
 ```text
-┌──────────────────────────────────────────────┐
-│ Crustly   qwen2.5-coder:7b                   │
-├──────────────────────────────────────────────┤
-│ …conversation…                               │
-├──────────────────────────────────────────────┤
-│ ask> _                                       │
-├──────────────────────────────────────────────┤
-│ [ASK] read-only │ /code <text>: implement    │
-└──────────────────────────────────────────────┘
+  ◆ crustly  qwen2.5-coder:7b          ctx 12%
+  …conversation…
+ ╭ Ask ───────────────────────────────────────╮
+ │ _                                          │
+ ╰ / commands  @ files ───────────────────────╯
+  Ask · read-only   /code <text> implements
 ```
 
 - In Ask, the Auto Mode label is replaced by `read-only`. Showing `FullAuto` there would be misleading.
-- During a one-message override, the status bar shows `[ASK, this message]` or `[CODE, this message]`.
+- During a one-message override, the status bar shows `Ask, this message · read-only` or `Code, this message · Interactive`. A terminal under 60 columns has room for `Ask`, or for the Auto Mode of a Code request.
 - Answers given in Ask carry a small `ask` label in the transcript.
 - The mode is always written out, never shown by colour alone.
 
@@ -559,7 +556,7 @@ After the edits, the usual verification applies.
 | Feature | Rule |
 |---|---|
 | Auto Mode (`Shift+Tab`) | Still changes in Ask, but has no effect until a Code request |
-| Plan Mode | Approving a plan runs it with the plan's own authority, whatever the chat mode. The status bar shows `[CODE, plan]`. |
+| Plan Mode | Approving a plan runs it with the plan's own authority, whatever the chat mode. The status bar shows `Code, plan`. |
 | Architect / Editor | Same. The architect is read-only; the editor needs its approval. No proposal exists before the user asks for one. |
 | Sub-agents | A child of an Ask request is read-only, whatever its profile says |
 | Router and fallback | Choose the model as today. The mode belongs to the request, so it survives a fallback. |
@@ -617,7 +614,7 @@ ALTER TABLE messages ADD COLUMN chat_mode TEXT;  -- mode the message ran in; NUL
 | `mcp/client.rs` | `read_only_tools` |
 | `config/mod.rs`, `config/project.rs` | Keys and the repository filter |
 | `db/`, `services/`, `migrations/` | The two columns |
-| `tui/app.rs`, `tui/render.rs`, `tui/architect.rs`, `cli/mod.rs` | Commands, display, MCP prompt, `--from-chat`, `--mode` |
+| `tui/app.rs`, `tui/render/`, `tui/architect.rs`, `cli/mod.rs` | Commands, display, MCP prompt, `--from-chat`, `--mode` |
 
 ### 8.4 All configuration keys
 

@@ -1,63 +1,123 @@
-//! Ferris, Rust's crab mascot, as animated ASCII art.
+//! Ferris, Rust's crab mascot, drawn in half blocks.
 //!
-//! Ferris scuttles across the empty chat on the welcome screen and while the
-//! model works on a reply. Frames are a pure function of the app's animation
-//! tick (one every 100ms), so the art needs no state of its own.
+//! Every frame is a pure function of the app's animation tick (one every
+//! 100ms), so the art needs no state of its own. Pass a constant tick to
+//! freeze it (`[ui] animations = false`).
 
 use ratatui::{
     style::{Color, Modifier, Style},
     text::{Line, Span},
 };
 
-/// Rust's brand orange.
-pub const FERRIS_ORANGE: Color = Color::Rgb(247, 76, 0);
+/// Ferris's red. For the drawing only: text about errors uses `danger`.
+pub const SHELL: Color = Color::Rgb(226, 58, 42);
+const SHADE: Color = Color::Rgb(158, 34, 26);
+const EYE: Color = Color::Rgb(250, 250, 250);
+const PUPIL: Color = Color::Rgb(20, 20, 26);
 
 /// Columns every frame takes; rows are padded to it so Ferris never jitters.
-pub const WIDTH: usize = 15;
-
-/// Rows every frame takes.
+pub const WIDTH: usize = 17;
+/// Terminal rows every frame takes: two pixels each.
 pub const HEIGHT: usize = 4;
 
-/// Ferris's expression.
+/// What Ferris is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mood {
-    /// Waiting for a request: a calm face.
+    /// Waiting for a message.
     Idle,
-    /// Working on a reply: muttering to itself.
-    Thinking,
+    /// The model works.
+    Working,
+    /// The user must answer.
+    Asking,
+    /// Just finished.
+    Happy,
+    /// Just failed.
+    Sad,
 }
 
-/// One frame of Ferris at animation tick `tick`: [`HEIGHT`] rows of
-/// [`WIDTH`] columns. The claws wave, the legs step, and Ferris blinks every
-/// three seconds.
-pub fn frame(tick: usize, mood: Mood) -> [String; HEIGHT] {
-    let (left_claw, right_claw) = if (tick / 3).is_multiple_of(2) {
-        ("\\)", "(/")
-    } else {
-        ("/)", "(\\")
-    };
-    let eyes = if tick.is_multiple_of(30) {
-        "- -"
-    } else {
-        "o o"
-    };
-    let mouth = match mood {
-        Mood::Idle => '-',
-        Mood::Thinking if (tick / 4).is_multiple_of(2) => 'o',
-        Mood::Thinking => '-',
-    };
-    let legs = if (tick / 2).is_multiple_of(2) {
-        "/ '-----' \\"
-    } else {
-        "| '-----' |"
-    };
+type Pixels = [&'static str; HEIGHT * 2];
 
-    [
-        "    _~^~^~_    ".to_string(),
-        format!("{left_claw} /  {eyes}  \\ {right_claw}"),
-        format!("  '_   {mouth}   _'  "),
-        format!("  {legs}  "),
-    ]
+// s: shell, d: shade, w: white of the eye, k: pupil, any other: nothing.
+const CLAWS_UP: Pixels = [
+    "s.s..ss...ss..s.s",
+    "sss.swks.skws.sss",
+    ".s..swws.swws..s.",
+    ".ss.sssssssss.ss.",
+    "..sssssssssssss..",
+    "...sssdddddsss...",
+    "...sssssssssss...",
+    "..s..s.....s..s..",
+];
+const CLAWS_DOWN: Pixels = [
+    ".....ss...ss.....",
+    "....swks.skws....",
+    "s.s.swws.swws.s.s",
+    "sss.sssssssss.sss",
+    ".sssssssssssssss.",
+    "...sssdddddsss...",
+    "...sssssssssss...",
+    "...s..s...s..s...",
+];
+const BLINK: Pixels = [
+    "s.s..ss...ss..s.s",
+    "sss.ssss.ssss.sss",
+    ".s..sdds.sdds..s.",
+    ".ss.sssssssss.ss.",
+    "..sssssssssssss..",
+    "...sssdddddsss...",
+    "...sssssssssss...",
+    "..s..s.....s..s..",
+];
+const SAD: Pixels = [
+    ".................",
+    ".....ss...ss.....",
+    "....sdds.sdds....",
+    "s.s.sssssssss.s.s",
+    "sssssssssssssssss",
+    "...ssssdddssss...",
+    "...ssdsssssdss...",
+    "...s..s...s..s...",
+];
+
+fn pixels(tick: usize, mood: Mood) -> &'static Pixels {
+    match mood {
+        Mood::Sad => &SAD,
+        Mood::Asking => &CLAWS_UP,
+        Mood::Happy if (tick / 2).is_multiple_of(2) => &CLAWS_UP,
+        Mood::Happy => &CLAWS_DOWN,
+        _ if tick % 30 < 2 => &BLINK,
+        Mood::Working if (tick / 3).is_multiple_of(2) => &CLAWS_UP,
+        Mood::Idle if (tick / 6).is_multiple_of(2) => &CLAWS_UP,
+        _ => &CLAWS_DOWN,
+    }
+}
+
+fn color(pixel: u8) -> Option<Color> {
+    match pixel {
+        b's' => Some(SHELL),
+        b'd' => Some(SHADE),
+        b'w' => Some(EYE),
+        b'k' => Some(PUPIL),
+        _ => None,
+    }
+}
+
+/// Ferris at `tick`: [`HEIGHT`] lines of [`WIDTH`] columns.
+pub fn sprite(tick: usize, mood: Mood) -> Vec<Line<'static>> {
+    pixels(tick, mood)
+        .chunks(2)
+        .map(|rows| {
+            let cells = rows[0].bytes().zip(rows[1].bytes());
+            Line::from_iter(
+                cells.map(|(top, bottom)| match (color(top), color(bottom)) {
+                    (None, None) => Span::raw(" "),
+                    (Some(t), None) => Span::styled("▀", Style::new().fg(t)),
+                    (None, Some(b)) => Span::styled("▄", Style::new().fg(b)),
+                    (Some(t), Some(b)) => Span::styled("▀", Style::new().fg(t).bg(b)),
+                }),
+            )
+        })
+        .collect()
 }
 
 /// How far from the left of a `lane` columns wide Ferris stands at `tick`:
@@ -68,81 +128,72 @@ pub fn lane_offset(tick: usize, lane: usize) -> usize {
         return 0;
     }
     let position = (tick / 2) % (2 * travel);
-    if position > travel {
-        2 * travel - position
-    } else {
-        position
-    }
+    position.min(2 * travel - position)
 }
 
-/// Ferris walking in a lane `lane` columns wide, as styled lines that are all
-/// exactly `lane` columns, so centering them keeps the lane in place.
+/// Ferris walking in a lane, as lines that are all exactly `lane` columns.
+/// Empty when the lane is too narrow for it.
 pub fn walking_lines(tick: usize, lane: usize, mood: Mood) -> Vec<Line<'static>> {
-    let lane = lane.max(WIDTH);
-    let offset = lane_offset(tick, lane);
-    let style = Style::default()
-        .fg(FERRIS_ORANGE)
-        .add_modifier(Modifier::BOLD);
-    frame(tick, mood)
+    if lane < WIDTH {
+        return Vec::new();
+    }
+    let left = lane_offset(tick, lane);
+    let right = lane - WIDTH - left;
+    sprite(tick, mood)
         .into_iter()
-        .map(|row| {
-            let padded = format!(
-                "{}{row}{}",
-                " ".repeat(offset),
-                " ".repeat(lane - offset - WIDTH)
-            );
-            Line::from(Span::styled(padded, style))
+        .map(|mut line| {
+            line.spans.insert(0, Span::raw(" ".repeat(left)));
+            line.spans.push(Span::raw(" ".repeat(right)));
+            line
         })
         .collect()
+}
+
+/// Ferris in one row of 7 columns, in ASCII, in place of the spinner.
+pub fn mini(tick: usize, mood: Mood) -> Span<'static> {
+    let art = match mood {
+        Mood::Sad => "v(x x)v",
+        Mood::Asking => "V(o o)V",
+        Mood::Happy => "\\(^ ^)/",
+        _ if tick % 30 < 2 => "V(- -)V",
+        _ if (tick / 3).is_multiple_of(2) => "V(o o)v",
+        _ => "v(o o)V",
+    };
+    Span::styled(art, Style::new().fg(SHELL).add_modifier(Modifier::BOLD))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn text(line: &Line<'_>) -> String {
-        line.spans.iter().map(|s| s.content.as_ref()).collect()
-    }
+    const MOODS: [Mood; 5] = [
+        Mood::Idle,
+        Mood::Working,
+        Mood::Asking,
+        Mood::Happy,
+        Mood::Sad,
+    ];
 
     #[test]
-    fn every_frame_row_is_the_same_width() {
-        for tick in 0..120 {
-            for mood in [Mood::Idle, Mood::Thinking] {
-                for row in frame(tick, mood) {
-                    assert_eq!(row.chars().count(), WIDTH, "tick {tick}: {row:?}");
-                }
+    fn every_frame_has_the_same_size() {
+        for tick in 0..200 {
+            for mood in MOODS {
+                let lines = sprite(tick, mood);
+                assert_eq!(lines.len(), HEIGHT);
+                assert!(lines.iter().all(|l| l.width() == WIDTH), "{tick} {mood:?}");
+                assert_eq!(mini(tick, mood).width(), 7);
             }
         }
     }
 
     #[test]
-    fn ferris_blinks_and_waves() {
-        assert!(frame(0, Mood::Idle)[1].contains("- -"));
-        assert!(frame(1, Mood::Idle)[1].contains("o o"));
-        assert_ne!(frame(0, Mood::Idle)[1], frame(3, Mood::Idle)[1]);
-    }
-
-    #[test]
-    fn ferris_walks_to_the_edge_and_back() {
-        let lane = WIDTH + 5;
-        let offsets: Vec<usize> = (0..24).step_by(2).map(|t| lane_offset(t, lane)).collect();
-        assert_eq!(offsets, [0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0, 1]);
-        assert_eq!(lane_offset(7, WIDTH), 0, "no room to walk");
-    }
-
-    #[test]
-    fn walking_lines_fill_the_lane_exactly() {
-        for tick in 0..60 {
-            let lines = walking_lines(tick, 30, Mood::Thinking);
-            assert_eq!(lines.len(), HEIGHT);
-            for line in &lines {
-                assert_eq!(text(line).chars().count(), 30);
+    fn ferris_stays_in_its_lane() {
+        for lane in 0..60 {
+            for tick in 0..300 {
+                let lines = walking_lines(tick, lane, Mood::Working);
+                assert_eq!(lines.is_empty(), lane < WIDTH);
+                assert!(lines.iter().all(|l| l.width() == lane));
             }
         }
-        // A lane narrower than Ferris is widened to fit it.
-        assert_eq!(
-            text(&walking_lines(0, 4, Mood::Idle)[0]).chars().count(),
-            WIDTH
-        );
     }
 }

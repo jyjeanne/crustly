@@ -67,7 +67,7 @@ impl Fixture {
 
     /// Handle events until the request ends or asks.
     async fn settle(&mut self) {
-        while self.app.is_processing && self.app.mode != AppMode::ToolApproval {
+        while self.app.is_processing && self.app.approvals.is_empty() {
             let wait = std::time::Duration::from_secs(20);
             let event = tokio::time::timeout(wait, self.app.next_event())
                 .await
@@ -105,21 +105,20 @@ async fn one_message_can_run_in_the_other_mode() {
     f.model.say(vec![read("a.txt"), write("a.txt", "two\n")]);
     f.enter("/code go ahead").await;
     assert!(
-        f.screen().contains("[CODE, this message]"),
+        f.screen().contains("Code, this message · Interactive"),
         "{}",
         f.screen()
     );
     f.settle().await;
-    assert_eq!(f.app.mode, AppMode::ToolApproval);
+    assert!(!f.app.approvals.is_empty());
     assert_eq!(f.a(), "one\n");
+    f.screen();
+    f.app.wait(crate::tui::approvals::TYPING_DELAY);
     let yes = crossterm::event::KeyEvent::new(
         crossterm::event::KeyCode::Char('a'),
         crossterm::event::KeyModifiers::NONE,
     );
     f.app.handle_event(TuiEvent::Key(yes)).await.unwrap();
-    // The answer closes the prompt through an event of its own.
-    let event = f.app.next_event().await.unwrap();
-    f.app.handle_event(event).await.unwrap();
     f.settle().await;
     assert_eq!(f.a(), "two\n");
 
@@ -135,8 +134,8 @@ async fn one_message_can_run_in_the_other_mode() {
         .say(vec![write("a.txt", "three\n"), Say::Text("ok")]);
     f.enter("/ask why?").await;
     let screen = f.screen();
-    assert!(screen.contains("[ASK, this message] read-only"), "{screen}");
-    assert!(screen.contains("code>"), "{screen}");
+    assert!(screen.contains("Ask, this message · read-only"), "{screen}");
+    assert!(screen.contains("╭ Code ─"), "{screen}");
     f.settle().await;
     assert_eq!(f.a(), "two\n");
     assert!(f.last().contains("1 operation refused (write_file)"));
@@ -223,7 +222,7 @@ async fn a_switch_does_not_reach_the_request_in_flight() {
     assert!(notice.contains("from the next message"), "{notice}");
     let screen = f.screen();
     assert!(
-        screen.contains("[ASK] read-only") && screen.contains("code>"),
+        screen.contains(" Ask · read-only ") && screen.contains("╭ Code ─"),
         "{screen}"
     );
     f.settle().await;
@@ -297,24 +296,18 @@ async fn mode_commands_send_nothing() {
         assert!(f.last().contains(answer), "{command}: {}", f.last());
     }
     assert!(f.model.requests().is_empty());
-    assert!(f.app.pending_approval.is_none());
+    assert!(f.app.approvals.is_empty());
 }
 
-/// A command added to the TUI must not be sent to the model by `/ask`.
+/// A command of the interface is not sent to the model by `/ask`.
 #[tokio::test]
-async fn every_built_in_command_is_listed() {
-    let source = include_str!("../app.rs");
-    let body = source
-        .split("async fn try_handle_slash_command")
-        .nth(1)
-        .unwrap();
-    let body = body.split("\n    }\n").next().unwrap();
-    let arms: Vec<&str> = body
-        .lines()
-        .filter_map(|l| l.trim().strip_prefix('"')?.split_once("\" => {"))
-        .map(|(name, _)| name)
-        .collect();
-    assert_eq!(arms, BUILT_IN_COMMANDS);
+async fn no_command_can_follow_a_mode() {
+    let mut f = fixture(vec![]).await;
+    for command in keymap::COMMANDS {
+        f.enter(&format!("/ask {}", command.name)).await;
+        assert!(f.last().contains("Usage"), "{command:?}");
+    }
+    assert!(f.model.requests().is_empty());
 }
 
 /// Skills run in the message's mode.
@@ -323,7 +316,7 @@ async fn a_skill_follows_the_mode() {
     let mut f = fixture(vec![]).await;
     f.enter("/ask /review 42").await;
     assert!(f.app.is_processing);
-    assert_eq!(f.app.shown_mode().label(), "ASK, this message");
+    assert_eq!(f.app.shown_mode().label(), "Ask, this message");
     f.settle().await;
     assert!(f.model.seen().contains("Additional arguments: 42"));
     let system = serde_json::to_string(&f.model.requests()[0].system).unwrap();
@@ -336,7 +329,7 @@ async fn the_mode_is_always_written_out() {
     let mut f = fixture(vec![Say::Text("Because.")]).await;
     let screen = f.screen();
     assert!(
-        screen.contains("[CODE] ⚙ Interactive") && screen.contains("code>"),
+        screen.contains(" Code · Interactive ") && screen.contains("╭ Code ─"),
         "{screen}"
     );
     f.app
@@ -344,14 +337,14 @@ async fn the_mode_is_always_written_out() {
     f.enter("/ask").await;
     f.app.notice = None;
     let screen = f.screen();
-    for text in ["[ASK] read-only", "/code <text>: implement", "ask>"] {
+    for text in [" Ask · read-only ", "/code <text> implements", "╭ Ask ─"] {
         assert!(screen.contains(text), "{text}\n{screen}");
     }
     assert!(!screen.contains("FullAuto"), "{screen}");
     f.chat("why?").await;
-    assert!(f.screen().contains("🤖") && f.screen().contains(" · ask"));
+    assert!(f.screen().contains("crustly · ask"));
     f.app.executing_plan = true;
     f.app.notice = None;
     let screen = f.screen();
-    assert!(screen.contains("[CODE, plan]"), "{screen}");
+    assert!(screen.contains("Code, plan · FullAuto"), "{screen}");
 }

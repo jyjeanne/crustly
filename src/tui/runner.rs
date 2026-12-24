@@ -5,13 +5,15 @@
 use super::app::App;
 use super::events::{EventHandler, TuiEvent};
 use super::render;
+use super::theme::Theme;
 use anyhow::Result;
 use crossterm::{
     event::{
-        DisableBracketedPaste, EnableBracketedPaste, KeyboardEnhancementFlags,
-        PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+        DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+        KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
     },
     execute,
+    style::Print,
     terminal::{
         disable_raw_mode, enable_raw_mode, supports_keyboard_enhancement, EnterAlternateScreen,
         LeaveAlternateScreen,
@@ -24,12 +26,22 @@ use ratatui::{
 use ratatui_image::picker::Picker;
 use std::io;
 
+/// Some terminals turn the mouse wheel into arrow keys on the alternate
+/// screen, which would browse the input history.
+const WHEEL_IS_NOT_ARROWS: &str = "\x1b[?1007l";
+const WHEEL_IS_ARROWS: &str = "\x1b[?1007h";
+
 /// Run the TUI application
 pub async fn run(mut app: App) -> Result<()> {
     // Setup terminal
     enable_raw_mode()?;
     let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
+    execute!(
+        stdout,
+        EnterAlternateScreen,
+        EnableBracketedPaste,
+        Print(WHEEL_IS_NOT_ARROWS)
+    )?;
 
     // Query whether the terminal supports the Kitty keyboard protocol
     // (needed to disambiguate Shift+Enter from plain Enter). Must run after
@@ -58,6 +70,7 @@ pub async fn run(mut app: App) -> Result<()> {
         }
     }
     app.set_kitty_keyboard_protocol_active(kitty_keyboard_supported);
+    app.theme = Theme::detect(app.ui());
     prepare_image_preview(&mut app, answers).await;
 
     // Run everything else and capture the result instead of using `?`, so
@@ -74,6 +87,8 @@ pub async fn run(mut app: App) -> Result<()> {
         io::stdout(),
         LeaveAlternateScreen,
         DisableBracketedPaste,
+        DisableMouseCapture,
+        Print(WHEEL_IS_ARROWS),
         crossterm::cursor::Show
     );
 
@@ -129,7 +144,20 @@ async fn run_loop<B: Backend>(terminal: &mut Terminal<B>, app: &mut App) -> Resu
 where
     <B as Backend>::Error: std::error::Error + Send + Sync + 'static,
 {
+    let mut mouse = false;
     loop {
+        if app.ui().mouse != mouse {
+            mouse = !mouse;
+            let done = if mouse {
+                execute!(io::stdout(), EnableMouseCapture)
+            } else {
+                execute!(io::stdout(), DisableMouseCapture)
+            };
+            if let Err(e) = done {
+                tracing::warn!("Failed to switch the mouse wheel: {e}");
+            }
+        }
+
         // Render
         terminal.draw(|f| render::render(f, app))?;
 
@@ -146,7 +174,7 @@ where
         if let Ok(Some(event)) = event {
             if let Err(e) = app.handle_event(event).await {
                 // Show error in UI
-                app.error_message = Some(e.to_string());
+                app.tell_error(e.to_string());
             }
 
             // Drain whatever else is already queued before repainting. The loop
@@ -163,7 +191,7 @@ where
                     break;
                 };
                 if let Err(e) = app.handle_event(queued).await {
-                    app.error_message = Some(e.to_string());
+                    app.tell_error(e.to_string());
                 }
                 if app.should_quit {
                     break;

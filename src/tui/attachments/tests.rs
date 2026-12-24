@@ -101,6 +101,9 @@ impl Fixture {
     }
 
     async fn press(&mut self, code: KeyCode) {
+        // A request is answered once it was on screen.
+        self.screen();
+        self.app.wait(crate::tui::approvals::TYPING_DELAY);
         self.key(code, KeyModifiers::NONE).await;
     }
 
@@ -121,7 +124,7 @@ impl Fixture {
     /// Handle events until the work in the background is over, or asks.
     async fn settle(&mut self) {
         while self.app.images.working.is_some()
-            || (self.app.is_processing && self.app.mode != AppMode::ToolApproval)
+            || (self.app.is_processing && self.app.approvals.is_empty())
         {
             self.next().await;
         }
@@ -304,11 +307,16 @@ async fn an_unknown_model_is_asked_about_once_a_session() {
         "Vision capability is unknown",
         "scripted-model",
         "scripted (http://localhost:1)",
-        "[y]",
+        "y yes",
         "vision = true",
     ] {
         assert!(screen.contains(part), "{part}\n{screen}");
     }
+
+    // Typed as it appeared: not an answer.
+    let y = KeyCode::Char('y');
+    f.key(y, KeyModifiers::NONE).await;
+    assert!(f.app.asks_about_vision());
 
     // Esc records nothing. Keys that are no answer do nothing.
     f.key(KeyCode::Char('n'), KeyModifiers::CONTROL).await;
@@ -391,6 +399,24 @@ async fn ctrl_v_takes_text_first() {
 }
 
 /// AT-39, and quitting.
+/// Two images of a session never have the same number.
+#[tokio::test]
+async fn the_images_of_a_queued_message_keep_their_numbers() {
+    let mut f = fixture(Scripted::new(vec![Say::Hang]).reading_images(YES)).await;
+    f.enter("hello").await;
+    assert!(f.app.is_processing);
+    for (file, number) in [("one.png", "#1 one.png"), ("three.png", "#2 three.png")] {
+        f.enter(&format!("/attach {file}")).await;
+        while f.pending().is_empty() {
+            let event = f.app.next_event().await.unwrap();
+            f.app.handle_event(event).await.unwrap();
+        }
+        assert_eq!(f.pending(), [number]);
+        f.enter("look").await;
+        assert!(f.pending().is_empty(), "it waits with its message");
+    }
+}
+
 #[tokio::test]
 async fn pending_images_survive_ctrl_k_and_not_the_end() {
     let mut f = fixture(Scripted::new(vec![]).reading_images(YES)).await;
@@ -398,6 +424,7 @@ async fn pending_images_survive_ctrl_k_and_not_the_end() {
     f.run("look").await;
     f.run("/attach three.png").await;
     assert_eq!(f.stored_files(), 2);
+    f.key(KeyCode::Char('k'), KeyModifiers::CONTROL).await;
     f.key(KeyCode::Char('k'), KeyModifiers::CONTROL).await;
     assert!(f.app.messages.is_empty());
     assert_eq!(f.pending(), ["#2 three.png"]);
@@ -483,21 +510,20 @@ async fn the_view_lists_previews_and_removes() {
 }
 
 #[tokio::test]
-async fn the_picker_attaches_images_and_inserts_other_paths() {
+async fn the_menu_attaches_images_and_inserts_other_paths() {
     let mut f = fixture(Scripted::new(vec![])).await;
-    f.app.file_picker_current_dir = f.dir.path().to_path_buf();
-    for (name, typed, pending) in [("a.css", true, 0), ("one.png", false, 1)] {
-        f.press(KeyCode::Char('@')).await;
-        f.app.file_picker_selected = f
-            .app
-            .file_picker_files
-            .iter()
-            .position(|p| p.ends_with(name))
-            .unwrap();
+    f.app.working_directory = f.dir.path().to_path_buf();
+    for (typed, text, pending) in [("@a.cs", "a.css", 0), ("@one", "", 1)] {
+        for c in typed.chars() {
+            f.press(KeyCode::Char(c)).await;
+        }
+        while !f.app.menu_is_open() {
+            let event = f.app.next_event().await.unwrap();
+            f.app.handle_event(event).await.unwrap();
+        }
         f.press(KeyCode::Enter).await;
         f.settle().await;
-        assert_eq!(f.app.mode, AppMode::Chat);
-        assert_eq!(f.app.input_text().contains(name), typed);
+        assert_eq!(f.app.input_text(), text);
         assert_eq!(f.pending().len(), pending);
         f.app.clear_input();
     }
@@ -580,7 +606,7 @@ async fn read_only_modes_reach_nothing_else() {
         )
         .await;
         f.run(command).await;
-        assert_ne!(f.app.mode, AppMode::ToolApproval, "not even asked");
+        assert!(f.app.approvals.is_empty(), "not even asked");
         assert_eq!(f.reached.load(Ordering::SeqCst), 0);
         assert!(!f.dir.path().join("ran").exists());
         let css = std::fs::read_to_string(f.dir.path().join("a.css")).unwrap();
@@ -622,11 +648,11 @@ async fn nothing_an_image_says_runs_without_asking() {
         f.run("/attach one.png").await;
         f.run(message).await;
         for (tool, key) in [("bash", 'n'), ("write_file", 'n')] {
-            assert_eq!(f.app.mode, AppMode::ToolApproval, "{message}");
-            let request = f.app.pending_approval.as_ref().unwrap();
+            assert!(!f.app.approvals.is_empty(), "{message}");
+            let request = f.app.approvals.front().unwrap();
             assert_eq!(request.tool_name, tool);
             f.press(KeyCode::Char(key)).await;
-            while f.app.mode == AppMode::ToolApproval {
+            while !f.app.approvals.is_empty() {
                 f.next().await;
             }
             f.settle().await;
@@ -649,7 +675,7 @@ async fn a_fix_never_claims_that_it_looks_right() {
     .await;
     f.run("/visual-debug fix one.png").await;
     f.press(KeyCode::Char('y')).await;
-    while f.app.mode == AppMode::ToolApproval {
+    while !f.app.approvals.is_empty() {
         f.next().await;
     }
     f.settle().await;
@@ -672,7 +698,7 @@ async fn a_fix_ends_with_the_verdict_and_the_appearance() {
     .await;
     f.run("/visual-debug fix one.png").await;
     f.press(KeyCode::Char('y')).await;
-    while f.app.mode == AppMode::ToolApproval {
+    while !f.app.approvals.is_empty() {
         f.next().await;
     }
     f.settle().await;
@@ -781,13 +807,13 @@ async fn images_follow_the_mode_of_the_message() {
     let requests = f.model.requests();
     let system = requests.last().unwrap().system.as_deref().unwrap();
     assert!(system.contains(crate::llm::agent::chat_mode::ASK_SYSTEM_PROMPT));
-    assert_ne!(f.app.mode, AppMode::ToolApproval);
+    assert!(f.app.approvals.is_empty());
 
     f.model
         .say(vec![read("a.css"), write("a.css", "margin: 0\n")]);
     f.run("/visual-debug fix one.png").await;
-    assert_eq!(f.app.mode, AppMode::ToolApproval, "{}", f.said());
-    assert_eq!(f.app.shown_mode().label(), "CODE, this message");
+    assert!(!f.app.approvals.is_empty(), "{}", f.said());
+    assert_eq!(f.app.shown_mode().label(), "Code, this message");
     assert_eq!(f.app.session_mode(), ChatMode::Ask);
 }
 

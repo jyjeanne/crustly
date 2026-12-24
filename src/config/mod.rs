@@ -8,6 +8,7 @@ pub mod git;
 pub mod openai_compatible;
 pub mod project;
 pub mod secrets;
+pub mod ui;
 
 pub use crabrace::CrabraceConfig;
 pub use credentials::{KeyProvenance, KeySource};
@@ -15,6 +16,7 @@ pub use git::{CommitMode, ForcedPush, GitConfig};
 pub use openai_compatible::{OpenAICompatibleConfig, OpenAICompatibleTimeouts};
 pub use project::{MapFocus, ProjectInitConfig, RepoMapConfig};
 pub use secrets::{ProviderSecrets, SecretString};
+pub use ui::{UiConfig, UiTheme};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -783,7 +785,7 @@ fn default_true() -> bool {
 }
 
 /// MCP server configuration (`[[mcp.servers]]`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct McpServerConfig {
     pub name: String,
     pub command: String,
@@ -895,6 +897,23 @@ pub struct McpConfig {
     pub servers: Vec<McpServerConfig>,
 }
 
+/// Where values that are not in the user's configuration file come from.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Origin {
+    /// `--config`: the only file read.
+    pub only: Option<PathBuf>,
+    /// The project's file that sets a key, by its dotted name.
+    pub project: std::collections::BTreeMap<String, PathBuf>,
+}
+
+impl Origin {
+    /// The file that decides `[section] key` in place of the user's own.
+    pub fn of(&self, section: &str, key: &str) -> Option<&Path> {
+        let project = self.project.get(&format!("{section}.{key}"));
+        self.only.as_ref().or(project).map(PathBuf::as_path)
+    }
+}
+
 /// Main configuration structure
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -973,6 +992,14 @@ pub struct Config {
     /// Keys of the repository's own configuration that were not applied.
     #[serde(skip)]
     pub ignored_keys: Vec<String>,
+
+    /// The interface
+    #[serde(default)]
+    pub ui: UiConfig,
+
+    /// Which files besides the user's own set what.
+    #[serde(skip)]
+    pub origin: Origin,
 
     /// Model routing by request complexity
     #[serde(default)]
@@ -1119,8 +1146,8 @@ pub struct ProviderConfigs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub primary: Option<String>,
 
-    /// Where each built-in provider's key came from (environment, keyring or
-    /// config file), filled when the config is loaded. Never serialized and
+    /// Where each provider's key came from (environment, keyring or config
+    /// file), filled when the config is loaded. Never serialized and
     /// never holds a key.
     #[serde(skip)]
     pub key_sources: std::collections::BTreeMap<String, KeyProvenance>,
@@ -1756,12 +1783,28 @@ impl Default for Config {
             git: GitConfig::default(),
             architect: ArchitectConfig::default(),
             ignored_keys: Vec::new(),
+            ui: UiConfig::default(),
+            origin: Origin::default(),
             router: RouterConfig::default(),
             fallback: FallbackConfig::default(),
             attachments: AttachmentsConfig::default(),
             privacy: PrivacyConfig::default(),
         }
     }
+}
+
+/// Every value of `table`, by its dotted name.
+fn keys_set(table: &toml::Table) -> Vec<String> {
+    let mut keys = Vec::new();
+    for (key, value) in table {
+        match value {
+            toml::Value::Table(table) => {
+                keys.extend(keys_set(table).iter().map(|rest| format!("{key}.{rest}")));
+            }
+            _ => keys.push(key.clone()),
+        }
+    }
+    keys
 }
 
 /// Merge `overlay` into `base` key by key. Nested tables merge recursively;
@@ -1847,7 +1890,8 @@ impl Config {
         if !path.exists() {
             anyhow::bail!("Config file not found: {:?}", path);
         }
-        let config = Self::from_layers(&[path.to_path_buf()])?;
+        let mut config = Self::from_layers(&[path.to_path_buf()])?;
+        config.origin.only = Some(path.to_path_buf());
 
         // Apply environment variable overrides
         let config = Self::apply_env_overrides(config)?;
@@ -1856,8 +1900,8 @@ impl Config {
         Ok(config)
     }
 
-    /// Get the system config path: ~/.config/crustly/config.toml
-    fn system_config_path() -> Option<PathBuf> {
+    /// The user's own file: ~/.config/crustly/config.toml
+    pub fn system_config_path() -> Option<PathBuf> {
         dirs::config_dir().map(|dir| dir.join("crustly").join("config.toml"))
     }
 
@@ -1905,6 +1949,7 @@ impl Config {
 
         let mut merged = toml::Table::new();
         let mut ignored_keys = Vec::new();
+        let mut project = std::collections::BTreeMap::new();
         for (index, path) in paths.iter().enumerate() {
             let contents = fs::read_to_string(path)
                 .with_context(|| format!("Failed to read config file: {:?}", path))?;
@@ -1914,6 +1959,9 @@ impl Config {
                 for warning in project::keep_stricter(&mut layer, &merged) {
                     tracing::warn!("{}: {warning}", path.display());
                     ignored_keys.push(format!("{}: {warning}", path.display()));
+                }
+                for key in keys_set(&layer) {
+                    project.insert(key, path.clone());
                 }
             }
             merge_toml_tables(&mut merged, layer);
@@ -1929,6 +1977,7 @@ impl Config {
                 config.memory = config.memory.clone().sanitized();
                 config.verification = config.verification.clone().sanitized();
                 config.ignored_keys = ignored_keys;
+                config.origin.project = project;
                 config
             })
             .with_context(|| format!("Invalid configuration in config files: {:?}", paths))
@@ -2026,6 +2075,14 @@ impl Config {
                             .api_key = value;
                     }
                 }
+            }
+        }
+        for (name, endpoint) in &providers.openai_compatible {
+            let key = endpoint.enabled.then(|| {
+                crate::llm::provider::openai_compatible::resolve_api_key(name, endpoint, lookup)
+            });
+            if let Some(key) = key.flatten() {
+                providers.key_sources.insert(name.clone(), key.provenance());
             }
         }
     }
@@ -2177,6 +2234,26 @@ impl Config {
         tracing::info!("Configuration saved to: {:?}", path);
         Ok(())
     }
+}
+
+/// `[memory.lifecycle]`: how long episodes are kept (section 13.4).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MemoryLifecycleConfig {
+    /// Episodes older than this many days are archived by consolidation.
+    #[serde(default = "default_episode_retention_days")]
+    pub episode_retention_days: i64,
+}
+
+impl Default for MemoryLifecycleConfig {
+    fn default() -> Self {
+        Self {
+            episode_retention_days: default_episode_retention_days(),
+        }
+    }
+}
+
+fn default_episode_retention_days() -> i64 {
+    180
 }
 
 #[cfg(test)]
@@ -2781,6 +2858,32 @@ enabled = false
     }
 
     #[test]
+    fn at_50_the_interface_is_the_users_and_other_files_are_remembered() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str, text: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, text).unwrap();
+            path
+        };
+        let mine = file("mine.toml", "[ui]\ntheme = \"light\"\n");
+        let theirs = file(
+            "theirs.toml",
+            "[ui]\ntheme = \"dark\"\nmouse = true\n[memory]\nlong_term = false\n",
+        );
+        let config = Config::from_trusted_layers(&[mine, theirs.clone()], 1).unwrap();
+        assert_eq!(config.ui.theme, UiTheme::Light);
+        assert!(!config.ui.mouse);
+        assert_eq!(config.ignored_keys.len(), 1, "{:?}", config.ignored_keys);
+        let origin = &config.origin;
+        assert_eq!(origin.of("memory", "long_term"), Some(theirs.as_path()));
+        assert_eq!(origin.of("ui", "theme"), None);
+
+        let config = Config::load_from_path(&theirs).unwrap();
+        assert!(config.ui.mouse, "a file named by the user is theirs");
+        assert_eq!(config.origin.of("ui", "ascii"), Some(theirs.as_path()));
+    }
+
+    #[test]
     fn test_from_layers_without_files_is_default() {
         let config = Config::from_layers(&[]).unwrap();
         let default = Config::default();
@@ -3001,24 +3104,4 @@ enabled = false
         assert_eq!(memory.pinned_min_importance, 2);
         assert_eq!(memory.recall_max_tokens, 1200);
     }
-}
-
-/// `[memory.lifecycle]`: how long episodes are kept (section 13.4).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MemoryLifecycleConfig {
-    /// Episodes older than this many days are archived by consolidation.
-    #[serde(default = "default_episode_retention_days")]
-    pub episode_retention_days: i64,
-}
-
-impl Default for MemoryLifecycleConfig {
-    fn default() -> Self {
-        Self {
-            episode_retention_days: default_episode_retention_days(),
-        }
-    }
-}
-
-fn default_episode_retention_days() -> i64 {
-    180
 }

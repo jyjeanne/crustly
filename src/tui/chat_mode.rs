@@ -3,29 +3,9 @@
 //! where the tools run, not here.
 
 use super::app::App;
+use super::keymap;
 use crate::llm::agent::chat_mode::{parse_mode_command, ChatMode, ModeCommand, MODE_USAGE};
 use anyhow::Result;
-
-/// The slash commands of `App::try_handle_slash_command` other than the mode
-/// commands. They cannot follow `/ask` or `/code`.
-const BUILT_IN_COMMANDS: &[&str] = &[
-    "/skills",
-    "/init",
-    "/architect",
-    "/git",
-    "/verify",
-    "/map",
-    "/attach",
-    "/detach",
-    "/paste",
-    "/visual-debug",
-    "/remember",
-    "/forget",
-    "/memories",
-    "/memory",
-    "/mcp",
-    "/help",
-];
 
 /// What the request in flight runs as, for the status bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +26,13 @@ pub enum ModeReason {
     Proposal,
 }
 
+pub(super) fn mode_name(mode: ChatMode) -> &'static str {
+    match mode {
+        ChatMode::Ask => "Ask",
+        ChatMode::Code => "Code",
+    }
+}
+
 impl RequestMode {
     pub fn session(mode: ChatMode) -> Self {
         Self {
@@ -54,11 +41,11 @@ impl RequestMode {
         }
     }
 
-    /// `ASK`, `CODE, this message`, `CODE, plan`.
+    /// `Ask`, `Code, this message`, `Code, plan`.
     pub fn label(self) -> String {
-        let mode = self.mode.as_str().to_uppercase();
+        let mode = mode_name(self.mode);
         match self.why {
-            ModeReason::Session => mode,
+            ModeReason::Session => mode.to_string(),
             ModeReason::ThisMessage => format!("{mode}, this message"),
             ModeReason::Plan => format!("{mode}, plan"),
             ModeReason::Proposal => format!("{mode}, proposal"),
@@ -79,7 +66,7 @@ impl App {
 
     /// What the status bar shows: the request in flight, else the session.
     pub fn shown_mode(&self) -> RequestMode {
-        if self.executing_plan {
+        if self.plan_in_progress() {
             return RequestMode {
                 mode: ChatMode::Code,
                 why: ModeReason::Plan,
@@ -115,7 +102,7 @@ impl App {
             return;
         }
         let text = format!(
-            "⚠️ This session was saved in a mode this version does not know ('{}'). It opens in \
+            "! This session was saved in a mode this version does not know ('{}'). It opens in \
              Ask, which is read-only; `/code` switches to Code.",
             stored.chars().take(40).collect::<String>()
         );
@@ -145,7 +132,7 @@ impl App {
             ModeCommand::Usage => self.say(MODE_USAGE),
             ModeCommand::Once(mode, message) => {
                 let first = message.split_whitespace().next().unwrap_or(message);
-                if BUILT_IN_COMMANDS.contains(&first) || parse_mode_command(message).is_some() {
+                if keymap::find_command(first).is_some() || parse_mode_command(message).is_some() {
                     self.say(MODE_USAGE);
                     return Ok(true);
                 }

@@ -8,7 +8,8 @@
 //! provider a sub-agent sends code to, nor name a program that Crustly starts
 //! by itself (`[[mcp.servers]]`, `[memory.code_knowledge] command`), nor send
 //! the user's keys and code to another machine (provider addresses), nor the
-//! user's screenshots (`[privacy] allow_images`, `local = true`).
+//! user's screenshots (`[privacy] allow_images`, `local = true`). `[ui]` is
+//! the user's alone.
 
 use serde::{Deserialize, Deserializer, Serialize};
 use std::time::Duration;
@@ -295,6 +296,10 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
             warnings.push("[security]: ignored, not a table".to_string());
         }
         None => {}
+    }
+
+    if layer.remove("ui").is_some() {
+        warnings.push("[ui]: ignored, the interface follows your own configuration".to_string());
     }
 
     keep_untrusted_check(layer, base, &mut warnings);

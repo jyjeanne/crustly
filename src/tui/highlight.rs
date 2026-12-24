@@ -2,6 +2,7 @@
 //!
 //! Provides syntax highlighting for code blocks using syntect.
 
+use super::theme::Theme;
 use once_cell::sync::Lazy;
 use ratatui::{
     style::{Color, Style},
@@ -9,7 +10,7 @@ use ratatui::{
 };
 use syntect::{
     easy::HighlightLines,
-    highlighting::{FontStyle, Theme, ThemeSet},
+    highlighting::{FontStyle, ThemeSet},
     parsing::{SyntaxReference, SyntaxSet},
     util::LinesWithEndings,
 };
@@ -19,11 +20,6 @@ static SYNTAX_SET: Lazy<SyntaxSet> = Lazy::new(SyntaxSet::load_defaults_newlines
 
 /// Global theme set (loaded once at startup)
 static THEME_SET: Lazy<ThemeSet> = Lazy::new(ThemeSet::load_defaults);
-
-/// Get the default theme (base16-ocean.dark)
-fn get_theme() -> &'static Theme {
-    &THEME_SET.themes["base16-ocean.dark"]
-}
 
 /// Convert syntect color to ratatui color
 fn syntect_to_ratatui_color(color: syntect::highlighting::Color) -> Color {
@@ -67,7 +63,7 @@ fn find_syntax(language: &str) -> Option<&'static SyntaxReference> {
 /// Highlight code with syntax highlighting
 ///
 /// Returns a vector of styled lines for rendering in Ratatui.
-pub fn highlight_code(code: &str, language: &str) -> Vec<Line<'static>> {
+pub fn highlight_code(code: &str, language: &str, t: &Theme) -> Vec<Line<'static>> {
     // Find appropriate syntax
     let syntax = match find_syntax(language) {
         Some(s) => s,
@@ -78,19 +74,16 @@ pub fn highlight_code(code: &str, language: &str) -> Vec<Line<'static>> {
                 .enumerate()
                 .map(|(idx, line)| {
                     Line::from(vec![
-                        Span::styled(
-                            format!("{:3} ", idx + 1),
-                            Style::default().fg(Color::DarkGray),
-                        ),
-                        Span::styled(format!("│ {}", line), Style::default().fg(Color::Green)),
+                        Span::styled(format!("{:3} ", idx + 1), t.muted()),
+                        Span::styled("│ ", t.muted()),
+                        Span::styled(line.to_string(), Theme::verbatim(t.fg(t.success))),
                     ])
                 })
                 .collect();
         }
     };
 
-    let theme = get_theme();
-    let mut highlighter = HighlightLines::new(syntax, theme);
+    let mut highlighter = HighlightLines::new(syntax, &THEME_SET.themes[t.syntax]);
     let mut lines = Vec::new();
 
     for (line_num, line) in LinesWithEndings::from(code).enumerate() {
@@ -99,30 +92,25 @@ pub fn highlight_code(code: &str, language: &str) -> Vec<Line<'static>> {
             Err(_) => {
                 // On error, return plain styled line
                 lines.push(Line::from(vec![
+                    Span::styled(format!("{:3} ", line_num + 1), t.muted()),
+                    Span::styled("│ ", t.muted()),
                     Span::styled(
-                        format!("{:3} ", line_num + 1),
-                        Style::default().fg(Color::DarkGray),
-                    ),
-                    Span::styled(
-                        format!("│ {}", line.trim_end()),
-                        Style::default().fg(Color::Green),
+                        line.trim_end().to_string(),
+                        Theme::verbatim(t.fg(t.success)),
                     ),
                 ]));
                 continue;
             }
         };
 
-        let mut styled_line = vec![Span::styled(
-            format!("{:3} ", line_num + 1),
-            Style::default().fg(Color::DarkGray),
-        )];
+        let mut styled_line = vec![Span::styled(format!("{:3} ", line_num + 1), t.muted())];
 
-        styled_line.push(Span::styled("│ ", Style::default().fg(Color::DarkGray)));
+        styled_line.push(Span::styled("│ ", t.muted()));
 
         for (style, text) in ranges {
             styled_line.push(Span::styled(
                 text.to_string(),
-                syntect_style_to_ratatui(style),
+                Theme::verbatim(syntect_style_to_ratatui(style)),
             ));
         }
 
@@ -153,7 +141,7 @@ mod tests {
     #[test]
     fn test_highlight_rust() {
         let code = "fn main() {\n    println!(\"Hello, world!\");\n}";
-        let lines = highlight_code(code, "rust");
+        let lines = highlight_code(code, "rust", &Theme::DARK);
         assert_eq!(lines.len(), 3);
         assert!(!lines[0].spans.is_empty());
     }
@@ -161,21 +149,21 @@ mod tests {
     #[test]
     fn test_highlight_python() {
         let code = "def hello():\n    print(\"Hello, world!\")";
-        let lines = highlight_code(code, "python");
+        let lines = highlight_code(code, "python", &Theme::DARK);
         assert_eq!(lines.len(), 2);
     }
 
     #[test]
     fn test_highlight_javascript() {
         let code = "function hello() {\n  console.log(\"Hello\");\n}";
-        let lines = highlight_code(code, "javascript");
+        let lines = highlight_code(code, "javascript", &Theme::DARK);
         assert_eq!(lines.len(), 3);
     }
 
     #[test]
     fn test_highlight_unknown_language() {
         let code = "some code";
-        let lines = highlight_code(code, "unknown_language");
+        let lines = highlight_code(code, "unknown_language", &Theme::DARK);
         assert_eq!(lines.len(), 1);
         // Should still render, just without syntax highlighting
     }
@@ -200,7 +188,7 @@ mod tests {
     #[test]
     fn test_empty_code() {
         let code = "";
-        let lines = highlight_code(code, "rust");
+        let lines = highlight_code(code, "rust", &Theme::DARK);
         // Should handle empty code gracefully
         assert!(lines.is_empty() || lines.len() == 1);
     }
@@ -208,7 +196,7 @@ mod tests {
     #[test]
     fn test_code_with_special_characters() {
         let code = "let x = \"Hello, 世界!\";";
-        let lines = highlight_code(code, "rust");
+        let lines = highlight_code(code, "rust", &Theme::DARK);
         assert_eq!(lines.len(), 1);
     }
 }

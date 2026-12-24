@@ -226,12 +226,34 @@ async fn a_new_plan_can_follow_a_finished_one() {
     assert_eq!(f.plan().status, PlanStatus::PendingApproval);
 }
 
+/// What was decided stays so: the screen shows no key for it either.
+#[tokio::test]
+async fn a_decided_plan_cannot_be_decided_again() {
+    for status in [PlanStatus::Rejected, PlanStatus::Completed] {
+        let mut f = fixture(vec![write("a.txt", "two\n")]).await;
+        f.offer(&[&["a.txt"]]);
+        f.app.current_plan.as_mut().unwrap().status = status.clone();
+        f.app.mode = AppMode::Plan;
+        for key in ['y', 'n'] {
+            let key = KeyEvent::from(KeyCode::Char(key));
+            f.app.handle_plan_key(key).await.unwrap();
+            assert_eq!(f.plan().status, status);
+        }
+        f.press('a').await;
+        f.press('r').await;
+        assert_eq!(f.plan().status, status);
+        assert!(!f.app.executing_plan && !f.app.is_processing);
+        assert_eq!(f.app.mode, AppMode::Plan);
+        assert_eq!(f.text("a.txt"), "one\n");
+    }
+}
+
 #[tokio::test]
 async fn cancelling_a_plan_cancels_it() {
     let mut f = fixture(vec![Say::Hang]).await;
     f.offer(&[&["a.txt"]]);
     f.press('a').await;
-    f.app.request_cancel.clone().unwrap().cancel();
+    assert!(f.app.cancel_request());
     f.settle().await;
     assert_eq!(f.plan().status, PlanStatus::Cancelled);
     assert!(f.app.plan_scope.is_none());
@@ -281,7 +303,7 @@ async fn a_plan_is_not_approved_while_a_request_runs() {
     while f.model.requests().is_empty() {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
-    f.app.request_cancel.clone().unwrap().cancel();
+    assert!(f.app.cancel_request());
     f.settle().await;
     f.model.say(vec![
         read("a.txt"),

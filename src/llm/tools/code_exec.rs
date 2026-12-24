@@ -130,7 +130,7 @@ impl Tool for CodeExecTool {
         if context.read_only_mode {
             return Ok(ToolResult::error(
                 "Code execution is not allowed in Plan mode. \
-                 Please approve the plan and switch to execution mode (Ctrl+A) to execute code."
+                 Please approve the plan (y on the Plan screen) to execute code."
                     .to_string(),
             ));
         }
@@ -199,7 +199,14 @@ impl Tool for CodeExecTool {
         let exec_timeout = Duration::from_secs(input.timeout_secs);
         let output_future = crate::process::output(&mut cmd);
 
-        let output = match timeout(exec_timeout, output_future).await {
+        let output = tokio::select! {
+            output = timeout(exec_timeout, output_future) => output,
+            _ = context.cancel.cancelled() => {
+                let _ = fs::remove_file(&temp_file).await;
+                return Ok(ToolResult::error(crate::process::STOPPED.to_string()));
+            }
+        };
+        let output = match output {
             Ok(Ok(output)) => output,
             Ok(Err(e)) => {
                 // Clean up temp file

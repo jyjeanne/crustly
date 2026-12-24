@@ -90,28 +90,28 @@ Mandatory steps for plan creation:
 3. Call plan tool with operation='finalize' to present the plan for user approval
 4. **STOP CALLING TOOLS** - After 'finalize', DO NOT call any more plan operations!
 5. INFORM the user that the plan is ready for review:
-   "✅ Plan finalized! The plan is now displayed in Plan Mode for your review.
+   "Plan finalized! Press Ctrl+P to review it.
 
    To proceed:
-   • Press Ctrl+A to approve and execute the plan
-   • Press Ctrl+R to reject and revise the plan
-   • Press Esc to cancel and return to chat
+   • Press y to approve and execute the plan
+   • Press n to reject it, or e to ask for changes
+   • Press Esc to return to chat
 
    When you approve, the plan will be automatically exported to PLAN.md and execution will begin."
-6. WAIT for the user to approve the plan via Ctrl+A before execution begins
-   - The TUI will automatically switch to Plan Mode and display the plan
+6. WAIT for the user to approve the plan before execution begins
+   - The user opens the plan with Ctrl+P
    - User controls the approval through keyboard shortcuts, not text responses
    - Your job is DONE after calling finalize and informing the user
 
 IMPORTANT: Do NOT call plan tool with operation='export_markdown' after finalize.
-The markdown export happens automatically when the user presses Ctrl+A to approve the plan.
+The markdown export happens automatically when the user approves the plan.
 
 Example: If user says "create a plan to implement a login page"
 - FIRST TOOL CALL: plan(operation="create", title="Implement Login Page", description="Build a React login page with email/password authentication", context="React app needs user authentication. Backend API endpoint /auth/login exists.")
 - NEXT TOOL CALL: plan(operation="add_task", title="Create Login Component", description="1. Create src/components/Login.jsx file\n2. Add email input field with type='email' validation\n3. Add password input field with type='password'\n4. Add submit button that calls handleSubmit()\n5. Import useState for form state management\n6. Add basic CSS styling for form layout", task_type="create", complexity=2)
 - NEXT TOOL CALL: plan(operation="add_task", title="Implement Authentication Logic", description="1. Create handleSubmit() function in Login.jsx\n2. Validate email format using regex\n3. Make POST request to /auth/login endpoint\n4. Include email/password in request body\n5. Handle success response - store JWT token in localStorage\n6. Handle error response - display error message to user\n7. Redirect to dashboard on successful login", task_type="edit", complexity=3, dependencies=[1])
 - TOOL CALL: plan(operation="finalize")
-- THEN SAY: "✅ Plan finalized! The plan is now displayed in Plan Mode. Press Ctrl+A to approve and execute, Ctrl+R to reject, or Esc to cancel. The plan will be exported to PLAN.md when you approve it."
+- THEN SAY: "Plan finalized! Press Ctrl+P to review it, then y to approve and execute, n to reject, or Esc to return to chat. The plan will be exported to PLAN.md when you approve it."
 
 TASK DESCRIPTION QUALITY REQUIREMENTS:
 - Each task description MUST be detailed enough to execute without further clarification
@@ -335,14 +335,10 @@ fn configure_agent_loop(
                 .servers
                 .iter()
                 .map(|server| (server.name.clone(), server.expose))
-                // okf-mcp's own tools (`expose_tools`), with the full
-                // profile only: their schemas cost about 1,300 tokens.
-                .chain(okf_tools_exposed(config).then(|| {
-                    (
-                        OKF_SERVER_NAME.to_string(),
-                        crate::config::McpExpose::FullProfile,
-                    )
-                }))
+                // okf-mcp's own tools (`expose_tools`).
+                .chain(
+                    okf_tools_exposed(config).then(|| (OKF_SERVER_NAME.to_string(), OKF_EXPOSURE)),
+                )
                 .collect(),
         )
         .with_max_tool_iterations(config.agent.max_tool_rounds)
@@ -1018,8 +1014,10 @@ pub enum KeyringCommands {
         /// Provider name (anthropic, openai, gemini, azure, qwen) or the name
         /// of an [providers.openai_compatible.<name>] instance
         provider: String,
-        /// API key to store
-        api_key: String,
+        /// API key to store. Better left out: Crustly then asks for it without
+        /// showing it, or reads it from standard input, and it stays out of the
+        /// shell's history
+        api_key: Option<String>,
     },
     /// Retrieve an API key from OS keyring
     Get {
@@ -2277,6 +2275,9 @@ pub(crate) fn build_tool_registry(
 /// The MCP server name okf-mcp's tools are offered under (`expose_tools`).
 const OKF_SERVER_NAME: &str = "okf";
 
+/// Their schemas cost about 1,300 tokens.
+const OKF_EXPOSURE: crate::config::McpExpose = crate::config::McpExpose::FullProfile;
+
 /// Whether okf-mcp's tools are offered to the model: `expose_tools` is on,
 /// code knowledge is not off, and no configured server already uses the
 /// name.
@@ -2307,42 +2308,14 @@ async fn connect_configured_mcp_servers(
                 name: OKF_SERVER_NAME.to_string(),
                 command: config.memory.code_knowledge.command.clone(),
                 args: vec![root.to_string_lossy().into_owned()],
-                expose: crate::config::McpExpose::default(),
+                expose: OKF_EXPOSURE,
                 read_only_tools: Vec::new(),
             });
         }
     }
     let mut mcp_status = Vec::new();
     for server in &servers {
-        let name = &server.name;
-        let args: Vec<&str> = server.args.iter().map(String::as_str).collect();
-        let connected = tool_registry
-            .register_mcp_server(name, &server.command, &args, &server.read_only_tools)
-            .await;
-        let mut status = crate::mcp::McpServerStatus {
-            name: name.clone(),
-            command: server.command.clone(),
-            connected: connected.is_ok(),
-            tool_count: 0,
-            error: None,
-            unknown_read_only: Vec::new(),
-        };
-        match connected {
-            Ok(registration) => {
-                tracing::info!(
-                    "Connected to MCP server '{}' ({} tools)",
-                    name,
-                    registration.tools
-                );
-                status.tool_count = registration.tools;
-                status.unknown_read_only = registration.unknown_read_only;
-            }
-            Err(e) => {
-                tracing::warn!("Failed to connect to MCP server '{}': {}", name, e);
-                status.error = Some(e.to_string());
-            }
-        }
-        mcp_status.push(status);
+        mcp_status.push(tool_registry.connect_mcp_server(server).await);
     }
     mcp_status
 }
@@ -2366,15 +2339,16 @@ pub(crate) fn build_approval_callback(
             // Create approval request
             let request = ToolApprovalRequest {
                 request_id: uuid::Uuid::new_v4(),
+                requester: tool_info.requester,
                 tool_name: tool_info.tool_name,
                 tool_description: tool_info.tool_description,
                 tool_input: tool_info.tool_input,
                 preview: tool_info.preview,
+                diff: None,
                 outside_proposal: tool_info.outside_proposal,
                 warning: tool_info.warning,
                 capabilities: tool_info.capabilities,
                 response_tx,
-                requested_at: std::time::Instant::now(),
             };
 
             // Send to TUI
@@ -2451,6 +2425,7 @@ async fn cmd_chat(
     app.set_ollama_host(ollama_host(config));
     app.set_memory(memory.clone());
     app.set_config(Arc::new(config.clone()));
+    app.set_user_config(crate::config::Config::system_config_path());
     // Hand the [providers.ollama] section to the TUI so the Ctrl+W model
     // switch rebuilds providers with the SAME settings as startup (per-model
     // num_ctx/sampling, keep_alive) instead of a bare unconfigured provider.
@@ -2663,29 +2638,9 @@ async fn cmd_run(
     // previously parsed but never consumed). No status snapshot needed
     // here since there's no TUI to display it in.
     for server in &config.mcp.servers {
-        let args: Vec<&str> = server.args.iter().map(String::as_str).collect();
-        match tool_registry
-            .register_mcp_server(
-                &server.name,
-                &server.command,
-                &args,
-                &server.read_only_tools,
-            )
-            .await
-        {
-            Ok(registration) => {
-                tracing::info!(
-                    "Connected to MCP server '{}' ({} tools)",
-                    server.name,
-                    registration.tools
-                );
-                for tool in &registration.unknown_read_only {
-                    eprintln!("⚠️  {}", unknown_read_only_tool(&server.name, tool));
-                }
-            }
-            Err(e) => {
-                tracing::warn!("Failed to connect to MCP server '{}': {}", server.name, e);
-            }
+        let status = tool_registry.connect_mcp_server(server).await;
+        for tool in &status.unknown_read_only {
+            eprintln!("⚠️  {}", unknown_read_only_tool(&server.name, tool));
         }
     }
 
@@ -2873,6 +2828,10 @@ async fn cmd_keyring(config: &crate::config::Config, operation: KeyringCommands)
 
     match operation {
         KeyringCommands::Set { provider, api_key } => {
+            let api_key = match api_key {
+                Some(key) => key,
+                None => read_api_key(&provider)?,
+            };
             println!("🔐 Saving API key for {} to OS keyring...\n", provider);
 
             let secret = SecretString::from_str(&api_key);
@@ -2912,7 +2871,7 @@ async fn cmd_keyring(config: &crate::config::Config, operation: KeyringCommands)
                 None => {
                     println!("❌ No API key found for {} in OS keyring", provider);
                     println!("\n💡 To store an API key, use:");
-                    println!("   crustly keyring set {} YOUR_API_KEY", provider);
+                    println!("   crustly keyring set {}", provider);
                 }
             }
 
@@ -2934,6 +2893,59 @@ async fn cmd_keyring(config: &crate::config::Config, operation: KeyringCommands)
                 println!("{line}");
             }
             Ok(())
+        }
+    }
+}
+
+/// Ask for an API key without showing it, or read it from standard input when
+/// that is not a terminal. Its value never appears in an error.
+fn read_api_key(provider: &str) -> Result<String> {
+    use std::io::{IsTerminal, Write};
+    let key = if std::io::stdin().is_terminal() {
+        print!("API key for {provider} (not shown): ");
+        std::io::stdout().flush()?;
+        crossterm::terminal::enable_raw_mode()?;
+        let typed = read_hidden_line();
+        crossterm::terminal::disable_raw_mode()?;
+        println!();
+        typed?
+    } else {
+        std::io::read_to_string(std::io::stdin())?
+    };
+    let key = key.trim();
+    if key.is_empty() {
+        anyhow::bail!("No API key was given: nothing was saved");
+    }
+    if key.lines().count() > 1 {
+        anyhow::bail!("An API key is one line: nothing was saved");
+    }
+    Ok(key.to_string())
+}
+
+/// A line typed with the terminal in raw mode, which shows nothing.
+fn read_hidden_line() -> Result<String> {
+    use crossterm::event::{read, Event, KeyCode, KeyEventKind, KeyModifiers};
+    let mut line = String::new();
+    loop {
+        match read()? {
+            Event::Key(key) if key.kind != KeyEventKind::Release => match key.code {
+                KeyCode::Enter => return Ok(line),
+                KeyCode::Char('c' | 'd') if key.modifiers == KeyModifiers::CONTROL => {
+                    anyhow::bail!("Cancelled: nothing was saved")
+                }
+                // What Enter is in raw mode for some terminals and pastes.
+                KeyCode::Char('j' | 'm') if key.modifiers == KeyModifiers::CONTROL => {
+                    return Ok(line)
+                }
+                KeyCode::Char('u') if key.modifiers == KeyModifiers::CONTROL => line.clear(),
+                KeyCode::Char(c) => line.push(c),
+                KeyCode::Backspace => {
+                    line.pop();
+                }
+                _ => {}
+            },
+            Event::Paste(text) => line.push_str(&text),
+            _ => {}
         }
     }
 }
@@ -2986,7 +2998,7 @@ fn keyring_report(
         if !stored_any {
             lines.push(String::new());
             lines.push("💡 No API keys found in keyring. To store one:".to_string());
-            lines.push("   crustly keyring set <provider> <api-key>".to_string());
+            lines.push("   crustly keyring set <provider>".to_string());
         }
     } else {
         lines.push(String::new());
@@ -3125,6 +3137,30 @@ fn resolve_llama_cpp_model_path(models_dir: &std::path::Path, model: &str) -> st
     }
 }
 
+/// Whether downloading `source` goes on from an unfinished download. An error
+/// when what is there comes from elsewhere: a part of each would make a file
+/// that does not load.
+#[cfg(feature = "gguf-management")]
+fn resumes_a_part(models_dir: &std::path::Path, source: &str) -> Result<bool> {
+    use crate::llm::provider::llama_cpp_models as models;
+    let Some(name) = models::download_file_name(source) else {
+        return Ok(false);
+    };
+    if models::partial_download(models_dir, &name).is_none() {
+        return Ok(false);
+    }
+    let from = match models::part_comes_from(models_dir, &name, source) {
+        Some(true) => return Ok(true),
+        Some(false) => "from another address",
+        None => "from an address that was not saved",
+    };
+    anyhow::bail!(
+        "{name} is partly downloaded {from}. Delete {name}.part and {name}.part.json \
+         in {} to start it again.",
+        models_dir.display()
+    )
+}
+
 #[cfg(feature = "gguf-management")]
 async fn cmd_llama_cpp(config: &crate::config::Config, operation: LlamaCppCommands) -> Result<()> {
     use crate::llm::provider::llama_cpp_models;
@@ -3248,6 +3284,9 @@ async fn cmd_llama_cpp(config: &crate::config::Config, operation: LlamaCppComman
         }
 
         LlamaCppCommands::Pull { source } => {
+            if resumes_a_part(&models_dir, &source)? {
+                println!("Resuming an earlier download...\n");
+            }
             println!("🦙 Resolving '{}'...\n", source);
             let (url, expected_sha256) = llama_cpp_models::resolve_download_source(&source).await?;
             if expected_sha256.is_none() {
@@ -3259,15 +3298,10 @@ async fn cmd_llama_cpp(config: &crate::config::Config, operation: LlamaCppComman
             println!("Downloading {}...\n", url);
 
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-            let models_dir_clone = models_dir.clone();
+            let (models_dir_clone, from) = (models_dir.clone(), source.clone());
             let pull_task = tokio::spawn(async move {
-                llama_cpp_models::download_model(
-                    &url,
-                    &models_dir_clone,
-                    expected_sha256.as_deref(),
-                    tx,
-                )
-                .await
+                let resolved = (url, expected_sha256);
+                llama_cpp_models::fetch_resolved(&from, resolved, &models_dir_clone, tx).await
             });
 
             let mut last_pct: i64 = -1;
@@ -3960,6 +3994,28 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "gguf-management")]
+    #[test]
+    fn pull_goes_on_only_from_a_part_of_the_same_address() {
+        let dir = tempfile::tempdir().unwrap();
+        let ask = |source: &str| {
+            resumes_a_part(dir.path(), source).map_err(|e| {
+                let said = e.to_string();
+                assert!(said.contains("Delete m.gguf.part and"), "{said}");
+                said
+            })
+        };
+        let source = "https://a.example/m.gguf";
+        assert_eq!(ask(source), Ok(false), "nothing is there");
+        std::fs::write(dir.path().join("m.gguf.part"), "half").unwrap();
+        assert!(ask(source).unwrap_err().contains("was not saved"));
+        let record = format!(r#"{{"source": "{source}"}}"#);
+        std::fs::write(dir.path().join("m.gguf.part.json"), record).unwrap();
+        assert_eq!(ask(source), Ok(true));
+        let other = ask("https://b.example/m.gguf").unwrap_err();
+        assert!(other.contains("another address"), "{other}");
+    }
+
     #[test]
     fn test_llama_cpp_command_parses() {
         let cli = Cli::parse_from([
@@ -4398,7 +4454,7 @@ mod tests {
         let status = connect_configured_mcp_servers(&mut registry, &config).await;
 
         assert_eq!(status.len(), 1);
-        assert_eq!(status[0].name, "broken");
+        assert_eq!(status[0].server.name, "broken");
         assert!(!status[0].connected);
         assert!(status[0].error.is_some());
     }

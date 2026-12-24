@@ -212,7 +212,7 @@ pub fn summarize_tool_calls(records: &[ToolCallRecord]) -> Option<String> {
 }
 
 /// What a call acted on: its path, command, pattern or URL, shortened.
-fn call_target(input: &Value) -> Option<String> {
+pub(super) fn call_target(input: &Value) -> Option<String> {
     const KEYS: &[&str] = &[
         "path",
         "file_path",

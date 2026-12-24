@@ -30,7 +30,7 @@ use super::proposal::{
 };
 use super::service::gate::{GateMode, ModelView, RunGate, Step};
 use super::service::subagents::ChildTemplate;
-use super::{AgentError, AgentResponse, AgentService, RequestOptions};
+use super::{AgentError, AgentEvent, AgentResponse, AgentService, RequestOptions};
 use crate::llm::provider::router::ModelTier;
 use crate::llm::provider::Provider;
 use crate::llm::tools::sandbox::resolve_in;
@@ -45,6 +45,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -91,6 +92,8 @@ pub struct Control {
     pub revise: Arc<AtomicBool>,
     /// Receives one line per thing worth telling the user.
     pub progress: Arc<dyn Fn(String) + Send + Sync>,
+    /// Hears of the files the editor changes.
+    pub changes: Option<UnboundedSender<AgentEvent>>,
 }
 
 impl Default for Control {
@@ -99,6 +102,7 @@ impl Default for Control {
             cancel: CancellationToken::new(),
             revise: Arc::default(),
             progress: Arc::new(|_| {}),
+            changes: None,
         }
     }
 }
@@ -263,13 +267,13 @@ impl Workflow {
         if exchanges.is_empty() {
             return Err(WorkflowError::State(NO_DISCUSSION.to_string()));
         }
-        control.say("🏛 Writing a brief of the discussion...");
-        let max = handoff::max_tokens(self.architect_window().await?);
+        control.say("Writing a brief of the discussion...");
+        let max = handoff::max_tokens(self.architect_window(session).await?);
         let brief = handoff::write_brief(&self.agent, &exchanges, extra, max, &control.cancel)
             .await
             .ok_or(WorkflowError::Cancelled)?;
         for notice in &brief.notices {
-            control.say(format!("⚠ {notice}"));
+            control.say(format!("! {notice}"));
         }
         if let Some(usage) = &brief.usage {
             let tokens = usage.input_tokens.saturating_add(usage.output_tokens);
@@ -286,8 +290,8 @@ impl Workflow {
     }
 
     /// The context window of the model that will be the architect.
-    async fn architect_window(&self) -> Result<u32> {
-        let template = self.agent.child_template(RunAuthority::Chat, None);
+    async fn architect_window(&self, session: Uuid) -> Result<u32> {
+        let template = self.agent.child_template(session, RunAuthority::Chat, None);
         let profile = self.profile(&template, ARCHITECT_PROFILE)?;
         let (provider, model) = self
             .role_model(&template, ARCHITECT_PROFILE, &profile, ModelTier::Powerful)
@@ -375,11 +379,13 @@ impl Workflow {
         control: &Control,
     ) -> Result<Proposed> {
         let root = self.agent.working_directory().to_path_buf();
-        let mut template = self.agent.child_template(RunAuthority::Chat, None);
+        let mut template = self
+            .agent
+            .child_template(origin.session, RunAuthority::Chat, None);
         let mut profile = self.profile(&template, ARCHITECT_PROFILE)?;
         for tool in keep_reading_tools(&template, &mut profile) {
             control.say(format!(
-                "⚠ [subagents.profiles.architect] tools: '{tool}' does more than read files, so \
+                "! [subagents.profiles.architect] tools: '{tool}' does more than read files, so \
                  the architect does not get it."
             ));
         }
@@ -621,7 +627,9 @@ impl Workflow {
             task_id: None,
         };
         let recorder = self.agent.recorder(plan.session_id, step, &plan.title);
-        let mut template = self.agent.child_template(authority, recorder.clone());
+        let mut template = self
+            .agent
+            .child_template(plan.session_id, authority, recorder.clone());
         // The checks run after the last step.
         template.verifier = None;
         let mut profile = self.profile(&template, EDITOR_PROFILE)?;
@@ -745,14 +753,14 @@ impl Workflow {
         if let Some(warning) =
             leaves_machine_warning(self.agent.provider(), name, provider.as_ref())
         {
-            control.say(format!("⚠ {warning}"));
+            control.say(format!("! {warning}"));
         }
         control.say(format!(
             "{}: {} ({})",
             if name == ARCHITECT_PROFILE {
-                "🏛 Architect"
+                "Architect"
             } else {
-                "✏ Editor"
+                "Editor"
             },
             model.as_deref().unwrap_or(provider.default_model()),
             provider.name()
@@ -1047,6 +1055,7 @@ impl ApplyRun<'_> {
     async fn ask(&mut self, message: String) -> std::result::Result<AgentResponse, AgentError> {
         let options = RequestOptions {
             cancel: self.control.cancel.clone(),
+            changes: self.control.changes.clone(),
             authority: self.authority.clone(),
             recorder: self.recorder.clone(),
             ..Default::default()
@@ -1112,7 +1121,7 @@ impl ApplyRun<'_> {
             lost_request: None,
         };
         loop {
-            self.control.say("🔎 Checking the project");
+            self.control.say("Checking the project");
             let Some(gate) = &mut self.gate else {
                 return Ok(Ended::Completed);
             };

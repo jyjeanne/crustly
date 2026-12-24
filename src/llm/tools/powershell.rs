@@ -230,7 +230,13 @@ impl Tool for PowerShellTool {
             .current_dir(&working_dir);
         let command_future = crate::process::output(&mut command);
 
-        let output = match timeout(Duration::from_secs(timeout_secs), command_future).await {
+        let output = tokio::select! {
+            output = timeout(Duration::from_secs(timeout_secs), command_future) => output,
+            _ = context.cancel.cancelled() => {
+                return Ok(ToolResult::error(crate::process::STOPPED.to_string()));
+            }
+        };
+        let output = match output {
             Ok(Ok(out)) => out,
             Ok(Err(e)) => return Ok(ToolResult::error(format!("Execution failed: {e}"))),
             Err(_) => return Err(ToolError::Timeout(timeout_secs)),
@@ -264,6 +270,7 @@ impl Tool for PowerShellTool {
                 output: text,
                 error: Some(format!("Command exited with code {exit_code}")),
                 metadata: HashMap::new(),
+                changes: Vec::new(),
             }
         };
 

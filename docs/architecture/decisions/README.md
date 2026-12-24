@@ -47,3 +47,4 @@ with Y because of a version conflict" does.
 | [0012](0012-git-checkpoints.md) | Git checkpoints in private refs, read through libgit2 | Accepted |
 | [0013](0013-images-are-stored-attachments.md) | Images are stored attachments, resolved per request | Accepted |
 | [0014](0014-ask-and-code-modes.md) | Ask and Code modes, and a read-only that holds | Accepted |
+| [0015](0015-approvals-are-a-queue-not-a-mode.md) | Approval requests are a queue shown over any screen, not a mode | Accepted |

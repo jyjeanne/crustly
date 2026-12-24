@@ -19,13 +19,12 @@ pub enum ErrorSeverity {
 
 impl ErrorSeverity {
     /// Get display color for this severity
-    pub fn color(&self) -> ratatui::style::Color {
-        use ratatui::style::Color;
+    pub fn color(&self, t: &super::theme::Theme) -> ratatui::style::Color {
         match self {
-            ErrorSeverity::Info => Color::Cyan,
-            ErrorSeverity::Warning => Color::Yellow,
-            ErrorSeverity::Error => Color::Red,
-            ErrorSeverity::Critical => Color::Magenta,
+            ErrorSeverity::Info => t.accent,
+            ErrorSeverity::Warning => t.warning,
+            ErrorSeverity::Error => t.danger,
+            ErrorSeverity::Critical => t.accent_soft,
         }
     }
 
@@ -33,8 +32,8 @@ impl ErrorSeverity {
     pub fn prefix(&self) -> &'static str {
         match self {
             ErrorSeverity::Info => "ℹ️",
-            ErrorSeverity::Warning => "⚠️",
-            ErrorSeverity::Error => "❌",
+            ErrorSeverity::Warning => "!",
+            ErrorSeverity::Error => "✗",
             ErrorSeverity::Critical => "🔥",
         }
     }
@@ -237,12 +236,12 @@ mod tests {
 
     #[test]
     fn test_error_severity_color() {
-        use ratatui::style::Color;
+        let t = crate::tui::theme::Theme::DARK;
 
-        assert_eq!(ErrorSeverity::Info.color(), Color::Cyan);
-        assert_eq!(ErrorSeverity::Warning.color(), Color::Yellow);
-        assert_eq!(ErrorSeverity::Error.color(), Color::Red);
-        assert_eq!(ErrorSeverity::Critical.color(), Color::Magenta);
+        assert_eq!(ErrorSeverity::Info.color(&t), t.accent);
+        assert_eq!(ErrorSeverity::Warning.color(&t), t.warning);
+        assert_eq!(ErrorSeverity::Error.color(&t), t.danger);
+        assert_eq!(ErrorSeverity::Critical.color(&t), t.accent_soft);
     }
 
     #[test]

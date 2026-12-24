@@ -3,6 +3,7 @@
 //! Provides an interactive terminal interface for the AI assistant using Ratatui.
 
 pub mod app;
+pub(crate) mod approvals;
 pub mod architect;
 pub mod attachments;
 pub mod chat_mode;
@@ -17,17 +18,27 @@ pub mod prompt_analyzer;
 pub mod render;
 pub mod runner;
 mod terminal_images;
+pub mod transcript;
 pub mod verify;
 
 // Enhanced rendering modules
 pub mod highlight;
+pub mod keymap;
+pub mod layout;
+mod lists;
 pub mod markdown;
+mod mcp;
+mod memories;
+pub mod menu;
+pub mod models;
+mod queue;
+mod review;
+mod session_log;
+pub mod settings;
+pub mod text;
+pub mod theme;
 
-// Component modules (to be implemented)
 pub mod components;
-pub mod pages;
-pub mod styles;
-pub mod utils;
 
 // Re-exports
 pub use app::{App, DisplayMessage};

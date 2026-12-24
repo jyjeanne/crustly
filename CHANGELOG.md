@@ -5,9 +5,18 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
-### Unreleased — Ask & Code Modes, Images, Verification, Git Undo & Commits, Architect / Editor, Project Guide & Repo Map
+### v0.6.0 — A New Terminal Interface, Ask & Code, Verified Changes, Git Undo & Long-Term Memory
+
+Crustly shows what it does as it does it, in an interface made for it. It can discuss without touching anything, design a change before applying it, check the result with your project's own checks, and take a task back. It remembers facts and preferences across sessions, reads screenshots, talks to any number of named OpenAI-compatible servers next to a cloud provider, and keeps requests inside the context window.
 
 #### ⚠️ Before You Upgrade
+- **Keys in the OS keyring are now used**, after the environment variable and before `api_key` in `config.toml`. This can change which key is sent, or which provider is the main one. `crustly keyring list` shows the source of each. Details under "One Order for API Keys".
+- **An OpenAI key from the environment or the keyring is no longer sent over plain HTTP to another machine.** Write `api_key` in `[providers.openai]` to send one to a LAN server.
+- **The default Anthropic model is now `claude-sonnet-5-6`**; the old default is retired and no longer answers. If `default_model` in your config names a `claude-3-*` model, change it. Details under "Current Claude Models".
+- **Config files are merged key by key.** A project `.crustly/config.toml` no longer hides the user config; settings it used to mask now apply.
+- **`ls` with `recursive` stops at 3 levels** by default, and `ls` returns at most 500 entries.
+- **Building from source needs Rust 1.95.**
+- The database is migrated at first start. Back up the database file first if you may want to go back to 0.5.3.
 - **Plan view and read-only sub-agents have no shell any more.** Commands such as `git status` or `cargo test` used to run there; some that passed the filter could change files. `reviewer` now uses the new `git_inspect` tool. A profile of yours with `read_only = true` that lists `bash` gets a warning and no shell. MCP tools, `http_request` and `plan` are refused there too.
 - **`/ask`, `/code`, `/mode` and `/chat-mode` are now commands.** A skill of yours with one of these names can no longer be started with a slash; rename it.
 - **`AutoPlan` asks less for planned files.** Once you approve a plan, changes to the files it lists run without asking. Without an approved plan, or for other files, writes ask as before.
@@ -66,6 +75,48 @@ See the [guide](docs/guides/ASK_CODE_GUIDE.md).
 
 See the [guide](docs/guides/IMAGES_GUIDE.md).
 
+#### A More Reliable Terminal Interface
+
+- **Permission requests can no longer be missed or given by accident.** They queue up, stay visible over any screen, and answering one leaves the screen as it was. Letters answer only after half a second without typing; `Esc` denies at once. A command too long for the card is shown in full before it can be approved, and hidden characters are written out.
+- **The chat stays where you scrolled** while a reply comes in; `Ctrl+End` returns to the newest output. What the model wrote between its tool calls stays on screen after the reply.
+- **Changed keys:** `Ctrl+K` deletes the session's messages on the second press, in the chat only. `Alt+T` or `/thinking` replaces `t`, so a message can start with that letter. `F1` also opens help.
+- Lists and plans scroll to their last row, whatever wraps. In the download dialog, `Enter` pulls the highlighted model, and `Esc` asks before stopping a download.
+- A stopped Ollama is reported with its address, not as an empty list. The end of a download or a model switch no longer changes the screen.
+- `Esc` stops the reply of the session on screen when several are running.
+- Ferris is now drawn in red pixels.
+
+#### A New Look for the Terminal Interface
+
+- **One header row and one status row** replace the frames: model, context gauge and mode are visible from 40 columns. The colours follow what the terminal can show, and `NO_COLOR`. The details drawer opens by itself from 110 columns, and with `Ctrl+T` below.
+- **Plans and proposals are read entry by entry**, and decided with `y` (approve), `n` (reject) and `e` (ask for changes). A sentence says what will still ask once you approve. When files changed since a proposal, `g` goes on and `y` does nothing. `Ctrl+A`, `Ctrl+R`, `Ctrl+I` and `Tab` still work in this version.
+- **Sessions** are grouped by day and can be renamed (`e`), archived (`x`), restored and deleted for good from the archives. `/` filters sessions, skills, MCP servers and memories.
+- **Deleting asks the same way everywhere:** the question names the item, `y` confirms, `Enter` no longer does.
+- **`F1` lists every key and command**, and `/` searches them. New commands: `/sessions`, `/plan`, `/model`, `/info` and `/clear`.
+- **`Shift+Tab` no longer passes through `FullAuto`:** it goes from `Interactive` to `AutoPlan` and back, and a second press within 2 seconds enters `FullAuto`.
+- **Other changed keys:** `Ctrl+H` opens help only where the terminal tells it from `Ctrl+Backspace`; elsewhere it deletes a word. `Ctrl+J` adds a line, `Alt+Z` redoes, and `Tab` in an empty input shows the details.
+- A small Ferris above the input shows whether Crustly works, waits for you, is done or failed. A long error can be read in full in the transcript. The mouse wheel no longer browses the input history.
+
+#### See What Crustly Does
+
+- **Each tool call has its row in the chat**, from its start: what it acts on, how long it takes, then its result (`✓ edit src/parser.rs · +6 −3`). A failed one shows the end of its output. Four or more reads and searches in a row take one line. A reopened session shows one line that sums up the tools of each reply.
+- **The details of a write are a diff** with line numbers, before you allow it.
+- **The drawer lists** the files Crustly's tools changed in the session, its sub-agents and its compactions. The header names the git branch.
+- **`Esc` stops the command in progress** at once; it used to wait for its end, and the calls after it could still run.
+- Lists in replies keep their numbers and bullets.
+
+#### A More Comfortable Terminal Interface
+
+- **`Enter` during a reply queues your message.** Messages leave one at a time when the reply ends, or after the last task of a plan. `↑` in an empty input takes the last one back, and stopping the reply returns them all to the input.
+- **`/` and `@` open menus above the input.** `/` lists commands and skills. `@` finds the project's files by a part of their name, changed files first, without what git ignores; `@../`, `@~/` and `@/` look elsewhere. The path is inserted relative to the project. The full-screen file picker is gone.
+- **`/settings`** changes the theme, mouse wheel, animations, ASCII symbols, mode at start, tool profile and long-term memory, and keeps the comments of your configuration. It shows which provider has an API key and where it comes from, never the key.
+- **A light theme**, and one that uses the terminal's own colours: `[ui] theme`. `mouse = true` scrolls with the wheel, `animations = false` keeps Ferris still, and `ascii = true` draws the interface with ASCII symbols only. A repository's own configuration cannot set `[ui]`.
+- **One screen for local models**, with a tab for Ollama (`Ctrl+W`) and one for llama.cpp (`Ctrl+G`). It shows sizes, dates and what the chosen model can do, filters with `/`, and downloads with `n`.
+- **Downloads go on in the background** when you leave the screen, and the header shows how far they are. Their end changes neither the screen nor the model in use. The percentage of an Ollama model no longer restarts at each layer.
+- **A stopped `.gguf` download can be resumed later**, also after a restart. Crustly writes where it comes from in `<file>.part.json`: only a hash when the address has a query string, nothing when it holds a password. A part that comes from elsewhere is never added to: the screen asks before replacing it, and `crustly llama-cpp pull` stops.
+- **A plan whose session you leave pauses after the task in progress.** Come back, and `Ctrl+P` then `y` continues it. Before, an answer in another session could be taken for the end of the plan's task.
+- **`/mcp` can connect a server again** with `r`, lists its tools with `Enter` and copies its error with `y`. It shows how many arguments a server has, never their values.
+- **`crustly keyring set <provider>` asks for the key** without showing it, or reads it from standard input. Giving the key as an argument still works, but leaves it in the shell's history.
+
 #### Architect / Editor
 
 - **`/architect <request>`** has an architect design a change with read-only tools. You review the proposal (steps, files, open questions, risks, cost), then approve it, reject it or ask for changes. An editor applies it, and Crustly runs the project's check itself and reports what changed.
@@ -89,21 +140,6 @@ See the [guide](docs/guides/ARCHITECT_GUIDE.md).
 
 See the [guide](docs/guides/PROJECT_GUIDE.md).
 
----
-
-### v0.6.0 — Long-Term Memory, Named Endpoints & Honest Context Budgets
-
-Crustly now remembers facts and preferences across sessions, talks to any number of named OpenAI-compatible servers next to a cloud provider, and keeps requests inside the context window instead of sending ones that cannot be answered.
-
-#### ⚠️ Before You Upgrade
-- **Keys in the OS keyring are now used**, after the environment variable and before `api_key` in `config.toml`. This can change which key is sent, or which provider is the main one. `crustly keyring list` shows the source of each. Details under "One Order for API Keys".
-- **An OpenAI key from the environment or the keyring is no longer sent over plain HTTP to another machine.** Write `api_key` in `[providers.openai]` to send one to a LAN server.
-- **The default Anthropic model is now `claude-sonnet-5-6`**; the old default is retired and no longer answers. If `default_model` in your config names a `claude-3-*` model, change it. Details under "Current Claude Models".
-- **Config files are merged key by key.** A project `.crustly/config.toml` no longer hides the user config; settings it used to mask now apply.
-- **`ls` with `recursive` stops at 3 levels** by default, and `ls` returns at most 500 entries.
-- **Building from source needs Rust 1.95.**
-- The database is migrated at first start. Back up the database file first if you may want to go back to 0.5.3.
-
 #### Several Edits to One File
 
 - **A second change to the same file no longer ends the run.** The loop detector compared edits by path only, so two different edits in a row counted as a loop and the second never ran. Only the same edit sent twice in a row is a loop now.
@@ -114,7 +150,6 @@ Crustly now remembers facts and preferences across sessions, talks to any number
 - **The model sees what a failed command printed.** It was told only "Command exited with code 101", never the compiler's errors.
 - A command stopped at its timeout or cancelled is killed, with every program it started; it went on running in the background. This also holds for `powershell` and `execute_code`.
 - Commands no longer read the terminal's input, and a relative `working_dir` starts at the session's directory.
-- In read-only mode, `env <command>`, `fd -x` and `rg --pre` are refused: they run other programs.
 - **`max_silent_rounds` for sub-agent profiles.** A sub-agent that calls tools for 6 rounds without writing any text is still told to answer; `[subagents.profiles.<name>] max_silent_rounds` changes that limit, and `0` removes it.
 
 #### Current Claude Models

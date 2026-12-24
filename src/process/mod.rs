@@ -125,6 +125,9 @@ pub(crate) async fn output(command: &mut Command) -> std::io::Result<Output> {
     })
 }
 
+/// What a tool says of a command the user stopped.
+pub(crate) const STOPPED: &str = "Stopped: the user cancelled the request";
+
 /// How long a program that was told to end has for it.
 #[cfg(not(windows))]
 const GRACE: Duration = Duration::from_secs(5);

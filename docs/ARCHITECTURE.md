@@ -196,17 +196,14 @@ src/
 │   ├── mod.rs
 │   ├── app.rs             # App state management
 │   ├── runner.rs          # TUI event loop
-│   ├── render.rs          # Rendering logic
+│   ├── render/            # Rendering, one module per zone and per screen
 │   ├── events.rs          # Event handling
 │   ├── prompt_analyzer.rs # Keyword detection & hints
 │   ├── plan.rs            # Plan document structure
 │   ├── splash.rs          # Splash screen
 │   ├── highlight.rs       # Syntax highlighting
 │   ├── markdown.rs        # Markdown rendering
-│   ├── styles/            # UI styling
-│   ├── components/        # Reusable UI components
-│   ├── pages/             # UI pages
-│   └── utils/             # TUI utilities
+│   └── components/        # Reusable UI components
 │
 ├── events/                # Global event definitions
 │   └── mod.rs
@@ -398,26 +395,32 @@ pub struct App {
 | `Splash` | Startup screen | Wait 3s or press any key |
 | `Chat` | Main conversation | Send messages, use tools |
 | `Plan` | Plan review (read-only) | Approve/Reject/Revise plans |
+| `GitReview` | Review of `/git undo`, `commit` or `revert` | Select files, confirm |
+| `Attachments` | Images of the session | Preview, remove |
+| `Verify` | A question about the project's checks | Run once, trust, decline |
 | `Sessions` | Session management | Switch/Create sessions |
-| `ToolApproval` | Permission dialog | Approve/Deny tool execution |
-| `FilePicker` | File selection | Browse and select files |
 | `Help` | Help screen | View keyboard shortcuts |
-| `Settings` | Configuration | Modify settings |
+| `Settings` | `[ui]` and a few other settings, state of the API keys | Change a value, saved at once |
 
-**Keyboard Shortcuts:**
+Permission requests are not a mode: they wait in a queue (`tui/approvals.rs`) whose first one is shown over any screen (ADR 0015).
+
+**Keyboard Shortcuts** (the whole table is `tui/keymap.rs`, from which the help and the status bar are made):
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+Enter` | Submit message |
+| `Enter` | Submit message |
 | `Ctrl+C` | Cancel the request or clear the input; twice to quit |
 | `Ctrl+N` | New session |
 | `Ctrl+L` | List sessions |
-| `Ctrl+P` | Toggle plan mode |
-| `Ctrl+A` | Approve plan (Plan mode) |
-| `Ctrl+R` | Reject plan (Plan mode) |
-| `Ctrl+I` | Request revision (Plan mode) |
-| `t` | Toggle thinking panel on focused message |
-| `@` | Open file picker |
+| `Ctrl+P` | Plan or proposal under review |
+| `y` | Approve (Plan mode) |
+| `n` | Reject (Plan mode) |
+| `e` | Request revision (Plan mode) |
+| `Ctrl+T` | Show or hide the drawer |
+| `Alt+T` | Unfold the last reply's thinking |
+| `F1` | Every key and command |
+| `/`, `@` | Menu of commands and skills, menu of paths (`tui/menu.rs`) |
+| `Enter` during a reply | Queue the message (`tui/queue.rs`) |
 | `Esc` | Cancel/Back |
 
 ### 3.4 PromptAnalyzer
@@ -611,7 +614,7 @@ User: "make a plan for implementing login"
     ┌─────┼─────┬─────────┐
     │     │     │         │
     ▼     ▼     ▼         ▼
-Ctrl+A  Ctrl+R  Ctrl+I    Esc
+  y       n       e       Esc
 Approve  Reject  Revise   Cancel
     │     │       │         │
     ▼     ▼       ▼         ▼
@@ -770,12 +773,12 @@ Utility that strips all `<think>…</think>` blocks from text:
           tag_thinking → thinking, cleaned → visible text
 ```
 
-### TUI rendering (`render.rs`)
+### TUI rendering (`render/chat.rs`)
 
 ```
 DisplayMessage.thinking_text: Option<String>
                 │
-     press 't' to toggle thinking_expanded
+     press Alt+T to toggle thinking_expanded
                 │
         ┌───────┴───────┐
         │ collapsed     │ expanded

@@ -3,6 +3,7 @@
 //! Modify Jupyter notebook files (.ipynb) cell by cell.
 
 use super::error::{Result, ToolError};
+use super::file_change::FileChange;
 use super::r#trait::{Tool, ToolCapability, ToolExecutionContext, ToolResult};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -159,7 +160,7 @@ impl Tool for NotebookEditTool {
         if context.read_only_mode {
             return Ok(ToolResult::error(
                 "Notebook editing is not allowed in Plan mode. \
-                 Please approve the plan and switch to execution mode (Ctrl+A) to edit notebooks."
+                 Please approve the plan (y on the Plan screen) to edit notebooks."
                     .to_string(),
             ));
         }
@@ -321,13 +322,16 @@ impl Tool for NotebookEditTool {
         let new_content = serde_json::to_string_pretty(&notebook)
             .map_err(|e| ToolError::Execution(format!("Failed to serialize notebook: {}", e)))?;
 
-        fs::write(&path, new_content).await.map_err(ToolError::Io)?;
+        fs::write(&path, &new_content)
+            .await
+            .map_err(ToolError::Io)?;
 
         Ok(ToolResult::success(format!(
             "{}. Notebook saved: {}",
             result_message,
             path.display()
-        )))
+        ))
+        .with_changes(vec![FileChange::between(&path, &content, &new_content)]))
     }
 }
 

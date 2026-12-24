@@ -134,7 +134,7 @@ pub fn refusal_notice(refused: &[String]) -> Option<String> {
         }
     }
     Some(format!(
-        "⚠ Ask mode: {} operation{} refused ({}). To implement: /code <what to do>",
+        "⚠ Ask mode: {} operation{} refused ({}). To implement: `/code <what to do>`",
         refused.len(),
         if refused.len() == 1 { "" } else { "s" },
         names.join(", ")
@@ -188,7 +188,7 @@ mod tests {
         let refused = ["write_file", "bash", "bash"].map(String::from);
         assert_eq!(
             refusal_notice(&refused).unwrap(),
-            "⚠ Ask mode: 3 operations refused (write_file, bash). To implement: /code <what to do>"
+            "⚠ Ask mode: 3 operations refused (write_file, bash). To implement: `/code <what to do>`"
         );
     }
 }

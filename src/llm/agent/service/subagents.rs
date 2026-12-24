@@ -15,7 +15,8 @@
 
 use super::gate::{GateMode, Verifier};
 use super::{
-    AgentService, ApprovalCallback, Fallback, ProviderFactory, RequestOptions, ToolApprovalInfo,
+    AgentEvent, AgentService, ApprovalCallback, Fallback, ProviderFactory, RequestOptions,
+    Requester, ToolApprovalInfo,
 };
 use crate::config::{PlanExecMode, ToolProfile};
 use crate::llm::agent::authorization::RunAuthority;
@@ -29,7 +30,7 @@ use crate::services::{ServiceContext, SessionService};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use tokio::sync::Semaphore;
+use tokio::sync::{mpsc::UnboundedSender, Semaphore};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -44,6 +45,8 @@ const AGENTS_DIR: &str = ".crustly/agents";
 /// What a sub-agent inherits from its parent service.
 #[derive(Clone)]
 pub(crate) struct ChildTemplate {
+    /// The user's session the sub-agents work for.
+    pub session: Uuid,
     pub provider: Arc<dyn Provider>,
     pub fallback: Option<Fallback>,
     pub context: ServiceContext,
@@ -66,6 +69,10 @@ pub(crate) struct ChildTemplate {
     pub project_notes: bool,
     pub profiles: Arc<BTreeMap<String, AgentProfile>>,
     pub provider_factory: Option<ProviderFactory>,
+    /// Hears of every change of a sub-agent's state.
+    pub events: Option<UnboundedSender<AgentEvent>>,
+    /// Hears of the files the sub-agents change.
+    pub changes: Option<UnboundedSender<AgentEvent>>,
     pub git_config: crate::config::GitConfig,
     pub git: Option<Arc<crate::git::GitService>>,
     /// The parent's: a sub-agent's changes belong to its task (GIT-18).
@@ -73,6 +80,12 @@ pub(crate) struct ChildTemplate {
 }
 
 impl ChildTemplate {
+    fn tell(&self, report: &SubAgentReport) {
+        if let Some(events) = &self.events {
+            let _ = events.send(AgentEvent::SubAgentChanged(report.clone()));
+        }
+    }
+
     /// The provider `profile` runs on: the one it names, or the parent's.
     /// The error names the configuration key.
     pub async fn provider_for(
@@ -123,7 +136,7 @@ impl ChildTemplate {
             .with_approval_callback(
                 self.approval_callback
                     .as_ref()
-                    .map(|callback| labelled(callback, &task.description)),
+                    .map(|callback| on_behalf(callback, self.session, &task.description)),
             )
             .with_verifier(self.verifier.clone().filter(|_| !read_only))
             .with_project_notes(self.project_notes)
@@ -146,12 +159,19 @@ impl ChildTemplate {
 }
 
 /// The parent's approval callback, with requests marked as coming from the
-/// sub-agent working on `description`.
-fn labelled(callback: &ApprovalCallback, description: &str) -> ApprovalCallback {
+/// sub-agent working on `description` for the user's `session`.
+fn on_behalf(callback: &ApprovalCallback, session: Uuid, description: &str) -> ApprovalCallback {
     let callback = callback.clone();
-    let label = format!("[sub-agent: {description}] ");
+    let requester = Requester {
+        session_id: session,
+        agent: Some(if ROLE_PROFILES.contains(&description) {
+            description.to_string()
+        } else {
+            format!("sub-agent: {description}")
+        }),
+    };
     Arc::new(move |mut info: ToolApprovalInfo| {
-        info.tool_description = format!("{label}{}", info.tool_description);
+        info.requester = requester.clone();
         callback(info)
     })
 }
@@ -185,7 +205,13 @@ impl SubAgentManager {
         self.agents.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn register(&self, task: &SubAgentTask, profile: &str, cancel: CancellationToken) {
+    fn register(
+        &self,
+        template: &ChildTemplate,
+        task: &SubAgentTask,
+        profile: &str,
+        cancel: CancellationToken,
+    ) {
         let report = SubAgentReport {
             id: task.id,
             description: task.description.clone(),
@@ -197,6 +223,7 @@ impl SubAgentManager {
             usage: None,
             verification: None,
         };
+        template.tell(&report);
         self.agents().insert(
             task.id,
             Slot {
@@ -211,7 +238,8 @@ impl SubAgentManager {
             .push(task.id);
     }
 
-    fn update(&self, report: &SubAgentReport) {
+    fn update(&self, template: &ChildTemplate, report: &SubAgentReport) {
+        template.tell(report);
         if let Some(slot) = self.agents().get_mut(&report.id) {
             slot.report = report.clone();
         }
@@ -229,7 +257,7 @@ impl SubAgentManager {
         cancel: CancellationToken,
     ) -> SubAgentReport {
         let profile = profile_name(&task);
-        self.register(&task, &profile, cancel.clone());
+        self.register(template, &task, &profile, cancel.clone());
         execute(self.clone(), template.clone(), task, profile, cancel, false).await
     }
 
@@ -242,7 +270,7 @@ impl SubAgentManager {
     ) {
         let id = task.id;
         let profile = profile_name(&task);
-        self.register(&task, &profile, cancel.clone());
+        self.register(template, &task, &profile, cancel.clone());
         // Taken now: the parent may be done before the sub-agent starts.
         let working = template.recorder.as_ref().map(|r| r.in_background());
         let handle = tokio::spawn({
@@ -259,7 +287,12 @@ impl SubAgentManager {
     }
 
     /// The report of a sub-agent; with `wait`, once it has finished.
-    pub async fn report(&self, id: Uuid, wait: bool) -> Option<SubAgentReport> {
+    pub async fn report(
+        &self,
+        template: &ChildTemplate,
+        id: Uuid,
+        wait: bool,
+    ) -> Option<SubAgentReport> {
         let handle = {
             let mut agents = self.agents();
             let slot = agents.get_mut(&id)?;
@@ -276,7 +309,7 @@ impl SubAgentManager {
                 if !report.status.is_finished() {
                     report.status = SubAgentStatus::Failed;
                     report.error = Some(format!("the sub-agent task ended abnormally: {e}"));
-                    self.update(&report);
+                    self.update(template, &report);
                 }
             }
         }
@@ -358,7 +391,7 @@ async fn execute(
             profile_name,
             launchable(&template.profiles).join(", ")
         ));
-        manager.update(&report);
+        manager.update(&template, &report);
         return report;
     };
     let provider = match template.provider_for(&profile_name, &profile).await {
@@ -366,7 +399,7 @@ async fn execute(
         Err(error) => {
             report.status = SubAgentStatus::Failed;
             report.error = Some(error);
-            manager.update(&report);
+            manager.update(&template, &report);
             return report;
         }
     };
@@ -376,13 +409,13 @@ async fn execute(
         permit = manager.slots.clone().acquire_owned() => permit.ok(),
         _ = cancel.cancelled() => {
             report.status = SubAgentStatus::Cancelled;
-            manager.update(&report);
+            manager.update(&template, &report);
             write_report(&template, &task, &report);
             return report;
         }
     };
     report.status = SubAgentStatus::Running;
-    manager.update(&report);
+    manager.update(&template, &report);
     write_report(&template, &task, &report);
     tracing::info!(
         "Sub-agent {} ({}) started: {}",
@@ -412,6 +445,7 @@ async fn execute(
                         read_only,
                         verify: GateMode::Fast,
                         cancel: cancel.clone(),
+                        changes: template.changes.clone(),
                         authority: template.authority.clone(),
                         background,
                         recorder: template.recorder.clone(),
@@ -445,7 +479,7 @@ async fn execute(
         }
     }
     tracing::info!("Sub-agent {} finished: {:?}", task.id, report.status);
-    manager.update(&report);
+    manager.update(&template, &report);
     write_report(&template, &task, &report);
     report
 }
@@ -537,7 +571,7 @@ impl SubAgentLauncher for AgentServiceLauncher {
     }
 
     async fn report(&self, id: Uuid, wait: bool) -> Option<SubAgentReport> {
-        self.manager.report(id, wait).await
+        self.manager.report(&self.template, id, wait).await
     }
 
     fn cancel(&self, id: Uuid) -> bool {

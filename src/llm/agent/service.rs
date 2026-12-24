@@ -47,11 +47,14 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 mod base_map;
+mod events;
 pub mod gate;
 mod git_gate;
 mod run;
 pub(crate) mod subagents;
 mod tool_round;
+
+pub use events::{AgentEvent, ToolOutcome, ToolStatus};
 
 pub use base_map::{BaseMapOptions, DEFAULT_WAIT};
 
@@ -195,9 +198,21 @@ pub fn is_parallelizable(tool_name: &str) -> bool {
     )
 }
 
+/// Who asks for an approval.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Requester {
+    /// The user's session the call belongs to. A sub-agent works in a session
+    /// of its own; this is the one it works for.
+    pub session_id: Uuid,
+    /// The sub-agent or role that wants to make the call, if it is not the
+    /// main agent.
+    pub agent: Option<String>,
+}
+
 /// Tool approval request information
 #[derive(Debug, Clone)]
 pub struct ToolApprovalInfo {
+    pub requester: Requester,
     /// Tool name
     pub tool_name: String,
     /// Tool description
@@ -232,8 +247,11 @@ pub struct RequestOptions {
     /// The only tools this request may use, among those it would have. Any
     /// other call is refused.
     pub allowed_tools: Option<Vec<String>>,
-    /// Receives the text of the answer as it is streamed.
-    pub chunk_tx: Option<mpsc::UnboundedSender<String>>,
+    /// Receives the events of the request. Set, the replies are streamed.
+    pub events: Option<mpsc::UnboundedSender<AgentEvent>>,
+    /// Without `events`: receives [`AgentEvent::FilesChanged`] and nothing
+    /// else, for a run whose text nobody follows.
+    pub(crate) changes: Option<mpsc::UnboundedSender<AgentEvent>>,
     /// Ends the request with [`AgentError::Cancelled`] at the next model
     /// call, approval prompt or round boundary.
     pub cancel: CancellationToken,
@@ -439,8 +457,8 @@ pub struct Fallback {
 /// Route a streaming `TextDelta` through `<think>` tag detection.
 ///
 /// Text outside `<think>` blocks is appended to `text_buf` and forwarded via
-/// `chunk_tx` for live TUI rendering. Text inside `<think>` blocks is
-/// accumulated in `thinking_buf` and suppressed from `chunk_tx`, so the user
+/// `events` for live TUI rendering. Text inside `<think>` blocks is
+/// accumulated in `thinking_buf` and suppressed from `events`, so the user
 /// never sees raw reasoning tags during streaming.
 ///
 /// `in_think` carries state between calls (tag may span multiple deltas).
@@ -449,7 +467,7 @@ fn route_text_delta(
     in_think: &mut bool,
     text_buf: &mut String,
     thinking_buf: &mut String,
-    chunk_tx: Option<&mpsc::UnboundedSender<String>>,
+    events: Option<&mpsc::UnboundedSender<AgentEvent>>,
 ) {
     const OPEN: &str = "<think>";
     const CLOSE: &str = "</think>";
@@ -471,8 +489,8 @@ fn route_text_delta(
                 let before = &remaining[..pos];
                 if !before.is_empty() {
                     text_buf.push_str(before);
-                    if let Some(tx) = chunk_tx {
-                        let _ = tx.send(before.to_string());
+                    if let Some(tx) = events {
+                        let _ = tx.send(AgentEvent::Text(before.to_string()));
                     }
                 }
                 remaining = &remaining[pos + OPEN.len()..];
@@ -481,8 +499,8 @@ fn route_text_delta(
                 // No more tags — forward remaining text.
                 if !remaining.is_empty() {
                     text_buf.push_str(remaining);
-                    if let Some(tx) = chunk_tx {
-                        let _ = tx.send(remaining.to_string());
+                    if let Some(tx) = events {
+                        let _ = tx.send(AgentEvent::Text(remaining.to_string()));
                     }
                 }
                 break;
@@ -582,12 +600,12 @@ impl PartialReply {
 /// Consume a [`ProviderStream`] and assemble a complete [`LLMResponse`].
 ///
 /// While consuming the stream, text deltas are optionally forwarded to
-/// `chunk_tx` so the TUI can render partial output in real time. Text inside
+/// `events` so the TUI can render partial output in real time. Text inside
 /// `<think>…</think>` blocks is routed to the thinking buffer and suppressed
-/// from `chunk_tx`.
+/// from `events`.
 async fn drain_stream_to_response(
     stream: ProviderStream,
-    chunk_tx: Option<&mpsc::UnboundedSender<String>>,
+    events: Option<&mpsc::UnboundedSender<AgentEvent>>,
     model_name: &str,
     partial: Option<&PartialReply>,
 ) -> crate::llm::provider::Result<LLMResponse> {
@@ -647,7 +665,7 @@ async fn drain_stream_to_response(
                         &mut in_think_block,
                         &mut text_buf,
                         &mut thinking_buf,
-                        chunk_tx,
+                        events,
                     );
                     if let (Some(partial), Some(added)) = (partial, text_buf.get(before..)) {
                         partial.push(added);
@@ -1270,6 +1288,13 @@ impl AgentService {
             .unwrap_or_else(|e| e.into_inner()) = 1.0;
     }
 
+    /// Replace the tools of an MCP server, `old`, by those of `new`.
+    pub fn replace_mcp_tools(&mut self, old: &[String], new: ToolRegistry) {
+        let mut tools = (*self.tool_registry).clone();
+        tools.replace_tools(old, new);
+        self.tool_registry = Arc::new(tools);
+    }
+
     /// The main provider.
     pub fn provider(&self) -> &dyn Provider {
         self.provider.as_ref()
@@ -1412,6 +1437,7 @@ impl AgentService {
         tools: &RequestTools,
         selection: &ToolSelection,
         level: usize,
+        events: Option<&mpsc::UnboundedSender<AgentEvent>>,
     ) -> bool {
         if level == 0 && !self.measure_budget(context, tools).is_tight() {
             return false;
@@ -1461,6 +1487,12 @@ impl AgentService {
                         keep
                     );
                     freed_any = true;
+                    if let Some(events) = events {
+                        let _ = events.send(AgentEvent::ContextCompacted {
+                            before: record.tokens_before as u32,
+                            after: record.tokens_after as u32,
+                        });
+                    }
                     self.renew_base_map(context, selection).await;
                     if !self.measure_budget(context, tools).is_tight() {
                         break;
@@ -1890,14 +1922,16 @@ impl AgentService {
         super::chat_mode::refusal_notice(&refused)
     }
 
-    /// What a sub-agent of this service inherits from it, for a request that
-    /// runs on `authority`.
+    /// What a sub-agent of this service inherits from it, for a request of the
+    /// user's `session` that runs on `authority`.
     pub(crate) fn child_template(
         &self,
+        session: Uuid,
         authority: RunAuthority,
         recorder: Option<Arc<TaskRecorder>>,
     ) -> subagents::ChildTemplate {
         subagents::ChildTemplate {
+            session,
             provider: self.provider.clone(),
             fallback: self.fallback.clone(),
             context: self.context.clone(),
@@ -1917,6 +1951,8 @@ impl AgentService {
             project_notes: self.project_notes,
             profiles: self.profiles.clone(),
             provider_factory: self.provider_factory.clone(),
+            events: None,
+            changes: None,
             git_config: self.git_config.clone(),
             git: self.git.clone(),
             recorder,
@@ -1924,7 +1960,7 @@ impl AgentService {
     }
 
     /// Streaming variant — identical to [`send_message_with_tools_and_mode`] but forwards
-    /// each LLM text delta to `chunk_tx` so the TUI can render incremental output.
+    /// each LLM text delta to `events` so the TUI can render incremental output.
     /// Cancelling `cancel` ends the request with [`AgentError::Cancelled`] at
     /// the next model call, approval prompt or round boundary.
     pub async fn send_message_with_tools_and_mode_streaming(
@@ -1933,12 +1969,12 @@ impl AgentService {
         user_message: String,
         model: Option<String>,
         read_only_mode: bool,
-        chunk_tx: mpsc::UnboundedSender<String>,
+        events: mpsc::UnboundedSender<AgentEvent>,
         cancel: CancellationToken,
     ) -> Result<AgentResponse> {
         let options = RequestOptions {
             read_only: read_only_mode,
-            chunk_tx: Some(chunk_tx),
+            events: Some(events),
             cancel,
             ..Default::default()
         };
@@ -2210,7 +2246,15 @@ impl AgentService {
         if self.allow_sub_agents {
             let launcher = Arc::new(subagents::AgentServiceLauncher::new(
                 self.subagents.clone(),
-                self.child_template(options.authority.clone(), options.recorder.clone()),
+                subagents::ChildTemplate {
+                    events: options.events.clone(),
+                    changes: options.events.clone().or(options.changes.clone()),
+                    ..self.child_template(
+                        session_id,
+                        options.authority.clone(),
+                        options.recorder.clone(),
+                    )
+                },
             ));
             tool_context = tool_context.with_sub_agent_launcher(launcher);
         }
@@ -2421,16 +2465,16 @@ impl AgentService {
 
     /// Call the provider for one tool-loop iteration.
     ///
-    /// Streams when `chunk_tx` is `Some`, forwarding text deltas to the sender.
+    /// Streams when `events` is `Some`, forwarding text deltas to the sender.
     /// Falls back to a blocking `complete()` call when `None` (CLI / tests).
     async fn call_provider_streaming(
         provider: &Arc<dyn Provider>,
         request: LLMRequest,
-        chunk_tx: Option<&mpsc::UnboundedSender<String>>,
+        events: Option<&mpsc::UnboundedSender<AgentEvent>>,
         model_name: &str,
         partial: Option<&PartialReply>,
     ) -> crate::llm::provider::Result<LLMResponse> {
-        if let Some(tx) = chunk_tx {
+        if let Some(tx) = events {
             let stream = provider.stream(request.with_streaming()).await?;
             drain_stream_to_response(stream, Some(tx), model_name, partial).await
         } else {
@@ -2700,6 +2744,8 @@ pub struct AgentStreamResponse {
 mod ask_tests;
 #[cfg(test)]
 mod authority_tests;
+#[cfg(test)]
+mod event_tests;
 #[cfg(test)]
 mod git_tests;
 
@@ -3251,7 +3297,7 @@ mod tests {
         assert!(!is_parallelizable("edit_file"));
     }
 
-    /// The TUI streams (`chunk_tx` is set), so its tool calls reach the agent only
+    /// The TUI streams (`events` is set), so its tool calls reach the agent only
     /// through `drain_stream_to_response`. A provider-level test that inspects raw
     /// StreamEvents does NOT cover this: it can pass while the assembled
     /// `LLMResponse` carries no ToolUse block at all, which is exactly the
@@ -4031,9 +4077,10 @@ mod tests {
         assert!(service.measure_budget(&agent_context, &tools).is_tight());
         let before = agent_context.token_count;
 
+        let selection = service.tool_selection(8192);
         assert!(
             service
-                .make_room(&mut agent_context, &tools, &service.tool_selection(8192), 0)
+                .make_room(&mut agent_context, &tools, &selection, 0, None)
                 .await
         );
 
@@ -4834,10 +4881,7 @@ mod tests {
         let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen_in_callback = seen.clone();
         let callback: ApprovalCallback = Arc::new(move |info: ToolApprovalInfo| {
-            seen_in_callback
-                .lock()
-                .unwrap()
-                .push(info.tool_description.clone());
+            seen_in_callback.lock().unwrap().push(info.requester);
             Box::pin(async { Ok(true) })
         });
         let service = AgentService::new(provider.clone(), context)
@@ -4851,7 +4895,8 @@ mod tests {
 
         let seen = seen.lock().unwrap();
         assert_eq!(seen.len(), 1);
-        assert!(seen[0].starts_with("[sub-agent: run tests]"), "{}", seen[0]);
+        assert_eq!(seen[0].agent.as_deref(), Some("sub-agent: run tests"));
+        assert_eq!(seen[0].session_id, session, "the user's session");
         assert!(tool_results(&provider.requests()[2])[0].contains("bash ran"));
     }
 
@@ -4868,7 +4913,7 @@ mod tests {
     fn launcher_for(service: &AgentService) -> subagents::AgentServiceLauncher {
         subagents::AgentServiceLauncher::new(
             service.subagents.clone(),
-            service.child_template(RunAuthority::Chat, None),
+            service.child_template(Uuid::new_v4(), RunAuthority::Chat, None),
         )
     }
 

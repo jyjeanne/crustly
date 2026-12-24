@@ -9,7 +9,7 @@
 
 use super::gate::{ModelView, Step};
 use super::tool_round::ToolUse;
-use super::{AgentService, RequestOptions, RequestTools, MAX_OVERFLOW_RETRIES};
+use super::{AgentEvent, AgentService, RequestOptions, RequestTools, MAX_OVERFLOW_RETRIES};
 use crate::llm::agent::budget::ContextBudget;
 use crate::llm::agent::context::AgentContext;
 use crate::llm::agent::error::{AgentError, Result};
@@ -130,7 +130,13 @@ impl AgentRun<'_> {
             // Free context before sending when too little is left for the
             // answer: a small local window fills up within a few tool rounds.
             self.service
-                .make_room(&mut self.context, self.tools, self.selection, 0)
+                .make_room(
+                    &mut self.context,
+                    self.tools,
+                    self.selection,
+                    0,
+                    self.options.events.as_ref(),
+                )
                 .await;
 
             let (response, budget) = self.call_model(&mut totals).await?;
@@ -474,7 +480,14 @@ impl AgentRun<'_> {
         Ok(())
     }
 
-    /// Call the model for one round. Streams when `chunk_tx` is set.
+    /// Say that what the model writes next is another reply.
+    fn next_reply(&self) {
+        if let Some(events) = &self.options.events {
+            let _ = events.send(AgentEvent::NextReply);
+        }
+    }
+
+    /// Call the model for one round. Streams when `events` is set.
     ///
     /// When the prompt overflows the window - estimated before sending, or
     /// reported by the provider - free more context and retry the same round
@@ -531,10 +544,11 @@ impl AgentRun<'_> {
             self.service
                 .load_images(&mut request, self.context.session_id)
                 .await;
+            self.next_reply();
             let call = AgentService::call_provider_streaming(
                 &self.provider,
                 request,
-                self.options.chunk_tx.as_ref(),
+                self.options.events.as_ref(),
                 &self.model_name,
                 Some(self.partial),
             );
@@ -623,6 +637,7 @@ impl AgentRun<'_> {
                     self.tools,
                     self.selection,
                     *overflow_retries,
+                    self.options.events.as_ref(),
                 )
                 .await
             {
@@ -816,7 +831,13 @@ impl AgentRun<'_> {
         // added: make the routine room, and never send a prompt that already
         // fills the window with the one-token minimum answer budget.
         self.service
-            .make_room(&mut self.context, &no_tools, self.selection, 0)
+            .make_room(
+                &mut self.context,
+                &no_tools,
+                self.selection,
+                0,
+                self.options.events.as_ref(),
+            )
             .await;
         let budget = self.service.measure_budget(&self.context, &no_tools);
         if budget.is_full() {
@@ -840,6 +861,7 @@ impl AgentRun<'_> {
         self.service
             .load_images(&mut request, self.context.session_id)
             .await;
+        self.next_reply();
         let outcome = tokio::select! {
             outcome = self.provider.complete(request) => outcome,
             _ = self.options.cancel.cancelled() => return Err(AgentError::Cancelled),

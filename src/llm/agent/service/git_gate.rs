@@ -1,7 +1,7 @@
 //! Asking the user about a tool call, and about what a git operation in it
 //! would lose (docs/git-checkpoints.md §8.1).
 
-use super::{AgentService, RequestOptions, ToolApprovalInfo};
+use super::{AgentService, RequestOptions, Requester, ToolApprovalInfo};
 use crate::config::ForcedPush;
 use crate::git::loss::Loss;
 use crate::git::policy::{self, DestructiveApproval, Execution, GitClass, GitOperation};
@@ -18,6 +18,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
 use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 
 /// How often the user is asked again because the repository changed while
 /// they were deciding.
@@ -38,6 +39,7 @@ pub(super) struct ApprovalRequest<'a> {
     pub tool: &'a dyn Tool,
     pub name: &'a str,
     pub input: &'a Value,
+    pub session: Uuid,
     pub outside_proposal: Option<String>,
     /// In a read-only request the prompt shows all that is sent.
     pub read_only: bool,
@@ -65,6 +67,10 @@ impl AgentService {
             tool.approval_preview(request.input).await
         };
         let info = ToolApprovalInfo {
+            requester: Requester {
+                session_id: request.session,
+                agent: None,
+            },
             tool_name: name.to_string(),
             tool_description: tool.description().to_string(),
             tool_input: request.input.clone(),

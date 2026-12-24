@@ -183,9 +183,9 @@ pub fn review_text(plan: &PlanDocument) -> String {
     let mut sensitive: Vec<String> = Vec::new();
     for task in &plan.tasks {
         let done = match task.status {
-            TaskStatus::Completed => " ✅",
-            TaskStatus::Failed => " ❌",
-            TaskStatus::InProgress => " ⏸",
+            TaskStatus::Completed => " ✓",
+            TaskStatus::Failed => " ✗",
+            TaskStatus::InProgress => " (interrupted)",
             _ => "",
         };
         let mut body = task.description.clone();
@@ -209,7 +209,7 @@ pub fn review_text(plan: &PlanDocument) -> String {
     }
     if !sensitive.is_empty() {
         section(
-            "## ⚠ This proposal also changes",
+            "## ! This proposal also changes",
             format!(
                 "{}\n  These can run code later or change permissions.",
                 bullets(&sensitive)

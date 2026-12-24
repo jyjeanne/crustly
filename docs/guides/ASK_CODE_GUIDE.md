@@ -20,9 +20,9 @@ Changing mode keeps the conversation and never grants a permission.
 | `/mode` | Show the mode and where it comes from |
 | `/mode reset` | Go back to the configured default |
 
-The input shows the mode of your next message (`ask>` or `code>`). The status
-bar shows what is running: `[ASK] read-only`, `[CODE, this message]`,
-`[CODE, plan]`. Answers given in Ask are marked `ask`.
+The border of the input shows the mode of your next message, `Ask` or `Code`.
+The status bar shows what is running: `Ask · read-only`,
+`Code, this message · Interactive`, `Code, plan · AutoPlan`. Answers given in Ask are marked `ask`.
 
 - The mode is fixed when you send a message. Switching while a request runs
   affects the next one; `Esc` stops the current one.

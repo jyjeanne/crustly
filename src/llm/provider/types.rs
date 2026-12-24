@@ -384,7 +384,7 @@ impl PerfMetrics {
     /// token count and the measured generation duration.
     pub fn tokens_per_second(&self, output_tokens: u32) -> Option<f64> {
         let ms = self.eval_duration_ms?;
-        (ms > 0).then(|| output_tokens as f64 / (ms as f64 / 1000.0))
+        (ms > 0).then_some(output_tokens as f64 / (ms as f64 / 1000.0))
     }
 
     /// Prefill throughput in tokens/second: evaluated prompt tokens over the
@@ -393,7 +393,7 @@ impl PerfMetrics {
     pub fn prompt_tokens_per_second(&self) -> Option<f64> {
         let ms = self.prompt_eval_duration_ms?;
         let n = self.prompt_eval_count?;
-        (ms > 0).then(|| n as f64 / (ms as f64 / 1000.0))
+        (ms > 0).then_some(n as f64 / (ms as f64 / 1000.0))
     }
 
     /// Server-side time before the first generated token: model load (when

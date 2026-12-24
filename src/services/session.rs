@@ -4,7 +4,7 @@
 
 use crate::db::{
     models::Session,
-    repository::{SessionListOptions, SessionRepository},
+    repository::{MessageRepository, SessionListOptions, SessionRepository},
 };
 use crate::services::ServiceContext;
 use anyhow::{Context, Result};
@@ -188,6 +188,26 @@ impl SessionService {
             }
             offset += PAGE;
         }
+    }
+
+    /// The most recent session with messages, `except` one.
+    pub async fn last_used_session(&self, except: Option<Uuid>) -> Result<Option<Session>> {
+        const LOOKED_AT: usize = 50;
+        let options = SessionListOptions {
+            include_archived: false,
+            limit: Some(LOOKED_AT),
+            offset: 0,
+        };
+        let messages = MessageRepository::new(self.context.pool());
+        for session in self.list_sessions(options).await? {
+            if Some(session.id) != except
+                && !is_agents_own(&session)
+                && messages.count_by_session(session.id).await? > 0
+            {
+                return Ok(Some(session));
+            }
+        }
+        Ok(None)
     }
 
     /// Count total sessions (excluding archived)

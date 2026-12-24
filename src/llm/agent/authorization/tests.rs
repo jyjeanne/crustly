@@ -305,3 +305,53 @@ fn destructive_commands_are_recognised() {
         assert!(!is_destructive_command(command), "{command}");
     }
 }
+
+/// AT-27 of docs/tui-redesign.md: the sentence on the Plan and Proposal
+/// screens says what `gate` does, and nothing about git.
+#[test]
+fn the_sentence_agrees_with_the_gate() {
+    use PlanExecMode::{AutoPlan, FullAuto, Interactive};
+    let scope = scope(Path::new("/nowhere"), &[]);
+    let operations = [
+        (PlannedEdit, "edits to these files"),
+        (UnplannedEdit, "other edits"),
+        (Destructive, "destructive operations"),
+        (Other, "other commands"),
+    ];
+    for (approving, authority) in [
+        (Approving::Plan, RunAuthority::Plan(scope.clone())),
+        (Approving::Proposal, RunAuthority::Proposal(scope)),
+    ] {
+        for mode in [Interactive, AutoPlan, FullAuto] {
+            let auth = Auth::resolve(&authority, &mode);
+            let says = what_asks(approving, &mode, false);
+            // Without a doubt: `git_gate` asks in every mode.
+            assert!(says.ends_with("Destructive git always asks."));
+            let asks: Vec<_> = operations
+                .iter()
+                .map(|(op, _)| gate(&auth, *op, false) == Gate::Ask)
+                .collect();
+            if asks.iter().all(|asks| *asks) {
+                assert!(says.contains("every edit and command asks"), "{says}");
+            } else if !asks.contains(&true) {
+                assert!(says.contains("every edit and command runs"), "{says}");
+            } else {
+                let (run, ask) = says.split_once("Asks: ").unwrap();
+                for ((_, name), asks) in operations.iter().zip(asks) {
+                    assert_eq!(ask.contains(name), asks, "{name}: {says}");
+                    assert_eq!(run.contains(name), !asks, "{name}: {says}");
+                }
+            }
+
+            // A command in `allow_bash`.
+            let says = what_asks(approving, &mode, true);
+            let runs = |op| gate(&auth, op, true) == Gate::Run;
+            let spared = [Destructive, Other]
+                .into_iter()
+                .any(|op| runs(op) && gate(&auth, op, false) == Gate::Ask);
+            assert_eq!(says.contains("allow_bash run"), spared, "{says}");
+            let unless = spared && !runs(Destructive);
+            assert_eq!(says.contains("unless destructive"), unless, "{says}");
+        }
+    }
+}

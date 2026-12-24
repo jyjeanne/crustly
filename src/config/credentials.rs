@@ -3,7 +3,7 @@
 //! A provider's key is the first non-blank value of:
 //!
 //! 1. its environment variable(s), e.g. `ANTHROPIC_API_KEY`;
-//! 2. its OS keyring entry, written by `crustly keyring set <provider> KEY`
+//! 2. its OS keyring entry, written by `crustly keyring set <provider>`
 //!    (entry `<provider>_api_key`, service `crustly`);
 //! 3. `api_key` in its config section (`config.toml`).
 //!

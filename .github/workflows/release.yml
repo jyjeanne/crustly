@@ -22,6 +22,23 @@ jobs:
     outputs:
       upload_url: ${{ steps.create_release.outputs.upload_url }}
     steps:
+      - uses: actions/checkout@v7
+
+      # docs/releases/<tag>.md, when there is one.
+      - name: Find the release notes
+        id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::The tag is $TAG and Cargo.toml says $VERSION"
+            exit 1
+          fi
+          if [ -f "docs/releases/$TAG.md" ]; then
+            echo "path=docs/releases/$TAG.md" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create Release
         id: create_release
         uses: actions/create-release@v1
@@ -30,6 +47,7 @@ jobs:
         with:
           tag_name: ${{ github.ref }}
           release_name: Release ${{ github.ref }}
+          body_path: ${{ steps.notes.outputs.path }}
           draft: false
           prerelease: false
 

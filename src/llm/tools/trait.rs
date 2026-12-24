@@ -1,6 +1,7 @@
 //! Tool trait definition
 
 use super::error::Result;
+use super::file_change::FileChange;
 use super::file_read_cache::FileReadCache;
 use async_trait::async_trait;
 use serde::Serialize;
@@ -289,6 +290,9 @@ pub struct ToolResult {
 
     /// Additional metadata
     pub metadata: HashMap<String, String>,
+
+    /// The files the tool changed, when it is one that edits files.
+    pub changes: Vec<FileChange>,
 }
 
 impl ToolResult {
@@ -299,6 +303,7 @@ impl ToolResult {
             output,
             error: None,
             metadata: HashMap::new(),
+            changes: Vec::new(),
         }
     }
 
@@ -309,12 +314,19 @@ impl ToolResult {
             output: String::new(),
             error: Some(error),
             metadata: HashMap::new(),
+            changes: Vec::new(),
         }
     }
 
     /// Add metadata
     pub fn with_metadata(mut self, key: String, value: String) -> Self {
         self.metadata.insert(key, value);
+        self
+    }
+
+    /// Say which files the tool changed
+    pub fn with_changes(mut self, changes: Vec<FileChange>) -> Self {
+        self.changes = changes;
         self
     }
 }

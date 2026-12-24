@@ -1,0 +1,162 @@
+---
+source: src/tui/app/look_tests.rs
+expression: at_every_size(&app)
+---
+── 40×10
+ ◆ crustly › Sessions               2/3
+ Today
+   ● Trailing comma              15:04
+
+ Yesterday
+ ▌   Benchmarks                  20:04
+
+ Older
+     Docs                   2026-12-15
+ Interactive      Enter open   Esc back
+── 60×16
+ ◆ crustly › Sessions                                   2/3
+ Today
+   ● Trailing comma                   1.2k tok       15:04
+
+ Yesterday
+ ▌   Benchmarks                      24.0k tok       20:04
+
+ Older
+     Docs                           240.0k tok  2026-12-15
+
+
+
+
+
+
+ Code · Interactive           Enter open   Esc back   n new
+── 80×24
+ ◆ crustly › Sessions                                                       2/3
+
+ Today
+   ● Trailing comma              scripted-model           1.2k tok       15:04
+
+ Yesterday
+ ▌   Benchmarks                  scripted-model          24.0k tok       20:04
+
+ Older
+     Docs                        scripted-model         240.0k tok  2026-12-15
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Code · Interactive        Enter open   Esc back   n new   e rename   x archive
+── 109×30
+ ◆ crustly › Sessions                                                                                    2/3
+
+ Today
+   ● Trailing comma                                           scripted-model           1.2k tok       15:04
+
+ Yesterday
+ ▌   Benchmarks                                               scripted-model          24.0k tok       20:04
+
+ Older
+     Docs                                                     scripted-model         240.0k tok  2026-12-15
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Code · Interactive   Enter open   Esc back   n new   e rename   x archive   v archives   / filter   F1 help
+── 110×30
+ ◆ crustly › Sessions                                                                                     2/3
+
+ Today
+   ● Trailing comma                                            scripted-model           1.2k tok       15:04
+
+ Yesterday
+ ▌   Benchmarks                                                scripted-model          24.0k tok       20:04
+
+ Older
+     Docs                                                      scripted-model         240.0k tok  2026-12-15
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Code · Interactive    Enter open   Esc back   n new   e rename   x archive   v archives   / filter   F1 help
+── 140×42
+ ◆ crustly › Sessions                                                                                                                   2/3
+
+ Today
+   ● Trailing comma                                                                          scripted-model           1.2k tok       15:04
+
+ Yesterday
+ ▌   Benchmarks                                                                              scripted-model          24.0k tok       20:04
+
+ Older
+     Docs                                                                                    scripted-model         240.0k tok  2026-12-15
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Code · Interactive  Shift+Tab mode                  Enter open   Esc back   n new   e rename   x archive   v archives   / filter   F1 help

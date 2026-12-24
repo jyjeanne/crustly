@@ -117,7 +117,7 @@ async fn verify_asks_then_reports() {
     f.command("/verify").await;
     f.settle().await;
     let screen = f.screen();
-    for text in ["touch ra", "verification.toml", "network access", "CHECKS"] {
+    for text in ["touch ra", "verification.toml", "network access", "Checks"] {
         assert!(screen.contains(text), "{text}: {screen}");
     }
     assert!(!f.dir.path().join("ran").exists());
@@ -132,7 +132,9 @@ async fn verify_asks_then_reports() {
     f.command("/verify nothing").await;
     assert!(f.last().contains("no check is named `nothing`"));
     f.command("/verify status").await;
-    f.next().await;
+    while !f.last().contains("trusted") {
+        f.next().await;
+    }
     assert!(f.last().contains("trusted"), "{}", f.last());
     assert!(f.model.requests().is_empty());
 }

@@ -89,7 +89,7 @@ Stay in your terminal, no context switching:
 - Launch with `crustly` or `cargo run`
 - Split screen with your editor
 - No browser tabs needed
-- Fast keyboard shortcuts (`Ctrl+H` for help)
+- Fast keyboard shortcuts (`F1` for help)
 
 #### 7. **Local LLM Support (Privacy)**
 Run completely offline with LM Studio:
@@ -239,7 +239,7 @@ $ crustly
    ```
    Enter        - Send message (Ctrl+Enter still works too)
    Shift+Enter  - New line (Alt+Enter on non-Kitty terminals)
-   Ctrl+H       - Help (full command list)
+   F1           - Help (every key and command)
    Ctrl+N       - New session (new feature)
    Ctrl+L       - Switch sessions (different projects)
    Page Up/Down - Scroll through long code outputs
