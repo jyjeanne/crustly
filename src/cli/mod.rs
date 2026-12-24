@@ -1018,8 +1018,10 @@ pub enum KeyringCommands {
         /// Provider name (anthropic, openai, gemini, azure, qwen) or the name
         /// of an [providers.openai_compatible.<name>] instance
         provider: String,
-        /// API key to store
-        api_key: String,
+        /// API key to store. Better left out: Crustly then asks for it without
+        /// showing it, or reads it from standard input, and it stays out of the
+        /// shell's history
+        api_key: Option<String>,
     },
     /// Retrieve an API key from OS keyring
     Get {
@@ -2452,6 +2454,7 @@ async fn cmd_chat(
     app.set_ollama_host(ollama_host(config));
     app.set_memory(memory.clone());
     app.set_config(Arc::new(config.clone()));
+    app.set_user_config(crate::config::Config::system_config_path());
     // Hand the [providers.ollama] section to the TUI so the Ctrl+W model
     // switch rebuilds providers with the SAME settings as startup (per-model
     // num_ctx/sampling, keep_alive) instead of a bare unconfigured provider.
@@ -2874,6 +2877,10 @@ async fn cmd_keyring(config: &crate::config::Config, operation: KeyringCommands)
 
     match operation {
         KeyringCommands::Set { provider, api_key } => {
+            let api_key = match api_key {
+                Some(key) => key,
+                None => read_api_key(&provider)?,
+            };
             println!("🔐 Saving API key for {} to OS keyring...\n", provider);
 
             let secret = SecretString::from_str(&api_key);
@@ -2913,7 +2920,7 @@ async fn cmd_keyring(config: &crate::config::Config, operation: KeyringCommands)
                 None => {
                     println!("❌ No API key found for {} in OS keyring", provider);
                     println!("\n💡 To store an API key, use:");
-                    println!("   crustly keyring set {} YOUR_API_KEY", provider);
+                    println!("   crustly keyring set {}", provider);
                 }
             }
 
@@ -2935,6 +2942,59 @@ async fn cmd_keyring(config: &crate::config::Config, operation: KeyringCommands)
                 println!("{line}");
             }
             Ok(())
+        }
+    }
+}
+
+/// Ask for an API key without showing it, or read it from standard input when
+/// that is not a terminal. Its value never appears in an error.
+fn read_api_key(provider: &str) -> Result<String> {
+    use std::io::{IsTerminal, Write};
+    let key = if std::io::stdin().is_terminal() {
+        print!("API key for {provider} (not shown): ");
+        std::io::stdout().flush()?;
+        crossterm::terminal::enable_raw_mode()?;
+        let typed = read_hidden_line();
+        crossterm::terminal::disable_raw_mode()?;
+        println!();
+        typed?
+    } else {
+        std::io::read_to_string(std::io::stdin())?
+    };
+    let key = key.trim();
+    if key.is_empty() {
+        anyhow::bail!("No API key was given: nothing was saved");
+    }
+    if key.lines().count() > 1 {
+        anyhow::bail!("An API key is one line: nothing was saved");
+    }
+    Ok(key.to_string())
+}
+
+/// A line typed with the terminal in raw mode, which shows nothing.
+fn read_hidden_line() -> Result<String> {
+    use crossterm::event::{read, Event, KeyCode, KeyEventKind, KeyModifiers};
+    let mut line = String::new();
+    loop {
+        match read()? {
+            Event::Key(key) if key.kind != KeyEventKind::Release => match key.code {
+                KeyCode::Enter => return Ok(line),
+                KeyCode::Char('c' | 'd') if key.modifiers == KeyModifiers::CONTROL => {
+                    anyhow::bail!("Cancelled: nothing was saved")
+                }
+                // What Enter is in raw mode for some terminals and pastes.
+                KeyCode::Char('j' | 'm') if key.modifiers == KeyModifiers::CONTROL => {
+                    return Ok(line)
+                }
+                KeyCode::Char('u') if key.modifiers == KeyModifiers::CONTROL => line.clear(),
+                KeyCode::Char(c) => line.push(c),
+                KeyCode::Backspace => {
+                    line.pop();
+                }
+                _ => {}
+            },
+            Event::Paste(text) => line.push_str(&text),
+            _ => {}
         }
     }
 }
@@ -2987,7 +3047,7 @@ fn keyring_report(
         if !stored_any {
             lines.push(String::new());
             lines.push("💡 No API keys found in keyring. To store one:".to_string());
-            lines.push("   crustly keyring set <provider> <api-key>".to_string());
+            lines.push("   crustly keyring set <provider>".to_string());
         }
     } else {
         lines.push(String::new());

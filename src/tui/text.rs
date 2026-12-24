@@ -17,6 +17,11 @@ pub fn visible(text: &str) -> String {
     out
 }
 
+/// Whether [`visible`] would change `text`: it cannot be shown as it is.
+pub fn hidden(text: &str) -> bool {
+    text.chars().any(|c| c == '\n' || c == '\t' || hides(c))
+}
+
 fn hides(c: char) -> bool {
     c.is_control()
         || matches!(c,

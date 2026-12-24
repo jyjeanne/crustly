@@ -470,15 +470,25 @@ impl App {
     }
 
     pub(super) fn scroll_page_up(&mut self) {
-        let view = self.chat_view.borrow();
-        if view.max_top() > 0 {
-            self.scroll = view.anchor(view.top.saturating_sub(view.page()));
-        }
+        let page = self.chat_view.borrow().page();
+        self.scroll_up(page);
     }
 
     pub(super) fn scroll_page_down(&mut self) {
+        let page = self.chat_view.borrow().page();
+        self.scroll_down(page);
+    }
+
+    pub(super) fn scroll_up(&mut self, rows: usize) {
         let view = self.chat_view.borrow();
-        let top = view.top + view.page();
+        if view.max_top() > 0 {
+            self.scroll = view.anchor(view.top.saturating_sub(rows));
+        }
+    }
+
+    pub(super) fn scroll_down(&mut self, rows: usize) {
+        let view = self.chat_view.borrow();
+        let top = view.top + rows;
         if top >= view.max_top() {
             drop(view);
             self.follow_output();

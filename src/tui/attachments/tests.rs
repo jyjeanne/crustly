@@ -492,21 +492,20 @@ async fn the_view_lists_previews_and_removes() {
 }
 
 #[tokio::test]
-async fn the_picker_attaches_images_and_inserts_other_paths() {
+async fn the_menu_attaches_images_and_inserts_other_paths() {
     let mut f = fixture(Scripted::new(vec![])).await;
-    f.app.file_picker_current_dir = f.dir.path().to_path_buf();
-    for (name, typed, pending) in [("a.css", true, 0), ("one.png", false, 1)] {
-        f.press(KeyCode::Char('@')).await;
-        f.app.file_picker_selected = f
-            .app
-            .file_picker_files
-            .iter()
-            .position(|p| p.path.ends_with(name))
-            .unwrap();
+    f.app.working_directory = f.dir.path().to_path_buf();
+    for (typed, text, pending) in [("@a.cs", "a.css", 0), ("@one", "", 1)] {
+        for c in typed.chars() {
+            f.press(KeyCode::Char(c)).await;
+        }
+        while !f.app.menu_is_open() {
+            let event = f.app.next_event().await.unwrap();
+            f.app.handle_event(event).await.unwrap();
+        }
         f.press(KeyCode::Enter).await;
         f.settle().await;
-        assert_eq!(f.app.mode, AppMode::Chat);
-        assert_eq!(f.app.input_text().contains(name), typed);
+        assert_eq!(f.app.input_text(), text);
         assert_eq!(f.pending().len(), pending);
         f.app.clear_input();
     }

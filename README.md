@@ -71,7 +71,7 @@ export OLLAMA_MODEL="qwen2.5-coder:7b"
 **Cloud**, for example Anthropic:
 
 ```bash
-crustly keyring set anthropic YOUR_API_KEY   # or: export ANTHROPIC_API_KEY=...
+crustly keyring set anthropic   # asks for the key; or: export ANTHROPIC_API_KEY=...
 ```
 
 See [Providers](#providers) for the others.
@@ -87,6 +87,8 @@ crustly run --format json "..."      # for scripts
 | Key | Action |
 |---|---|
 | `Enter` / `Shift+Enter` | Send / new line |
+| `Enter` during a reply | Queue the message; `↑` takes it back |
+| `/`, `@` | Menu of commands and skills; menu of files |
 | `Esc` | Cancel the current request |
 | `Shift+Tab` | Change the autonomy level; a second press within 2 seconds enters `FullAuto` |
 | `/ask`, `/code` | Answer without changing anything, or edit; for one message or the session |
@@ -96,6 +98,7 @@ crustly run --format json "..."      # for scripts
 | `Ctrl+W` / `Ctrl+D` | Switch / download an Ollama model |
 | `Ctrl+G` | Manage local `.gguf` models |
 | `Ctrl+O` | Model info and context use |
+| `/settings` | Theme, mouse wheel, ASCII symbols, mode at start, state of the API keys |
 | `F1` | All shortcuts and commands |
 | `Ctrl+C` twice | Quit |
 
@@ -184,7 +187,7 @@ crustly openai-compatible doctor strata    # connection, key, loaded model, cont
 crustly openai-compatible metrics strata   # live speed, GPU and memory use
 ```
 
-If the server needs a key, set `STRATA_API_KEY` or run `crustly keyring set strata KEY`.
+If the server needs a key, set `STRATA_API_KEY` or run `crustly keyring set strata`.
 
 > The integration is tested against a mock server, not yet against a pinned
 > Strata release.
@@ -248,7 +251,7 @@ is not available yet: the `aws-bedrock` feature exists, but no provider uses it.
 **Where keys come from.** For every provider, Crustly uses the first it finds:
 
 1. the environment variable;
-2. the OS keyring (`crustly keyring set <provider> KEY`);
+2. the OS keyring (`crustly keyring set <provider>`, which asks for the key);
 3. `api_key` in `config.toml`.
 
 `crustly keyring list` shows which source each provider uses, never the key.

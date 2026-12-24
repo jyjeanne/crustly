@@ -110,13 +110,6 @@ impl From<Message> for DisplayMessage {
     }
 }
 
-/// A row of the file picker.
-#[derive(Debug, Clone)]
-pub struct PickerEntry {
-    pub path: std::path::PathBuf,
-    pub is_dir: bool,
-}
-
 /// How a reply ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ended {
@@ -239,10 +232,8 @@ pub struct App {
     /// The running task's files as they were before it.
     task_files: FileSnapshot,
 
-    // File picker state
-    pub file_picker_files: Vec<PickerEntry>,
-    pub file_picker_selected: usize,
-    pub file_picker_current_dir: std::path::PathBuf,
+    /// The menus above the input.
+    pub(super) menus: super::menu::Menus,
 
     // Model download dialog state (Ctrl+D, native Ollama provider)
     pub model_download_input: String,
@@ -326,6 +317,12 @@ pub struct App {
     /// Whether the hardware-detection background task is in flight - drives
     /// the dialog's "detecting hardware…" host-info row.
     pub llama_cpp_hardware_loading: bool,
+
+    pub(super) settings: super::settings::SettingsView,
+    /// Messages waiting for the end of a reply, by session.
+    pub(super) queues: std::collections::HashMap<Uuid, super::queue::Queue>,
+    /// The mode of the queued message being sent.
+    pub(super) queued_mode: Option<ChatMode>,
 
     // `/init` and `/map` (see `tui::project`)
     pub(super) config: Arc<crate::config::Config>,
@@ -441,7 +438,7 @@ fn first_line(text: &str) -> &str {
 /// typed, so everything the user wrote rendered underlined. Every place that
 /// constructs the input textarea must go through this, or the underline
 /// comes back on the next `clear_input()`.
-fn plain_textarea() -> TextArea<'static> {
+pub(super) fn plain_textarea() -> TextArea<'static> {
     let mut textarea = TextArea::default();
     textarea.set_wrap_mode(ratatui_textarea::WrapMode::WordOrGlyph);
     textarea.set_cursor_line_style(ratatui::style::Style::default());
@@ -549,9 +546,7 @@ impl App {
             plan_scope: None,
             verify: Default::default(),
             task_files: FileSnapshot::default(),
-            file_picker_files: Vec::new(),
-            file_picker_selected: 0,
-            file_picker_current_dir: std::env::current_dir().unwrap_or_default(),
+            menus: Default::default(),
             model_download_input: String::new(),
             model_download_suggestions: Vec::new(),
             model_download_selected: 0,
@@ -568,6 +563,9 @@ impl App {
             model_download_delete_task: None,
             ollama_host: "http://localhost:11434".to_string(),
             memory: None,
+            settings: Default::default(),
+            queues: Default::default(),
+            queued_mode: None,
             config: Arc::default(),
             proposal: None,
             architect_revise: Arc::default(),
@@ -656,6 +654,7 @@ impl App {
             Some(cancel) => {
                 tracing::info!("User cancelled the request in flight");
                 cancel.cancel();
+                self.stop_queue(session);
                 true
             }
             None => false,
@@ -1353,6 +1352,22 @@ impl App {
         self.auto_mode = auto_mode;
     }
 
+    /// The `[ui]` section.
+    pub(super) fn ui(&self) -> &crate::config::UiConfig {
+        &self.config.ui
+    }
+
+    /// The frame animations are at: always the same one when they are off.
+    pub(super) fn animation_tick(&self) -> usize {
+        // Not 0, where Ferris blinks.
+        const STILL: usize = 3;
+        if self.ui().animations {
+            self.animation_frame
+        } else {
+            STILL
+        }
+    }
+
     /// Current Auto Mode level.
     pub fn auto_mode(&self) -> PlanExecMode {
         self.auto_mode
@@ -1401,6 +1416,13 @@ impl App {
 
     /// Handle an event
     pub async fn handle_event(&mut self, event: TuiEvent) -> Result<()> {
+        let handled = self.handle(event).await;
+        self.forget_closed_menu();
+        let followed = self.follow_queue().await;
+        handled.and(followed)
+    }
+
+    async fn handle(&mut self, event: TuiEvent) -> Result<()> {
         match event {
             TuiEvent::Key(key_event) => {
                 // The Kitty keyboard protocol is enabled (for Shift+Enter), and
@@ -1447,6 +1469,7 @@ impl App {
             }
             TuiEvent::ResponseComplete(session_id, response) => {
                 self.runs.remove(&session_id);
+                self.note_key_answer(None);
                 let closing = self.answered(session_id, &response);
                 if self.event_belongs_to_current_session(session_id) {
                     let changed = response.task.as_ref().is_some_and(|task| task.files > 0);
@@ -1476,6 +1499,10 @@ impl App {
             }
             TuiEvent::Error(session_id, error, category) => {
                 self.runs.remove(&session_id);
+                if category.is_some() {
+                    self.note_key_answer(category);
+                }
+                self.stop_queue(session_id);
                 // A message with images that failed before it was stored goes
                 // back to where it came from.
                 let unsent = self.unsent(session_id).await;
@@ -1518,6 +1545,7 @@ impl App {
             TuiEvent::Quit => {
                 self.should_quit = true;
             }
+            TuiEvent::Wheel { up } => self.handle_wheel(up).await?,
             TuiEvent::Tick => {
                 // Update animation frame for spinner
                 self.animation_frame = self.animation_frame.wrapping_add(1);
@@ -1535,6 +1563,7 @@ impl App {
                 // These are handled by the render loop
             }
             TuiEvent::ProjectResult(delivery) => self.project_result(delivery).await?,
+            TuiEvent::Menu(event) => self.menu_event(event),
             TuiEvent::Verify(event) => self.verify_event(event).await?,
             TuiEvent::Architect(session, event) => self.architect_event(session, event).await?,
             TuiEvent::Images(session, event) => self.images_event(session, event).await?,
@@ -1810,6 +1839,28 @@ impl App {
         }
     }
 
+    /// The wheel scrolls the chat, and is `↑` and `↓` elsewhere. It answers
+    /// nothing.
+    async fn handle_wheel(&mut self, up: bool) -> Result<()> {
+        use crossterm::event::KeyCode;
+        const ROWS: usize = 3;
+        let key = if up { KeyCode::Up } else { KeyCode::Down };
+        let key = crossterm::event::KeyEvent::from(key);
+        if self.approvals.shows_details() {
+            for _ in 0..ROWS {
+                self.handle_approval_key(key).await?;
+            }
+        } else if self.asks_about_vision() || self.confirm.is_some() {
+        } else if self.mode != AppMode::Chat {
+            self.handle_mode_key(key).await?;
+        } else if up {
+            self.scroll_up(ROWS);
+        } else {
+            self.scroll_down(ROWS);
+        }
+        Ok(())
+    }
+
     /// `F1`, and `Ctrl+H` where it is not what the terminal sends for
     /// `Ctrl+Backspace`.
     fn is_help_key(&self, event: &crossterm::event::KeyEvent) -> bool {
@@ -1897,7 +1948,6 @@ impl App {
             AppMode::GitReview => self.handle_git_key(event).await?,
             AppMode::Sessions => self.handle_sessions_key(event).await?,
             AppMode::Verify => self.handle_verify_key(event).await?,
-            AppMode::FilePicker => self.handle_file_picker_key(event).await?,
             AppMode::ModelDownload => self.handle_model_download_key(event).await?,
             AppMode::ProviderSwitch => self.handle_provider_switch_key(event).await?,
             AppMode::LlamaCppModelPicker => self.handle_llama_cpp_models_key(event).await?,
@@ -1908,7 +1958,8 @@ impl App {
             AppMode::Memory => self.handle_memory_key(event).await?,
             AppMode::Help => self.handle_help_key(event).await?,
             AppMode::Attachments => self.handle_images_key(event).await?,
-            AppMode::Settings | AppMode::ModelInfo => {
+            AppMode::Settings => self.handle_settings_key(event).await?,
+            AppMode::ModelInfo => {
                 if keys::is_cancel(&event) {
                     self.switch_mode(AppMode::Chat).await?;
                 }
@@ -1923,13 +1974,27 @@ impl App {
         &mut self,
         event: crossterm::event::KeyEvent,
     ) -> Result<()> {
+        if !self.menu_key(&event).await? {
+            self.chat_key(event).await?;
+            self.follow_menu(&event);
+        }
+        Ok(())
+    }
+
+    async fn chat_key(&mut self, event: crossterm::event::KeyEvent) -> Result<()> {
         use super::events::keys;
         use crossterm::event::{KeyCode, KeyModifiers};
 
         if keys::is_submit(&event) && !self.input_is_blank() {
             let content = self.input_text();
-            if self.is_busy() && !runs_while_busy(&content) {
-                self.notify("Wait for the answer, or press Esc to stop it");
+            if self.must_queue() && !runs_while_busy(&content) {
+                if self.attaching() {
+                    self.notify("Wait until the image is attached");
+                    return Ok(());
+                }
+                self.clear_input();
+                self.push_input_history(&content);
+                self.queue_input(content);
                 return Ok(());
             }
             self.clear_input();
@@ -1940,6 +2005,10 @@ impl App {
             }
         } else if keys::is_submit(&event) && self.has_images_to_send() {
             self.clear_input();
+            if self.must_queue() && !self.attaching() {
+                self.queue_input(String::new());
+                return Ok(());
+            }
             self.send_typed(String::new(), String::new()).await?;
         } else if keys::is_newline(&event) {
             self.textarea.insert_newline();
@@ -1992,18 +2061,12 @@ impl App {
                 // pasting `D:\Projets` landed as `D:Projets`.
                 //
                 // AltGr is a text-entry modifier, not a shortcut, so insert the
-                // character it produced verbatim. This must precede the '@' arm
-                // below: on AZERTY, '@' is itself an AltGr character, and would
-                // otherwise open the file picker instead of being typed.
+                // character it produced verbatim.
                 KeyCode::Char(c)
                     if event.modifiers.contains(KeyModifiers::CONTROL)
                         && event.modifiers.contains(KeyModifiers::ALT) =>
                 {
                     self.textarea.insert_char(c);
-                }
-                KeyCode::Char('@') => {
-                    // Trigger file picker mode
-                    self.open_file_picker().await?;
                 }
                 // Cursor movement - word-wise with Ctrl, char/line-wise
                 // otherwise. tui-textarea's own `input()` keymap is
@@ -2019,6 +2082,7 @@ impl App {
                 // Up/Down still move the cursor inside a multi-line draft; and
                 // only if there is history to recall, so they behave as before
                 // on a fresh session.
+                KeyCode::Up if self.textarea.is_empty() && self.edit_last_queued() => {}
                 KeyCode::Up if self.cursor_on_first_row() && self.history_prev() => {}
                 KeyCode::Down if self.cursor_on_last_row() && self.history_next() => {}
                 KeyCode::Up => self.textarea.move_cursor(CursorMove::Up),
@@ -2133,6 +2197,7 @@ impl App {
             Some(Action::Skills) => self.open_skills().await?,
             Some(Action::Mcp) => self.open_mcp().await?,
             Some(Action::Thinking) => self.toggle_thinking(),
+            Some(Action::Settings) => self.switch_mode(AppMode::Settings).await?,
             Some(Action::Clear) => self.ask_to_clear(),
             None => {
                 // Not a built-in UI command - check whether it names a discoverable
@@ -2655,6 +2720,9 @@ impl App {
                 // Stop execution on failure
                 self.executing_plan = false;
                 self.plan_scope = None;
+                if let Some(session) = self.current_session.as_ref().map(|s| s.id) {
+                    self.stop_queue(session);
+                }
                 self.say(
                     "Plan execution stopped due to task failure. \
                              Review the error above and decide how to proceed.",
@@ -2951,7 +3019,7 @@ impl App {
     }
 
     /// Execute plan tasks sequentially
-    async fn execute_plan_tasks(&mut self) -> Result<()> {
+    pub(super) async fn execute_plan_tasks(&mut self) -> Result<()> {
         self.executing_plan = true;
         self.execute_next_plan_task().await
     }
@@ -3213,92 +3281,6 @@ impl App {
             .iter()
             .filter_map(|m| m.cost)
             .fold(0.0, |total, cost| total + cost)
-    }
-
-    /// Open file picker and populate file list
-    async fn open_file_picker(&mut self) -> Result<()> {
-        // Get list of files in current directory
-        let mut files = Vec::new();
-
-        // Add parent directory option if not at root
-        if self.file_picker_current_dir.parent().is_some() {
-            files.push(self.file_picker_current_dir.join(".."));
-        }
-
-        // Read directory entries
-        if let Ok(entries) = std::fs::read_dir(&self.file_picker_current_dir) {
-            for entry in entries.flatten() {
-                files.push(entry.path());
-            }
-        }
-
-        // Whether each is a directory is asked once, not at every frame.
-        let mut files: Vec<PickerEntry> = files
-            .into_iter()
-            .map(|path| PickerEntry {
-                is_dir: path.is_dir(),
-                path,
-            })
-            .collect();
-
-        // Sort: directories first, then files, alphabetically
-        files.sort_by(|a, b| {
-            b.is_dir
-                .cmp(&a.is_dir)
-                .then_with(|| a.path.file_name().cmp(&b.path.file_name()))
-        });
-
-        self.file_picker_files = files;
-        self.file_picker_selected = 0;
-        self.switch_mode(AppMode::FilePicker).await?;
-
-        Ok(())
-    }
-
-    /// Handle keys in file picker mode
-    async fn handle_file_picker_key(&mut self, event: crossterm::event::KeyEvent) -> Result<()> {
-        use super::events::keys;
-        use crossterm::event::KeyCode;
-
-        if keys::is_cancel(&event) {
-            // Cancel file picker and return to chat
-            self.switch_mode(AppMode::Chat).await?;
-        } else if keys::is_up(&event) {
-            self.file_picker_selected = self.file_picker_selected.saturating_sub(1);
-        } else if keys::is_down(&event) {
-            self.file_picker_selected =
-                (self.file_picker_selected + 1).min(self.file_picker_files.len().saturating_sub(1));
-        } else if keys::is_enter(&event) || event.code == KeyCode::Char(' ') {
-            // Select file or navigate into directory
-            if let Some(selected) = self.file_picker_files.get(self.file_picker_selected) {
-                let selected_path = &selected.path;
-                if selected.is_dir {
-                    // Navigate into directory
-                    if selected_path.ends_with("..") {
-                        // Go to parent directory
-                        if let Some(parent) = self.file_picker_current_dir.parent() {
-                            self.file_picker_current_dir = parent.to_path_buf();
-                        }
-                    } else {
-                        self.file_picker_current_dir = selected_path.clone();
-                    }
-                    // Refresh file list
-                    self.open_file_picker().await?;
-                } else {
-                    if super::attachments::is_image_path(selected_path) {
-                        let path = selected_path.clone();
-                        self.switch_mode(AppMode::Chat).await?;
-                        return self.attach_file(path).await;
-                    }
-                    // Insert file path into input buffer, at the cursor.
-                    let path_str = selected_path.to_string_lossy().to_string();
-                    self.textarea.insert_str(&path_str);
-                    self.switch_mode(AppMode::Chat).await?;
-                }
-            }
-        }
-
-        Ok(())
     }
 
     /// Open the Model Download dialog (Ctrl+D). Shows curated suggestions
@@ -4588,35 +4570,6 @@ mod tests {
             r"D:\Projets\test-crustly",
             "AltGr backslashes must be inserted, not swallowed as control keys"
         );
-    }
-
-    /// `@` opens the file picker - but on AZERTY `@` is itself typed with AltGr,
-    /// so an AltGr '@' must insert the character rather than open the picker.
-    #[tokio::test]
-    async fn altgr_at_sign_is_typed_not_treated_as_the_file_picker_shortcut() {
-        let mut app = test_app().await;
-        app.mode = AppMode::Chat;
-
-        app.handle_chat_key(key_mod(
-            KeyCode::Char('@'),
-            KeyModifiers::CONTROL | KeyModifiers::ALT,
-        ))
-        .await
-        .unwrap();
-
-        assert_eq!(app.input_text(), "@");
-        assert_eq!(app.mode, AppMode::Chat, "must not open the file picker");
-    }
-
-    /// A plain (unmodified) '@' still opens the file picker.
-    #[tokio::test]
-    async fn plain_at_sign_still_opens_the_file_picker() {
-        let mut app = test_app().await;
-        app.mode = AppMode::Chat;
-
-        app.handle_chat_key(key(KeyCode::Char('@'))).await.unwrap();
-
-        assert_ne!(app.mode, AppMode::Chat, "plain @ should open the picker");
     }
 
     #[tokio::test]

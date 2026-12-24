@@ -681,6 +681,7 @@ fn commit_lines(t: &Theme, review: &GitReview) -> Vec<Line<'static>> {
         Some(message) => {
             for (i, line) in message.text().trim_end().lines().enumerate() {
                 let style = if i == 0 { t.bold(t.text) } else { t.text() };
+                let style = Theme::verbatim(style);
                 lines.push(Line::styled(format!("  {}", printable(line)), style));
             }
         }
@@ -734,7 +735,7 @@ fn commit_lines(t: &Theme, review: &GitReview) -> Vec<Line<'static>> {
                 Some('@') => t.fg(t.accent_soft),
                 _ => t.text(),
             };
-            lines.push(Line::styled(line.to_string(), color));
+            lines.push(Line::styled(line.to_string(), Theme::verbatim(color)));
         }
     }
     let help = if commit.preview {

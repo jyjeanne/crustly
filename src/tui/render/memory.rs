@@ -36,7 +36,7 @@ pub(super) fn render_memory(f: &mut Frame, app: &App, area: Rect) {
     if view.off {
         let says = [
             "Long-term memory is off.",
-            "To turn it on, set `long_term = true` under [memory] in config.toml, then restart.",
+            "Enter opens Settings, where it can be turned on.",
         ];
         let head = says.map(|line| Line::styled(line, t.muted())).to_vec();
         let list = List {

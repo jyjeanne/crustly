@@ -5,6 +5,7 @@ use super::app::App;
 use super::events::{keys, AppMode, TuiEvent};
 use super::lists::moved;
 use super::render::list::{render_list, Item, List};
+use super::theme::Theme;
 use crate::cli::project::{self as commands, InitArgs, MapArgs};
 use crate::config::Config;
 use crate::llm::agent::project_annotator;
@@ -671,7 +672,8 @@ pub(super) fn render_text(f: &mut Frame, app: &App, area: Rect) {
         Line::styled(view.title.as_str(), app.theme.bold(app.theme.accent)),
         Line::default(),
     ];
-    lines.extend(view.text.lines().map(Line::from));
+    let style = Theme::verbatim(app.theme.text());
+    lines.extend(view.text.lines().map(|line| Line::styled(line, style)));
     let max = lines.len().saturating_sub(area.height as usize);
     view.max_scroll.set(max);
     let scroll = u16::try_from(view.scroll.min(max)).unwrap_or(u16::MAX);
@@ -715,7 +717,8 @@ pub(super) fn render_init(f: &mut Frame, app: &App, area: Rect) {
     if let Some(text) = &review.editing {
         foot.push(Line::from(vec![
             Span::styled("New value: ", t.muted()),
-            Span::styled(format!("{text}█"), t.text()),
+            Span::styled(text.as_str(), t.text()),
+            t.cursor(),
         ]));
         foot.push(Line::styled("Enter keeps it, Esc cancels", t.muted()));
     }

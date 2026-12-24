@@ -168,7 +168,7 @@ pub(super) fn filter_line(app: &App) -> Vec<Line<'static>> {
         Span::styled(text::visible(&filter.query), t.text()),
     ];
     if filter.typing {
-        spans.push(Span::styled("█", t.fg(t.accent)));
+        spans.push(t.cursor());
     }
     vec![Line::from(spans), Line::default()]
 }

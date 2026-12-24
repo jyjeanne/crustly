@@ -290,3 +290,155 @@ async fn arrows_move_inside_a_wrapped_draft_first() {
     press(&mut app, KeyCode::Up, NONE).await;
     assert_eq!(app.input_text(), "an older message");
 }
+
+/// Every screen, with something on it.
+async fn every_screen() -> Vec<(AppMode, App)> {
+    let mut screens = Vec::new();
+    for mode in [
+        AppMode::Chat,
+        AppMode::Plan,
+        AppMode::Sessions,
+        AppMode::Help,
+        AppMode::Settings,
+        AppMode::ModelDownload,
+        AppMode::ModelInfo,
+        AppMode::ProviderSwitch,
+        AppMode::LlamaCppModelPicker,
+        AppMode::ProjectText,
+        AppMode::Skills,
+        AppMode::Mcp,
+        AppMode::Memory,
+        AppMode::Attachments,
+        AppMode::GitReview,
+        AppMode::Verify,
+        AppMode::Proposal,
+        AppMode::ProjectInit,
+    ] {
+        let mut app = app(vec![Say::Text("1. one\n- two\n\n```rust\nlet a = 1;\n```")]).await;
+        app.send_message("hello".into()).await.unwrap();
+        while app.is_processing {
+            let event = app.next_event().await.unwrap();
+            app.handle_event(event).await.unwrap();
+        }
+        app.say("✓ done · 3 → 4");
+        let session = app.current_session.as_ref().unwrap().id;
+        app.current_plan = Some(plan(session));
+        app.mcp_status = vec![crate::mcp::McpServerStatus {
+            name: "files".into(),
+            command: "files-mcp".into(),
+            connected: true,
+            tool_count: 3,
+            error: None,
+            unknown_read_only: Vec::new(),
+        }];
+        app.load_sessions().await.unwrap();
+        app.mode = mode;
+        screens.push((mode, app));
+    }
+    screens
+}
+
+#[tokio::test]
+async fn at_42_ascii_draws_no_other_symbol() {
+    for (mode, mut app) in every_screen().await {
+        app.theme.ascii = true;
+        for (width, height) in [(40, 10), (60, 16), (80, 24), (140, 42)] {
+            let draw = |app: &App| {
+                let screen = render_to_string(app, width, height);
+                assert!(screen.is_ascii(), "{mode:?} {width}×{height}\n{screen}");
+            };
+            draw(&app);
+            app.filter.typing = true;
+            draw(&app);
+            app.filter.typing = false;
+            app.is_processing = true;
+            app.drawer = Some(true);
+            draw(&app);
+            app.is_processing = false;
+        }
+    }
+}
+
+/// What people and files say is not the interface's to change.
+#[tokio::test]
+async fn at_42_ascii_leaves_messages_alone() {
+    let mut app = app(vec![Say::Text("a → b, `c → d`\n\n```\ne → f\n```")]).await;
+    app.theme.ascii = true;
+    app.send_message("1 → 2".into()).await.unwrap();
+    while app.is_processing {
+        let event = app.next_event().await.unwrap();
+        app.handle_event(event).await.unwrap();
+    }
+    app.set_input_text("3 → 4");
+    let screen = render_to_string(&app, 80, 24);
+    for text in ["1 → 2", "a → b", "`c → d`", "e → f", "3 → 4"] {
+        assert!(screen.contains(text), "{text}\n{screen}");
+    }
+}
+
+#[tokio::test]
+async fn at_42_without_colour_a_state_is_still_told() {
+    use ratatui::style::{Color, Modifier};
+    for (mode, mut app) in every_screen().await {
+        app.theme = Theme::NO_COLOR;
+        let backend = ratatui::backend::TestBackend::new(80, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| super::super::render::render(f, &app))
+            .unwrap();
+        let cells = &terminal.backend().buffer().content;
+        let plain = |c: &ratatui::buffer::Cell| (c.fg, c.bg) == (Color::Reset, Color::Reset);
+        assert!(cells.iter().all(plain), "{mode:?}");
+        // The mode, in the last row, and the chosen row of a list.
+        let reversed = |c: &&ratatui::buffer::Cell| c.modifier.contains(Modifier::REVERSED);
+        assert!(
+            cells.iter().rev().take(80).any(|c| reversed(&c)),
+            "{mode:?}"
+        );
+        if matches!(mode, AppMode::Sessions | AppMode::Settings | AppMode::Mcp) {
+            assert!(
+                cells.iter().rev().skip(80).any(|c| reversed(&c)),
+                "{mode:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn still_animations_show_one_frame() {
+    let mut app = app(vec![Say::Hang]).await;
+    let mut config = crate::config::Config::default();
+    config.ui.animations = false;
+    app.set_config(Arc::new(config));
+    app.send_message("hello".into()).await.unwrap();
+    let mut frames = std::collections::BTreeSet::new();
+    for _ in 0..40 {
+        app.handle_event(TuiEvent::Tick).await.unwrap();
+        let row = activity(&app);
+        frames.insert(row.split("  ").next().unwrap().to_string());
+    }
+    assert_eq!(frames.len(), 1, "{frames:?}");
+}
+
+#[tokio::test]
+async fn the_wheel_scrolls_and_answers_nothing() {
+    let mut app = app(vec![]).await;
+    app.say("line\n\n".repeat(60));
+    render_to_string(&app, 80, 24);
+    app.handle_event(TuiEvent::Wheel { up: true })
+        .await
+        .unwrap();
+    assert_ne!(app.scroll, ScrollState::Follow);
+    app.set_input_text("draft");
+    app.handle_event(TuiEvent::Wheel { up: false })
+        .await
+        .unwrap();
+    assert_eq!(app.scroll, ScrollState::Follow);
+    assert_eq!(app.input_text(), "draft", "not the history");
+
+    app.mode = AppMode::Settings;
+    app.handle_event(TuiEvent::Wheel { up: false })
+        .await
+        .unwrap();
+    assert_eq!(app.settings.selected, 1);
+}

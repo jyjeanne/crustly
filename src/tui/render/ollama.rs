@@ -52,7 +52,7 @@ pub(super) fn field<'a>(app: &App, typed: &'a str, example: &'a str) -> Line<'a>
         line.push(Span::styled(example, t.muted()));
     } else {
         line.push(Span::styled(typed, t.bold(t.text)));
-        line.push(Span::styled("█", t.fg(t.accent)));
+        line.push(t.cursor());
     }
     Line::from(line)
 }

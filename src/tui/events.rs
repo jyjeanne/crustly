@@ -62,6 +62,9 @@ pub enum TuiEvent {
     /// Request to quit
     Quit,
 
+    /// The mouse wheel turned (`[ui] mouse`).
+    Wheel { up: bool },
+
     /// Tick event for animations/updates
     Tick,
 
@@ -83,6 +86,9 @@ pub enum TuiEvent {
 
     /// `/git` working in the background.
     Git(super::git::GitEvent),
+
+    /// What the `/` and `@` menus offer, read in the background.
+    Menu(super::menu::MenuEvent),
 
     /// The project's checks: progress, a question, a result.
     Verify(super::verify::VerifyEvent),
@@ -211,8 +217,6 @@ pub enum AppMode {
     Settings,
     /// A question about the project's checks
     Verify,
-    /// File picker dialog (triggered by @)
-    FilePicker,
     /// Model download dialog (triggered by Ctrl+D) - pick/type an Ollama
     /// model name and pull it without leaving Crustly.
     ModelDownload,
@@ -371,7 +375,7 @@ fn read_terminal_events(tx: &mpsc::UnboundedSender<TuiEvent>) {
 /// Only key presses reach the app, which ignores the rest, so releases and
 /// repeats are dropped here, where they would otherwise split a paste.
 pub(crate) fn coalesce_input(batch: Vec<crossterm::event::Event>) -> Vec<TuiEvent> {
-    use crossterm::event::{Event, KeyEventKind};
+    use crossterm::event::{Event, KeyEventKind, MouseEventKind};
 
     let mut events = Vec::new();
     let mut run: Vec<KeyEvent> = Vec::new();
@@ -386,6 +390,15 @@ pub(crate) fn coalesce_input(batch: Vec<crossterm::event::Event>) -> Vec<TuiEven
             Event::Paste(text) => {
                 flush_run(&mut run, &mut events);
                 events.push(TuiEvent::Paste(text));
+            }
+            Event::Mouse(mouse) => {
+                let up = match mouse.kind {
+                    MouseEventKind::ScrollUp => true,
+                    MouseEventKind::ScrollDown => false,
+                    _ => continue,
+                };
+                flush_run(&mut run, &mut events);
+                events.push(TuiEvent::Wheel { up });
             }
             Event::Resize(w, h) => {
                 flush_run(&mut run, &mut events);

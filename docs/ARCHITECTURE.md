@@ -399,9 +399,8 @@ pub struct App {
 | `Attachments` | Images of the session | Preview, remove |
 | `Verify` | A question about the project's checks | Run once, trust, decline |
 | `Sessions` | Session management | Switch/Create sessions |
-| `FilePicker` | File selection | Browse and select files |
 | `Help` | Help screen | View keyboard shortcuts |
-| `Settings` | Configuration | Modify settings |
+| `Settings` | `[ui]` and a few other settings, state of the API keys | Change a value, saved at once |
 
 Permission requests are not a mode: they wait in a queue (`tui/approvals.rs`) whose first one is shown over any screen (ADR 0015).
 
@@ -420,7 +419,8 @@ Permission requests are not a mode: they wait in a queue (`tui/approvals.rs`) wh
 | `Ctrl+T` | Show or hide the drawer |
 | `Alt+T` | Unfold the last reply's thinking |
 | `F1` | Every key and command |
-| `@` | Open file picker |
+| `/`, `@` | Menu of commands and skills, menu of paths (`tui/menu.rs`) |
+| `Enter` during a reply | Queue the message (`tui/queue.rs`) |
 | `Esc` | Cancel/Back |
 
 ### 3.4 PromptAnalyzer

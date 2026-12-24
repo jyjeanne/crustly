@@ -264,7 +264,6 @@ async fn at_04_nothing_hides_a_request() {
         AppMode::Plan,
         AppMode::Memory,
         AppMode::ModelDownload,
-        AppMode::FilePicker,
     ] {
         f.event(TuiEvent::SwitchMode(mode)).await;
         let screen = f.screen(80, 24);
@@ -636,18 +635,20 @@ async fn a_cancelled_reply_keeps_what_it_showed() {
 
 // ---- Keys
 
+/// The queue took the place of the refusal of lot 1 (`queue/tests.rs`).
 #[tokio::test]
-async fn at_08_enter_during_a_reply_keeps_the_text() {
+async fn at_08_enter_during_a_reply_queues_the_text() {
     let mut f = fixture(vec![Say::Hang]).await;
     f.app.send_message("hello".to_string()).await.unwrap();
     let messages = f.app.messages.len();
-    for text in ["and then?", "/review", "/architect change a"] {
+    let texts = ["and then?", "/review", "/architect change a"];
+    for (queued, text) in (1..).zip(texts) {
         f.app.set_input_text(text);
         f.key(KeyCode::Enter, NONE).await;
-        assert_eq!(f.app.input_text(), text);
+        assert!(f.app.input_is_blank());
         assert_eq!(f.app.messages.len(), messages);
         let screen = f.screen(100, 24);
-        assert!(screen.contains("Wait for the answer"), "{screen}");
+        assert!(screen.contains(&format!("{queued} queued")), "{screen}");
     }
     // What needs no model runs at once.
     f.app.set_input_text("/help");
@@ -811,15 +812,6 @@ async fn fill(f: &mut Fixture, mode: AppMode) {
                 )
                 .collect();
         }
-        AppMode::FilePicker => {
-            app.file_picker_files = names
-                .into_iter()
-                .map(|name| PickerEntry {
-                    path: name.into(),
-                    is_dir: false,
-                })
-                .collect();
-        }
         AppMode::Memory => {
             use crate::memory::model::*;
             app.memory_view.rows = names
@@ -854,7 +846,6 @@ async fn at_12_the_chosen_row_is_always_visible() {
         AppMode::ProviderSwitch,
         AppMode::ModelDownload,
         AppMode::LlamaCppModelPicker,
-        AppMode::FilePicker,
         AppMode::Memory,
     ] {
         let mut f = fixture(vec![]).await;

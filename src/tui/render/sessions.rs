@@ -50,7 +50,7 @@ pub(super) fn render_sessions(f: &mut Frame, app: &App, area: Rect) {
                 // The end is where the user types.
                 let skip = title.chars().count().saturating_sub(room - 1);
                 let end: String = title.chars().skip(skip).collect();
-                Span::styled(format!("{end}█"), t.bold(t.accent))
+                Span::styled(format!("{end}{}", t.cursor().content), t.bold(t.accent))
             }
             None => {
                 let title = session.title.as_deref().unwrap_or("Untitled");

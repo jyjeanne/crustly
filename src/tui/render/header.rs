@@ -38,7 +38,7 @@ pub(super) fn context_color(t: &Theme, usage: &crate::llm::agent::ContextUsage) 
 
 pub(super) fn spinner(app: &App) -> &'static str {
     const FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-    FRAMES[app.animation_frame % FRAMES.len()]
+    FRAMES[app.animation_tick() % FRAMES.len()]
 }
 
 /// How long the reply has taken, or that it waits. Nothing at rest.
@@ -182,10 +182,9 @@ fn title(app: &App) -> (String, String) {
             place(app.selected_session_index, app.shown_sessions().len()),
         ),
         AppMode::Help => ("Help", super::help::tabs(app)),
-        AppMode::Settings => ("Settings", String::new()),
-        AppMode::FilePicker => (
-            "Attach a file",
-            place(app.file_picker_selected, app.file_picker_files.len()),
+        AppMode::Settings => (
+            "Settings",
+            place(app.settings.selected, app.settings_rows()),
         ),
         AppMode::ModelDownload => ("Download a model", String::new()),
         AppMode::ModelInfo => ("Model info", String::new()),

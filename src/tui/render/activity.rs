@@ -35,7 +35,12 @@ fn state(app: &App) -> Option<(Mood, String)> {
             Some(Doing::Thinking) | None => "thinking".to_string(),
         };
         let time = format_elapsed(app.processing_elapsed().unwrap_or_default());
-        return Some((Mood::Working, format!("{what}  {time} · Esc interrupts")));
+        let queued = match app.queued() {
+            0 => String::new(),
+            waiting => format!(" · {waiting} queued · ↑ to edit"),
+        };
+        let says = format!("{what}  {time} · Esc interrupts{queued}");
+        return Some((Mood::Working, says));
     }
     let (ended, time) = app.ended()?;
     let time = format_elapsed(time);
@@ -52,7 +57,7 @@ pub(super) fn render_activity(f: &mut Frame, app: &App, area: Rect) {
     };
     let line = Line::from(vec![
         Span::raw(" "),
-        ferris::mini(app.animation_frame, mood),
+        ferris::mini(app.animation_tick(), mood),
         Span::styled(format!("  {says}"), app.theme.muted()),
     ]);
     f.buffer_mut().set_line(area.x, area.y, &line, area.width);

@@ -25,8 +25,19 @@ fn hint(key: Key) -> Hint {
 /// The keys of the chat, the most useful first.
 fn chat_keys(app: &App) -> Vec<Hint> {
     use keymap::*;
-    if app.is_processing {
-        [INTERRUPT, HELP, DRAWER].map(hint).to_vec()
+    if app.menu_is_open() {
+        vec![
+            ("Enter", "choose"),
+            (COMPLETE.first(), COMPLETE.short),
+            ("Esc", "close"),
+        ]
+    } else if app.is_processing {
+        vec![
+            hint(INTERRUPT),
+            hint(HELP),
+            (SEND.first(), "queue"),
+            hint(DRAWER),
+        ]
     } else if app.scroll != ScrollState::Follow {
         vec![hint(LATEST), ("PgDn", "down"), hint(HELP)]
     } else {
@@ -66,7 +77,6 @@ fn screen_keys(app: &App) -> Vec<Hint> {
         }
         AppMode::Skills | AppMode::Mcp => [BACK, FILTER].map(hint).to_vec(),
         AppMode::Help => vec![hint(BACK), hint(TABS), hint(FILTER)],
-        AppMode::FilePicker => vec![("Enter", "attach"), hint(BACK)],
         AppMode::ProviderSwitch => vec![("Enter", "use"), hint(BACK), hint(REFRESH)],
         AppMode::ModelDownload => vec![
             ("Enter", "download"),
@@ -86,7 +96,8 @@ fn screen_keys(app: &App) -> Vec<Hint> {
         AppMode::Plan | AppMode::Proposal => vec![hint(BACK), ("↑↓", "move")],
         AppMode::Attachments => vec![hint(BACK), hint(REMOVE_IMAGE), ("↑↓", "move")],
         AppMode::GitReview | AppMode::Verify => vec![hint(BACK), ("PgDn", "scroll")],
-        AppMode::ProjectText | AppMode::ModelInfo | AppMode::Settings => vec![hint(BACK)],
+        AppMode::Settings => [VALUE, BACK, DEFAULT].map(hint).to_vec(),
+        AppMode::ProjectText | AppMode::ModelInfo => vec![hint(BACK)],
     };
     if app.mode != AppMode::Help {
         keys.push(hint(HELP));

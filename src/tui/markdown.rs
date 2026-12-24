@@ -4,7 +4,7 @@
 
 use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
 use ratatui::{
-    style::{Modifier, Style},
+    style::Style,
     text::{Line, Span},
 };
 
@@ -19,7 +19,10 @@ use super::theme::Theme;
 /// `C:\Users\me.crustly`. A user typing a path means the path, not markup.
 pub fn parse_plain_text(text: &str) -> Vec<Line<'static>> {
     text.split('\n')
-        .map(|line| Line::from(Span::raw(line.to_string())))
+        .map(|line| {
+            let style = Theme::verbatim(Style::new());
+            Line::from(Span::styled(line.to_string(), style))
+        })
         .collect()
 }
 
@@ -113,11 +116,8 @@ impl<'a> MarkdownRenderer<'a> {
             self.theme.bold(self.theme.accent),
         )];
         for span in &mut self.current_line {
-            *span = span.clone().style(
-                self.theme
-                    .fg(self.theme.accent)
-                    .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
-            );
+            let style = self.theme.bold(self.theme.accent);
+            *span = span.clone().style(Theme::verbatim(style).underlined());
         }
         styled_line.extend(std::mem::take(&mut self.current_line));
         self.lines.push(Line::from(styled_line));
@@ -195,17 +195,14 @@ impl<'a> MarkdownRenderer<'a> {
         } else {
             // Regular text - add to current line
             self.current_line
-                .push(Span::styled(text_str, Style::default()));
+                .push(Span::styled(text_str, Theme::verbatim(Style::new())));
         }
     }
 
     fn handle_inline_code(&mut self, code: pulldown_cmark::CowStr<'_>) {
         self.current_line.push(Span::styled(
             format!("`{}`", code),
-            self.theme
-                .fg(self.theme.warning)
-                .bg(self.theme.surface)
-                .add_modifier(Modifier::BOLD),
+            Theme::verbatim(self.theme.bold(self.theme.warning)).bg(self.theme.surface),
         ));
     }
 

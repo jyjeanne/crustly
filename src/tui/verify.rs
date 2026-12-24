@@ -429,6 +429,9 @@ impl App {
                     self.verify.running = Running::default();
                 }
                 let result = done.result.as_ref();
+                if result.is_err() {
+                    self.stop_queue(session);
+                }
                 match result {
                     Ok((_, Some(response))) if here => {
                         // The verdict is under the answer.

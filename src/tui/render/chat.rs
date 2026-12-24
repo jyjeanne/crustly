@@ -6,6 +6,7 @@ use crate::llm::agent::ChatMode;
 use crate::plan::PlanStatus;
 use crate::tui::app::{App, DisplayMessage};
 use crate::tui::markdown::{parse_markdown, parse_plain_text};
+use crate::tui::theme::Theme;
 use crate::tui::transcript::{ChatView, LiveReply, Rendered, ToolLine, TranscriptBlock, BAR_WIDTH};
 use ratatui::{
     layout::Rect,
@@ -94,7 +95,8 @@ fn thinking_block(msg: &DisplayMessage, app: &App) -> Vec<Line<'static>> {
     ])];
     if msg.thinking_expanded {
         let thinking = thinking.lines();
-        lines.extend(thinking.map(|line| Line::styled(format!("  {line}"), t.muted())));
+        let style = Theme::verbatim(t.muted());
+        lines.extend(thinking.map(|line| Line::styled(format!("  {line}"), style)));
     }
     lines
 }
@@ -140,7 +142,14 @@ fn message_lines(msg: &DisplayMessage, app: &App, width: usize) -> (Vec<Line<'st
     if msg.role == "user" {
         lines.extend(parse_plain_text(&msg.content));
     } else {
-        lines.extend(parse_markdown(&msg.content, t));
+        let mut said = parse_markdown(&msg.content, t);
+        if msg.role != "assistant" {
+            // A note is the interface's own text.
+            for span in said.iter_mut().flat_map(|line| &mut line.spans) {
+                span.style = Theme::interface(span.style);
+            }
+        }
+        lines.extend(said);
     }
     if !msg.attachments.is_empty() {
         if !msg.content.trim().is_empty() {

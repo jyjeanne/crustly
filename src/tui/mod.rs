@@ -28,8 +28,11 @@ pub mod layout;
 mod lists;
 pub mod markdown;
 mod memories;
+pub mod menu;
+mod queue;
 mod review;
 mod session_log;
+pub mod settings;
 pub mod text;
 pub mod theme;
 

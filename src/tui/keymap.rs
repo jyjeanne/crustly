@@ -22,11 +22,12 @@ pub enum Group {
     Memories,
     Models,
     Init,
+    Settings,
     Help,
 }
 
 impl Group {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Global,
         Self::Chat,
         Self::Permission,
@@ -39,6 +40,7 @@ impl Group {
         Self::Memories,
         Self::Models,
         Self::Init,
+        Self::Settings,
         Self::Help,
     ];
 
@@ -56,6 +58,7 @@ impl Group {
             Self::Memories => "Memories",
             Self::Models => "Models",
             Self::Init => "/init",
+            Self::Settings => "/settings",
             Self::Help => "Help",
         }
     }
@@ -73,7 +76,8 @@ impl Group {
                 Some(Self::Models)
             }
             AppMode::ProjectInit => Some(Self::Init),
-            AppMode::Skills | AppMode::Mcp | AppMode::FilePicker => Some(Self::List),
+            AppMode::Settings => Some(Self::Settings),
+            AppMode::Skills | AppMode::Mcp => Some(Self::List),
             _ => None,
         }
     }
@@ -197,6 +201,9 @@ keys! {
     EDIT = key(Init, "e", "edit", "Edit or answer");
     WRITE = key(Init, "w", "write", "Write the files");
 
+    VALUE = key(Settings, "←, →", "change", "Change and save");
+    DEFAULT = key(Settings, "r", "default", "Back to the default");
+
     TABS = key(Help, "Tab, ←, →", "page", "Change page");
 }
 
@@ -305,6 +312,7 @@ pub enum Action {
     Skills,
     Mcp,
     Thinking,
+    Settings,
     Clear,
 }
 
@@ -425,6 +433,12 @@ pub const COMMANDS: &[Command] = &[
         "",
         "Unfold the last thinking",
         Action::Thinking,
+    ),
+    command(
+        "/settings",
+        "",
+        "Interface, agent, API keys",
+        Action::Settings,
     ),
     command("/clear", "", "Clear the session's messages", Action::Clear),
 ];

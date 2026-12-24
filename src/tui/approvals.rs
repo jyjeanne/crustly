@@ -291,10 +291,7 @@ impl App {
     async fn type_beside_approval(&mut self, event: KeyEvent) -> Result<()> {
         match self.mode {
             AppMode::Chat if keys::is_submit(&event) => {}
-            AppMode::Chat => match event.code {
-                KeyCode::Char('@') => self.textarea.insert_char('@'),
-                _ => self.handle_chat_key(event).await?,
-            },
+            AppMode::Chat => self.handle_chat_key(event).await?,
             _ if self.takes_text()
                 && matches!(event.code, KeyCode::Char(_) | KeyCode::Backspace)
                 && event.modifiers.difference(KeyModifiers::SHIFT).is_empty() =>
@@ -394,7 +391,7 @@ fn diff_rows(t: &Theme, diff: &[DiffLine], width: usize) -> Vec<Line<'static>> {
             rows.push(Line::from(vec![
                 Span::styled(shown, t.muted()),
                 Span::styled(mark.clone(), style),
-                Span::styled(row, style),
+                Span::styled(row, Theme::verbatim(style)),
             ]));
         }
     }
@@ -484,7 +481,15 @@ fn directory(app: &App, request: &ToolApprovalRequest) -> String {
 }
 
 fn plain(rows: Vec<String>, color: Color) -> Vec<Line<'static>> {
-    let style = Style::default().fg(color);
+    styled(rows, Style::new().fg(color))
+}
+
+/// The call's own text, never drawn as anything else.
+fn exact(t: &Theme, text: &str, width: usize) -> Vec<Line<'static>> {
+    styled(wrap(text, width), Theme::verbatim(t.text()))
+}
+
+fn styled(rows: Vec<String>, style: Style) -> Vec<Line<'static>> {
     rows.into_iter()
         .map(|row| Line::from(Span::styled(row, style)))
         .collect()
@@ -573,7 +578,7 @@ fn card(
     let (subject, mut said) = subject(request);
     // What would be lost comes first: the rest may not fit.
     let mut body = loss(t, request, width);
-    body.extend(plain(wrap(&subject, width), t.text));
+    body.extend(exact(t, &subject, width));
     body.extend(reasons(t, request, width));
 
     // The tool and the keys always have their rows.
@@ -730,14 +735,14 @@ pub(super) fn render_details(f: &mut Frame, app: &App, area: Rect) {
     };
     if app.approvals.json {
         let json = serde_json::to_string_pretty(&request.tool_input).unwrap_or_default();
-        let json = plain(wrap(&json, width), t.text);
+        let json = exact(t, &json, width);
         section(&mut rows, "Tool input (JSON)", json);
         if missing > 0 {
             must_see = rows.len();
         }
     } else {
         let (subject, mut said) = subject(request);
-        let subject = plain(wrap(&subject, width), t.text);
+        let subject = exact(t, &subject, width);
         section(&mut rows, "Call", subject);
         let reasons = reasons(t, request, width);
         if !reasons.is_empty() {
@@ -747,7 +752,7 @@ pub(super) fn render_details(f: &mut Frame, app: &App, area: Rect) {
             said.extend(IN_THE_DIFF);
         }
         for (key, value) in parameters(request, &said) {
-            section(&mut rows, &key, plain(wrap(&value, width), t.text));
+            section(&mut rows, &key, exact(t, &value, width));
         }
         if missing > 0 {
             must_see = rows.len();

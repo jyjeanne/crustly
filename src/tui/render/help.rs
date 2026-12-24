@@ -183,7 +183,7 @@ fn compact(app: &App) -> Vec<Line<'static>> {
     let rest = Group::ALL.into_iter().filter(|group| {
         !matches!(
             group,
-            Group::Global | Group::Chat | Group::Help | Group::Checks
+            Group::Global | Group::Chat | Group::Help | Group::Checks | Group::Settings
         )
     });
     for group in rest {
@@ -206,6 +206,7 @@ fn compact(app: &App) -> Vec<Line<'static>> {
         let also = match group {
             Group::Models => Some(Group::Help),
             Group::Init => Some(Group::Checks),
+            Group::Images => Some(Group::Settings),
             _ => None,
         };
         if let Some(also) = also {

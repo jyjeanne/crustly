@@ -7,6 +7,14 @@
 # Database file location (stores conversation history)
 path = "~/.crustly/crustly.db"
 
+# The terminal interface. `/settings` changes these too. Only read from your
+# own configuration: a repository cannot set them.
+# [ui]
+# theme      = "dark"   # "dark", "light", or "terminal" (the terminal's own colours)
+# mouse      = false    # the wheel scrolls; the terminal then needs Shift to select text
+# animations = true
+# ascii      = false    # ASCII symbols only, in the interface
+
 [providers]
 # ========================================
 # OpenAI-Compatible Provider (Local LLMs)
@@ -45,7 +53,7 @@ default_model = "qwen2.5-coder-7b-instruct"
 # discover       = true                   # ask GET /props, /v1/models at start-up
 # # local = true                          # default: derived from the host
 # # API key (optional): STRATA_API_KEY (or api_key_env = "..."), then the
-# # keyring (`crustly keyring set strata KEY`), then api_key = "..." here.
+# # keyring (`crustly keyring set strata`), then api_key = "..." here.
 #
 # [providers.openai_compatible.strata.timeouts]
 # connect_seconds          = 10

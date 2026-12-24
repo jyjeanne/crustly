@@ -9,8 +9,8 @@ use super::theme::Theme;
 use anyhow::Result;
 use crossterm::{
     event::{
-        DisableBracketedPaste, EnableBracketedPaste, KeyboardEnhancementFlags,
-        PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+        DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+        KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
     },
     execute,
     style::Print,
@@ -70,7 +70,7 @@ pub async fn run(mut app: App) -> Result<()> {
         }
     }
     app.set_kitty_keyboard_protocol_active(kitty_keyboard_supported);
-    app.theme = Theme::detect();
+    app.theme = Theme::detect(app.ui());
     prepare_image_preview(&mut app, answers).await;
 
     // Run everything else and capture the result instead of using `?`, so
@@ -87,6 +87,7 @@ pub async fn run(mut app: App) -> Result<()> {
         io::stdout(),
         LeaveAlternateScreen,
         DisableBracketedPaste,
+        DisableMouseCapture,
         Print(WHEEL_IS_ARROWS),
         crossterm::cursor::Show
     );
@@ -143,7 +144,20 @@ async fn run_loop<B: Backend>(terminal: &mut Terminal<B>, app: &mut App) -> Resu
 where
     <B as Backend>::Error: std::error::Error + Send + Sync + 'static,
 {
+    let mut mouse = false;
     loop {
+        if app.ui().mouse != mouse {
+            mouse = !mouse;
+            let done = if mouse {
+                execute!(io::stdout(), EnableMouseCapture)
+            } else {
+                execute!(io::stdout(), DisableMouseCapture)
+            };
+            if let Err(e) = done {
+                tracing::warn!("Failed to switch the mouse wheel: {e}");
+            }
+        }
+
         // Render
         terminal.draw(|f| render::render(f, app))?;
 

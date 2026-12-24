@@ -70,7 +70,6 @@ See the [guide](docs/guides/IMAGES_GUIDE.md).
 
 - **Permission requests can no longer be missed or given by accident.** They queue up, stay visible over any screen, and answering one leaves the screen as it was. Letters answer only after half a second without typing; `Esc` denies at once. A command too long for the card is shown in full before it can be approved, and hidden characters are written out.
 - **The chat stays where you scrolled** while a reply comes in; `Ctrl+End` returns to the newest output. What the model wrote between its tool calls stays on screen after the reply.
-- **`Enter` during a reply keeps your text** instead of losing it.
 - **Changed keys:** `Ctrl+K` deletes the session's messages on the second press, in the chat only. `Alt+T` or `/thinking` replaces `t`, so a message can start with that letter. `F1` also opens help.
 - Lists and plans scroll to their last row, whatever wraps. In the download dialog, `Enter` pulls the highlighted model, and `Esc` asks before stopping a download.
 - A stopped Ollama is reported with its address, not as an empty list. The end of a download or a model switch no longer changes the screen.
@@ -95,6 +94,14 @@ See the [guide](docs/guides/IMAGES_GUIDE.md).
 - **The drawer lists** the files Crustly's tools changed in the session, its sub-agents and its compactions. The header names the git branch.
 - **`Esc` stops the command in progress** at once; it used to wait for its end, and the calls after it could still run.
 - Lists in replies keep their numbers and bullets.
+
+#### A More Comfortable Terminal Interface
+
+- **`Enter` during a reply queues your message.** Messages leave one at a time when the reply ends, or after the last task of a plan. `↑` in an empty input takes the last one back, and stopping the reply returns them all to the input.
+- **`/` and `@` open menus above the input.** `/` lists commands and skills. `@` finds the project's files by a part of their name, changed files first, without what git ignores; `@../`, `@~/` and `@/` look elsewhere. The path is inserted relative to the project. The full-screen file picker is gone.
+- **`/settings`** changes the theme, mouse wheel, animations, ASCII symbols, mode at start, tool profile and long-term memory, and keeps the comments of your configuration. It shows which provider has an API key and where it comes from, never the key.
+- **A light theme**, and one that uses the terminal's own colours: `[ui] theme`. `mouse = true` scrolls with the wheel, `animations = false` keeps Ferris still, and `ascii = true` draws the interface with ASCII symbols only. A repository's own configuration cannot set `[ui]`.
+- **`crustly keyring set <provider>` asks for the key** without showing it, or reads it from standard input. Giving the key as an argument still works, but leaves it in the shell's history.
 
 #### Architect / Editor
 

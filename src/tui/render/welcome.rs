@@ -13,12 +13,11 @@ pub(super) fn render_welcome(f: &mut Frame, app: &App, area: Rect) {
     let t = &app.theme;
     const WIDTH: u16 = 48;
     let width = area.width.min(WIDTH);
-    // On a small terminal the text needs the rows more, and half blocks are
-    // nothing without colour.
-    let mut lines = if f.area().height < 20 || t.depth == crate::tui::theme::Depth::None {
+    // On a small terminal the text needs the rows more.
+    let mut lines = if f.area().height < 20 || t.plain_ferris() {
         Vec::new()
     } else {
-        ferris::walking_lines(app.animation_frame, width as usize, ferris::Mood::Idle)
+        ferris::walking_lines(app.animation_tick(), width as usize, ferris::Mood::Idle)
     };
     if !lines.is_empty() {
         lines.push(Line::default());

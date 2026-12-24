@@ -270,7 +270,7 @@ impl App {
     }
 
     /// Whether an image for this session is still being read.
-    fn attaching(&self) -> bool {
+    pub(super) fn attaching(&self) -> bool {
         self.images.working.is_some() && self.images.working == self.session_id()
     }
 
@@ -482,15 +482,42 @@ impl App {
     pub(super) fn discard_pending(&mut self) {
         let pending = std::mem::take(&mut self.images.pending);
         self.discard(pending.values().flatten());
+        let queued = self.drop_queues();
+        self.discard(&queued);
         if let Some(question) = self.images.question.take() {
             self.discard(&question.message.images);
+        }
+    }
+
+    pub(super) fn take_pending_images(&mut self, session: Uuid) -> Vec<PendingAttachment> {
+        self.images.pending.remove(&session).unwrap_or_default()
+    }
+
+    /// Images a message had, before those attached since.
+    pub(super) fn give_back_images(&mut self, session: Uuid, images: Vec<PendingAttachment>) {
+        if !images.is_empty() {
+            let pending = self.images.pending.entry(session).or_default();
+            pending.splice(0..0, images);
+        }
+    }
+
+    pub(super) fn add_pending_images(&mut self, session: Uuid, images: Vec<PendingAttachment>) {
+        if !images.is_empty() {
+            self.images
+                .pending
+                .entry(session)
+                .or_default()
+                .extend(images);
         }
     }
 
     /// Send what the user typed as `draft`, with the images attached.
     /// `content` differs for a skill.
     pub(super) async fn send_typed(&mut self, draft: String, content: String) -> Result<()> {
-        let request = RequestMode::session(self.session_mode());
+        let request = match self.queued_mode {
+            Some(mode) => self.request_in(mode),
+            None => RequestMode::session(self.session_mode()),
+        };
         self.send_typed_in(draft, content, request).await
     }
 
@@ -514,7 +541,7 @@ impl App {
         }
         let images = self
             .session_id()
-            .and_then(|session| self.images.pending.remove(&session))
+            .map(|session| self.take_pending_images(session))
             .unwrap_or_default();
         self.send(Outgoing {
             draft,
@@ -552,6 +579,8 @@ impl App {
 
     /// Undo everything a message that was not sent took.
     pub(super) fn give_back(&mut self, session: Uuid, message: Outgoing) {
+        // What was queued behind it comes after it.
+        self.stop_queue(session);
         let Outgoing {
             draft,
             images,
@@ -562,13 +591,7 @@ impl App {
             .into_iter()
             .partition(|image| made.contains(&image.reference.id));
         self.discard(&made);
-        if !kept.is_empty() {
-            self.images
-                .pending
-                .entry(session)
-                .or_default()
-                .splice(0..0, kept);
-        }
+        self.give_back_images(session, kept);
         if self.session_id() == Some(session) {
             self.give_back_draft(&draft);
         }
@@ -711,6 +734,7 @@ impl App {
     /// A message with images was refused: ask, or say why, and give it back.
     async fn refused(&mut self, session: Uuid, here: bool, refusal: &ImageRefusal) {
         self.runs.remove(&session);
+        self.stop_queue(session);
         if self.processing_session == Some(session) {
             self.processing_session = None;
         }

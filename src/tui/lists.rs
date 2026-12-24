@@ -48,6 +48,8 @@ pub enum Confirmed {
     ForgetMemory(Uuid),
     DeleteOllamaModel(String),
     DeleteGguf(PathBuf),
+    /// Save a value of a setting, both by their place in Settings.
+    Setting(usize, usize),
 }
 
 /// State of the sessions screen.
@@ -149,6 +151,7 @@ impl App {
             Some(Confirmed::ForgetMemory(id)) => self.forget_memory(id).await,
             Some(Confirmed::DeleteOllamaModel(model)) => self.start_model_delete(model).await,
             Some(Confirmed::DeleteGguf(path)) => self.start_llama_cpp_delete(path).await,
+            Some(Confirmed::Setting(index, value)) => self.save_setting(index, value),
             None => {}
         }
         Ok(())
@@ -337,6 +340,7 @@ impl App {
             return Ok(());
         }
         self.session_service.delete_session(id).await?;
+        self.queues.remove(&id);
         self.notify("Deleted");
         self.load_sessions().await
     }

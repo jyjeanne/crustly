@@ -4,9 +4,9 @@ use crate::llm::agent::ChatMode;
 use crate::tui::app::App;
 use crate::tui::chat_mode::mode_name;
 use crate::tui::keymap;
+use crate::tui::theme::Theme;
 use ratatui::{
     layout::Rect,
-    style::Style,
     text::Span,
     widgets::{Block, BorderType, Borders},
     Frame,
@@ -41,7 +41,7 @@ fn hints(app: &App, width: u16) -> String {
 
 pub(super) fn render_input(f: &mut Frame, app: &App, area: Rect) {
     let t = &app.theme;
-    // Typing goes on during a reply, but nothing is sent.
+    // Typing goes on during a reply, but what is sent waits for its end.
     let color = if app.is_processing {
         t.border
     } else {
@@ -64,7 +64,8 @@ pub(super) fn render_input(f: &mut Frame, app: &App, area: Rect) {
         .title_bottom(Span::styled(hints(app, area.width), t.muted()));
     let inner = block.inner(area);
     f.render_widget(block, area);
-    f.buffer_mut().set_style(inner, Style::new().fg(t.text));
+    let typed = Theme::verbatim(t.text());
+    f.buffer_mut().set_style(inner, typed);
     // Itself, not a clone: it learns its width, by which ↑ and ↓ move.
     f.render_widget(&app.textarea, inner);
 }

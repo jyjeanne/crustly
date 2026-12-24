@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Lots 1 to 3 implemented, lot 4 proposed |
-| Version | 5.5 (lot 3 delivered, merged with verification, Git checkpoints, images and Ask / Code) |
+| Status | Lots 1 to 3 and 4a implemented, lot 4b proposed |
+| Version | 5.6 (lot 4 split in two, lot 4a delivered) |
 | Date | 23 December 2026 |
 | Target project | Crustly 0.6.0, baseline `13ac497b` |
 | Supersedes | "Refonte de l'interface TUI — Crustly (v4)", a PDF written against `e662ae5` |
@@ -246,7 +246,7 @@ pub fn input_rows(visual_rows: u16, term_height: u16) -> u16 {
 - If the reply is interrupted or fails, everything queued returns to the input, before the current draft and separated from it by a blank line.
 - A command that only opens a screen or saves a memory (`/memories`, `/remember`) runs at once, as today. A command that calls the model (`/review`, a skill) is queued.
 
-Until the queue ships (lot 4), `Enter` during a reply keeps the text and shows `Wait for the answer, or press Esc to stop it`.
+A queued message leaves in the mode (Ask or Code) the input showed when it was queued, with the images attached to it then. The queue also waits while a plan, a proposal or a commit is reviewed, a confirmation is asked, or an image is being read. **[Decision]**
 
 ### 5.5 Status bar
 
@@ -408,12 +408,13 @@ Three pages: Keys, Commands, About. The first two fit in 80×24 without scrollin
 
 ### 7.4 `/` and `@` menus
 
-Both open above the input, on 8 rows at most, without leaving the chat. `↑` `↓` choose, `Tab` completes, `Enter` runs or inserts, `Esc` closes and leaves the text as typed.
+Both open above the input, on 8 rows at most, without leaving the chat. Only typing opens them; pasted text does not. `↑` `↓` choose, `Tab` completes, `Enter` runs or inserts, `Esc` closes and leaves the text as typed.
 
 - **`/`**, at the start of the message, lists commands and skills. `Enter` on a command that expects an argument only completes it.
 - **`@`**, at the start or after a space so that `name@host` stays text, searches the project's paths with approximate matching. Files ignored by git are hidden, changed files come first.
 - The choice inserts a relative path, in double quotes if it contains a space. Today's picker inserts an absolute path.
-- The search runs outside rendering, uses the `ignore` crate already present, and stops at 20,000 entries; the title then says `first 20,000 files`.
+- The project is read in the background, once for each `@` typed, with the `ignore` crate already present, and reading stops at 20,000 entries; the title then says `first 20,000 files`.
+- `Tab` on a directory opens it. An image that is chosen is attached, as with today's picker.
 - `@../`, `@~/` and `@/` list that directory. Today's picker can leave the project, and this keeps it possible. **[Decision]**
 
 New commands: `/sessions`, `/plan`, `/model`, `/info`, `/clear`, `/settings`, `/thinking`. They take precedence over a skill of the same name, as existing commands do. The Skills screen marks such a skill `hidden by a command`. **[Decision]**
@@ -554,6 +555,7 @@ First version, deliberately short: interface, agent behaviour, state of the prov
 v4 promised an immediate effect everywhere. The agent service and the memory store are built once at startup **[Src]**, so the screen says `next start` where that is the truth. **[Decision]**
 
 - `←` `→` change the value and save it. `r` restores the default.
+- `ascii = true` replaces the interface's symbols only. Messages, file contents and commands are shown as they are. **[Decision]**
 - Changes go to the user's configuration, keep the file's comments (`toml_edit`, today only an indirect dependency) and are written atomically. An invalid file is not touched: the screen shows the error.
 - A value set by `.crustly/config.toml`, `./crustly.toml` or `--config` is marked with its source and cannot be changed here. The loader must keep the source of these keys (G-10).
 - `Mode at start = FullAuto` asks for confirmation.
@@ -577,7 +579,7 @@ Opening Settings sends no request and does not open the keyring: `providers.key_
 
 The order is recalled below: environment, keyring, then `config.toml`.
 
-**Command line.** `crustly keyring set <provider>` takes the key as a required argument today, which leaves it in the shell's history. Without the argument it must ask for it with hidden input, or read it from standard input when that is not a terminal.
+**Command line.** `crustly keyring set <provider>` asks for the key with hidden input, or reads it from standard input when that is not a terminal. The key as an argument still works; it stays in the shell's history.
 
 ### 7.15 Empty, waiting and failed
 
@@ -735,9 +737,10 @@ Each lot can be released alone. The tests are part of the lot.
 | **2a. Split** | `render.rs` into modules, no change of behaviour |
 | **2b. Look** | Theme, layout, header, input, status bar, template, key table, help, sessions, plan, proposal, memories, model info |
 | **3. Transparency** | `AgentEvent`, tool lines, drawer, git branch, approval diff |
-| **4. Comfort** | Message queue, `/` and `@` menus, Models screen, background downloads, MCP reconnection, Settings, `[ui]`, light theme, masked `keyring set` |
+| **4a. Comfort** | Message queue, `/` and `@` menus, Settings, `[ui]`, light theme, masked `keyring set` |
+| **4b. Models** | Models screen, background downloads, MCP reconnection |
 
-D-17 is only fully solved in lot 4. In lot 1, `Esc` during a download asks for confirmation.
+D-17 is only fully solved in lot 4b. In lot 1, `Esc` during a download asks for confirmation.
 
 ### Lot 1
 
@@ -783,17 +786,17 @@ v4 asked for the whole 400-character line to be readable. At 80×24 the input ha
 
 ### Lot 4
 
-- [ ] AT-40 A queued message leaves once, at the end of the reply, and returns to the input after `Esc`, before the current draft.
-- [ ] AT-41 A message queued during a plan leaves after its last task.
-- [ ] AT-42 With `NO_COLOR`, each state can be told by its text or symbol. With `ascii = true`, no interface character is outside ASCII.
+- [x] AT-40 A queued message leaves once, at the end of the reply, and returns to the input after `Esc`, before the current draft.
+- [x] AT-41 A message queued during a plan leaves after its last task.
+- [x] AT-42 With `NO_COLOR`, each state can be told by its text or symbol. With `ascii = true`, no interface character is outside ASCII.
 - [ ] AT-43 Closing the Models screen, then opening it again, neither stops nor resets a download.
 - [ ] AT-44 The percentage of a download never decreases.
 - [ ] AT-45 `x` does not stop a download without confirmation. After `k`, the resumption starts at the size of the `.part`, also after a restart; after `y`, neither `.part` nor `.part.json` remains.
 - [ ] AT-46 The end of a download does not change the screen, even during an approval.
 - [ ] AT-47 A filter typed in one tab does not change the other. `Shift+Tab` changes the mode, never the tab.
-- [ ] AT-48 No API key in Settings, snapshots or logs. A key present in both the environment and the keyring shows `environment`.
-- [ ] AT-49 Opening Settings sends no request and does not read the keyring.
-- [ ] AT-50 Changing a setting keeps the comments of the file. A repository cannot set `[ui]`.
+- [x] AT-48 No API key in Settings, snapshots or logs. A key present in both the environment and the keyring shows `environment`.
+- [x] AT-49 Opening Settings sends no request and does not read the keyring.
+- [x] AT-50 Changing a setting keeps the comments of the file. A repository cannot set `[ui]`.
 - [ ] AT-51 Before release, the light theme is checked by eye in a real terminal: the approval card and the normal input are told apart at a glance.
 
 ### Documents to update with the code

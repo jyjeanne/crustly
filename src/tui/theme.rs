@@ -4,10 +4,17 @@
 //! What cannot follow them, Ferris and highlighted code, is brought to what
 //! the terminal can show by [`Theme::finish`].
 
+use crate::config::{UiConfig, UiTheme};
 use ratatui::{
     buffer::Buffer,
     style::{Color, Modifier, Style},
+    text::Span,
 };
+
+/// Marks text that is not the interface's: a message, a file, a command,
+/// what the user types. [`Theme::finish`] takes the mark off, so it never
+/// reaches the terminal; blinking has no other use here.
+const VERBATIM: Modifier = Modifier::RAPID_BLINK;
 
 /// What the terminal can show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -23,6 +30,8 @@ pub enum Depth {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Theme {
     pub depth: Depth,
+    /// Draw symbols and borders in ASCII.
+    pub ascii: bool,
     /// The syntect theme for code.
     pub syntax: &'static str,
     pub bg: Color,
@@ -48,6 +57,7 @@ pub struct Theme {
 impl Theme {
     pub const DARK: Self = Self {
         depth: Depth::True,
+        ascii: false,
         syntax: "base16-ocean.dark",
         bg: Color::Rgb(15, 17, 23),
         surface: Color::Rgb(22, 25, 34),
@@ -63,9 +73,9 @@ impl Theme {
         danger: Color::Rgb(248, 113, 113),
     };
 
-    /// Chosen with `[ui] theme`, which comes with lot 4.
     pub const LIGHT: Self = Self {
         depth: Depth::True,
+        ascii: false,
         syntax: "base16-ocean.light",
         bg: Color::Rgb(250, 250, 252),
         surface: Color::Rgb(240, 242, 246),
@@ -83,6 +93,7 @@ impl Theme {
 
     pub const ANSI: Self = Self {
         depth: Depth::Ansi,
+        ascii: false,
         syntax: "base16-ocean.dark",
         bg: Color::Reset,
         surface: Color::Reset,
@@ -100,6 +111,7 @@ impl Theme {
 
     pub const NO_COLOR: Self = Self {
         depth: Depth::None,
+        ascii: false,
         syntax: "base16-ocean.dark",
         bg: Color::Reset,
         surface: Color::Reset,
@@ -115,21 +127,52 @@ impl Theme {
         danger: Color::Reset,
     };
 
-    /// The theme this terminal can show.
-    pub fn detect() -> Self {
-        Self::from_env(|name| std::env::var(name).ok())
+    /// The theme `[ui]` asks for, as far as this terminal can show it.
+    pub fn detect(ui: &UiConfig) -> Self {
+        Self::from_env(ui, |name| std::env::var(name).ok())
     }
 
-    fn from_env(var: impl Fn(&str) -> Option<String>) -> Self {
+    fn from_env(ui: &UiConfig, var: impl Fn(&str) -> Option<String>) -> Self {
         let set = |name| var(name).is_some_and(|value| !value.is_empty());
-        if set("NO_COLOR") {
-            Self::NO_COLOR
         // Windows Terminal shows 24-bit colours and does not set COLORTERM.
-        } else if set("COLORTERM") || set("WT_SESSION") {
-            Self::DARK
-        } else {
-            Self::ANSI
+        let all_colours = set("COLORTERM") || set("WT_SESSION");
+        let theme = match ui.theme {
+            _ if set("NO_COLOR") => Self::NO_COLOR,
+            UiTheme::Dark if all_colours => Self::DARK,
+            UiTheme::Light if all_colours => Self::LIGHT,
+            UiTheme::Light => Self {
+                syntax: Self::LIGHT.syntax,
+                ..Self::ANSI
+            },
+            UiTheme::Dark | UiTheme::Terminal => Self::ANSI,
+        };
+        Self {
+            ascii: ui.ascii,
+            ..theme
         }
+    }
+
+    /// `style`, for text that is not the interface's.
+    pub fn verbatim(style: Style) -> Style {
+        style.add_modifier(VERBATIM)
+    }
+
+    /// The opposite of [`Theme::verbatim`].
+    pub fn interface(mut style: Style) -> Style {
+        style.add_modifier.remove(VERBATIM);
+        style
+    }
+
+    /// Whether only the one-row Ferris can be drawn: half blocks are nothing
+    /// without colour, nor in ASCII.
+    pub fn plain_ferris(&self) -> bool {
+        self.ascii || self.depth == Depth::None
+    }
+
+    /// Where the next letter goes, in a field on one row.
+    pub fn cursor(&self) -> Span<'static> {
+        let cursor = if self.ascii { "_" } else { "█" };
+        Span::styled(cursor, self.fg(self.accent))
     }
 
     pub fn fg(&self, color: Color) -> Style {
@@ -164,12 +207,27 @@ impl Theme {
         }
     }
 
-    /// Bring the colours of a drawn frame to what the terminal can show.
+    /// Bring a drawn frame to what the terminal can show and the user asked
+    /// for.
     pub fn finish(&self, buffer: &mut Buffer) {
-        if self.depth == Depth::True {
-            return;
-        }
         for cell in &mut buffer.content {
+            if cell.modifier.contains(VERBATIM) {
+                cell.modifier.remove(VERBATIM);
+            } else if self.ascii {
+                if let Some(ascii) = ascii(cell.symbol()) {
+                    cell.set_symbol(ascii);
+                }
+            }
+            // Whatever the terminal's own background is, the text can be read.
+            if cell.bg == Color::Reset {
+                cell.bg = self.bg;
+            }
+            if cell.fg == Color::Reset {
+                cell.fg = self.text;
+            }
+            if self.depth == Depth::True {
+                continue;
+            }
             for color in [&mut cell.fg, &mut cell.bg] {
                 if let Color::Rgb(r, g, b) = *color {
                     *color = match self.depth {
@@ -180,6 +238,36 @@ impl Theme {
             }
         }
     }
+}
+
+/// The interface's symbols in ASCII, one column each like them. `None` for
+/// what the interface does not draw.
+fn ascii(symbol: &str) -> Option<&'static str> {
+    Some(match symbol {
+        "─" | "—" | "−" | "·" => "-",
+        "│" | "▎" | "▌" => "|",
+        "╭" | "╮" | "╰" | "╯" | "┌" | "┐" | "└" | "┘" | "├" | "┤" | "┬" | "┴" | "┼" | "✓" => {
+            "+"
+        }
+        "✗" | "×" => "x",
+        "●" | "•" => "*",
+        "○" => "o",
+        "◆" | "█" => "#",
+        "▓" => "=",
+        "░" => ".",
+        "▸" | "▶" | "›" | "→" => ">",
+        "←" => "<",
+        "↑" => "^",
+        "↓" | "▾" => "v",
+        "…" => "~",
+        "⋯" => ":",
+        "’" => "'",
+        "⠋" | "⠼" | "⠇" => "|",
+        "⠙" | "⠴" | "⠏" => "/",
+        "⠹" | "⠦" => "-",
+        "⠸" | "⠧" => "\\",
+        _ => return None,
+    })
 }
 
 /// The closest of the 256 indexed colours that every terminal shares.
@@ -239,20 +327,60 @@ mod tests {
 
     #[test]
     fn the_terminal_decides_the_colours() {
-        let detect = |vars: &[(&str, &str)]| {
-            Theme::from_env(|name| {
+        let mut ui = UiConfig::default();
+        let detect = |ui: &UiConfig, vars: &[(&str, &str)]| {
+            Theme::from_env(ui, |name| {
                 let var = vars.iter().find(|(known, _)| *known == name);
                 var.map(|(_, value)| value.to_string())
             })
         };
-        assert_eq!(detect(&[]), Theme::ANSI);
-        assert_eq!(detect(&[("COLORTERM", "truecolor")]), Theme::DARK);
-        assert_eq!(detect(&[("WT_SESSION", "x")]), Theme::DARK);
-        assert_eq!(
-            detect(&[("COLORTERM", "truecolor"), ("NO_COLOR", "1")]),
-            Theme::NO_COLOR
-        );
-        assert_eq!(detect(&[("NO_COLOR", "")]), Theme::ANSI);
+        let all = [("COLORTERM", "truecolor")];
+        let none = [("COLORTERM", "truecolor"), ("NO_COLOR", "1")];
+        assert_eq!(detect(&ui, &[]), Theme::ANSI);
+        assert_eq!(detect(&ui, &all), Theme::DARK);
+        assert_eq!(detect(&ui, &[("WT_SESSION", "x")]), Theme::DARK);
+        assert_eq!(detect(&ui, &none), Theme::NO_COLOR);
+        assert_eq!(detect(&ui, &[("NO_COLOR", "")]), Theme::ANSI);
+
+        ui.theme = UiTheme::Light;
+        assert_eq!(detect(&ui, &all), Theme::LIGHT);
+        assert_eq!(detect(&ui, &none), Theme::NO_COLOR);
+        // On the terminal's own background, which is said to be light.
+        let few = detect(&ui, &[]);
+        assert_eq!((few.depth, few.bg), (Depth::Ansi, Color::Reset));
+        assert_eq!(few.syntax, Theme::LIGHT.syntax);
+
+        ui.theme = UiTheme::Terminal;
+        assert_eq!(detect(&ui, &all), Theme::ANSI);
+        ui.ascii = true;
+        assert!(detect(&ui, &all).ascii);
+    }
+
+    #[test]
+    fn a_frame_is_painted_whatever_the_terminal_background() {
+        let area = ratatui::layout::Rect::new(0, 0, 1, 1);
+        for theme in [Theme::DARK, Theme::LIGHT] {
+            let mut buffer = Buffer::empty(area);
+            theme.finish(&mut buffer);
+            let cell = &buffer[(0, 0)];
+            assert_eq!((cell.fg, cell.bg), (theme.text, theme.bg));
+        }
+    }
+
+    #[test]
+    fn ascii_leaves_what_is_not_the_interfaces() {
+        let area = ratatui::layout::Rect::new(0, 0, 2, 1);
+        let mut buffer = Buffer::empty(area);
+        buffer.set_string(0, 0, "→", Style::new());
+        buffer.set_string(1, 0, "→", Theme::verbatim(Style::new()));
+        let theme = Theme {
+            ascii: true,
+            ..Theme::DARK
+        };
+        theme.finish(&mut buffer);
+        assert_eq!(buffer[(0, 0)].symbol(), ">");
+        assert_eq!(buffer[(1, 0)].symbol(), "→");
+        assert!(buffer[(1, 0)].modifier.is_empty());
     }
 
     #[test]

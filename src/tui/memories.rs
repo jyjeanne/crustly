@@ -266,6 +266,8 @@ impl App {
         self.memory_view.note.clear();
         if keymap::BACK.pressed(&event) {
             self.switch_mode(AppMode::Chat).await?;
+        } else if keymap::OPEN.pressed(&event) && self.memory_view.off {
+            self.open_settings_on("long_term").await?;
         } else if keymap::OPEN.pressed(&event) {
             self.memory_view.detail = !self.memory_view.detail;
         } else if keymap::REMEMBER.pressed(&event) {

@@ -2,12 +2,21 @@
 
 use super::list::{filter_line, nothing, render_list, Item, List};
 use crate::tui::app::App;
-use ratatui::{layout::Rect, text::Line, Frame};
+use crate::tui::menu::hidden_by_a_command;
+use ratatui::{
+    layout::Rect,
+    text::{Line, Span},
+    Frame,
+};
 
 pub(super) fn render_skills(f: &mut Frame, app: &App, area: Rect) {
     let t = &app.theme;
     let items = app.shown_skills().into_iter().map(|skill| {
-        let mut lines = vec![Line::styled(skill.name.clone(), t.text())];
+        let mut name = vec![Span::styled(skill.name.clone(), t.text())];
+        if hidden_by_a_command(&skill.name) {
+            name.push(Span::styled("  hidden by a command", t.fg(t.warning)));
+        }
+        let mut lines = vec![Line::from(name)];
         if let Some(what) = &skill.description {
             lines.push(Line::styled(what.clone(), t.muted()));
         }

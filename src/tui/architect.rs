@@ -290,6 +290,12 @@ impl App {
             self.processing_session = None;
         }
         self.runs.remove(&session);
+        if matches!(
+            event,
+            ArchitectEvent::Cancelled | ArchitectEvent::Failed(_) | ArchitectEvent::Stale(_)
+        ) {
+            self.stop_queue(session);
+        }
         self.refresh_branch();
         if !here {
             return Ok(());

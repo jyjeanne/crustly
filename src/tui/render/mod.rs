@@ -6,7 +6,6 @@ mod activity;
 mod chat;
 mod confirm;
 mod drawer;
-mod file_picker;
 mod header;
 pub(super) mod help;
 mod input;
@@ -24,7 +23,7 @@ mod status_bar;
 pub(super) mod tools;
 mod welcome;
 
-use super::{approvals, attachments, layout};
+use super::{approvals, attachments, layout, menu};
 use crate::tui::app::App;
 use crate::tui::events::AppMode;
 use ratatui::{
@@ -111,6 +110,7 @@ fn draw(f: &mut Frame, app: &App) {
         if let Some(place) = attachments::render_above_input(f, app, zones.dock) {
             input::render_input(f, app, place);
         }
+        menu::render_menu(f, app, zones.transcript, zones.dock);
     }
 }
 
@@ -125,7 +125,6 @@ fn render_screen(f: &mut Frame, app: &App, area: Rect) {
         AppMode::Sessions => sessions::render_sessions(f, app, area),
         AppMode::Help => help::render_help(f, app, area),
         AppMode::Settings => settings::render_settings(f, app, area),
-        AppMode::FilePicker => file_picker::render_file_picker(f, app, area),
         AppMode::ModelDownload => ollama::render_model_download(f, app, area),
         AppMode::ModelInfo => model_info::render_model_info(f, app, area),
         AppMode::ProviderSwitch => ollama::render_provider_switch(f, app, area),

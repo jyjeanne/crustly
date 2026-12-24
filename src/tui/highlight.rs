@@ -75,7 +75,8 @@ pub fn highlight_code(code: &str, language: &str, t: &Theme) -> Vec<Line<'static
                 .map(|(idx, line)| {
                     Line::from(vec![
                         Span::styled(format!("{:3} ", idx + 1), t.muted()),
-                        Span::styled(format!("│ {}", line), t.fg(t.success)),
+                        Span::styled("│ ", t.muted()),
+                        Span::styled(line.to_string(), Theme::verbatim(t.fg(t.success))),
                     ])
                 })
                 .collect();
@@ -92,7 +93,11 @@ pub fn highlight_code(code: &str, language: &str, t: &Theme) -> Vec<Line<'static
                 // On error, return plain styled line
                 lines.push(Line::from(vec![
                     Span::styled(format!("{:3} ", line_num + 1), t.muted()),
-                    Span::styled(format!("│ {}", line.trim_end()), t.fg(t.success)),
+                    Span::styled("│ ", t.muted()),
+                    Span::styled(
+                        line.trim_end().to_string(),
+                        Theme::verbatim(t.fg(t.success)),
+                    ),
                 ]));
                 continue;
             }
@@ -105,7 +110,7 @@ pub fn highlight_code(code: &str, language: &str, t: &Theme) -> Vec<Line<'static
         for (style, text) in ranges {
             styled_line.push(Span::styled(
                 text.to_string(),
-                syntect_style_to_ratatui(style),
+                Theme::verbatim(syntect_style_to_ratatui(style)),
             ));
         }
 
