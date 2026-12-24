@@ -2236,6 +2236,26 @@ impl Config {
     }
 }
 
+/// `[memory.lifecycle]`: how long episodes are kept (section 13.4).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MemoryLifecycleConfig {
+    /// Episodes older than this many days are archived by consolidation.
+    #[serde(default = "default_episode_retention_days")]
+    pub episode_retention_days: i64,
+}
+
+impl Default for MemoryLifecycleConfig {
+    fn default() -> Self {
+        Self {
+            episode_retention_days: default_episode_retention_days(),
+        }
+    }
+}
+
+fn default_episode_retention_days() -> i64 {
+    180
+}
+
 #[cfg(test)]
 mod tests {
     // ── API key resolution (ADR 0008) ──────────────────────────────────────
@@ -3084,24 +3104,4 @@ enabled = false
         assert_eq!(memory.pinned_min_importance, 2);
         assert_eq!(memory.recall_max_tokens, 1200);
     }
-}
-
-/// `[memory.lifecycle]`: how long episodes are kept (section 13.4).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MemoryLifecycleConfig {
-    /// Episodes older than this many days are archived by consolidation.
-    #[serde(default = "default_episode_retention_days")]
-    pub episode_retention_days: i64,
-}
-
-impl Default for MemoryLifecycleConfig {
-    fn default() -> Self {
-        Self {
-            episode_retention_days: default_episode_retention_days(),
-        }
-    }
-}
-
-fn default_episode_retention_days() -> i64 {
-    180
 }
