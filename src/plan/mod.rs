@@ -515,6 +515,12 @@ pub enum PlanStatus {
 }
 
 impl PlanStatus {
+    /// Whether the user has nothing left to decide: it cannot be approved or
+    /// rejected any more.
+    pub fn is_decided(&self) -> bool {
+        matches!(self, Self::Rejected | Self::Completed)
+    }
+
     /// Whether nothing more will happen to a plan with this status, so
     /// another one can take its place.
     pub fn is_terminal(&self) -> bool {

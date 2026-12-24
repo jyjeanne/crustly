@@ -281,7 +281,7 @@ The card is **not a mode**. `AppMode::ToolApproval` disappears: the card is draw
 
 1. The action row is reserved first. Then, in order: tool and requester, the subject (command, path or URL), why it asks, directory and scope, draft.
 2. At the minimum of 5 rows the card holds borders, tool, subject and actions.
-3. The subject is shown in full, wrapped. If it does not fit, the card says `+12 lines · v details`, and `y` **opens the details instead of approving**. **[Decision]** Principle 1 forbids approving a command that was not shown.
+3. The subject is shown in full, wrapped. If it does not fit, the card says `+12 lines · v details`, and `y` **opens the details instead of approving**. **[Decision]** Principle 1 forbids approving a command that was not shown. The same goes for the call's other inputs: those without a row on the card are counted in `+N lines`. In the details, `y` then scrolls, and allows only once the end of the call was on screen.
 4. Control, zero-width and bidirectional characters in the subject are shown escaped, such as `\u{202e}`. The terminal library drops or reorders them, and the text comes from a model. **[Decision]**
 5. `preview` (what the call will do) and `outside_proposal` (why the proposal does not cover it) keep their place, before directory and scope.
 
@@ -741,7 +741,7 @@ D-17 is only fully solved in lot 4. In lot 1, `Esc` during a download asks for c
 
 ### Lot 1
 
-- [x] AT-01 At 80×24, a `bash` request with two capabilities and three parameters shows the command and the actions. Same at 40×10.
+- [x] AT-01 At 80×24, a `bash` request with two capabilities and three parameters shows the command and the actions. Same at 40×10, where `y` shows the other parameters first.
 - [x] AT-02 `y`, `a`, `n` or `d` received within 500 ms of the card, or of the last key, answers nothing and is found in the draft.
 - [x] AT-03 Two simultaneous requests each get their own answer; the second one's 5 minutes start when it is shown.
 - [x] AT-04 With a request pending, `Ctrl+H`, `Ctrl+L`, `Ctrl+N`, the end of a download and a change of screen leave it visible.

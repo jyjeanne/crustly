@@ -188,6 +188,44 @@ async fn a_breaking_or_changed_commit_is_looked_at_again() {
     assert!(f.screen().contains("Includes your changes"));
 }
 
+/// The typing delay does not come between two selections.
+#[tokio::test]
+async fn files_are_selected_as_fast_as_keys_are_pressed() {
+    let mut f = fixture(vec![
+        read("a.txt"),
+        read("b.txt"),
+        write("a.txt", "two\n"),
+        write("b.txt", "two\n"),
+        Say::Text("done"),
+        Say::Text("feat: two"),
+    ])
+    .await;
+    f.app.send_message("go".to_string()).await.unwrap();
+    f.until("2 file(s) changed. /git commit").await;
+    f.command("/git commit").await;
+    f.until("feat: two").await;
+    // What was being typed when the review opened is not a selection.
+    let fast = |code| TuiEvent::Key(KeyEvent::new(code, KeyModifiers::NONE));
+    f.app.handle_event(fast(KeyCode::Char('a'))).await.unwrap();
+    f.app.handle_event(fast(KeyCode::Char(' '))).await.unwrap();
+    assert_eq!(f.app.input_text(), "a ");
+    assert!(f.screen().contains("[x] a.txt") && f.screen().contains("[x] b.txt"));
+
+    f.press(KeyCode::Char(' ')).await;
+    f.app.handle_event(fast(KeyCode::Down)).await.unwrap();
+    f.app.handle_event(fast(KeyCode::Char(' '))).await.unwrap();
+    let screen = f.screen();
+    assert!(
+        screen.contains("[ ] a.txt") && screen.contains("[ ] b.txt"),
+        "{screen}"
+    );
+    // A letter that decides still waits.
+    let head = f.repo.head();
+    f.app.handle_event(fast(KeyCode::Char('y'))).await.unwrap();
+    assert_eq!(f.app.input_text(), "a y");
+    assert_eq!(f.repo.head(), head);
+}
+
 #[tokio::test]
 async fn checkpoints_are_taken_and_listed() {
     let mut f = fixture(vec![]).await;

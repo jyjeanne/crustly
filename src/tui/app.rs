@@ -2170,6 +2170,15 @@ impl App {
             return Ok(());
         }
 
+        // The screen offers neither once the plan was rejected or carried out.
+        let decided = self
+            .current_plan
+            .as_ref()
+            .is_some_and(|plan| plan.status.is_decided());
+        if decided && (keymap::APPROVE.pressed(&event) || keymap::REJECT.pressed(&event)) {
+            return Ok(());
+        }
+
         if keymap::APPROVE.pressed(&event) {
             if self.executing_plan {
                 return Ok(());
@@ -2467,16 +2476,25 @@ impl App {
                     verify,
                     ..Default::default()
                 };
-                let run =
-                    agent_service.send_with_options(session_id, transformed_content, None, options);
-                tokio::pin!(run);
-                let result = loop {
-                    tokio::select! {
-                        biased;
-                        Some(event) = reported.recv() => forward(event),
-                        result = &mut run => break result,
+                let result = {
+                    let run = agent_service.send_with_options(
+                        session_id,
+                        transformed_content,
+                        None,
+                        options,
+                    );
+                    tokio::pin!(run);
+                    loop {
+                        tokio::select! {
+                            biased;
+                            Some(event) = reported.recv() => forward(event),
+                            result = &mut run => break result,
+                        }
                     }
                 };
+                // Changing the model needs the service for itself, and is
+                // allowed as soon as the reply ended.
+                drop(agent_service);
                 // The TUI must have the whole live reply when it finishes it.
                 while let Ok(event) = reported.try_recv() {
                     forward(event);

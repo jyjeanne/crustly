@@ -52,6 +52,25 @@ async fn a_filter_narrows_the_list_until_escape() {
     assert_eq!(app.mode, AppMode::Chat);
 }
 
+/// The list is read page by page; a filter looks at all of it.
+#[tokio::test]
+async fn a_filter_finds_a_session_that_was_not_read_yet() {
+    let mut app = test_app().await;
+    let all: Vec<String> = (0..230).map(|n| format!("s-{n:03}")).collect();
+    for title in &all {
+        let title = Some(title.clone());
+        app.session_service.create_session(title).await.unwrap();
+    }
+    app.switch_mode(AppMode::Sessions).await.unwrap();
+    let read = titles(&app);
+    let unread = all.iter().find(|title| !read.contains(title)).unwrap();
+    press(&mut app, KeyCode::Char('/')).await;
+    typed(&mut app, unread).await;
+    assert_eq!(titles(&app), [unread.as_str()]);
+    let screen = render_to_string(&app, 80, 24);
+    assert!(screen.contains(unread.as_str()), "{screen}");
+}
+
 #[tokio::test]
 async fn a_session_is_renamed_on_its_row() {
     let mut app = with_sessions(&["Parser"]).await;

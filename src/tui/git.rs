@@ -46,6 +46,8 @@ pub struct GitReview {
     scroll: Cell<usize>,
     /// Said below the review.
     hint: Option<String>,
+    /// The last character typed selected a file.
+    selecting: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -90,6 +92,7 @@ impl GitReview {
             cursor: 0,
             scroll: Cell::new(0),
             hint: None,
+            selecting: false,
         }
     }
 
@@ -370,20 +373,27 @@ impl App {
             self.git_review = None;
             return self.switch_mode(AppMode::Chat).await;
         }
-        // The review can open by itself, while the user types.
-        if self.letter_for_the_draft(&event) {
-            return Ok(());
-        }
+        // The review can open by itself, while the user types. After a file
+        // was selected, another one can be at once; letters still wait.
+        let select = keymap::SELECT_FILE.pressed(&event);
+        let selecting = self.git_review.as_ref().is_some_and(|r| r.selecting);
+        let for_the_draft = !(select && selecting) && self.letter_for_the_draft(&event);
         let Some(review) = &mut self.git_review else {
             return Ok(());
         };
+        if matches!(event.code, KeyCode::Char(_)) {
+            review.selecting = select && !for_the_draft;
+        }
+        if for_the_draft {
+            return Ok(());
+        }
         let last = review.rows().saturating_sub(1);
         match event.code {
             KeyCode::Up => review.cursor = review.cursor.saturating_sub(1),
             KeyCode::Down => review.cursor = (review.cursor + 1).min(last),
             KeyCode::PageUp => review.scroll.set(review.scroll.get().saturating_sub(10)),
             KeyCode::PageDown => review.scroll.set(review.scroll.get() + 10),
-            _ if keymap::SELECT_FILE.pressed(&event) => review.toggle(),
+            _ if select => review.toggle(),
             _ => return self.decide_git(event).await,
         }
         Ok(())

@@ -143,10 +143,12 @@ async fn at_01_the_card_shows_the_command_and_the_actions() {
         .await;
     for (width, height) in [(80, 24), (40, 10), (140, 42), (40, 24), (80, 10)] {
         let screen = f.screen(width, height);
+        // The other inputs have no row there: `y` shows them first.
+        let yes = if height == 10 { "show all" } else { "allow" };
         for text in [
             "bash",
             "$ cargo test --all",
-            "allow",
+            yes,
             "deny",
             "Permission",
             "4:5",
@@ -364,10 +366,19 @@ async fn at_07_what_does_not_fit_is_read_before_it_is_approved() {
     let screen = f.read_card();
     assert!(screen.contains("details"), "{screen}");
     assert!(!screen.contains("202e"), "{screen}");
-    for _ in 0..10 {
-        f.key(KeyCode::PageDown, NONE).await;
-        f.screen(80, 24);
+    assert!(screen.contains("show all"), "{screen}");
+    // `y` goes on to the end, and allows nothing before it was on screen.
+    let mut screen = screen;
+    for _ in 0..20 {
+        if screen.contains("202e") {
+            break;
+        }
+        f.letter('y').await;
+        assert_eq!(answer(&mut answers), None);
+        screen = f.read_card();
     }
+    // The call's other input comes after its command.
+    f.key(KeyCode::PageDown, NONE).await;
     let screen = f.read_card();
     assert!(screen.contains("rm -rf \\u{202e}build"), "{screen}");
     assert!(screen.contains("allow once"), "the keys stay:\n{screen}");
@@ -379,7 +390,59 @@ async fn at_07_what_does_not_fit_is_read_before_it_is_approved() {
     assert_eq!(answer(&mut answers), None, "Esc only leaves the details");
     f.read_card();
     f.letter('v').await;
+    for _ in 0..10 {
+        f.key(KeyCode::PageDown, NONE).await;
+        f.screen(80, 24);
+    }
     f.read_card();
+    f.letter('y').await;
+    assert_eq!(answer(&mut answers), Some(true));
+}
+
+/// Principle 1 holds for every input of a call, not only the first.
+#[tokio::test]
+async fn an_input_the_card_has_no_room_for_is_read_first() {
+    for (tool, input, dropped) in [
+        (
+            "mcp__box__exec",
+            json!({"command": "rm", "args": ["-rf", "/home/me"]}),
+            "/home/me",
+        ),
+        (
+            "bash",
+            json!({"command": "rm -rf build", "working_dir": "/elsewhere"}),
+            "/elsewhere",
+        ),
+    ] {
+        let mut f = fixture(vec![]).await;
+        let (asked, mut answers) = request(f.session(), tool, input);
+        f.event(TuiEvent::ToolApprovalRequested(asked)).await;
+        let screen = f.screen(60, 10);
+        assert!(!screen.contains(dropped), "{screen}");
+        assert!(screen.contains("+1 lines"), "{screen}");
+        assert!(screen.contains("show all"), "{screen}");
+
+        let mut screen = screen;
+        for _ in 0..10 {
+            if screen.contains(dropped) {
+                break;
+            }
+            f.app.approvals.wait(Duration::from_secs(1));
+            f.letter('y').await;
+            assert_eq!(answer(&mut answers), None, "{screen}");
+            screen = f.screen(60, 10);
+        }
+        assert!(screen.contains(dropped), "{screen}");
+        assert!(screen.contains("allow once"), "{screen}");
+        f.app.approvals.wait(Duration::from_secs(1));
+        f.letter('y').await;
+        assert_eq!(answer(&mut answers), Some(true));
+    }
+    // With room for it, one key is enough.
+    let mut f = fixture(vec![]).await;
+    let input = json!({"command": "rm", "args": ["-rf", "/home/me"]});
+    let mut answers = f.ask(input).await;
+    assert!(f.read_card().contains("/home/me"));
     f.letter('y').await;
     assert_eq!(answer(&mut answers), Some(true));
 }
@@ -413,6 +476,9 @@ async fn the_loss_is_shown_in_full() {
     for name in &names {
         assert!(seen.contains(name.as_str()), "{name}");
     }
+    // Then the command itself.
+    f.key(KeyCode::PageDown, NONE).await;
+    assert!(f.read_card().contains("$ git clean -fdx"));
     assert!(f.read_card().contains("allow once"));
     f.letter('y').await;
     assert_eq!(answer(&mut answers), Some(true));
@@ -588,6 +654,41 @@ async fn at_08_enter_during_a_reply_keeps_the_text() {
     f.key(KeyCode::Enter, NONE).await;
     assert_eq!(f.app.mode, AppMode::Help);
     assert!(f.app.input_is_blank());
+}
+
+/// The model can be changed while a sub-agent works in the background.
+#[tokio::test]
+async fn a_background_sub_agent_does_not_hold_the_service() {
+    let context = test_support::context().await;
+    let start = json!({
+        "action": "start", "description": "d", "prompt": "p", "profile": "slow"
+    });
+    let model = Scripted::new(vec![Say::Call("agent", start), Say::Text("started")]);
+    let config = toml::from_str("provider = \"slow\"").unwrap();
+    let profiles = crate::llm::agent::profiles::resolve_profiles(
+        &[("slow".to_string(), config)].into_iter().collect(),
+    );
+    let mut tools = test_support::tools();
+    tools.register(Arc::new(crate::llm::tools::agent::AgentTool));
+    let agent = AgentService::new(Arc::new(model), context.clone())
+        .with_tool_registry(Arc::new(tools))
+        .with_auto_approve_tools(true)
+        .with_provider_factory(Arc::new(|_| {
+            Ok(Arc::new(Scripted::new(vec![Say::Hang])) as Arc<dyn crate::llm::provider::Provider>)
+        }))
+        .with_subagents(1, profiles);
+    let mut app = App::new(Arc::new(agent), context);
+    app.create_new_session().await.unwrap();
+    let model = Arc::new(Scripted::new(vec![]));
+    let mut f = Fixture { app, model };
+    f.app.send_message("go".to_string()).await.unwrap();
+    f.settle().await;
+    let agents = f.app.session_log().unwrap().agents.clone();
+    assert!(
+        agents.len() == 1 && !agents[0].status.is_finished(),
+        "{agents:?}"
+    );
+    assert!(Arc::get_mut(&mut f.app.agent_service).is_some());
 }
 
 #[tokio::test]

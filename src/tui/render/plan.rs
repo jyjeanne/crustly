@@ -58,7 +58,7 @@ pub(super) fn render_plan(f: &mut Frame, app: &App, area: Rect) {
 
     let foot = if app.executing_plan {
         vec![Line::styled("Running.", t.muted())]
-    } else if matches!(plan.status, PlanStatus::Completed | PlanStatus::Rejected) {
+    } else if plan.status.is_decided() {
         Vec::new()
     } else {
         let approve = match plan.status {

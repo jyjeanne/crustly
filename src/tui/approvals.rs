@@ -64,6 +64,8 @@ pub struct ApprovalQueue {
     json: bool,
     scroll: usize,
     max_scroll: Cell<usize>,
+    /// Rows of the details on screen.
+    page: Cell<usize>,
 }
 
 impl ApprovalQueue {
@@ -221,9 +223,11 @@ impl App {
             self.cycle_auto_mode();
             return Ok(());
         }
+        // A page never skips a row.
+        let page = self.approvals.page.get().clamp(1, 10) as isize;
         let step = match event.code {
-            KeyCode::PageUp => Some(-10),
-            KeyCode::PageDown => Some(10),
+            KeyCode::PageUp => Some(-page),
+            KeyCode::PageDown => Some(page),
             KeyCode::Up if details => Some(-1),
             KeyCode::Down if details => Some(1),
             _ => None,
@@ -549,7 +553,7 @@ fn actions(app: &App, request: &ToolApprovalRequest, part: bool, width: usize) -
 }
 
 /// The card's rows, without its borders, for at most `height` of them, and
-/// how many essential ones are missing.
+/// how many of those `y` approves are missing.
 fn card(
     app: &App,
     request: &ToolApprovalRequest,
@@ -574,7 +578,7 @@ fn card(
 
     // The tool and the keys always have their rows.
     let room = height.saturating_sub(2);
-    let missing = body.len().saturating_sub(room);
+    let mut missing = body.len().saturating_sub(room);
     body.truncate(room);
 
     if missing == 0 {
@@ -582,17 +586,17 @@ fn card(
         let place = format!("Directory {}", visible(&directory(app, request)));
         let scope = format!("Scope {}", visible(&scope(request)));
         let one_row = format!("{place}   {scope}");
+        // Each row, and whether it is part of what `y` approves.
+        let placed = request.tool_input.get("working_dir").is_some();
         let mut extra = if one_row.chars().count() <= width {
-            vec![one_row]
+            vec![(placed, one_row)]
         } else {
-            vec![cut(&place, width), cut(&scope, width)]
+            vec![(placed, cut(&place, width)), (false, cut(&scope, width))]
         };
         if let Some(diff) = &request.diff {
             said.extend(IN_THE_DIFF);
-            extra.push(cut(
-                &format!("Changes {}   v shows them", diff_counts(diff)),
-                width,
-            ));
+            let changes = format!("Changes {}   v shows them", diff_counts(diff));
+            extra.push((true, cut(&changes, width)));
         }
         for (key, value) in parameters(request, &said) {
             let lines = value.lines().count();
@@ -601,14 +605,20 @@ fn card(
             } else {
                 String::new()
             };
-            extra.push(cut(&format!("{key}{size}: {value}"), width));
+            extra.push((true, cut(&format!("{key}{size}: {value}"), width)));
         }
         if !app.input_is_blank() {
-            extra.push(cut(&format!("Draft kept: \"{}\"", app.input_text()), width));
+            let draft = format!("Draft kept: \"{}\"", app.input_text());
+            extra.push((false, cut(&draft, width)));
         }
         let free = room - body.len();
         let shown = extra.len().min(free);
-        extra.truncate(shown);
+        if shown < extra.len() {
+            extra.sort_by_key(|(approved, _)| !approved);
+        }
+        let dropped = extra.split_off(shown);
+        missing = dropped.iter().filter(|(approved, _)| *approved).count();
+        let extra = extra.into_iter().map(|(_, row)| row).collect();
         // Blank rows only once everything fits.
         if free > shown && shown > 0 {
             body.push(Line::from(""));
@@ -628,14 +638,18 @@ fn card(
     (rows, missing)
 }
 
+/// The most rows a card has between its borders.
+fn most_card_rows(terminal: u16) -> usize {
+    (terminal / 2).max(MIN_CARD_HEIGHT) as usize - 2
+}
+
 /// Rows the card takes in a terminal of this size.
 pub(super) fn card_height(app: &App, width: u16, terminal: u16) -> u16 {
     let Some(request) = app.approvals.front() else {
         return 0;
     };
-    let most = (terminal / 2).max(MIN_CARD_HEIGHT);
     let width = width.saturating_sub(4) as usize;
-    let (rows, _) = card(app, request, width, most as usize - 2);
+    let (rows, _) = card(app, request, width, most_card_rows(terminal));
     rows.len() as u16 + 2
 }
 
@@ -701,40 +715,58 @@ pub(super) fn render_details(f: &mut Frame, app: &App, area: Rect) {
         )));
         rows.extend(loss);
     }
-    // Nothing is allowed before the end of the loss was on screen.
-    let must_see = match request.warning {
+    // Nothing is allowed before the end of the loss was on screen, nor of the
+    // whole call when the card had no room for it.
+    let mut must_see = match request.warning {
         Some(_) => rows.len(),
         None => 0,
     };
-    let mut section = |title: &str, text: Vec<Line<'static>>| {
+    let room = most_card_rows(app.terminal.get().height);
+    let (_, missing) = card(app, request, width, room);
+    let section = |rows: &mut Vec<Line<'static>>, title: &str, text: Vec<Line<'static>>| {
         rows.push(Line::from(""));
         rows.push(Line::from(Span::styled(visible(title), t.fg(t.accent))));
         rows.extend(text);
     };
     if app.approvals.json {
         let json = serde_json::to_string_pretty(&request.tool_input).unwrap_or_default();
-        section("Tool input (JSON)", plain(wrap(&json, width), t.text));
+        let json = plain(wrap(&json, width), t.text);
+        section(&mut rows, "Tool input (JSON)", json);
+        if missing > 0 {
+            must_see = rows.len();
+        }
     } else {
         let (subject, mut said) = subject(request);
-        section("Call", plain(wrap(&subject, width), t.text));
+        let subject = plain(wrap(&subject, width), t.text);
+        section(&mut rows, "Call", subject);
         let reasons = reasons(t, request, width);
         if !reasons.is_empty() {
-            section("Why it asks", reasons);
+            section(&mut rows, "Why it asks", reasons);
         }
-        if let Some(diff) = &request.diff {
+        if request.diff.is_some() {
             said.extend(IN_THE_DIFF);
-            let title = format!("Changes {}", diff_counts(diff));
-            section(&title, diff_rows(t, diff, width));
         }
         for (key, value) in parameters(request, &said) {
-            section(&key, plain(wrap(&value, width), t.text));
+            section(&mut rows, &key, plain(wrap(&value, width), t.text));
+        }
+        if missing > 0 {
+            must_see = rows.len();
+        }
+        if let Some(diff) = &request.diff {
+            if missing > 0 {
+                // Up to the title, which says as much as the card does.
+                must_see += 2;
+            }
+            let title = format!("Changes {}", diff_counts(diff));
+            section(&mut rows, &title, diff_rows(t, diff, width));
         }
         let about = [
             format!("Directory {}", directory(app, request)),
             format!("Scope {}", scope(request)),
             request.tool_description.clone(),
         ];
-        section("About", plain(wrap(&about.join("\n"), width), t.text_muted));
+        let about = plain(wrap(&about.join("\n"), width), t.text_muted);
+        section(&mut rows, "About", about);
     }
 
     f.render_widget(Clear, area);
@@ -748,6 +780,7 @@ pub(super) fn render_details(f: &mut Frame, app: &App, area: Rect) {
     };
     let max = rows.len().saturating_sub(text.height as usize);
     app.approvals.max_scroll.set(max);
+    app.approvals.page.set(text.height as usize);
     let from = app.approvals.scroll.min(max);
     let part = from + (text.height as usize) < must_see;
     app.approvals

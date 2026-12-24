@@ -218,6 +218,10 @@ impl App {
             return Ok(());
         }
         if self.filter_key(&event) {
+            // What matches can be on any page.
+            while self.session_view.more && !self.filter.query.is_empty() {
+                self.load_more_sessions().await?;
+            }
             return Ok(());
         }
         let len = self.shown_sessions().len();
