@@ -393,7 +393,10 @@ impl App {
             let inside = rest.rsplit_once('/').map_or("", |(inside, _)| inside);
             return Some(dirs::home_dir()?.join(inside));
         }
-        let elsewhere = word.query.starts_with("../") || word.query.starts_with('/');
+        let elsewhere = word.query.starts_with("../")
+            || word.query.starts_with('/')
+            // `C:/`, on Windows.
+            || Path::new(&word.query).is_absolute();
         elsewhere.then(|| self.working_directory.join(format!("{dir}/")))
     }
 
@@ -598,7 +601,10 @@ fn changed_files(root: &Path) -> BTreeSet<String> {
             return Ok(BTreeSet::new());
         };
         let changed = statuses.iter().filter_map(|status| {
-            let path = top.join(status.path().ok()?);
+            // Piece by piece: `/` does not separate in a canonical path on
+            // Windows.
+            let mut path = top.clone();
+            path.extend(status.path().ok()?.split('/'));
             usable(path.strip_prefix(&root).ok()?)
         });
         Ok(changed.collect())
