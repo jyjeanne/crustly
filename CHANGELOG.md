@@ -5,9 +5,18 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
-### Unreleased — Ask & Code Modes, Images, Verification, Git Undo & Commits, Architect / Editor, Project Guide & Repo Map
+### v0.6.0 — A New Terminal Interface, Ask & Code, Verified Changes, Git Undo & Long-Term Memory
+
+Crustly shows what it does as it does it, in an interface made for it. It can discuss without touching anything, design a change before applying it, check the result with your project's own checks, and take a task back. It remembers facts and preferences across sessions, reads screenshots, talks to any number of named OpenAI-compatible servers next to a cloud provider, and keeps requests inside the context window.
 
 #### ⚠️ Before You Upgrade
+- **Keys in the OS keyring are now used**, after the environment variable and before `api_key` in `config.toml`. This can change which key is sent, or which provider is the main one. `crustly keyring list` shows the source of each. Details under "One Order for API Keys".
+- **An OpenAI key from the environment or the keyring is no longer sent over plain HTTP to another machine.** Write `api_key` in `[providers.openai]` to send one to a LAN server.
+- **The default Anthropic model is now `claude-sonnet-5-6`**; the old default is retired and no longer answers. If `default_model` in your config names a `claude-3-*` model, change it. Details under "Current Claude Models".
+- **Config files are merged key by key.** A project `.crustly/config.toml` no longer hides the user config; settings it used to mask now apply.
+- **`ls` with `recursive` stops at 3 levels** by default, and `ls` returns at most 500 entries.
+- **Building from source needs Rust 1.95.**
+- The database is migrated at first start. Back up the database file first if you may want to go back to 0.5.3.
 - **Plan view and read-only sub-agents have no shell any more.** Commands such as `git status` or `cargo test` used to run there; some that passed the filter could change files. `reviewer` now uses the new `git_inspect` tool. A profile of yours with `read_only = true` that lists `bash` gets a warning and no shell. MCP tools, `http_request` and `plan` are refused there too.
 - **`/ask`, `/code`, `/mode` and `/chat-mode` are now commands.** A skill of yours with one of these names can no longer be started with a slash; rename it.
 - **`AutoPlan` asks less for planned files.** Once you approve a plan, changes to the files it lists run without asking. Without an approved plan, or for other files, writes ask as before.
@@ -131,21 +140,6 @@ See the [guide](docs/guides/ARCHITECT_GUIDE.md).
 
 See the [guide](docs/guides/PROJECT_GUIDE.md).
 
----
-
-### v0.6.0 — Long-Term Memory, Named Endpoints & Honest Context Budgets
-
-Crustly now remembers facts and preferences across sessions, talks to any number of named OpenAI-compatible servers next to a cloud provider, and keeps requests inside the context window instead of sending ones that cannot be answered.
-
-#### ⚠️ Before You Upgrade
-- **Keys in the OS keyring are now used**, after the environment variable and before `api_key` in `config.toml`. This can change which key is sent, or which provider is the main one. `crustly keyring list` shows the source of each. Details under "One Order for API Keys".
-- **An OpenAI key from the environment or the keyring is no longer sent over plain HTTP to another machine.** Write `api_key` in `[providers.openai]` to send one to a LAN server.
-- **The default Anthropic model is now `claude-sonnet-5-6`**; the old default is retired and no longer answers. If `default_model` in your config names a `claude-3-*` model, change it. Details under "Current Claude Models".
-- **Config files are merged key by key.** A project `.crustly/config.toml` no longer hides the user config; settings it used to mask now apply.
-- **`ls` with `recursive` stops at 3 levels** by default, and `ls` returns at most 500 entries.
-- **Building from source needs Rust 1.95.**
-- The database is migrated at first start. Back up the database file first if you may want to go back to 0.5.3.
-
 #### Several Edits to One File
 
 - **A second change to the same file no longer ends the run.** The loop detector compared edits by path only, so two different edits in a row counted as a loop and the second never ran. Only the same edit sent twice in a row is a loop now.
@@ -156,7 +150,6 @@ Crustly now remembers facts and preferences across sessions, talks to any number
 - **The model sees what a failed command printed.** It was told only "Command exited with code 101", never the compiler's errors.
 - A command stopped at its timeout or cancelled is killed, with every program it started; it went on running in the background. This also holds for `powershell` and `execute_code`.
 - Commands no longer read the terminal's input, and a relative `working_dir` starts at the session's directory.
-- In read-only mode, `env <command>`, `fd -x` and `rg --pre` are refused: they run other programs.
 - **`max_silent_rounds` for sub-agent profiles.** A sub-agent that calls tools for 6 rounds without writing any text is still told to answer; `[subagents.profiles.<name>] max_silent_rounds` changes that limit, and `0` removes it.
 
 #### Current Claude Models

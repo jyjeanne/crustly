@@ -10,6 +10,16 @@ repository = "https://github.com/jyjeanne/crustly"
 keywords = ["ai", "terminal", "assistant", "llm", "cli"]
 categories = ["command-line-utilities", "development-tools"]
 readme = "README.md"
+# Generated knowledge and pictures: 45 MB that no build needs.
+exclude = [
+    "/docs/graph",
+    "/docs/okf",
+    "/docs/okf.md",
+    "/docs/screenshots",
+    "/docs/images",
+    "/docs/croissant*",
+    "/knowledge",
+]
 
 [dependencies]
 # Async Runtime

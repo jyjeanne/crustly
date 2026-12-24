@@ -311,22 +311,14 @@ For model choices and memory needs, see
 - **Sub-agents:** explorer, implementer and reviewer profiles work on a task and report back.
 - **Scripts:** `crustly run --format json`, with an exit code that tells the verdict of the checks.
 
-### In the source, not released yet
-
-These will be in the next release. Until then, [build from source](#1-install)
-to use them:
-
-- the new terminal interface, its menus, settings and light theme;
-- Ask and Code, Architect / Editor, verification, Git undo and commits;
-- images and `/visual-debug`, `/init` and `/map`.
-
 ### New in v0.6.0
 
+- A new terminal interface, with menus, settings, a light theme and background downloads.
+- Ask and Code, Architect / Editor, verification of every change, Git undo and commits.
+- Images and `/visual-debug`, the project guide (`/init`) and the repo map (`/map`).
 - Long-term memory across sessions.
 - Named endpoints for Strata and other OpenAI-compatible servers.
-- Requests that would leave no room for an answer free up context first.
 - Long replies are no longer cut at 120 seconds, and local models stream as they write.
-- Keys stored in the OS keyring are now used.
 
 Upgrading from 0.5.3? Read "Before You Upgrade" in the [changelog](CHANGELOG.md).
 

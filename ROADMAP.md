@@ -280,7 +280,14 @@ local-model benchmark item under v0.7).
 - `Ctrl+C` cancels or clears first and quits on a second press; the input
   box grows with its text; the help screen scrolls
 
-### v0.6.0 — Long-Term Memory, Named Endpoints & Honest Context Budgets
+### v0.6.0 — A New Terminal Interface, Ask & Code, Verified Changes, Git Undo & Long-Term Memory
+- Terminal interface redesigned: approval queue, tool rows, drawer, `/` and `@` menus, message queue, settings,
+  Models screen with background downloads ([`docs/tui-redesign.md`](./docs/tui-redesign.md))
+- Ask and Code modes (ADR 0014), Architect / Editor (ADR 0010)
+- The project's checks run after each change, and give the verdict (ADR 0011)
+- Git checkpoints, undo and commits; destructive git commands always ask (ADR 0012)
+- Images and `/visual-debug` (ADR 0013)
+- Project guide (`/init`) and repo map (`/map`) (ADR 0009)
 - Long-term memory across sessions and repositories: keyword and optional semantic recall, path-scoped and
   code-anchored memories, optional extraction from conversations (ADR 0006, [`docs/improve-memory.md`](./docs/improve-memory.md))
 - Named OpenAI-compatible endpoints with strict requests, a doctor and runtime metrics (ADR 0007,
@@ -334,9 +341,9 @@ are done; the rest are tracked here as they get picked up:
   builds. `.github/workflows/release.yml` now uses the same kind of explicit list (`UNIX_FEATURES`), and builds
   aarch64 Linux natively on `ubuntu-24.04-arm` instead of cross-compiling. The CI target cache is keyed on the
   runner image, so a stale llama.cpp CMake tree from an older image can no longer break the macOS build
-- [ ] **Interactive settings TUI** — configure provider, API keys (masked), model, tool toggles, approval timeout from inside the TUI
+- [ ] **More in the settings screen** — provider, API keys (masked), tool toggles, approval timeout. `/settings` (v0.6.0) has the interface, mode at start, tool profile and memory
 - [ ] **Session search & export** — fuzzy search sessions by content; export to Markdown or JSON
-- [ ] **Git status bar** — current branch, dirty/clean state, uncommitted changes count shown in footer
+- [ ] **Git state in the header** — dirty/clean state and count of uncommitted changes, next to the branch (shown since v0.6.0)
 - [ ] **Approval memory** — "always allow this tool for this session" option; configurable per-tool whitelist
 
 ### v0.7 — Performance & Robustness
@@ -395,7 +402,6 @@ are done; the rest are tracked here as they get picked up:
 | Azure OpenAI provider | Azure-specific auth and endpoint routing |
 | `crustly run` pipelines | Chain multiple prompts with conditional logic in a YAML file |
 | Catalog-based, benchmark-ranked GGUF recommend | Rank models *not yet downloaded* against a benchmark dataset (llamastash's `recommend`, minus the VRAM-fit-only subset already covered by v0.5.3's hardware-aware local selection). Needs an external, CI-refreshed benchmark pipeline — deferred until a concrete need shows up; see `ccguf-managment-imrpoment-plan.md` Phase M10 |
-| Fix `crustly ollama rm`'s arg-parsing bug | `OllamaCommands::Rm`'s positional field is named `model`, identical to the top-level `global = true` `--model` flag's ident — clap silently routes the value into the wrong field (confirmed against the real binary while fixing the identical bug in `LlamaCppCommands::Rm` during v0.5.3 M7, which renamed its own field to `name`). Same one-line fix, deliberately left untouched here since it's Ollama's CLI, not `llama-cpp`'s — outside that phase's scope |
 | Runtime-verify Windows AMD/Intel GPU detection (DXGI) on real hardware | `hardware_detect::detect_windows_dxgi` (v0.5.3 M11) is implemented against the real Win32 DXGI API and cross-compile verified (`cargo check`/`build --target x86_64-pc-windows-gnu`, produces a real linked Windows binary), but has never run against actual Windows hardware/drivers — this project's development environment has no Windows machine. If it misbehaves on a real machine (wrong adapter picked, vendor ID mismatch, description string garbled), that's the first thing to check; the two pure logic pieces are unit-tested but the live `CreateDXGIFactory1`/`EnumAdapters1`/`GetDesc1` call chain itself isn't |
 
 ---
