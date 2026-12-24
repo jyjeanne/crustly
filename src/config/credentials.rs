@@ -455,9 +455,26 @@ pub(crate) mod tests {
             .with_writer(captured.clone())
             .with_ansi(false)
             .finish();
+        // With a single subscriber alive, a log line first reached by another
+        // test's thread is switched off for good, for this one too.
+        let _second = tracing::Dispatch::new(tracing_subscriber::registry());
         tracing::subscriber::with_default(subscriber, f);
         let bytes = captured.0.lock().unwrap().clone();
         String::from_utf8(bytes).unwrap()
+    }
+
+    /// A log line is captured even when a thread with no subscriber, such as
+    /// another test's, reaches it first.
+    #[test]
+    fn capture_survives_another_thread_logging_first() {
+        fn log_line() {
+            tracing::debug!("reached");
+        }
+        let logs = capture_logs(|| {
+            std::thread::spawn(log_line).join().unwrap();
+            log_line();
+        });
+        assert_eq!(logs.matches("reached").count(), 1, "{logs}");
     }
 
     /// Logs name the source, never the key, from every source.
