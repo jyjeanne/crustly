@@ -32,14 +32,12 @@ pin-project = "1.1"
 
 # CLI Framework
 clap = { version = "4.5", features = ["derive", "env", "cargo"] }
-clap_complete = "4.5"
 
 # TUI
 ratatui = { version = "0.30", features = ["all-widgets", "unstable-rendered-line-info"] }
 crossterm = { version = "0.29", features = ["event-stream"] }
 ratatui-textarea = "0.9"
 unicode-width = "0.2"
-tui-tree-widget = "0.24"
 ratatui-image = { version = "12.0", default-features = false, features = ["crossterm"] }
 arboard = { version = "3.4", features = ["wayland-data-control"] }
 # Only the formats a user can attach: every decoder is reachable by a hostile file.
@@ -59,14 +57,11 @@ toml = "1.1"
 toml_edit = "0.25"
 
 # Configuration
-config = "0.15"
 dirs = "7.0"
 shellexpand = "3.1"
 
 # HTTP & LLM Clients
 reqwest = { version = "0.13", features = ["json", "native-tls", "stream", "query"], default-features = false }
-async-openai = { version = "0.43", optional = true }
-aws-sdk-bedrockruntime = { version = "1.15", optional = true }
 llm-prices = "1.8.0"
 # Native Ollama provider. Pulls its own reqwest 0.12 client internally (ollama-rs
 # is built against reqwest 0.12, incompatible with the reqwest 0.11 client used
@@ -111,7 +106,6 @@ toktrie = { version = "1.7", optional = true }
 # Error Handling
 anyhow = "1.0"
 thiserror = "2.0"
-color-eyre = "0.6"
 
 # Logging & Tracing
 tracing = "0.1"
@@ -143,10 +137,6 @@ tree-sitter-typescript = { version = "0.23", optional = true }
 tree-sitter-java = { version = "0.23", optional = true }
 tree-sitter-go = { version = "0.25", optional = true }
 pulldown-cmark = "0.13"
-
-# LSP
-tower-lsp = "0.20"
-lsp-types = "0.97"
 
 # Tokenization (BPE-based, accurate to <2% for cl100k_base vocab)
 tiktoken-rs = "0.12"
@@ -219,8 +209,10 @@ repo-map = [
 ]
 # Profiling feature enables pprof on Unix only (no-op on Windows)
 profiling = []
-openai = ["async-openai"]
-aws-bedrock = ["aws-sdk-bedrockruntime"]
+# `openai` and `aws-bedrock` turn nothing on: the OpenAI provider is always built,
+# and there is no Bedrock provider. Kept so that existing build commands work.
+openai = []
+aws-bedrock = []
 ollama = ["dep:ollama-rs", "dep:schemars"]
 # Local `.gguf` file management (list/pull/rm - directory scan + plain HTTP)
 # plus hardware detection - see ccguf-managment-imrpoment-plan.md Phases M0
