@@ -289,9 +289,10 @@ mod tests {
         let usage = app.context_usage().unwrap();
         let percent = format!("{:.0}%", 100.0 * usage.used as f64 / usage.window as f64);
         app.is_processing = true;
-        app.processing_started = Some(std::time::Instant::now());
         for width in 40..160 {
             for height in [10, 16, 30] {
+                // At each size: drawing them all can take over a second.
+                app.processing_started = Some(std::time::Instant::now());
                 let screen = render_to_string(&app, width, height);
                 let header = screen.lines().next().unwrap();
                 for text in [percent.as_str(), " 0s", "a-mo"] {
