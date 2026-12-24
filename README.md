@@ -13,7 +13,7 @@
   <a href="https://github.com/jyjeanne/crustly/releases/latest"><img src="https://img.shields.io/github/v/release/jyjeanne/crustly?label=release" alt="Latest release"></a>
   <a href="https://github.com/jyjeanne/crustly/actions/workflows/ci.yml"><img src="https://github.com/jyjeanne/crustly/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI status"></a>
   <a href="https://crates.io/crates/crustly"><img src="https://img.shields.io/crates/v/crustly" alt="crates.io version"></a>
-  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/rust-1.95%2B-orange.svg" alt="Rust 1.95 or newer"></a>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/rust-1.101%2B-orange.svg" alt="Rust 1.101 or newer"></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-FSL--1.1--MIT-blue.svg" alt="License: FSL-1.1-MIT"></a>
 </p>
 
@@ -49,7 +49,7 @@ terminal, and asks before doing anything risky.
 [latest release](https://github.com/jyjeanne/crustly/releases/latest), extract
 it and put `crustly` on your `PATH`.
 
-**With Cargo** (Rust 1.95 or newer):
+**With Cargo** (Rust 1.101 or newer):
 
 ```bash
 cargo install crustly --features ollama
