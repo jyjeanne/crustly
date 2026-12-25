@@ -1,9 +1,25 @@
 name: Release
 
+# Two ways to release the version in Cargo.toml:
+# - push its tag (v1.2.3);
+# - Actions > Release > Run workflow, on master: this run creates the tag, then
+#   goes on. It does all of it itself because a tag pushed with GITHUB_TOKEN
+#   starts no other workflow.
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, as in Cargo.toml (e.g. 1.2.3)'
+        required: true
+        type: string
+
+# One release at a time, and never cancelled halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -19,25 +35,63 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     outputs:
       upload_url: ${{ steps.create_release.outputs.upload_url }}
+      tag: ${{ steps.notes.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
 
       # docs/releases/<tag>.md, when there is one.
-      - name: Find the release notes
+      - name: Check the version and find the release notes
         id: notes
         env:
-          TAG: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="v${INPUT_VERSION#v}"
+          else
+            TAG="$GITHUB_REF_NAME"
+          fi
           VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           if [ "$TAG" != "v$VERSION" ]; then
             echo "::error::The tag is $TAG and Cargo.toml says $VERSION"
             exit 1
           fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           if [ -f "docs/releases/$TAG.md" ]; then
             echo "path=docs/releases/$TAG.md" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Create the tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.notes.outputs.tag }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+            echo "::error::Run this workflow on master, not on $GITHUB_REF_NAME"
+            exit 1
+          fi
+          PASSED=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq .total_count)
+          if [ "$PASSED" -eq 0 ]; then
+            echo "::error::CI has not passed on $GITHUB_SHA: wait for it, or fix it, then run this again"
+            exit 1
+          fi
+          # A tag left on this commit by a run that failed later is reused.
+          git fetch --force origin 'refs/tags/*:refs/tags/*'
+          if EXISTING=$(git rev-parse -q --verify "refs/tags/$TAG^{commit}"); then
+            if [ "$EXISTING" != "$GITHUB_SHA" ]; then
+              echo "::error::$TAG already exists, on $EXISTING"
+              exit 1
+            fi
+            echo "$TAG is already on this commit"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$TAG" -m "Crustly ${TAG#v}"
+          git push origin "refs/tags/$TAG"
 
       - name: Create Release
         id: create_release
@@ -45,8 +99,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: ${{ github.ref }}
-          release_name: Release ${{ github.ref }}
+          tag_name: ${{ steps.notes.outputs.tag }}
+          release_name: Release ${{ steps.notes.outputs.tag }}
           body_path: ${{ steps.notes.outputs.path }}
           draft: false
           prerelease: false
@@ -96,6 +150,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.create-release.outputs.tag }}
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -152,10 +208,12 @@ jobs:
 
   publish-crate:
     name: Publish to crates.io
-    needs: build-release
+    needs: [create-release, build-release]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.create-release.outputs.tag }}
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
