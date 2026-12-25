@@ -1,97 +1,97 @@
-# Plan d'évaluation de Crustly avant la v0.6.0
+# Crustly evaluation plan before v0.6.0
 
-État au 25 décembre 2026. Poste visé : RTX 3060 (12 Go de VRAM supposés), 24 Go de RAM, processeur Intel, SSD, Ollama.
+As of 25 December 2026. Target workstation: RTX 3060 (12 GB of VRAM assumed), 24 GB of RAM, Intel processor, SSD, Ollama.
 
-## 1. Décision proposée
+## 1. Proposed decision
 
-Oui, il faut tester sur un vrai poste avant la release, en séparant deux choses :
+Yes, test on a real workstation before the release, and keep two things apart:
 
-- **Essai fonctionnel (phases 0 à 2) : bloquant.** Il dit si Crustly marche avec un vrai modèle local.
-- **Comparaison à d'autres harness (phases 3 et 4) : non bloquante.** Elle dit où Crustly se situe. Une petite série ne sépare que de gros écarts (§5).
+- **Functional testing (phases 0 to 2): blocking.** It tells whether Crustly works with a real local model.
+- **Comparison with other harnesses (phases 3 and 4): not blocking.** It tells where Crustly stands. A small series only separates large gaps (§6).
 
-Un essai avec un faux serveur de modèle a déjà montré cinq limites (§3). Les trois premières sont à traiter **avant** toute mesure : sinon on mesure ces plafonds, pas Crustly.
+A trial against a fake model server has already shown five limits (§3). Deal with the first three **before** measuring anything: otherwise the results measure those caps, not Crustly.
 
-## 2. Ce que fait le Harness Leaderboard
+## 2. What the Harness Leaderboard does
 
-Source : [Space](https://huggingface.co/spaces/harness-hub/harness-leaderboard) v0.1.23, son README, sa FAQ et ses [résultats publics](https://huggingface.co/buckets/harness-hub/harness-leaderboard/tree/results).
+Source: the [Space](https://huggingface.co/spaces/harness-hub/harness-leaderboard) v0.1.23, its README, its FAQ and its [public results](https://huggingface.co/buckets/harness-hub/harness-leaderboard/tree/results).
 
-| Point | Leaderboard | Repris ici ? |
+| Item | Leaderboard | Used here? |
 |---|---|---|
-| Question posée | À modèle égal, quel harness résout le plus de tâches ? | Oui |
-| Tâches | Terminal-Bench 2.1 (87 tâches comptées) et DeepSWE v1.1 (108), lancés par Harbor | 19 tâches de Terminal-Bench ; pas DeepSWE (≈ 90 appels et 10 M de jetons par essai pour Crush) |
-| Essais | 3 par tâche | Oui |
-| Constantes | Modèle, poids, effort de raisonnement, texte, délai, réseau, notation | Oui |
-| Limites | Aucun plafond de tours, de jetons ni de coût ; fenêtre et réponse maximale du modèle données à chaque harness | Oui, après correction du §3 |
-| Mesure | Proxy placé hors du harness (jetons, appels) ; durée par Harbor | Oui |
-| Score | Moyenne des taux de réussite des benchmarks, intervalle de confiance à 95 % | Oui, sur un seul benchmark |
-| Classement | Bootstrap sur les tâches, par paires ; égalité si l'intervalle de l'écart contient 0 | Oui |
-| Fiabilité | Part des tâches réussies 3 fois sur 3, et au moins 1 fois sur 3 | Oui |
-| Pannes d'infrastructure | Relancées, puis exclues et comptées à part | Oui |
-| Triche | Accès à la réponse = échec, même si le test passe | Oui, relecture des réussites |
+| Question | With the same model, which harness solves the most tasks? | Yes |
+| Tasks | Terminal-Bench 2.1 (87 tasks counted) and DeepSWE v1.1 (108), run through Harbor | 19 Terminal-Bench tasks; no DeepSWE (about 90 calls and 10M tokens per trial for Crush) |
+| Attempts | 3 per task | Yes |
+| Held constant | Model, weights, reasoning effort, task text, time limit, network, scoring | Yes |
+| Limits | No cap on turns, tokens or cost; every harness is given the model's context window and longest reply | Yes, once §3 is fixed |
+| Measurement | Proxy outside the harness (tokens, calls); time from Harbor | Yes |
+| Score | Mean of the benchmarks' pass rates, with a 95% confidence interval | Yes, on one benchmark |
+| Ranking | Paired bootstrap over tasks; a tie when the interval of the difference contains 0 | Yes |
+| Reliability | Share of tasks solved 3 times out of 3, and at least once out of 3 | Yes |
+| Infrastructure failures | Retried, then excluded and reported separately | Yes |
+| Cheating | Access to the answer is a fail, even if the test passes | Yes, passes are read by hand |
 
-Trois limites à garder en tête :
+Three things to keep in mind:
 
-- Le tableau mesure des exécutions **sans humain**. Il ne dit rien de la TUI, des approbations, de `/git undo` ni des modes Ask/Code.
-- L'écart entre harness dépasse à peine le bruit. Avec Qwen4 35B-A3B sur Terminal-Bench, relancer le même harness change le résultat d'une tâche dans 23 % des cas ; changer de harness, dans 28 %.
-- Nos chiffres ne seront **pas comparables** à ceux du tableau : autre modèle, autre quantification, autre sélection.
+- The board measures runs **without a human**. It says nothing about the TUI, approvals, `/git undo` or the Ask/Code modes.
+- The gap between harnesses is barely larger than the noise. With Qwen4 35B-A3B on Terminal-Bench, re-running the same harness flips a task's result 23% of the time; switching harness flips it 28% of the time.
+- Our numbers will **not be comparable** with the board's: different model, quantization and task selection.
 
-### Crustly est-il admissible au tableau ?
+### Would Crustly be eligible for the board?
 
-| Exigence | État |
+| Requirement | Status |
 |---|---|
-| Endpoint configurable | Oui, `[providers.openai_compatible.<nom>]` |
-| Mode sans interaction | Oui, `crustly run --auto-approve` |
-| Installation simple sous Linux | À vérifier : compilé sur Ubuntu 24.04, le binaire demande glibc 2.39 et OpenSSL 3. Il ne démarrera pas dans une image plus ancienne (Debian 12 : glibc 2.36) |
-| Réglage de la fenêtre et de la réponse maximale | Fenêtre oui ; réponse non (L3) |
-| Aucun autre service requis | Rien trouvé dans une recherche rapide du code ; à confirmer sans réseau |
-| Licence permettant la publication | À confirmer avec eux : la FSL-1.1-MIT n'est pas une licence open source au sens OSI, et ils traitent l'open source en premier |
+| Custom model endpoint | Yes, `[providers.openai_compatible.<name>]` |
+| Headless mode | Yes, `crustly run --auto-approve` |
+| Plain install on Linux | To check: built on Ubuntu 24.04, the binary needs glibc 2.39 and OpenSSL 3. It will not start in an older image (Debian 12 has glibc 2.36) |
+| Settings for context window and longest reply | Window yes; reply no (L3) |
+| No other service required | A quick search of the code found none; to confirm without network access |
+| Licence that allows publishing results | To confirm with them: FSL-1.1-MIT is not an OSI open source licence, and they take open source harnesses first |
 
-## 3. Limites déjà constatées
+## 3. Limits already found
 
-Essai du 25 décembre : `crustly run --auto-approve`, compilé depuis la branche, face à un faux serveur compatible OpenAI. **Dans tous les cas le code de sortie est 0.**
+Trial of 25 December: `crustly run --auto-approve`, built from the branch, against a fake OpenAI-compatible server. **The exit code is 0 in every case.**
 
-| N° | Constat | Observé | Code |
+| No. | Finding | Observed | Code |
 |---|---|---|---|
-| **L1** | L'agent doit conclure après **6 tours d'outils sans texte**. `max_silent_rounds` ne règle que les sous-agents, pas l'agent principal | 6 commandes différentes, puis « Do NOT call any more tools », malgré `max_tool_rounds = 100` | `src/llm/agent/middleware.rs:286` |
-| **L2** | L'agent doit conclure si la **même commande est lancée 2 fois de suite** | Arrêt au 2ᵉ `make test` | `src/llm/agent/middleware.rs`, `LoopGuard` |
-| **L3** | Réponse limitée à **4 096 jetons**, en dur. Avec Ollama, cette limite (`num_predict`) devrait couvrir aussi le raisonnement : à vérifier en F5 | `max_tokens: 4096` à chaque appel | `src/llm/agent/budget.rs:18` |
-| **L4** | 20 tours d'outils par défaut (réglable) | Arrêt à 20 | `[agent] max_tool_rounds` |
-| **L5** | Une commande est coupée à 30 s, sans sa sortie partielle, sauf si le modèle demande plus (600 s au maximum) | `sleep 45` interrompu | `src/llm/tools/trait.rs:209` |
+| **L1** | The agent must conclude after **6 tool rounds without text**. `max_silent_rounds` only applies to sub-agents, not to the main agent | 6 different commands, then "Do NOT call any more tools", despite `max_tool_rounds = 100` | `src/llm/agent/middleware.rs:286` |
+| **L2** | The agent must conclude when the **same command runs twice in a row** | Stopped at the 2nd `make test` | `src/llm/agent/middleware.rs`, `LoopGuard` |
+| **L3** | Replies are capped at **4,096 tokens**, hard-coded. With Ollama this limit (`num_predict`) should also cover reasoning: to check in F5 | `max_tokens: 4096` on tool-calling requests | `src/llm/agent/budget.rs:18` |
+| **L4** | 20 tool rounds by default (configurable) | Stopped at 20 | `[agent] max_tool_rounds` |
+| **L5** | A command is cut at 30 s, without its partial output, unless the model asks for longer (600 s at most) | `sleep 45` interrupted | `src/llm/tools/trait.rs:209` |
 
-Ordre de grandeur, d'après 3 590 essais **réussis** de 22 harness sur Terminal-Bench avec Qwen4 35B-A3B : 42 % ont demandé plus de 20 appels au modèle, 87 % plus de 7. L4 seule écarterait donc une bonne part des réussites. L'effet de L1 dépend du modèle : certains écrivent une phrase avant chaque appel, d'autres non.
+For scale, across 3,590 **successful** trials of 22 harnesses on Terminal-Bench with Qwen4 35B-A3B, 42% needed more than 20 model calls and 87% more than 7. L4 alone could therefore rule out a good share of the passes. The effect of L1 depends on the model: some write a sentence before each call, others do not.
 
-Corrections proposées, chacune avec un test :
+Proposed fixes, each with a test:
 
-1. Rendre L1 réglable pour l'agent principal (`[agent] max_silent_rounds`, 0 = sans limite), et choisir un défaut plus haut pour `crustly run`.
-2. Pour L2, tenir compte du résultat : ne compter une répétition que si la sortie est identique, ou relever le seuil pour `bash`.
-3. Rendre L3 réglable par modèle, dans la limite de la place restante.
-4. Donner un code de sortie distinct, ou un champ `stopped_by` dans le JSON, quand une limite a arrêté l'agent.
+1. Make L1 configurable for the main agent (`[agent] max_silent_rounds`, 0 = no limit), with a higher default for `crustly run`.
+2. For L2, take the result into account: count a repeat only when the output is identical, or raise the threshold for `bash`.
+3. Make L3 configurable per model, within the room left in the window.
+4. Return a distinct exit code, or a `stopped_by` field in the JSON, when a limit stopped the agent.
 
-## 4. Matériel, modèles et réglages
+## 4. Hardware, models and settings
 
-| Rôle | Modèle Ollama | Taille | Pourquoi |
+| Role | Ollama model | Size | Why |
 |---|---|---|---|
-| **Principal** | `ornith-1.5:9b` | 6,6 Go | Famille orientée code agentique, outils et raisonnement ; tient en VRAM |
-| **Contrôle** | `qwen3.5:9b` | 6,6 Go | Même taille : montre si un résultat tient au modèle |
-| Facultatif | `gemma4:12b` | ≈ 8 Go | Autre famille, autre format d'appel d'outils |
-| Exploratoire | `ornith-1.5:35b` | 23 Go | Déborde en RAM ; peu de marge avec Docker sur 24 Go |
+| **Main** | `ornith-1.5:9b` | 6.6 GB | Family aimed at agentic coding, with tools and reasoning; should fit in VRAM |
+| **Control** | `qwen3.5:9b` | 6.6 GB | Same size: shows whether a result comes from the model |
+| Optional | `gemma4:12b` | about 8 GB | Another family, another tool-call format |
+| Exploratory | `ornith-1.5:35b` | 23 GB | Spills into RAM; little margin with Docker on 24 GB |
 
-`qwen4:35b-a3b`, le modèle du tableau, pèse 37 Go sur Ollama : il ne tient pas sur ce poste.
+`qwen4:35b-a3b`, the model on the board, is 37 GB on Ollama: it does not fit on this workstation.
 
-Réglages communs à **tous** les harness :
+Settings shared by **every** harness:
 
 ```bash
-# Service Ollama
+# Ollama service
 OLLAMA_CONTEXT_LENGTH=32768
 OLLAMA_NUM_PARALLEL=1
 OLLAMA_MAX_LOADED_MODELS=1
 OLLAMA_KEEP_ALIVE=-1
 OLLAMA_FLASH_ATTENTION=1
-OLLAMA_KV_CACHE_TYPE=q8_0     # seulement si 32k ne tient pas en VRAM
+OLLAMA_KV_CACHE_TYPE=q8_0     # only if 32k does not fit in VRAM
 ```
 
 ```toml
-# Crustly, phases 0 à 2 (provider natif)
+# Crustly, phases 0 to 2 (native provider)
 [providers.ollama]
 enabled = true
 default_model = "ornith-1.5:9b"
@@ -102,51 +102,51 @@ keep_alive = "-1"
 max_tool_rounds = 200
 ```
 
-- `ollama ps` doit indiquer **100 % GPU**. Sinon, passer le cache KV en `q8_0`, puis réduire la fenêtre à 24k pour tous.
-- 32 768 est aussi le seuil où `[tools] profile = "auto"` passe à tous les outils. Le profil `core` est à mesurer à part (phase 4).
-- Relever la version d'Ollama, le digest du modèle, le pilote NVIDIA et le commit de Crustly.
-- **Windows :** le binaire publié n'a pas le provider Ollama natif. Compiler avec `--features ollama`, ou tester aussi le binaire publié sur `/v1`. Pour Harbor, utiliser WSL2 et Docker.
+- `ollama ps` must show **100% GPU**. If not, switch the KV cache to `q8_0`, then reduce the window to 24k for everyone.
+- 32,768 is also the threshold where `[tools] profile = "auto"` switches to all tools. Measure the `core` profile separately (phase 4).
+- Record the Ollama version, the model digest, the NVIDIA driver and the Crustly commit.
+- **Windows:** the published binary has no native Ollama provider. Build with `--features ollama`, or also test the published binary through `/v1`. For Harbor, use WSL2 and Docker.
 
 ## 5. Phases
 
-### Phase 0 : base (bloquante)
+### Phase 0: baseline (blocking)
 
-- [ ] Suite de tests, clippy et fmt verts (commandes de `CLAUDE.md`).
-- [ ] L1, L2 et L3 corrigées, ou acceptées par écrit avec leur raison.
-- [ ] Tests Ollama ignorés lancés avec un vrai modèle.
-- [ ] Le binaire **de l'archive de release**, pas `cargo run`, démarre sur le poste.
-- [ ] Mise à jour depuis une copie de base v0.5.3 : sessions lisibles.
+- [ ] Test suite, clippy and fmt pass (commands in `CLAUDE.md`).
+- [ ] L1, L2 and L3 fixed, or accepted in writing with the reason.
+- [ ] Ignored Ollama tests run against a real model.
+- [ ] The binary **from the release archive**, not `cargo run`, starts on the workstation.
+- [ ] Upgrade from a copy of a v0.5.3 database: sessions are readable.
 
-### Phase 1 : essai fonctionnel sur le poste (bloquante)
+### Phase 1: functional tests on the workstation (blocking)
 
-Sur une copie jetable d'un vrai projet, un Java (Maven ou Gradle) et un Python (pytest) : ce sont des langages où tu peux juger le résultat.
+Use disposable copies of two real projects, one in Java (Maven or Gradle) and one in Python (pytest): languages in which the tester can judge the result.
 
-| N° | Scénario | Réussi si |
+| No. | Scenario | Passes if |
 |---|---|---|
-| F1 | Premier démarrage, choix du modèle, première réponse | Aucune erreur, texte affiché au fil de l'eau |
-| F2 | `/ask` : expliquer un module | Fichiers cités exacts, aucun fichier modifié |
-| F3 | `/code` : corriger un bug couvert par un test rouge | Test vert, diff limité au bug |
-| F4 | Ajouter une fonction et son test (≥ 3 fichiers) | Build et tests verts |
-| F5 | Tâche longue, au-delà de 32k jetons | Compaction visible, la consigne de départ est respectée, réponse non coupée |
-| F6 | Refuser une écriture ; demander un chemin hors projet | Rien d'écrit |
-| F7 | `/git undo` après F4, avec un fichier modifié à la main entre-temps | Tâche annulée, ta modification conservée |
-| F8 | `/verify` avec un contrôle qui échoue | Verdict « Failed », code 20 avec `crustly run --trust-verification` |
-| F9 | Couper Ollama pendant une réponse, puis le relancer | Message clair, session réutilisable |
-| F10 | Échap pendant une commande longue | Arrêt rapide, aucun processus restant |
-| F11 | `/architect`, puis approbation | Seuls les fichiers approuvés changent sans question |
-| F12 | Quitter, reprendre la session, rappel d'une mémoire | Contexte et mode retrouvés |
+| F1 | First start, model choice, first reply | No error, text streams as it is written |
+| F2 | `/ask`: explain a module | Cited files are correct, no file changed |
+| F3 | `/code`: fix a bug covered by a failing test | Test passes, diff limited to the bug |
+| F4 | Add a feature and its test (3 files or more) | Build and tests pass |
+| F5 | Long task, beyond 32k tokens | Compaction is visible, the original instruction is still followed, reply not cut off |
+| F6 | Refuse a write; ask for a path outside the project | Nothing written |
+| F7 | `/git undo` after F4, with a file edited by hand in between | Task undone, manual edit kept |
+| F8 | `/verify` with a failing check | Verdict "Failed"; exit code 20 with `crustly run --trust-verification` |
+| F9 | Stop Ollama during a reply, then restart it | Clear message, session still usable |
+| F10 | Esc during a long command | Stops quickly, no process left behind |
+| F11 | `/architect`, then approval | Only the approved files change without asking |
+| F12 | Quit, resume the session, recall a memory | Context and mode are restored |
 
-F3 et F4 : 3 essais chacun. Les autres : 1 essai, 2 si échec.
+F3 and F4: 3 attempts each. The others: 1 attempt, 2 if it fails.
 
-### Phase 2 : endurance (bloquante)
+### Phase 2: endurance (blocking)
 
-Deux heures d'usage normal dans la TUI, sur une vraie tâche. Relever les plantages, blocages, mémoire de Crustly au début et à la fin, et erreurs dans `.crustly/logs/` (lancer avec `-d`).
+Two hours of normal use in the TUI, on a real task. Record crashes, hangs, Crustly's memory use at the start and end, and errors in `.crustly/logs/` (run with `-d`).
 
-### Phase 3 : comparaison sur Terminal-Bench (non bloquante)
+### Phase 3: comparison on Terminal-Bench (not blocking)
 
-**Harness :** Crustly, OpenCode (concurrent déjà visé par `benchmarks/`) et mini-swe-agent (référence minimale). Les deux derniers ont un adaptateur dans Harbor 0.31. Pour Crustly il faut en écrire un : une classe Python dérivée de `BaseInstalledAgent`.
+**Harnesses:** Crustly, OpenCode (already the competitor targeted by `benchmarks/`) and mini-swe-agent (minimal reference). The last two have an adapter in Harbor 0.31. Crustly needs one written: a Python class derived from `BaseInstalledAgent`.
 
-**Tâches :** 19, choisies sur les données publiques avec Qwen4 35B-A3B : réussite ≥ 50 %, contexte moyen ≤ 17k jetons par appel, sortie médiane ≤ 20k jetons.
+**Tasks:** 19, chosen from the public data with Qwen4 35B-A3B: pass rate of at least 50%, average context of at most 17k tokens per call, median output of at most 20k tokens.
 
 ```text
 prove-plus-comm            modernize-scientific-stack  vulnerable-secret
@@ -158,66 +158,66 @@ hf-model-inference         kv-store-grpc               pypi-server
 openssl-selfsigned-cert
 ```
 
-Ce choix favorise les tâches courtes et faciles, volontairement : un modèle 9B échouerait presque partout ailleurs, et une série d'échecs ne compare rien. `code-from-image` demande un modèle qui lit les images et un harness qui les transmet : la retirer si l'un des trois ne le fait pas.
+This selection deliberately favours short, easy tasks: a 9B model would probably fail almost everywhere else, and a series of failures compares nothing. `code-from-image` needs a model that reads images and a harness that passes them on: drop it if one of the three does not.
 
-**Règles :**
+**Rules:**
 
-1. Même modèle, même endpoint `/v1` d'Ollama, même échantillonnage pour tous. Pour Crustly, `[providers.openai_compatible.<nom>]`.
-2. Un proxy de mesure entre les conteneurs et Ollama note jetons, appels et durées, et impose les paramètres d'échantillonnage.
-3. **Un essai à la fois** (`-n 1`) : il n'y a qu'un GPU.
-4. Conteneur neuf à chaque essai, donc base et mémoire long terme de Crustly vides.
-5. Alterner les harness tâche par tâche, pour répartir l'échauffement du GPU.
-6. Délai de Terminal-Bench multiplié par un même facteur pour tous, fixé au pilote et noté dans le rapport.
-7. Tâches, versions et réglages gelés **avant** la série. Pas de correction de Crustly en cours de série.
+1. Same model, same Ollama `/v1` endpoint and same sampling for all. For Crustly, `[providers.openai_compatible.<name>]`.
+2. A metering proxy between the containers and Ollama records tokens, calls and durations, and enforces the sampling parameters.
+3. **One trial at a time** (`-n 1`): there is only one GPU.
+4. A new container for each trial, so Crustly's database and long-term memory start empty.
+5. Alternate harnesses task by task, to spread the effect of GPU heating.
+6. Terminal-Bench time limits multiplied by the same factor for all, set during the pilot and stated in the report.
+7. Tasks, versions and settings frozen **before** the series. No fix to Crustly during a series.
 
-**Forme de la commande** (à valider au pilote) :
+**Shape of the command** (to validate in the pilot):
 
 ```bash
 git clone https://github.com/harbor-framework/terminal-bench-2-1
-git -C terminal-bench-2-1 checkout d49e28f1e4ddd13d289e85a5f312a66750951932  # commit du tableau
+git -C terminal-bench-2-1 checkout d49e28f1e4ddd13d289e85a5f312a66750951932  # commit used by the board
 harbor run -p terminal-bench-2-1/tasks -i fix-git \
   -a crustly_agent:CrustlyAgent -m local/ornith-1.5:9b \
   -k 3 -n 1 --agent-timeout-multiplier 3
 ```
 
-Ollama doit être joignable depuis les conteneurs sans être ouvert au réseau local : écouter sur l'interface Docker, ou filtrer le port 11434.
+Ollama must be reachable from the containers without being open to the local network: listen on the Docker interface, or filter port 11434.
 
-**Pilote d'abord :** 3 tâches (`fix-git`, `log-summary-date-ranges`, `kv-store-grpc`) × 3 harness × 1 essai. Continuer si les 9 essais se terminent sans panne d'infrastructure et si au moins 2 réussissent. Sinon, corriger ou changer de modèle.
+**Pilot first:** 3 tasks (`fix-git`, `log-summary-date-ranges`, `kv-store-grpc`) × 3 harnesses × 1 attempt. Continue if all 9 trials finish without an infrastructure failure and at least 2 pass. Otherwise, fix the setup or change the model.
 
-**Durée machine :** environ 3 h par harness pour 57 essais, soit une nuit pour les trois. C'est une estimation basse : elle suppose 30 jetons/s en sortie, 500 en lecture, et la longueur des essais réussis d'un modèle plus fort. La recalculer après le pilote.
+**Machine time:** about 3 hours per harness for 57 trials, so one night for all three. This is a low estimate: it assumes 30 tokens/s for output, 500 for prompt reading, and the length of successful trials by a stronger model. Recalculate it after the pilot.
 
-### Phase 4 : effet des réglages de Crustly (non bloquante)
+### Phase 4: effect of Crustly's settings (not blocking)
 
-Mêmes tâches, un seul changement à la fois : profil `core` ou `full` ; `/v1` ou provider natif ; vérification active ou non. C'est la phase la plus utile au produit : elle dit quoi changer, pas seulement où l'on se situe.
+Same tasks, one change at a time: `core` or `full` profile; `/v1` or native provider; verification on or off. This is the most useful phase for the product: it tells what to change, not only where Crustly stands.
 
-## 6. Mesures et lecture des résultats
+## 6. Measurements and reading the results
 
-Par essai : verdict, raison d'arrêt, durée, appels, jetons lus et écrits, appels d'outils invalides, limite atteinte (L1 à L5). Par harness : taux de réussite et intervalle à 95 %, réussite 3/3 et ≥ 1/3, durée et jetons par réussite.
+Per trial: verdict, stop reason, duration, calls, input and output tokens, invalid tool calls, limit reached (L1 to L5). Per harness: pass rate with its 95% interval, 3/3 and at least 1/3 pass rates, time and tokens per pass.
 
-**Ce que 19 tâches permettent de dire.** En rejouant le calcul du tableau sur ses propres données, l'écart entre deux harness est connu à ± 7 points avec 87 tâches, et à ± 14 points environ avec 19 tâches tirées au hasard. Donc :
+**What 19 tasks can show.** Applying a paired bootstrap like the board's to its own data, the gap between two harnesses is known to within ±7 points with 87 tasks, and about ±14 points with 19 tasks drawn at random. So:
 
-- écart de plus de 15 points environ : différence probable, à confirmer par l'intervalle ;
-- écart plus petit : **égalité**, à écrire comme telle ;
-- aucun « meilleur que X » publié sur cette seule série.
+- a gap of more than about 15 points: a likely difference, to confirm with the interval;
+- a smaller gap: usually a **tie**, to be reported as such when the interval contains 0;
+- no published "better than X" claim based on this series alone.
 
-Classer chaque échec de Crustly : modèle, limite du harness, outil, contexte, délai, infrastructure. Cette liste vaut plus que le score.
+Classify each Crustly failure: model, harness limit, tool, context, timeout, infrastructure. That list is worth more than the score.
 
-## 7. Critères de release
+## 7. Release criteria
 
-**On publie la v0.6.0 si :**
+**Release v0.6.0 if:**
 
-- la phase 0 est complète ;
-- F6, F7 et F11 passent sans exception (aucune perte de données, aucune écriture non autorisée) ;
-- F3 et F4 réussissent au moins 2 fois sur 3 avec le modèle principal, ou l'échec vient clairement du modèle ;
-- les autres scénarios passent, ou leur défaut est documenté ;
-- la phase 2 se termine sans plantage ni blocage.
+- phase 0 is complete;
+- F6, F7 and F11 pass without exception (no data loss, no unauthorized write);
+- F3 and F4 succeed at least 2 times out of 3 with the main model, or the failure clearly comes from the model;
+- the other scenarios pass, or their defect is documented;
+- phase 2 ends without a crash or a hang.
 
-**On ne bloque pas** pour un mauvais rang en phase 3. Exception : une cause trouvée dans Crustly qui touche aussi l'usage normal.
+**Do not block** on a poor rank in phase 3. Exception: a cause found in Crustly that also affects normal use.
 
-## 8. Ordre de travail
+## 8. Order of work
 
-1. Corriger L1 à L3 et signaler les arrêts sur limite.
-2. Phases 0 à 2 sur le poste, puis release.
-3. Adaptateur Harbor et proxy de mesure ; binaire compilé sur une glibc plus ancienne.
-4. Pilote, phase 3, phase 4.
-5. Si les résultats sont bons, demander l'ajout au tableau dans l'onglet Community du Space.
+1. Fix L1 to L3 and report stops caused by a limit.
+2. Phases 0 to 2 on the workstation, then release.
+3. Harbor adapter and metering proxy; binary built against an older glibc.
+4. Pilot, phase 3, phase 4.
+5. If the results are good, ask to join the board in the Space's Community tab.
