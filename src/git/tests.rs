@@ -4,7 +4,9 @@
 use super::test_support::Repo as Project;
 use super::*;
 use crate::llm::agent::edit_set::recorder::Writes;
-use crate::llm::agent::edit_set::{Content, Source};
+use crate::llm::agent::edit_set::Content;
+#[cfg(unix)]
+use crate::llm::agent::edit_set::Source;
 use crate::llm::agent::test_support::{context, session};
 use crate::services::ServiceContext;
 use std::collections::BTreeSet;

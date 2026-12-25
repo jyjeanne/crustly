@@ -15,6 +15,7 @@ Crustly shows what it does as it does it, in an interface made for it. It can di
 - **The default Anthropic model is now `claude-sonnet-5-6`**; the old default is retired and no longer answers. If `default_model` in your config names a `claude-3-*` model, change it. Details under "Current Claude Models".
 - **Config files are merged key by key.** A project `.crustly/config.toml` no longer hides the user config; settings it used to mask now apply.
 - **`ls` with `recursive` stops at 3 levels** by default, and `ls` returns at most 500 entries.
+- **`OLLAMA_HOST` takes the short forms Ollama takes**, such as `127.0.0.1:11435` or `ollama-box`. Without `http://`, the default server was used instead, without a word. An address that cannot be read now stops Crustly at startup with an error.
 - **Building from source needs Rust 1.101.**
 - The database is migrated at first start. Back up the database file first if you may want to go back to 0.5.3.
 - **Plan view and read-only sub-agents have no shell any more.** Commands such as `git status` or `cargo test` used to run there; some that passed the filter could change files. `reviewer` now uses the new `git_inspect` tool. A profile of yours with `read_only = true` that lists `bash` gets a warning and no shell. MCP tools, `http_request` and `plan` are refused there too.

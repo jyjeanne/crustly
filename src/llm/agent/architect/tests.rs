@@ -32,6 +32,18 @@ const PASSES: &str = match cfg!(windows) {
     false => "true",
 };
 
+/// One that passes when `new.txt` contains "fixed".
+const NEW_IS_FIXED: &str = match cfg!(windows) {
+    true => "findstr fixed new.txt",
+    false => "grep -q fixed new.txt",
+};
+
+/// One that takes a second or two.
+const SLOW: &str = match cfg!(windows) {
+    true => "ping -n 3 127.0.0.1",
+    false => "sleep 1",
+};
+
 /// How a fixture differs from: one model, `interactive`, a user who allows
 /// everything, `true` as the check, a Git repository.
 struct Setup {
@@ -695,7 +707,7 @@ async fn cancelling_leaves_a_consistent_state() {
         (vec![Say::Hang], PASSES, true),
         (
             vec![read("a.txt"), write("a.txt", "x\n"), Say::Text("k")],
-            "sleep 1",
+            SLOW,
             false,
         ),
     ] {
@@ -950,7 +962,7 @@ async fn the_editors_own_changes_are_not_stale() {
         "edit",
         &[("a.txt", Modify), ("new.txt", Create)],
     )])]);
-    setup.check = Some("grep -q fixed new.txt");
+    setup.check = Some(NEW_IS_FIXED);
     let f = setup.build().await;
     let report = f
         .apply(vec![

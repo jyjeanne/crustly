@@ -324,7 +324,10 @@ async fn a_sub_agent_of_an_ask_request_is_read_only() {
             assert_eq!(fingerprint(dir.path()), before, "{profile} {action}");
             if action == "run" {
                 assert!(model.seen().contains("write_file was not run"), "{profile}");
-                assert!(model.seen().contains("bash was not run"), "{profile}");
+                // The refusal names the shell this system has.
+                let shell = if cfg!(windows) { "powershell" } else { "bash" };
+                let refused = format!("{shell} was not run");
+                assert!(model.seen().contains(&refused), "{profile}");
             }
             for request in model.requests() {
                 let tools = request.tools.unwrap_or_default();

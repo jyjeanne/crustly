@@ -642,7 +642,6 @@ pub(crate) mod tests {
         let pending = store.ingest_bytes(session, 1, "a", png(2, 2)).unwrap();
         let outside = dir.path().join("x");
         std::fs::write(&outside, "keep").unwrap();
-        let other = Uuid::new_v4();
         let id = Uuid::new_v4();
         store.delete(&[
             "../../x".into(),
@@ -654,6 +653,7 @@ pub(crate) mod tests {
         #[cfg(unix)]
         {
             // A session directory, then a file, that are symbolic links.
+            let other = Uuid::new_v4();
             let target = dir.path().join("elsewhere");
             std::fs::create_dir(&target).unwrap();
             let victim = target.join(format!("{id}.png"));
