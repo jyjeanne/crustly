@@ -165,6 +165,15 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-26-intel]
+    # The default limit is 6 hours.
+    timeout-minutes: 75
+    env:
+      # The release profile's fat LTO with one codegen unit is the heaviest
+      # step of the CI: 24 to 41 minutes on macOS Intel, where a runner was
+      # lost during it. This job checks that a release build works; the
+      # binaries we publish come from release.yml, which keeps the profile.
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
     steps:
       - uses: actions/checkout@v7
 
