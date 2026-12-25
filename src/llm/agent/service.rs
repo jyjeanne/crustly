@@ -4101,6 +4101,39 @@ mod tests {
         assert!(!service.measure_budget(&agent_context, &tools).is_tight());
     }
 
+    /// Reasoning stays out of the requests, so any amount of it must not make
+    /// the budget tight and drop messages the model still needs.
+    #[tokio::test]
+    async fn long_reasoning_does_not_compact_the_conversation() {
+        let context = test_context().await;
+        let service = AgentService::new(Arc::new(MockProvider), context);
+        let mut agent_context = AgentContext::new(Uuid::new_v4(), 8192);
+        for i in 0..8 {
+            agent_context.add_message(Message::user(format!("question {i}")));
+            agent_context.add_message(Message {
+                role: crate::llm::provider::Role::Assistant,
+                content: vec![
+                    ContentBlock::Thinking {
+                        thinking: "let me think about it ".repeat(500),
+                    },
+                    ContentBlock::Text {
+                        text: format!("answer {i}"),
+                    },
+                ],
+            });
+        }
+        let tools = RequestTools::new(Vec::new());
+        let selection = service.tool_selection(8192);
+
+        assert!(!service.measure_budget(&agent_context, &tools).is_tight());
+        assert!(
+            !service
+                .make_room(&mut agent_context, &tools, &selection, 0, None)
+                .await
+        );
+        assert_eq!(agent_context.messages.len(), 16);
+    }
+
     /// The provider's own prompt count corrects later estimates upward, and a
     /// provider switch starts over.
     #[tokio::test]

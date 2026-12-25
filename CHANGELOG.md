@@ -151,6 +151,7 @@ See the [guide](docs/guides/PROJECT_GUIDE.md).
 - **`crustly run` no longer stops a model that works without comment.** After 6 rounds of tool calls without text, the agent was told to answer, whatever `max_tool_rounds` said. That limit now applies to the chat only; `[agent] max_silent_rounds` sets it for both, and `0` removes it.
 - **The same shell command may run twice in a row.** The second `make test` ended the run. It is a loop once two runs in a row gave the same output, or at the 10th time in a row when the output keeps changing. A command that was refused is still not tried again.
 - **The length of a reply can be set.** It was at most 4,096 tokens, reasoning included on most servers. `[agent] max_reply_tokens` changes it, `[agent.model_reply_tokens]` does for one model, and `0` allows all that is left of the context window.
+- **Reasoning no longer counts against the context window.** No provider gets it back, but it was counted as if it were sent, so with a model that reasons at length older messages were summarized too early.
 - **`crustly run` says when a limit or the loop guard stopped the agent**, on stderr and as `stopped` in `--format json`. The exit code does not change.
 
 #### PowerShell on Windows
