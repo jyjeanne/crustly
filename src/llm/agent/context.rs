@@ -226,9 +226,8 @@ impl AgentContext {
                     }
                 }
                 ContentBlock::Image { .. } => {}
-                ContentBlock::Thinking { thinking } => {
-                    tokens += Self::estimate_tokens(thinking);
-                }
+                // Kept in the conversation, but no provider sends it back.
+                ContentBlock::Thinking { .. } => {}
             }
         }
 
@@ -372,6 +371,29 @@ mod tests {
 
         let usage = context.usage_percentage();
         assert!(usage > 0.0 && usage <= 100.0);
+    }
+
+    /// Reasoning is never sent back, so it takes no room in the window.
+    #[test]
+    fn reasoning_takes_no_room() {
+        let reply = |reasoning: Option<String>| Message {
+            role: Role::Assistant,
+            content: reasoning
+                .map(|thinking| ContentBlock::Thinking { thinking })
+                .into_iter()
+                .chain([ContentBlock::Text {
+                    text: "The answer".to_string(),
+                }])
+                .collect(),
+        };
+        let mut plain = AgentContext::new(Uuid::new_v4(), 4096);
+        plain.add_message(reply(None));
+        let mut reasoned = AgentContext::new(Uuid::new_v4(), 4096);
+        reasoned.add_message(reply(Some("let me think about it ".repeat(2000))));
+
+        assert_eq!(reasoned.token_count, plain.token_count);
+        reasoned.recount_tokens();
+        assert_eq!(reasoned.token_count, plain.token_count);
     }
 
     #[test]
