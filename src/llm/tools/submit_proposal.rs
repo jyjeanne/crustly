@@ -9,7 +9,10 @@
 use super::error::Result;
 use super::r#trait::{Tool, ToolCapability, ToolExecutionContext, ToolResult};
 use crate::llm::agent::profiles::SUBMIT_TOOL;
-use crate::llm::agent::proposal::{CheckedDraft, ProposalDraft, Validation};
+use crate::llm::agent::proposal::{
+    CheckedDraft, ProposalDraft, Validation, MAX_INSTRUCTIONS_CHARS, MAX_STEPS, MAX_SUMMARY_CHARS,
+    MAX_TITLE_CHARS,
+};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -81,21 +84,29 @@ impl Tool for SubmitProposalTool {
 
     fn input_schema(&self) -> Value {
         let texts = |description: &str| json!({ "type": "array", "items": { "type": "string" }, "description": description });
+        let title = format!("At most {MAX_TITLE_CHARS} characters");
         json!({
             "type": "object",
             "properties": {
-                "title": { "type": "string", "description": "At most 200 characters" },
-                "summary": { "type": "string", "description": "What changes and why" },
+                "title": { "type": "string", "description": title },
+                "summary": {
+                    "type": "string",
+                    "description": format!("What changes and why. At most {MAX_SUMMARY_CHARS} characters")
+                },
                 "steps": {
                     "type": "array",
-                    "description": "1 to 20 steps, in order",
+                    "description": format!("1 to {MAX_STEPS} steps, in order"),
                     "items": {
                         "type": "object",
                         "properties": {
-                            "title": { "type": "string" },
+                            "title": { "type": "string", "description": title },
                             "instructions": {
                                 "type": "string",
-                                "description": "Everything the editor needs: it sees nothing else you found"
+                                "description": format!(
+                                    "Everything the editor needs: it sees nothing else you found. \
+                                     At most {MAX_INSTRUCTIONS_CHARS} characters: describe the \
+                                     change instead of writing whole files, or split the step"
+                                )
                             },
                             "files": {
                                 "type": "array",

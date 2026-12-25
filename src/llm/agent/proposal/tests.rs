@@ -38,6 +38,47 @@ fn every_error_is_reported_at_once() {
 }
 
 #[test]
+fn instructions_may_be_as_long_as_the_limit() {
+    let dir = root();
+    let with = |chars: usize| {
+        let mut long = step("one", &[("src/a.rs", Modify)]);
+        long.instructions = "é".repeat(chars);
+        check(dir.path(), draft(vec![long]))
+    };
+    assert!(with(MAX_INSTRUCTIONS_CHARS).is_ok());
+    let errors = with(MAX_INSTRUCTIONS_CHARS + 1).unwrap_err();
+    assert_eq!(
+        errors,
+        ["step 1: instructions: at most 8000 characters, got 8001"]
+    );
+}
+
+/// A model cannot respect a limit it is not told.
+#[test]
+fn the_schema_states_the_limits() {
+    use crate::llm::tools::Tool;
+    let tool = crate::llm::tools::submit_proposal::SubmitProposalTool {
+        submission: Default::default(),
+        denied: std::sync::Arc::new(|_| None),
+        read_before: Default::default(),
+        uncommitted: Default::default(),
+    };
+    let schema = tool.input_schema();
+    let says = |pointer: &str, limit: usize| {
+        let text = schema.pointer(pointer).unwrap()["description"]
+            .as_str()
+            .unwrap();
+        assert!(text.contains(&limit.to_string()), "{pointer}: {text}");
+    };
+    says("/properties/title", MAX_TITLE_CHARS);
+    says("/properties/summary", MAX_SUMMARY_CHARS);
+    says("/properties/steps", MAX_STEPS);
+    let step = "/properties/steps/items/properties";
+    says(&format!("{step}/title"), MAX_TITLE_CHARS);
+    says(&format!("{step}/instructions"), MAX_INSTRUCTIONS_CHARS);
+}
+
+#[test]
 fn unusable_paths_are_refused() {
     let dir = root();
     for path in [

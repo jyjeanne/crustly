@@ -18,9 +18,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use uuid::Uuid;
 
-const MAX_TITLE_CHARS: usize = 200;
-const MAX_TEXT_CHARS: usize = 5_000;
-const MAX_STEPS: usize = 20;
+// The limits the model is told, in the schema of `submit_proposal`.
+pub(crate) const MAX_TITLE_CHARS: usize = 200;
+pub(crate) const MAX_SUMMARY_CHARS: usize = 5_000;
+pub(crate) const MAX_INSTRUCTIONS_CHARS: usize = 8_000;
+pub(crate) const MAX_STEPS: usize = 20;
 const MAX_FILES: usize = 50;
 
 /// What the architect submits. It has no status, approval or id, and unknown
@@ -253,7 +255,7 @@ impl Validation<'_> {
         let mut warnings = Vec::new();
 
         length("title", &draft.title, MAX_TITLE_CHARS, &mut errors);
-        length("summary", &draft.summary, MAX_TEXT_CHARS, &mut errors);
+        length("summary", &draft.summary, MAX_SUMMARY_CHARS, &mut errors);
         if draft.steps.is_empty() || draft.steps.len() > MAX_STEPS {
             errors.push(format!(
                 "steps: 1 to {MAX_STEPS} are allowed, got {}",
@@ -274,7 +276,7 @@ impl Validation<'_> {
             length(
                 &format!("{at}: instructions"),
                 &step.instructions,
-                MAX_TEXT_CHARS,
+                MAX_INSTRUCTIONS_CHARS,
                 &mut errors,
             );
             if step.files.is_empty() {
