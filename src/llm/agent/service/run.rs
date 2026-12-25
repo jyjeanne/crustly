@@ -538,7 +538,7 @@ impl AgentRun<'_> {
                 &self.model_name,
                 &self.context,
                 self.tools,
-                budget.completion_budget(),
+                budget.completion_budget(self.service.reply_limits.for_model(&self.model_name)),
             );
             let images = references(&request.messages).count();
             self.service
@@ -852,8 +852,9 @@ impl AgentRun<'_> {
                 None => Err(budget.overflow_error()),
             };
         }
-        let cap = if asks_for_tool { 8192 } else { 2048 };
-        let max_tokens = budget.completion_budget().min(cap);
+        let short = if asks_for_tool { 8192 } else { 2048 };
+        let limits = &self.service.reply_limits;
+        let max_tokens = budget.completion_budget(limits.for_last_reply(&self.model_name, short));
         let mut request =
             self.service
                 .build_request(&self.model_name, &self.context, &no_tools, max_tokens);
@@ -982,6 +983,7 @@ mod tests {
             input: serde_json::json!({ "path": "src/main.rs" }),
             success: true,
             denied: false,
+            output_hash: 0,
         }];
         let notes = |text: &Option<String>| {
             text.as_deref()
@@ -1059,6 +1061,7 @@ mod tests {
                 input: serde_json::json!({ "path": "src/main.rs" }),
                 success: true,
                 denied: false,
+                output_hash: 0,
             }],
         )
         .await

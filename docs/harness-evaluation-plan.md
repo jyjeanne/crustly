@@ -9,7 +9,7 @@ Yes, test on a real workstation before the release, and keep two things apart:
 - **Functional testing (phases 0 to 2): blocking.** It tells whether Crustly works with a real local model.
 - **Comparison with other harnesses (phases 3 and 4): not blocking.** It tells where Crustly stands. A small series only separates large gaps (§6).
 
-A trial against a fake model server has already shown five limits (§3). Deal with the first three **before** measuring anything: otherwise the results measure those caps, not Crustly.
+A trial against a fake model server showed five limits (§3). The first three are fixed on this branch: without that, the results would have measured those caps, not Crustly.
 
 ## 2. What the Harness Leaderboard does
 
@@ -21,7 +21,7 @@ Source: the [Space](https://huggingface.co/spaces/harness-hub/harness-leaderboar
 | Tasks | Terminal-Bench 2.1 (87 tasks counted) and DeepSWE v1.1 (108), run through Harbor | 19 Terminal-Bench tasks; no DeepSWE (about 90 calls and 10M tokens per trial for Crush) |
 | Attempts | 3 per task | Yes |
 | Held constant | Model, weights, reasoning effort, task text, time limit, network, scoring | Yes |
-| Limits | No cap on turns, tokens or cost; every harness is given the model's context window and longest reply | Yes, once §3 is fixed |
+| Limits | No cap on turns, tokens or cost; every harness is given the model's context window and longest reply | Yes, with the settings of §4 |
 | Measurement | Proxy outside the harness (tokens, calls); time from Harbor | Yes |
 | Score | Mean of the benchmarks' pass rates, with a 95% confidence interval | Yes, on one benchmark |
 | Ranking | Paired bootstrap over tasks; a tie when the interval of the difference contains 0 | Yes |
@@ -42,13 +42,13 @@ Three things to keep in mind:
 | Custom model endpoint | Yes, `[providers.openai_compatible.<name>]` |
 | Headless mode | Yes, `crustly run --auto-approve` |
 | Plain install on Linux | To check: built on Ubuntu 24.04, the binary needs glibc 2.39 and OpenSSL 3. It will not start in an older image (Debian 12 has glibc 2.36) |
-| Settings for context window and longest reply | Window yes; reply no (L3) |
+| Settings for context window and longest reply | Yes, `context_window` and `[agent] max_reply_tokens` |
 | No other service required | A quick search of the code found none; to confirm without network access |
 | Licence that allows publishing results | To confirm with them: FSL-1.1-MIT is not an OSI open source licence, and they take open source harnesses first |
 
-## 3. Limits already found
+## 3. Limits found, and what was done
 
-Trial of 25 December: `crustly run --auto-approve`, built from the branch, against a fake OpenAI-compatible server. **The exit code is 0 in every case.**
+Trial of 25 December, before the fixes: `crustly run --auto-approve`, built from the branch, against a fake OpenAI-compatible server. **The exit code is 0 in every case.**
 
 | No. | Finding | Observed | Code |
 |---|---|---|---|
@@ -58,14 +58,16 @@ Trial of 25 December: `crustly run --auto-approve`, built from the branch, again
 | **L4** | 20 tool rounds by default (configurable) | Stopped at 20 | `[agent] max_tool_rounds` |
 | **L5** | A command is cut at 30 s, without its partial output, unless the model asks for longer (600 s at most) | `sleep 45` interrupted | `src/llm/tools/trait.rs:209` |
 
-For scale, across 3,590 **successful** trials of 22 harnesses on Terminal-Bench with Qwen4 35B-A3B, 42% needed more than 20 model calls and 87% more than 7. L4 alone could therefore rule out a good share of the passes. The effect of L1 depends on the model: some write a sentence before each call, others do not.
+For scale, across 3,590 **successful** trials of 22 harnesses on Terminal-Bench with Qwen4 35B-A3B, 42% needed more than 20 model calls and 87% more than 7. L4 alone could therefore rule out a good share of the passes. The effect of L1 depended on the model: some write a sentence before each call, others do not.
 
-Proposed fixes, each with a test:
+Fixed, with tests (`tests/run_limits_test.rs` runs the real binary):
 
-1. Make L1 configurable for the main agent (`[agent] max_silent_rounds`, 0 = no limit), with a higher default for `crustly run`.
-2. For L2, take the result into account: count a repeat only when the output is identical, or raise the threshold for `bash`.
-3. Make L3 configurable per model, within the room left in the window.
-4. Return a distinct exit code, or a `stopped_by` field in the JSON, when a limit stopped the agent.
+1. **L1:** no limit on silent rounds in `crustly run`; 6 remains the default in the chat. `[agent] max_silent_rounds` sets it for both (0 = no limit).
+2. **L2:** a repeated shell command is a loop once two runs in a row gave the same output, or at the 10th time in a row when the output keeps changing. A refused command is not tried again. The same file edit twice in a row is still a loop.
+3. **L3:** `[agent] max_reply_tokens` (default still 4,096; 0 = all that is left of the window) and `[agent.model_reply_tokens]` for single models.
+4. **Reporting:** `crustly run` says on stderr when a limit stopped the agent, and `--format json` has a `stopped` field. The exit code is still 0.
+
+L4 and L5 are unchanged: set `max_tool_rounds`, and watch for cut commands in the results.
 
 ## 4. Hardware, models and settings
 
@@ -100,6 +102,7 @@ keep_alive = "-1"
 
 [agent]
 max_tool_rounds = 200
+max_reply_tokens = 16384      # reasoning included; adjust in the pilot
 ```
 
 - `ollama ps` must show **100% GPU**. If not, switch the KV cache to `q8_0`, then reduce the window to 24k for everyone.
@@ -112,7 +115,7 @@ max_tool_rounds = 200
 ### Phase 0: baseline (blocking)
 
 - [ ] Test suite, clippy and fmt pass (commands in `CLAUDE.md`).
-- [ ] L1, L2 and L3 fixed, or accepted in writing with the reason.
+- [x] L1, L2 and L3 fixed.
 - [ ] Ignored Ollama tests run against a real model.
 - [ ] The binary **from the release archive**, not `cargo run`, starts on the workstation.
 - [ ] Upgrade from a copy of a v0.5.3 database: sessions are readable.
@@ -216,7 +219,7 @@ Classify each Crustly failure: model, harness limit, tool, context, timeout, inf
 
 ## 8. Order of work
 
-1. Fix L1 to L3 and report stops caused by a limit.
+1. Done: L1 to L3 fixed, and stops caused by a limit reported.
 2. Phases 0 to 2 on the workstation, then release.
 3. Harbor adapter and metering proxy; binary built against an older glibc.
 4. Pilot, phase 3, phase 4.

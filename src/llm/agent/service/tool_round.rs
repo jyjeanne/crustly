@@ -20,7 +20,7 @@ use crate::git::policy::GitClass;
 use crate::llm::agent::authorization::{
     classify, edited_path, gate, ExecutionAuthorization, Gate, Operation, RunAuthority,
 };
-use crate::llm::agent::middleware::ToolCallRecord;
+use crate::llm::agent::middleware::{output_hash, ToolCallRecord};
 use crate::llm::agent::tool_profile::ToolSelection;
 use crate::llm::provider::ContentBlock;
 use crate::llm::tools::cache::CacheKey;
@@ -62,16 +62,17 @@ struct Answer {
 fn refused(tool_id: String, name: String, input: Value, message: String) -> Answer {
     Answer {
         report: CallReport::failed(&message),
-        block: ContentBlock::ToolResult {
-            tool_use_id: tool_id,
-            content: message,
-            is_error: Some(true),
-        },
         record: ToolCallRecord {
             name,
             input,
             success: false,
             denied: false,
+            output_hash: output_hash(&message),
+        },
+        block: ContentBlock::ToolResult {
+            tool_use_id: tool_id,
+            content: message,
+            is_error: Some(true),
         },
     }
 }
@@ -156,16 +157,17 @@ fn completed(
         }
     };
     Answer {
-        block: ContentBlock::ToolResult {
-            tool_use_id: tool_id,
-            content,
-            is_error: Some(!success),
-        },
         record: ToolCallRecord {
             name,
             input,
             success,
             denied,
+            output_hash: output_hash(&content),
+        },
+        block: ContentBlock::ToolResult {
+            tool_use_id: tool_id,
+            content,
+            is_error: Some(!success),
         },
         report,
     }

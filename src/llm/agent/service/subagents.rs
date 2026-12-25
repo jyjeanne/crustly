@@ -58,6 +58,7 @@ pub(crate) struct ChildTemplate {
     pub extra_tools: Vec<String>,
     pub mcp_exposure: Vec<(String, crate::config::McpExpose)>,
     pub tool_cache_ttl: crate::llm::tools::cache::ToolTtlConfig,
+    pub reply_limits: crate::llm::agent::budget::ReplyLimits,
     pub approval_callback: Option<ApprovalCallback>,
     pub auto_approve_tools: bool,
     /// Where checks are recorded, and the conversation they belong to.
@@ -128,6 +129,7 @@ impl ChildTemplate {
             .with_tool_profile(self.tool_profile, self.extra_tools.clone())
             .with_mcp_exposure(self.mcp_exposure.clone())
             .with_tool_cache_ttl(self.tool_cache_ttl.clone())
+            .with_reply_limits(self.reply_limits.clone())
             // Same approval rules as the parent: the user is asked (with the
             // sub-agent named) whenever the parent would ask. Without a
             // callback, approval-requiring tools are refused, never run.

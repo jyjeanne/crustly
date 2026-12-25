@@ -14,8 +14,46 @@ use super::context::token_count;
 use super::error::AgentError;
 use crate::llm::provider::Tool;
 
-/// Most tokens a single answer may use.
+/// Most tokens a single answer may use, unless `[agent] max_reply_tokens` or
+/// `[agent.model_reply_tokens]` says otherwise.
 pub const MAX_COMPLETION_TOKENS: u32 = 4096;
+
+/// The most tokens one reply may use, by model. Reasoning counts on most
+/// servers, so a model that thinks at length needs more than the default.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplyLimits {
+    default: u32,
+    models: std::collections::BTreeMap<String, u32>,
+}
+
+impl Default for ReplyLimits {
+    fn default() -> Self {
+        Self::new(MAX_COMPLETION_TOKENS, Default::default())
+    }
+}
+
+impl ReplyLimits {
+    /// `default` for the models not in `models`; 0 = no limit but the window.
+    pub fn new(default: u32, models: std::collections::BTreeMap<String, u32>) -> Self {
+        Self { default, models }
+    }
+
+    pub fn for_model(&self, model: &str) -> u32 {
+        match self.models.get(model).copied().unwrap_or(self.default) {
+            0 => u32::MAX,
+            limit => limit,
+        }
+    }
+
+    /// The limit of the last reply of a run stopped early, normally at most
+    /// `short`. A raised limit says the model needs the room to think.
+    pub fn for_last_reply(&self, model: &str, short: u32) -> u32 {
+        match self.for_model(model) {
+            limit if limit > MAX_COMPLETION_TOKENS => limit,
+            limit => limit.min(short),
+        }
+    }
+}
 
 /// Allowance for the chat-template and framing tokens providers add around
 /// the prompt (Qwen's Hermes adapter also embeds the tool schemas in its
@@ -162,10 +200,10 @@ impl ContextBudget {
         }
     }
 
-    /// The `max_tokens` to send: what is left, capped at
-    /// [`MAX_COMPLETION_TOKENS`] and never zero (providers reject zero).
-    pub fn completion_budget(&self) -> u32 {
-        self.available().clamp(1, MAX_COMPLETION_TOKENS)
+    /// The `max_tokens` to send: what is left, capped at `limit` (see
+    /// [`ReplyLimits`]) and never zero (providers reject zero).
+    pub fn completion_budget(&self, limit: u32) -> u32 {
+        self.available().min(limit).max(1)
     }
 
     /// The smallest answer budget worth sending a request with: an eighth of
@@ -279,11 +317,38 @@ mod tests {
 
     #[test]
     fn completion_budget_is_never_zero_and_never_above_the_cap() {
-        assert_eq!(budget(8192, 4000, 4000, 4000).completion_budget(), 1);
+        let limit = MAX_COMPLETION_TOKENS;
+        assert_eq!(budget(8192, 4000, 4000, 4000).completion_budget(limit), 1);
         assert_eq!(
-            budget(200_000, 1000, 1000, 0).completion_budget(),
-            MAX_COMPLETION_TOKENS
+            budget(200_000, 1000, 1000, 0).completion_budget(limit),
+            limit
         );
+    }
+
+    #[test]
+    fn a_reply_limit_is_set_by_model_and_never_exceeds_the_window() {
+        let limits = ReplyLimits::new(
+            8192,
+            [("thinker".to_string(), 16_384), ("free".to_string(), 0)].into(),
+        );
+        assert_eq!(limits.for_model("other"), 8192);
+        assert_eq!(limits.for_model("thinker"), 16_384);
+        assert_eq!(ReplyLimits::default().for_model("any"), 4096);
+
+        let small = budget(8192, 1000, 1000, 0);
+        let left = small.available();
+        assert!(left < 8192);
+        assert_eq!(small.completion_budget(limits.for_model("thinker")), left);
+        assert_eq!(small.completion_budget(limits.for_model("free")), left);
+    }
+
+    #[test]
+    fn the_last_reply_is_short_unless_the_limit_was_raised() {
+        let last = |limit| ReplyLimits::new(limit, Default::default()).for_last_reply("m", 2048);
+        assert_eq!(last(MAX_COMPLETION_TOKENS), 2048);
+        assert_eq!(last(1000), 1000);
+        assert_eq!(last(16_384), 16_384);
+        assert_eq!(last(0), u32::MAX);
     }
 
     #[test]

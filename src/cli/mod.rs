@@ -343,6 +343,10 @@ fn configure_agent_loop(
         )
         .with_max_tool_iterations(config.agent.max_tool_rounds)
         .with_ask_rounds(config.agent.ask.max_tool_rounds)
+        .with_max_silent_rounds(config.agent.max_silent_rounds(Some(
+            crate::llm::agent::middleware::DEFAULT_MAX_SILENT_ROUNDS,
+        )))
+        .with_reply_limits(config.agent.reply_limits())
         .with_request_limits(
             config.agent.max_wall_time(),
             config.agent.max_request_tokens(),
@@ -2660,7 +2664,9 @@ async fn cmd_run(
             .with_check_trust(None, trust_verification)
             .with_verification_watcher(Arc::new(verify::Progress)),
         config,
-    )?;
+    )?
+    // Nobody reads the text between two tool calls here.
+    .with_max_silent_rounds(config.agent.max_silent_rounds(None));
 
     // Warn up front when the system prompt and tool schemas leave a local
     // model almost no room: the answer would otherwise just come back cut off.
@@ -2718,6 +2724,12 @@ async fn cmd_run(
     };
     if let Some(refusals) = &response.refusals {
         eprintln!("{refusals}\n");
+    }
+    if response.stopped.is_some() {
+        eprintln!(
+            "⚠️  The agent was stopped by a limit or the loop guard before it was done. \
+             See [agent] in config.toml.example.\n"
+        );
     }
     let verification = response.verification.clone().unwrap_or_else(|| {
         let why = match mode {
@@ -2784,6 +2796,7 @@ async fn cmd_run(
                 "cost": response.cost,
                 "model": response.model,
                 "mode": response.chat_mode,
+                "stopped": response.stopped,
                 "context": response.context.map(|c| serde_json::json!({
                     "window": c.window,
                     "used": c.used,

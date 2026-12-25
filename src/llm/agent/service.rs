@@ -312,6 +312,9 @@ pub struct AgentService {
     /// `None` = no limit
     max_silent_rounds: Option<usize>,
 
+    /// The most tokens of one reply, by model
+    reply_limits: super::budget::ReplyLimits,
+
     /// System prompt template
     default_system_prompt: Option<String>,
 
@@ -790,6 +793,7 @@ impl AgentService {
             tool_registry: Arc::new(ToolRegistry::new()),
             max_tool_iterations: 10,
             max_silent_rounds: Some(super::middleware::DEFAULT_MAX_SILENT_ROUNDS),
+            reply_limits: super::budget::ReplyLimits::default(),
             default_system_prompt: None,
             auto_approve_tools: false,
             ask_rounds: DEFAULT_ASK_ROUNDS,
@@ -1111,6 +1115,13 @@ impl AgentService {
     /// model must answer (`None` = no limit).
     pub fn with_max_silent_rounds(mut self, max: Option<usize>) -> Self {
         self.max_silent_rounds = max;
+        self
+    }
+
+    /// Set how long a reply of each model may be (`[agent] max_reply_tokens`,
+    /// `[agent.model_reply_tokens]`). Sub-agents follow it too.
+    pub fn with_reply_limits(mut self, limits: super::budget::ReplyLimits) -> Self {
+        self.reply_limits = limits;
         self
     }
 
@@ -1943,6 +1954,7 @@ impl AgentService {
             extra_tools: self.extra_tools.clone(),
             mcp_exposure: self.mcp_exposure.clone(),
             tool_cache_ttl: self.tool_cache.ttl().clone(),
+            reply_limits: self.reply_limits.clone(),
             approval_callback: self.approval_callback.clone(),
             auto_approve_tools: self.auto_approve_tools,
             auto_mode: self.auto_mode.clone(),
@@ -2576,8 +2588,8 @@ impl AgentService {
             .await
             .map_err(|e| AgentError::Database(e.to_string()))?;
 
-        let mut request =
-            self.build_request(&model_name, &context, &no_tools, budget.completion_budget());
+        let max_tokens = budget.completion_budget(self.reply_limits.for_model(&model_name));
+        let mut request = self.build_request(&model_name, &context, &no_tools, max_tokens);
         self.load_images(&mut request, session_id).await;
 
         Ok((
@@ -4810,6 +4822,58 @@ mod tests {
                 "max_silent_rounds = {configured:?}"
             );
         }
+    }
+
+    /// A raised reply limit reaches the rounds, the last reply of a run
+    /// stopped early and the sub-agents.
+    #[tokio::test]
+    async fn the_reply_limit_of_a_model_reaches_every_request() {
+        use crate::llm::agent::budget::ReplyLimits;
+        use crate::llm::tools::SubAgentLauncher;
+
+        let sent = |provider: &ScriptedProvider| -> Vec<u32> {
+            let requests = provider.requests();
+            requests.iter().filter_map(|r| r.max_tokens).collect()
+        };
+        let script = || {
+            vec![
+                Ok(tool_call("read_file", serde_json::json!({"path": "a.rs"}))),
+                Ok(text_reply("Stopped here.")),
+            ]
+        };
+        let probe = ScriptedProvider::new(128_000, vec![]);
+        let raised = ReplyLimits::new(4096, [(probe.default_model().to_string(), 16_384)].into());
+        for (limits, expected) in [
+            (ReplyLimits::default(), [4096, 2048]),
+            (raised.clone(), [16_384, 16_384]),
+        ] {
+            let context = test_context().await;
+            let session = session_for(&context).await;
+            let provider = Arc::new(ScriptedProvider::new(128_000, script()));
+            AgentService::new(provider.clone(), context)
+                .with_tool_registry(registry_of(&[("read_file", false)]))
+                .with_max_tool_iterations(1)
+                .with_reply_limits(limits)
+                .send_message_with_tools(session, "read it".to_string(), None)
+                .await
+                .unwrap();
+            assert_eq!(sent(&provider), expected);
+        }
+
+        let provider = Arc::new(ScriptedProvider::new(
+            128_000,
+            vec![Ok(text_reply("Found it."))],
+        ));
+        let service = AgentService::new(provider.clone(), test_context().await)
+            .with_tool_registry(registry_of(&[("read_file", false)]))
+            .with_reply_limits(raised);
+        launcher_for(&service)
+            .run(
+                task("look around", Some("explorer")),
+                CancellationToken::new(),
+            )
+            .await;
+        assert_eq!(sent(&provider), [16_384]);
     }
 
     /// Without an approval prompt (crustly run without --auto-approve), a

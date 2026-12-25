@@ -58,6 +58,16 @@ pub struct ToolCallRecord {
     /// Whether it did not run for lack of permission: the user said no,
     /// nobody could be asked, or the `[security]` policy forbids it.
     pub denied: bool,
+    /// [`output_hash`] of what the model was told, to compare two calls.
+    pub output_hash: u64,
+}
+
+/// Hash of the text a tool call was answered with.
+pub(crate) fn output_hash(text: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    h.finish()
 }
 
 /// What a middleware sees of the run when it is consulted.
@@ -288,11 +298,25 @@ pub const DEFAULT_MAX_SILENT_ROUNDS: usize = 6;
 /// Recent round signatures kept for repeat detection.
 const LOOP_HISTORY: usize = 15;
 
+/// Times in a row the same shell command may be asked for while its output
+/// keeps changing (a build that prints timings, a wait for a server).
+const SHELL_REPEATS: usize = 10;
+
+/// What a round of tool calls gave, to tell a stuck model from one that
+/// checks again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RoundResult {
+    outputs: Vec<u64>,
+    denied: bool,
+}
+
 /// Stops a model that is stuck: one repeating the same call, or one that
 /// keeps calling tools without ever answering.
 #[derive(Debug)]
 pub struct LoopGuard {
     recent: Vec<String>,
+    /// The result of each round in `recent`, once it ran.
+    results: Vec<Option<RoundResult>>,
     /// Consecutive tool-calling rounds in which the model said nothing to
     /// the user. Reset by any round that produces text.
     silent: usize,
@@ -304,6 +328,7 @@ impl Default for LoopGuard {
     fn default() -> Self {
         Self {
             recent: Vec::new(),
+            results: Vec::new(),
             silent: 0,
             max_silent: Some(DEFAULT_MAX_SILENT_ROUNDS),
         }
@@ -321,13 +346,39 @@ impl LoopGuard {
         self.max_silent = max;
         self
     }
+
+    /// Whether the shell command asked for `times` times in a row is a loop.
+    /// Running one again is ordinary work (tests, a wait for a server), so
+    /// what the earlier runs gave decides. A refused one is not tried again:
+    /// the user would be asked the same question twice.
+    fn shell_is_stuck(&self, times: usize) -> bool {
+        let mut earlier = self.results.iter().rev().skip(1).map(Option::as_ref);
+        let last = earlier.next().flatten();
+        let before = earlier.next().flatten();
+        match times {
+            0 | 1 => false,
+            _ if last.is_some_and(|result| result.denied) => true,
+            2 => false,
+            _ => (last.is_some() && last == before) || times >= SHELL_REPEATS,
+        }
+    }
 }
 
 impl RoundMiddleware for LoopGuard {
     /// A correction starts anew: it may well repeat an earlier command.
     fn on_feedback(&mut self) {
         self.recent.clear();
+        self.results.clear();
         self.silent = 0;
+    }
+
+    fn after_tools(&mut self, records: &[ToolCallRecord]) {
+        if let Some(result) = self.results.last_mut() {
+            *result = Some(RoundResult {
+                outputs: records.iter().map(|r| r.output_hash).collect(),
+                denied: records.iter().any(|r| r.denied),
+            });
+        }
     }
 
     fn on_tool_calls(&mut self, state: &RunState) -> Decision {
@@ -340,8 +391,10 @@ impl RoundMiddleware for LoopGuard {
             .collect::<Vec<_>>()
             .join(",");
         self.recent.push(signature.clone());
+        self.results.push(None);
         if self.recent.len() > LOOP_HISTORY {
             self.recent.remove(0);
+            self.results.remove(0);
         }
 
         // Drift guard. The identical-call check below only fires when the
@@ -385,8 +438,14 @@ impl RoundMiddleware for LoopGuard {
             && first_caps
                 .iter()
                 .any(|c| matches!(c, ToolCapability::ReadFiles | ToolCapability::Network));
-        // Exploration may legitimately revisit a path; a repeated write or
-        // command is dangerous.
+        // A round of shell commands, perhaps with reads, but no file write.
+        let is_shell = first_caps.contains(&ToolCapability::ExecuteShell)
+            && state.tool_calls.iter().all(|c| {
+                c.capabilities.contains(&ToolCapability::ExecuteShell)
+                    || !has_mutating_capability(&c.capabilities)
+            });
+        // Exploration may legitimately revisit a path; a repeated write is
+        // dangerous. Shell commands: see `shell_is_stuck`.
         let threshold = if is_exploration_tool {
             10
         } else if is_modification_tool {
@@ -395,29 +454,36 @@ impl RoundMiddleware for LoopGuard {
             3
         };
 
-        let repeating = self.recent.len() >= threshold
-            && self.recent[self.recent.len() - threshold..]
-                .iter()
-                .all(|s| s == &signature);
+        let times = self
+            .recent
+            .iter()
+            .rev()
+            .take_while(|s| *s == &signature)
+            .count();
+        let repeating = if is_shell {
+            self.shell_is_stuck(times)
+        } else {
+            times >= threshold
+        };
 
         if repeating {
             tracing::warn!(
                 "⚠️ Detected tool loop: '{}' called {} times in a row. Injecting recovery hint.",
                 signature,
-                threshold
+                times
             );
             if is_exploration_tool {
                 tracing::info!(
                     "💡 Hint: The model is stuck trying to access the same path {} times. \
                      This often means the path doesn't exist or the model is confused about \
                      the directory structure.",
-                    threshold
+                    times
                 );
             } else if is_modification_tool {
                 tracing::warn!(
                     "⚠️ Modification tool loop detected! This could be dangerous. The model \
                      tried to modify the same file/run the same command {} times.",
-                    threshold
+                    times
                 );
             }
             Decision::Finish {
@@ -425,7 +491,7 @@ impl RoundMiddleware for LoopGuard {
                     "⚠️ Loop detected: you called '{}' {} times in a row without making progress. \
                      Please reassess your approach. Summarise what you have found so far and \
                      explain what the next step should be without repeating the same tool call.",
-                    signature, threshold
+                    signature, times
                 ),
                 notice: None,
             }
@@ -749,6 +815,7 @@ mod tests {
             input,
             success,
             denied: false,
+            output_hash: 0,
         }
     }
 
@@ -805,20 +872,15 @@ mod tests {
                 )]
             };
             let mut guard = LoopGuard::new();
-            for (round, tail) in ["parser", "lexer"].into_iter().enumerate() {
+            for round in 1..=12 {
+                let tail = if round % 2 == 0 { "parser" } else { "lexer" };
                 assert_eq!(
-                    guard.on_tool_calls(&state(round + 1, &command(tail), true)),
+                    guard.on_tool_calls(&state(round, &command(tail), true)),
                     Decision::Continue,
                     "{tool} {tail}"
                 );
+                guard.after_tools(&[record(tool, json!({}), true)]);
             }
-            assert!(
-                matches!(
-                    guard.on_tool_calls(&state(3, &command("lexer"), true)),
-                    Decision::Finish { .. }
-                ),
-                "{tool}: the same command twice in a row is still a loop"
-            );
         }
     }
 
@@ -871,20 +933,92 @@ mod tests {
         assert_eq!(silent_reads_stop_at(guard(None)), None);
     }
 
-    #[test]
-    fn a_repeated_call_is_stopped_without_a_silent_round_limit() {
-        let mut guard = LoopGuard::new().with_max_silent_rounds(None);
+    /// The time, up to 20, at which `guard` stops a silent model that asks
+    /// for the same shell command again and again. `answer` gives what each
+    /// run is answered with.
+    fn same_command_stops_at(
+        mut guard: LoopGuard,
+        answer: impl Fn(usize) -> ToolCallRecord,
+    ) -> Option<usize> {
         let calls = [call(
             "bash",
-            json!({"command": "make"}),
-            vec![ToolCapability::ExecuteShell],
+            json!({"command": "make test"}),
+            vec![
+                ToolCapability::ExecuteShell,
+                ToolCapability::SystemModification,
+                ToolCapability::Network,
+            ],
         )];
+        (1..=20).find(|&round| {
+            if guard.on_tool_calls(&state(round, &calls, false)) != Decision::Continue {
+                return true;
+            }
+            guard.after_tools(&[answer(round)]);
+            false
+        })
+    }
+
+    fn printed(text: &str) -> ToolCallRecord {
+        ToolCallRecord {
+            output_hash: output_hash(text),
+            ..record("bash", json!({"command": "make test"}), true)
+        }
+    }
+
+    fn no_silent_limit() -> LoopGuard {
+        LoopGuard::new().with_max_silent_rounds(None)
+    }
+
+    /// Regression: `make test` twice in a row ended the run.
+    #[test]
+    fn a_shell_command_is_a_loop_once_it_gave_the_same_output_twice() {
+        let stop = same_command_stops_at(no_silent_limit(), |_| printed("2 failed"));
+        assert_eq!(stop, Some(3));
+    }
+
+    #[test]
+    fn a_shell_command_whose_output_changes_may_run_again_but_not_forever() {
+        let stop = same_command_stops_at(no_silent_limit(), |n| printed(&format!("took {n} s")));
+        assert_eq!(stop, Some(SHELL_REPEATS));
+        // Two different outputs, then the same one again.
+        let stop = same_command_stops_at(no_silent_limit(), |n| {
+            printed(if n == 1 { "starting" } else { "ready" })
+        });
+        assert_eq!(stop, Some(4));
+    }
+
+    #[test]
+    fn a_refused_shell_command_is_not_tried_again() {
+        let stop = same_command_stops_at(no_silent_limit(), |_| ToolCallRecord {
+            success: false,
+            denied: true,
+            ..printed("denied")
+        });
+        assert_eq!(stop, Some(2));
+    }
+
+    #[test]
+    fn a_shell_command_next_to_a_repeated_write_keeps_the_strict_limit() {
+        let mut guard = no_silent_limit();
+        let calls = [
+            call(
+                "bash",
+                json!({"command": "make"}),
+                vec![ToolCapability::ExecuteShell],
+            ),
+            call(
+                "write_file",
+                json!({"path": "a.rs"}),
+                vec![ToolCapability::WriteFiles],
+            ),
+        ];
         assert_eq!(
-            guard.on_tool_calls(&state(1, &calls, false)),
+            guard.on_tool_calls(&state(1, &calls, true)),
             Decision::Continue
         );
+        guard.after_tools(&[printed("a"), record("write_file", json!({}), true)]);
         assert!(matches!(
-            guard.on_tool_calls(&state(2, &calls, false)),
+            guard.on_tool_calls(&state(2, &calls, true)),
             Decision::Finish { .. }
         ));
     }
