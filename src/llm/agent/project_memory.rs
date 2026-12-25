@@ -352,6 +352,7 @@ mod tests {
             input,
             success,
             denied: false,
+            output_hash: 0,
         }
     }
 

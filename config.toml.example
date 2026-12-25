@@ -297,7 +297,17 @@ default_model = "qwen2.5-coder-7b-instruct"
 # max_tool_rounds = 20        # rounds of tool calls per request
 # max_wall_time_secs = 0      # 0 = no limit (try 600 for slow local models)
 # max_request_tokens = 0      # input + output tokens per request; 0 = no limit
+# max_silent_rounds = 6       # rounds of tool calls without any text before it
+#                             # must answer; 0 = only max_tool_rounds. Not set:
+#                             # 6 in the chat, no limit in `crustly run`
+# max_reply_tokens = 4096     # most tokens of one reply, within what is left of
+#                             # the context window; 0 = all of it (local models).
+#                             # Reasoning counts on most servers: raise it when a
+#                             # thinking model is cut off
 # default_mode = "code"       # or "ask": read-only until you type /code
+#
+# [agent.model_reply_tokens]  # the same for single models, by name
+# "ornith-1.5:9b" = 16384
 #
 # Ask mode (docs/guides/ASK_CODE_GUIDE.md): no edits, no shell, no network.
 #

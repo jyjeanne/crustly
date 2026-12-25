@@ -472,6 +472,18 @@ pub struct AgentConfig {
     /// Input + output tokens per request; 0 = no limit.
     #[serde(default)]
     pub max_request_tokens: u32,
+    /// Consecutive rounds of tool calls without text before the agent must
+    /// answer; 0 = no limit but `max_tool_rounds`. Unset: 6 in the chat, no
+    /// limit in `crustly run`, where nobody reads the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_silent_rounds: Option<usize>,
+    /// Most tokens of one reply, reasoning included, within what is left of
+    /// the context window; 0 = all of it.
+    #[serde(default = "default_max_reply_tokens")]
+    pub max_reply_tokens: u32,
+    /// `max_reply_tokens` of single models, by name.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub model_reply_tokens: std::collections::BTreeMap<String, u32>,
     /// The mode of a session whose mode was not chosen: `code` or `ask`.
     #[serde(default)]
     pub default_mode: crate::llm::agent::ChatMode,
@@ -507,6 +519,9 @@ impl Default for AgentConfig {
             max_tool_rounds: default_max_tool_rounds(),
             max_wall_time_secs: 0,
             max_request_tokens: 0,
+            max_silent_rounds: None,
+            max_reply_tokens: default_max_reply_tokens(),
+            model_reply_tokens: Default::default(),
             default_mode: Default::default(),
             ask: AskConfig::default(),
         }
@@ -517,7 +532,28 @@ fn default_max_tool_rounds() -> usize {
     20
 }
 
+fn default_max_reply_tokens() -> u32 {
+    crate::llm::agent::budget::MAX_COMPLETION_TOKENS
+}
+
 impl AgentConfig {
+    /// The limit on silent rounds, `None` when there is none. `unset` applies
+    /// when the user did not choose.
+    pub fn max_silent_rounds(&self, unset: Option<usize>) -> Option<usize> {
+        match self.max_silent_rounds {
+            Some(max) => (max > 0).then_some(max),
+            None => unset,
+        }
+    }
+
+    /// How long a reply of each model may be.
+    pub fn reply_limits(&self) -> crate::llm::agent::budget::ReplyLimits {
+        crate::llm::agent::budget::ReplyLimits::new(
+            self.max_reply_tokens,
+            self.model_reply_tokens.clone(),
+        )
+    }
+
     /// The wall-clock limit, `None` when unlimited.
     pub fn max_wall_time(&self) -> Option<std::time::Duration> {
         (self.max_wall_time_secs > 0)
@@ -2258,6 +2294,33 @@ fn default_episode_retention_days() -> i64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn agent_limits_on_silent_rounds_and_replies_are_read() {
+        let agent = |text: &str| toml::from_str::<crate::config::AgentConfig>(text).unwrap();
+
+        let unset = agent("");
+        assert_eq!(unset.max_silent_rounds(Some(6)), Some(6), "the chat");
+        assert_eq!(unset.max_silent_rounds(None), None, "crustly run");
+        assert_eq!(unset.reply_limits(), Default::default());
+
+        let set = agent(
+            "max_silent_rounds = 12\nmax_reply_tokens = 8192\n\
+         [model_reply_tokens]\n\"ornith-1.5:9b\" = 16384",
+        );
+        assert_eq!(set.max_silent_rounds(Some(6)), Some(12));
+        assert_eq!(set.max_silent_rounds(None), Some(12));
+        assert_eq!(set.reply_limits().for_model("ornith-1.5:9b"), 16_384);
+        assert_eq!(set.reply_limits().for_model("other"), 8192);
+
+        assert_eq!(
+            agent("max_silent_rounds = 0").max_silent_rounds(Some(6)),
+            None,
+            "0 removes the limit"
+        );
+        let written = toml::to_string(&set).unwrap();
+        assert_eq!(agent(&written).reply_limits(), set.reply_limits());
+    }
+
     // ── API key resolution (ADR 0008) ──────────────────────────────────────
 
     mod key_resolution {

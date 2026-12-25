@@ -145,6 +145,13 @@ See the [guide](docs/guides/PROJECT_GUIDE.md).
 - **A second change to the same file no longer ends the run.** The loop detector compared edits by path only, so two different edits in a row counted as a loop and the second never ran. Only the same edit sent twice in a row is a loop now.
 - **Long shell commands are compared in full.** The loop detector looked at the first 100 characters only, so two commands that differ later (`cd … && cargo test a`, then `… b`) counted as a loop.
 
+#### Longer Runs Without Supervision
+
+- **`crustly run` no longer stops a model that works without comment.** After 6 rounds of tool calls without text, the agent was told to answer, whatever `max_tool_rounds` said. That limit now applies to the chat only; `[agent] max_silent_rounds` sets it for both, and `0` removes it.
+- **The same shell command may run twice in a row.** The second `make test` ended the run. It is a loop once two runs in a row gave the same output, or at the 10th time in a row when the output keeps changing. A command that was refused is still not tried again.
+- **The length of a reply can be set.** It was at most 4,096 tokens, reasoning included on most servers. `[agent] max_reply_tokens` changes it, `[agent.model_reply_tokens]` does for one model, and `0` allows all that is left of the context window.
+- **`crustly run` says when a limit or the loop guard stopped the agent**, on stderr and as `stopped` in `--format json`. The exit code does not change.
+
 #### Shell Commands
 
 - **The model sees what a failed command printed.** It was told only "Command exited with code 101", never the compiler's errors.
