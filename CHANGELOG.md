@@ -88,6 +88,7 @@ See the [guide](docs/guides/IMAGES_GUIDE.md).
 
 #### A New Look for the Terminal Interface
 
+- **The help uses the room there is**: up to four columns of keys, a space between the groups and the descriptions in line. Small terminals keep every key on one screen.
 - **One header row and one status row** replace the frames: model, context gauge and mode are visible from 40 columns. The colours follow what the terminal can show, and `NO_COLOR`. The details drawer opens by itself from 110 columns, and with `Ctrl+T` below.
 - **Plans and proposals are read entry by entry**, and decided with `y` (approve), `n` (reject) and `e` (ask for changes). A sentence says what will still ask once you approve. When files changed since a proposal, `g` goes on and `y` does nothing. `Ctrl+A`, `Ctrl+R`, `Ctrl+I` and `Tab` still work in this version.
 - **Sessions** are grouped by day and can be renamed (`e`), archived (`x`), restored and deleted for good from the archives. `/` filters sessions, skills, MCP servers and memories.
