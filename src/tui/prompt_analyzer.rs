@@ -185,10 +185,16 @@ impl PromptAnalyzer {
         }
 
         // Check for bash keywords
-        if available("bash") && self.bash_regex.is_match(&lower_prompt) {
+        if self.bash_regex.is_match(&lower_prompt) {
             tracing::info!("🔍 Detected BASH intent in prompt");
-            transformations
-                .push("\n\n**TOOL HINT**: Use the `bash` tool to execute shell commands.");
+            if available("bash") {
+                transformations
+                    .push("\n\n**TOOL HINT**: Use the `bash` tool to execute shell commands.");
+            } else if available("powershell") {
+                transformations.push(
+                    "\n\n**TOOL HINT**: Use the `powershell` tool to execute shell commands.",
+                );
+            }
         }
 
         // Check for web_search keywords

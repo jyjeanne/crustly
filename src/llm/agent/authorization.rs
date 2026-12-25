@@ -288,6 +288,9 @@ pub fn classify(
         "bash" | "powershell" => {
             let command = input.get("command").and_then(Value::as_str);
             return match command {
+                Some(command) if tool == "powershell" && is_destructive_powershell(command) => {
+                    Operation::Destructive
+                }
                 Some(command) if is_destructive_command(command) => Operation::Destructive,
                 _ => Operation::Other,
             };
@@ -381,6 +384,19 @@ const KEYWORDS: &[&str] = &[
 /// so, which is why other commands keep their own rules.
 pub fn is_destructive_command(command: &str) -> bool {
     scan(command, 0)
+}
+
+/// The same for PowerShell text, on top of [`is_destructive_command`]: `\` is
+/// an ordinary character there (`cd C:\work\; Remove-Item a`), a backtick
+/// escapes the next one, and commands also stand in `(...)` and `{...}`
+/// (`gci | % { ri $_ }`).
+fn is_destructive_powershell(command: &str) -> bool {
+    let text = command
+        .replace("`\r\n", " ")
+        .replace("`\n", " ")
+        .replace('`', "")
+        .replace('\\', "/");
+    scan(&text, 0) || scan(&text.replace(['(', ')', '{', '}'], ";"), 0)
 }
 
 fn scan(command: &str, depth: usize) -> bool {

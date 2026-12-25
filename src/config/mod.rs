@@ -64,7 +64,7 @@ fn default_max_iterations() -> u32 {
 /// Security configuration (`[security]` section).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SecurityConfig {
-    /// Programs permitted in bash tool calls.
+    /// Programs that `bash` and `powershell` run without asking.
     #[serde(default)]
     pub allow_bash: Vec<String>,
     /// Absolute paths that are always denied.
@@ -924,6 +924,33 @@ pub struct ToolsConfig {
     /// Ignored by the `full` profile, which already exposes everything.
     #[serde(default)]
     pub extra: Vec<String>,
+    /// The shell the model runs commands in.
+    #[serde(default)]
+    pub shell: ShellChoice,
+}
+
+/// `[tools] shell`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShellChoice {
+    /// PowerShell on Windows, `bash` elsewhere.
+    #[default]
+    Auto,
+    /// The `bash` tool. On Windows it needs Git Bash.
+    Bash,
+    /// The `powershell` tool, in place of `bash`.
+    PowerShell,
+}
+
+impl ShellChoice {
+    /// Whether `powershell` takes the place of `bash`.
+    pub fn is_powershell(self) -> bool {
+        match self {
+            Self::Auto => cfg!(windows),
+            Self::Bash => false,
+            Self::PowerShell => true,
+        }
+    }
 }
 
 /// MCP configuration (`[mcp]` section).
@@ -2294,6 +2321,18 @@ fn default_episode_retention_days() -> i64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_shell_follows_the_system_unless_it_is_chosen() {
+        let shell = |text: &str| {
+            let tools = toml::from_str::<crate::config::ToolsConfig>(text).unwrap();
+            tools.shell.is_powershell()
+        };
+        assert_eq!(shell(""), cfg!(windows));
+        assert_eq!(shell("shell = \"auto\""), cfg!(windows));
+        assert!(shell("shell = \"powershell\""));
+        assert!(!shell("shell = \"bash\""));
+    }
+
     #[test]
     fn agent_limits_on_silent_rounds_and_replies_are_read() {
         let agent = |text: &str| toml::from_str::<crate::config::AgentConfig>(text).unwrap();

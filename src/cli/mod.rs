@@ -153,6 +153,16 @@ RULES
 - If a tool fails or is denied, say what failed and stop. Do not switch to unrelated work.
 - Keep answers short: the result first, then only the detail the user needs."#;
 
+/// `prompt`, naming the shell tool the model is given (`[tools] shell`). How
+/// to write its commands is in the description of the tool.
+fn prompt_for_shell(prompt: &str, config: &crate::config::Config) -> String {
+    if config.tools.shell.is_powershell() {
+        prompt.replace("bash", "powershell")
+    } else {
+        prompt.to_string()
+    }
+}
+
 /// Apply the agent-loop config to an agent service: which tools the model
 /// sees (`[tools]`, with the shorter system prompt for the core set), the
 /// request limits (`[agent]`), checks of changes (`[verification]`),
@@ -323,7 +333,7 @@ fn configure_agent_loop(
     let git = crate::git::GitService::new(pool, config.git.clone(), root).with_wrapper(program);
     let git = Arc::new(git);
     service
-        .with_core_system_prompt(CORE_SYSTEM_PROMPT.to_string())
+        .with_core_system_prompt(prompt_for_shell(CORE_SYSTEM_PROMPT, config))
         .with_images_allowed(config.privacy.allow_images)
         .with_tool_profile(config.tools.profile, config.tools.extra.clone())
         .with_tool_cache_ttl(crate::llm::tools::cache::ToolTtlConfig::from_config(
@@ -2222,7 +2232,9 @@ pub(crate) fn build_tool_registry(
     tool_registry.register(Arc::new(WriteTool));
     tool_registry.register(Arc::new(EditTool));
     tool_registry.register(Arc::new(ApplyPatchTool));
-    tool_registry.register(Arc::new(BashTool));
+    if !config.tools.shell.is_powershell() {
+        tool_registry.register(Arc::new(BashTool));
+    }
     tool_registry.register(Arc::new(LsTool));
     tool_registry.register(Arc::new(GlobTool));
     tool_registry.register(Arc::new(GrepTool));
@@ -2418,7 +2430,7 @@ async fn cmd_chat(
     let agent_service = Arc::new(configure_agent_loop(
         AgentService::new(provider.clone(), service_context.clone())
             .with_memory(memory.clone())
-            .with_system_prompt(SYSTEM_PROMPT.to_string())
+            .with_system_prompt(prompt_for_shell(SYSTEM_PROMPT, config))
             .with_working_directory(working_directory.clone()),
         config,
     ));
@@ -2475,7 +2487,7 @@ async fn cmd_chat(
     let agent_service = Arc::new(configure_agent(
         AgentService::new(provider.clone(), service_context.clone())
             .with_memory(memory.clone())
-            .with_system_prompt(SYSTEM_PROMPT.to_string())
+            .with_system_prompt(prompt_for_shell(SYSTEM_PROMPT, config))
             .with_tool_registry(Arc::new(tool_registry))
             .with_approval_callback(Some(approval_callback))
             .with_auto_mode(Some(auto_mode))
@@ -2658,7 +2670,7 @@ async fn cmd_run(
         AgentService::new(provider.clone(), service_context.clone())
             .with_memory(memory.clone())
             .with_tool_registry(Arc::new(tool_registry))
-            .with_system_prompt(SYSTEM_PROMPT.to_string())
+            .with_system_prompt(prompt_for_shell(SYSTEM_PROMPT, config))
             .with_auto_approve_tools(auto_approve)
             // Nobody can be asked.
             .with_check_trust(None, trust_verification)
@@ -3913,7 +3925,7 @@ mod tests {
             classify, gate, ExecutionAuthorization, Gate, RunAuthority,
         };
 
-        let registry = build_tool_registry(&crate::config::Config::default(), None);
+        let registry = build_tool_registry(&with_bash(), None);
         let input = serde_json::json!({ "scope": "global", "path": "a", "content": "x" });
         let mut asking = Vec::new();
         for name in registry.list_tools() {
@@ -3961,8 +3973,7 @@ mod tests {
         use crate::llm::agent::budget::ContextBudget;
         use crate::llm::agent::tool_profile::{ToolSelection, CORE_TOOLS};
 
-        let all_tools =
-            build_tool_registry(&crate::config::Config::default(), None).get_tool_definitions();
+        let all_tools = build_tool_registry(&with_bash(), None).get_tool_definitions();
         let selection = ToolSelection::resolve(ToolProfile::Core, &[], 8192);
         let core_tools: Vec<_> = all_tools
             .iter()
@@ -4377,9 +4388,63 @@ mod tests {
         );
     }
 
+    /// The default configuration of a system other than Windows.
+    fn with_bash() -> crate::config::Config {
+        let mut config = crate::config::Config::default();
+        config.tools.shell = crate::config::ShellChoice::Bash;
+        config
+    }
+
+    /// Where PowerShell is the shell, it is the only one, whatever name a
+    /// model, a tool list or a rule uses.
+    #[test]
+    fn powershell_replaces_bash_everywhere() {
+        use crate::llm::agent::tool_profile::{ToolSelection, CORE_TOOLS};
+
+        let mut config = crate::config::Config::default();
+        config.tools.shell = crate::config::ShellChoice::PowerShell;
+        config.security.allow_bash = vec!["cargo".to_string()];
+        let mut registry = build_tool_registry(&config, None);
+        assert!(!registry.list_tools().contains(&"bash".to_string()));
+        for name in ["bash", "Bash", "shell", "run_shell_command", "powershell"] {
+            assert_eq!(registry.resolve_name(name), "powershell", "{name}");
+        }
+
+        for prompt in [SYSTEM_PROMPT, CORE_SYSTEM_PROMPT] {
+            let prompt = prompt_for_shell(prompt, &config);
+            assert!(prompt.contains("powershell") && !prompt.contains("bash"));
+            assert!(prompt_for_shell(CORE_SYSTEM_PROMPT, &with_bash()).contains("bash"));
+        }
+        let core = ToolSelection::resolve(crate::config::ToolProfile::Core, &[], 8192)
+            .with_powershell(registry.powershell_is_the_shell());
+        let offered = registry.list_tools();
+        let offered: Vec<_> = offered.iter().filter(|t| core.exposes(t)).collect();
+        assert_eq!(offered.len(), CORE_TOOLS.len(), "{offered:?}");
+
+        let root = std::path::Path::new(".");
+        let test = serde_json::json!({ "command": "cargo test" });
+        registry.set_policy(config.security.to_policy().into());
+        assert!(registry.is_trusted("powershell", &test));
+        assert!(registry.denial("powershell", &test, root).is_none());
+        for denied in ["bash", "powershell"] {
+            config.security.deny_tools = vec![denied.to_string()];
+            registry.set_policy(config.security.to_policy().into());
+            for called in ["bash", "powershell"] {
+                assert!(registry.denial(called, &test, root).is_some(), "{denied}");
+            }
+        }
+
+        // Next to bash, each has its own rule, as before.
+        let mut both = build_tool_registry(&with_bash(), None);
+        config.security.deny_tools = vec!["bash".to_string()];
+        both.set_policy(config.security.to_policy().into());
+        assert!(both.denial("bash", &test, root).is_some());
+        assert!(both.denial("powershell", &test, root).is_none());
+    }
+
     #[test]
     fn build_tool_registry_registers_every_built_in_tool() {
-        let registry = build_tool_registry(&crate::config::Config::default(), None);
+        let registry = build_tool_registry(&with_bash(), None);
 
         // One entry per Phase 1-4 tool registered in build_tool_registry.
         let map = usize::from(cfg!(feature = "repo-map"));

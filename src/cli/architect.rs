@@ -124,7 +124,7 @@ async fn agent(
         AgentService::new(provider, context)
             .with_memory(memory)
             .with_tool_registry(Arc::new(tools))
-            .with_system_prompt(super::SYSTEM_PROMPT.to_string())
+            .with_system_prompt(super::prompt_for_shell(super::SYSTEM_PROMPT, config))
             .with_working_directory(std::env::current_dir()?)
             .with_auto_mode(Some(Arc::new(Mutex::new(mode))))
             .with_check_trust(None, trust_verification)

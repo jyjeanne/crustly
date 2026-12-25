@@ -263,6 +263,12 @@ default_model = "qwen2.5-coder-7b-instruct"
 #                    #   ls, plus `extra` and any MCP tools
 #                    # "full": every tool
 # extra = ["plan", "web_fetch"]   # tools added to the core set
+# shell = "auto"     # "auto" (default): PowerShell on Windows, bash elsewhere.
+#                    #   PowerShell then takes the place of bash in every list and
+#                    #   rule that names it (profiles, allow_bash, deny_tools).
+#                    # "powershell" or "bash" to choose. On Windows, bash needs Git
+#                    #   for Windows; name its bash.exe in CRUSTLY_BASH when WSL is
+#                    #   installed
 #
 # The TUI header shows how much of the window a request uses ("Ctx"), and
 # Ctrl+O shows the fixed cost of the system prompt and tool schemas.

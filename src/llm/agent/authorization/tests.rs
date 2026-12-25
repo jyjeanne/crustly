@@ -26,6 +26,43 @@ fn scope(root: &Path, files: &[(&str, FileOperation)]) -> Arc<EditScope> {
 
 /// AT-34: every cell of the table in §7.5.
 #[test]
+fn destructive_powershell_is_recognised() {
+    let class = |command: &str| {
+        classify(
+            "powershell",
+            &serde_json::json!({ "command": command }),
+            &RunAuthority::Chat,
+            Path::new("/nowhere"),
+            &Default::default(),
+        )
+    };
+    for command in [
+        r"Remove-Item -Recurse C:\work",
+        r"cd C:\work\; Remove-Item a",
+        r#"cd "C:\my work\"; del a"#,
+        "Get-ChildItem *.log | ForEach-Object { Remove-Item $_ }",
+        "gci | % { ri $_ }",
+        "if (Test-Path a) { rm a }",
+        "Write-Output (Remove-Item a)",
+        "Remove`-Item a",
+        "Get-Item a |`\n  Remove-Item",
+        "Write-Output \"$(Remove-Item a)\"",
+        "git reset --hard",
+    ] {
+        assert_eq!(class(command), Operation::Destructive, "{command}");
+    }
+    for command in [
+        "cargo test",
+        r".\mvnw.cmd -q test",
+        "Get-ChildItem -Recurse | Select-String 'TODO'",
+        "if ($?) { python -m pytest }",
+        "Write-Output 'Remove-Item a'",
+    ] {
+        assert_eq!(class(command), Operation::Other, "{command}");
+    }
+}
+
+#[test]
 fn the_authorization_table() {
     let scope = scope(Path::new("/nowhere"), &[]);
     let plan = RunAuthority::Plan(scope.clone());

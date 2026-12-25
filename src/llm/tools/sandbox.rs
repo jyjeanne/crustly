@@ -249,14 +249,16 @@ impl PermissionPolicy for PathBoundaryRule {
     }
 }
 
-/// Allow bash only if the command starts with one of the permitted programs.
+/// Trust a shell command (`bash`, `powershell`) that only runs one of the
+/// permitted programs.
 pub struct BashCommandAllowlist {
     pub allowed_programs: Vec<String>,
 }
 
 impl PermissionPolicy for BashCommandAllowlist {
     fn evaluate(&self, tool_name: &str, inputs: &Value) -> PolicyDecision {
-        if tool_name != "bash" {
+        let powershell = tool_name == "powershell";
+        if tool_name != "bash" && !powershell {
             return PolicyDecision::Allow;
         }
         let cmd = inputs.get("command").and_then(|v| v.as_str()).unwrap_or("");
@@ -272,7 +274,12 @@ impl PermissionPolicy for BashCommandAllowlist {
         // refused anyway - which broke every local model's natural
         // `cd <dir> && <cmd>` workflow (the bash tool starts each call at the
         // workspace root, so chaining is the only way to run inside a subdir).
-        if find_active_shell_operator(cmd).is_some() {
+        let more_than_words = if powershell {
+            !is_plain_powershell(cmd)
+        } else {
+            find_active_shell_operator(cmd).is_some()
+        };
+        if more_than_words {
             return PolicyDecision::Allow;
         }
 
@@ -299,6 +306,17 @@ impl PermissionPolicy for BashCommandAllowlist {
             PolicyDecision::Allow
         }
     }
+}
+
+/// Whether PowerShell reads `cmd` as one command and literal arguments.
+///
+/// PowerShell runs code in more places than POSIX sh: `(...)`, `@(...)` and
+/// `{...}` in an argument, and its quotes have Unicode variants. So this lists
+/// the characters that mean nothing special, quoted or not, instead of the
+/// operators: `git log --format="%h (%an)"` asks, which is the safe mistake.
+fn is_plain_powershell(cmd: &str) -> bool {
+    cmd.chars()
+        .all(|c| c.is_alphanumeric() || " -_./\\:=,+~'\"*?[]^!%".contains(c))
 }
 
 /// Find the first shell operator in `cmd` that the shell would actually
@@ -597,6 +615,42 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let root = std::fs::canonicalize(tmp.path()).unwrap();
         (tmp, root)
+    }
+
+    #[test]
+    fn the_allowlist_trusts_plain_powershell_only() {
+        let rule = BashCommandAllowlist {
+            allowed_programs: vec!["cargo".into(), "git".into(), "echo".into()],
+        };
+        let decide =
+            |command: &str| rule.evaluate("powershell", &serde_json::json!({ "command": command }));
+        for command in [
+            "cargo test --test a_test",
+            r"cargo build --manifest-path C:\work\é\Cargo.toml",
+            "git status",
+            "echo 'a b'",
+        ] {
+            assert_eq!(decide(command), PolicyDecision::Trusted, "{command}");
+        }
+        for command in [
+            "echo (Remove-Item a)",
+            "echo @(Remove-Item a)",
+            "echo \"$(Remove-Item a)\"",
+            "echo $env:TOKEN",
+            r"echo C:\work\; Remove-Item a",
+            r"echo \| Remove-Item",
+            "echo a && del a",
+            "echo a > b",
+            "echo a\nRemove-Item a",
+            "echo a\rRemove-Item a",
+            "echo \u{2018}a\u{2019}",
+            "echo { a }",
+            "& cargo test",
+            "git reset --hard",
+            "Remove-Item a",
+        ] {
+            assert_eq!(decide(command), PolicyDecision::Allow, "{command}");
+        }
     }
 
     #[test]

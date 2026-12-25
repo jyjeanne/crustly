@@ -54,6 +54,9 @@ pub struct ToolSelection {
     read_only: Option<Vec<String>>,
     /// Whether the request is in Ask mode.
     ask: bool,
+    /// Whether `powershell` takes the place of `bash`: a list that names
+    /// `bash` offers it.
+    powershell: bool,
 }
 
 impl ToolSelection {
@@ -66,6 +69,7 @@ impl ToolSelection {
             mcp_exposure: Vec::new(),
             read_only: None,
             ask: false,
+            powershell: false,
         }
     }
 
@@ -79,6 +83,7 @@ impl ToolSelection {
             mcp_exposure: Vec::new(),
             read_only: None,
             ask: false,
+            powershell: false,
         }
     }
 
@@ -147,6 +152,7 @@ impl ToolSelection {
             mcp_exposure: Vec::new(),
             read_only: None,
             ask: false,
+            powershell: false,
         }
     }
 
@@ -155,9 +161,20 @@ impl ToolSelection {
         self.core_only
     }
 
+    /// The same selection, where `powershell` may take the place of `bash`
+    /// (`ToolRegistry::powershell_is_the_shell`).
+    pub fn with_powershell(mut self, powershell: bool) -> Self {
+        self.powershell = powershell;
+        self
+    }
+
     /// Whether the tool registered as `name` is exposed. `name` must be the
     /// canonical registered name, not an alias.
     pub fn exposes(&self, name: &str) -> bool {
+        self.lists(name) || (self.powershell && name == "powershell" && self.lists("bash"))
+    }
+
+    fn lists(&self, name: &str) -> bool {
         if let Some(runnable) = &self.read_only {
             if !runnable.iter().any(|n| n == name) {
                 return false;
@@ -194,6 +211,32 @@ impl ToolSelection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn powershell_takes_the_place_of_bash_in_every_list() {
+        let names = |list: &[&str]| list.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let core = ToolSelection::resolve(ToolProfile::Core, &[], 8192);
+        assert!(!core.exposes("powershell"));
+        let core = core.with_powershell(true);
+        assert!(core.exposes("powershell"));
+        assert!(!core.exposes("web_fetch"));
+        assert!(core
+            .clone()
+            .limited_to(&names(&["bash"]))
+            .exposes("powershell"));
+        assert!(!core
+            .clone()
+            .limited_to(&names(&["read_file"]))
+            .exposes("powershell"));
+
+        let profile = |list| ToolSelection::only(&names(list)).with_powershell(true);
+        assert!(profile(&["read_file", "bash"]).exposes("powershell"));
+        assert!(!profile(&["read_file"]).exposes("powershell"));
+
+        // Never in a read-only request.
+        let read_only = core.for_read_only(names(&["read_file"]), true);
+        assert!(!read_only.exposes("powershell"));
+    }
 
     #[test]
     fn auto_uses_core_tools_below_32k_and_every_tool_above() {

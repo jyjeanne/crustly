@@ -116,7 +116,12 @@ impl ToolRegistry {
         root: &std::path::Path,
     ) -> Option<String> {
         let policy = self.policy.as_ref()?;
-        super::sandbox::denial(policy.as_ref(), self.canonical_name(name), input, root)
+        let name = self.canonical_name(name);
+        super::sandbox::denial(policy.as_ref(), name, input, root).or_else(|| {
+            // Who denied `bash` denied the shell, whichever this system has.
+            (name == "powershell" && self.powershell_is_the_shell())
+                .then(|| super::sandbox::denial(policy.as_ref(), "bash", input, root))?
+        })
     }
 
     /// Why this call may not run in a read-only request, or `None`: its tool
@@ -185,8 +190,16 @@ impl ToolRegistry {
         }
         match super::aliases::resolve(name) {
             Some(target) if self.tools.contains_key(target) => target,
+            Some("bash") if self.powershell_is_the_shell() => "powershell",
             _ => name,
         }
+    }
+
+    /// Whether `powershell` takes the place of `bash`, which is not
+    /// registered then (`[tools] shell`): calls, tool lists and rules that
+    /// name `bash` mean it.
+    pub fn powershell_is_the_shell(&self) -> bool {
+        self.tools.contains_key("powershell") && !self.tools.contains_key("bash")
     }
 
     /// Get a tool by name (resolving aliases - see [`Self::canonical_name`])
