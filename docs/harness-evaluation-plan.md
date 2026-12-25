@@ -1,6 +1,6 @@
 # Crustly evaluation plan before v0.6.0
 
-As of 25 December 2026. Target workstation: RTX 3060 (12 GB of VRAM assumed), 24 GB of RAM, Intel processor, SSD, Ollama.
+As of 25 December 2026. Target workstation: Windows 11, RTX 3060 (12 GB of VRAM assumed), 24 GB of RAM, Intel processor, SSD, Ollama.
 
 ## 1. Proposed decision
 
@@ -80,10 +80,10 @@ L4 and L5 are unchanged: set `max_tool_rounds`, and watch for cut commands in th
 
 `qwen4:35b-a3b`, the model on the board, is 37 GB on Ollama: it does not fit on this workstation.
 
-Settings shared by **every** harness:
+Settings shared by **every** harness (how to set them on Windows: below):
 
 ```bash
-# Ollama service
+# Ollama
 OLLAMA_CONTEXT_LENGTH=32768
 OLLAMA_NUM_PARALLEL=1
 OLLAMA_MAX_LOADED_MODELS=1
@@ -108,7 +108,66 @@ max_reply_tokens = 16384      # reasoning included; adjust in the pilot
 - `ollama ps` must show **100% GPU**. If not, switch the KV cache to `q8_0`, then reduce the window to 24k for everyone.
 - 32,768 is also the threshold where `[tools] profile = "auto"` switches to all tools. Measure the `core` profile separately (phase 4).
 - Record the Ollama version, the model digest, the NVIDIA driver and the Crustly commit.
-- **Windows:** the published binary has no native Ollama provider. Build with `--features ollama`, or also test the published binary through `/v1`. For Harbor, use WSL2 and Docker.
+
+### Windows 11 setup
+
+Phases 0 to 2 run **natively on Windows**: that is what a Windows user gets. Phases 3 and 4 need Linux containers, so Docker with WSL2.
+
+| Part | Where it runs |
+|---|---|
+| Ollama | Windows, for all phases (direct access to the GPU) |
+| Crustly, phases 0 to 2 | Windows, from PowerShell in Windows Terminal |
+| Harbor and the harnesses, phases 3 and 4 | WSL2 and Docker; only the model calls go to Windows |
+
+**1. Ollama.** Save the variables for your account, quit Ollama from the notification area, then start it again. It reads them only at startup.
+
+```powershell
+$vars = @{
+  OLLAMA_CONTEXT_LENGTH = "32768"; OLLAMA_NUM_PARALLEL = "1"
+  OLLAMA_MAX_LOADED_MODELS = "1"; OLLAMA_KEEP_ALIVE = "-1"
+  OLLAMA_FLASH_ATTENTION = "1"
+}
+$vars.GetEnumerator() | ForEach-Object {
+  [Environment]::SetEnvironmentVariable($_.Key, $_.Value, "User")
+}
+```
+
+Then, in a new terminal:
+
+```powershell
+ollama pull ornith-1.5:9b
+ollama run ornith-1.5:9b "hello"
+ollama ps          # must show 100% GPU and a context of 32768
+nvidia-smi         # total VRAM (8 or 12 GB), driver version, VRAM left
+```
+
+Logs are in `%LOCALAPPDATA%\Ollama\server.log`. Windows itself uses part of the VRAM: close games, browsers with video and other GPU applications before measuring.
+
+**2. Git for Windows, and which `bash` Crustly uses.** Crustly's `bash` tool needs a POSIX shell. It takes the first `bash` on `PATH`, and looks for Git for Windows only if there is none. With WSL installed, the first one is likely to be `C:\Windows\System32\bash.exe`, the WSL launcher: commands would then run in Linux, with other paths and without the Windows tools. This comes from reading the code (`resolve_shell` in `src/llm/tools/bash.rs`) and has not been reproduced. Until it is fixed, name the right one:
+
+```powershell
+where.exe bash     # which one comes first?
+[Environment]::SetEnvironmentVariable("CRUSTLY_BASH", "C:\Program Files\Git\bin\bash.exe", "User")
+```
+
+Check in a new terminal: ask Crustly to run `uname -s`. The answer must start with `MINGW64_NT` or `MSYS_NT`, not `Linux`.
+
+**3. Two Crustly binaries.** The published Windows binary has no native Ollama provider, and CI never builds that provider on Windows. Test both:
+
+- **Published binary:** what users get. It reaches Ollama through `/v1` (`[providers.openai_compatible.ollama]`, `endpoint = "http://127.0.0.1:11434/v1"`, `context_window = 32768`). Run F1, F3, F6 and F7 with it.
+- **Local build with the native provider:** for all scenarios. It needs Visual Studio Build Tools ("Desktop development with C++") and Rust 1.101 or newer; see `docs/guides/BUILD_NOTES.md` if a native dependency fails.
+
+```powershell
+cargo build --release --features ollama
+cargo test --features openai,aws-bedrock,ollama
+cargo test --features ollama --lib -- --ignored streamed_tool_call_reaches_caller
+```
+
+**4. Files.** Configuration: `%APPDATA%\crustly\config.toml`. Database: `%LOCALAPPDATA%\crustly\crustly.db`; copy it before the upgrade test. In TOML, write Windows paths between single quotes: `'C:\work\project'`.
+
+**5. Python.** Without Python installed, `python3` can open the Microsoft Store instead of running. Check `python --version` and `python3 --version` in Git Bash, and turn off the App execution aliases if needed.
+
+**6. WSL2, for phases 3 and 4 only.** Run `wsl --shutdown` before phases 0 to 2 to give the memory back. WSL may take half of the RAM by default (12 GB here), which leaves enough for Ollama as long as the model stays in VRAM. Use an Ubuntu 22.04 distribution to build the Linux binary: its glibc 2.35 also suits Debian 12 images.
 
 ## 5. Phases
 
@@ -118,6 +177,7 @@ max_reply_tokens = 16384      # reasoning included; adjust in the pilot
 - [x] L1, L2 and L3 fixed.
 - [ ] Ignored Ollama tests run against a real model.
 - [ ] The binary **from the release archive**, not `cargo run`, starts on the workstation.
+- [ ] Windows: the `bash` tool runs Git Bash, not WSL (`uname -s`).
 - [ ] Upgrade from a copy of a v0.5.3 database: sessions are readable.
 
 ### Phase 1: functional tests on the workstation (blocking)
@@ -135,9 +195,11 @@ Use disposable copies of two real projects, one in Java (Maven or Gradle) and on
 | F7 | `/git undo` after F4, with a file edited by hand in between | Task undone, manual edit kept |
 | F8 | `/verify` with a failing check | Verdict "Failed"; exit code 20 with `crustly run --trust-verification` |
 | F9 | Stop Ollama during a reply, then restart it | Clear message, session still usable |
-| F10 | Esc during a long command | Stops quickly, no process left behind |
+| F10 | Esc during a long command | Stops quickly, no process left behind (check in Task Manager) |
 | F11 | `/architect`, then approval | Only the approved files change without asking |
 | F12 | Quit, resume the session, recall a memory | Context and mode are restored |
+| F13 | Windows: edit a file with CRLF line endings, in a path with a space and an accent | Diff limited to the change, line endings kept |
+| F14 | Windows: run the project's build and tests (`./mvnw` or `./gradlew`, `pytest`) through the agent | Commands run in Git Bash, output readable, accents included |
 
 F3 and F4: 3 attempts each. The others: 1 attempt, 2 if it fails.
 
@@ -183,7 +245,9 @@ harbor run -p terminal-bench-2-1/tasks -i fix-git \
   -k 3 -n 1 --agent-timeout-multiplier 3
 ```
 
-Ollama must be reachable from the containers without being open to the local network: listen on the Docker interface, or filter port 11434.
+Ollama must be reachable from the containers without being open to the local network. With Docker Desktop, run the metering proxy on Windows, on 127.0.0.1, and give the containers `http://host.docker.internal:<port>`. Check it first from a container with `curl`. Do not set `OLLAMA_HOST=0.0.0.0` unless this fails, and then block port 11434 from the network in the Windows firewall.
+
+Run these commands in WSL, with the files in the Linux file system (`~/`), not under `/mnt/c`: shell scripts keep their LF line endings and disk access is faster. Turn off sleep and automatic Windows Update restarts for the night of the series.
 
 **Pilot first:** 3 tasks (`fix-git`, `log-summary-date-ranges`, `kv-store-grpc`) × 3 harnesses × 1 attempt. Continue if all 9 trials finish without an infrastructure failure and at least 2 pass. Otherwise, fix the setup or change the model.
 
@@ -210,7 +274,7 @@ Classify each Crustly failure: model, harness limit, tool, context, timeout, inf
 **Release v0.6.0 if:**
 
 - phase 0 is complete;
-- F6, F7 and F11 pass without exception (no data loss, no unauthorized write);
+- F6, F7, F11 and F13 pass without exception (no data loss, no unauthorized write);
 - F3 and F4 succeed at least 2 times out of 3 with the main model, or the failure clearly comes from the model;
 - the other scenarios pass, or their defect is documented;
 - phase 2 ends without a crash or a hang.
