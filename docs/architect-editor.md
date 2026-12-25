@@ -366,7 +366,7 @@ Validation is deterministic and uses no model.
 
 | Rule | On failure |
 |---|---|
-| Title 1–200 characters; summary and instructions 1–5,000 | Error |
+| Titles 1–200 characters; summary 1–5,000; instructions of a step 1–8,000. The tool's schema states these limits | Error |
 | 1–20 steps; at most 50 distinct files | Error |
 | Every step names at least one file | Error |
 | `depends_on` points only to earlier steps | Error |

@@ -124,6 +124,7 @@ See the [guide](docs/guides/IMAGES_GUIDE.md).
 - **`/architect <request>`** has an architect design a change with read-only tools. You review the proposal (steps, files, open questions, risks, cost), then approve it, reject it or ask for changes. An editor applies it, and Crustly runs the project's check itself and reports what changed.
 - **An approval covers the files the proposal names, and nothing else.** Other files, deletions and destructive commands still ask, in `FullAuto` too.
 - `crustly architect "<request>"`, `show <id>` and `apply <id>` do the same without the TUI.
+- **The architect is told how long a proposal may be**, and the instructions of a step may take 8,000 characters (was 5,000). Local models had good proposals refused for a limit they could not know.
 - `provider` in `[subagents.profiles.<name>]` runs a profile on another provider.
 - The review of a plan shows the files of each task, and `Tab` requests changes in terminals that cannot send `Ctrl+I`.
 - A plan's task fails on what happened, not on words in the reply, and a failed task stops the plan.
