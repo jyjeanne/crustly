@@ -1,5 +1,6 @@
 use super::super::tests::Bench;
 use super::*;
+#[cfg(unix)]
 use crate::config::GitConfig;
 use crate::git::test_support::Repo as Project;
 use std::cell::RefCell;
@@ -38,6 +39,7 @@ impl Bench {
             .replace('\0', "|")
     }
 
+    #[cfg(unix)]
     fn staged(&self) -> String {
         self.project.git(&["ls-files", "-s"])
     }

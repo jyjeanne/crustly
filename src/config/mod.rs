@@ -1765,6 +1765,38 @@ impl Default for OllamaProviderConfig {
     }
 }
 
+/// The URL for an Ollama address in any form `OLLAMA_HOST` takes for Ollama
+/// itself: `127.0.0.1:11435`, `ollama-box`, `:11435` or a URL. Without a scheme
+/// the port defaults to 11434. `0.0.0.0`, which a server listens on, is not an
+/// address to connect to: it becomes the loopback. `None` if it is no address.
+fn ollama_host_url(host: &str) -> Option<String> {
+    let host = host.trim().trim_matches(['"', '\'']);
+    let (scheme, rest) = match host.split_once("://") {
+        Some((_, "")) => return None,
+        Some((scheme, rest)) => (Some(scheme), rest),
+        None => (None, host),
+    };
+    let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    // The last colon starts the port, unless it is inside `[::1]`.
+    let (name, port) = match authority.rfind(':') {
+        Some(at) if !authority[at..].contains(']') => (&authority[..at], &authority[at + 1..]),
+        _ => (authority, ""),
+    };
+    let name = match name {
+        "" | "0.0.0.0" => "127.0.0.1",
+        "[::]" => "[::1]",
+        name => name,
+    };
+    let port = match port {
+        "" if scheme.is_none() => ":11434".to_string(),
+        "" => String::new(),
+        port => format!(":{port}"),
+    };
+    let url = format!("{}://{name}{port}{path}", scheme.unwrap_or("http"));
+    let parsed = reqwest::Url::parse(&url).ok()?;
+    matches!(parsed.scheme(), "http" | "https").then_some(url)
+}
+
 fn default_ollama_host() -> String {
     "http://localhost:11434".to_string()
 }
@@ -2231,6 +2263,13 @@ impl Config {
                 .get_or_insert_with(OllamaProviderConfig::default);
             provider.host = host;
         }
+        // Every reader of `host` needs a full URL. One that cannot be read
+        // stays as it is, for `validate` to refuse.
+        if let Some(ollama) = &mut config.providers.ollama {
+            if let Some(url) = ollama_host_url(&ollama.host) {
+                ollama.host = url;
+            }
+        }
 
         if let Ok(model) = std::env::var("OLLAMA_MODEL") {
             let provider = config
@@ -2274,6 +2313,17 @@ impl Config {
 
         for (name, instance) in &self.providers.openai_compatible {
             instance.validate(name).map_err(|e| anyhow::anyhow!(e))?;
+        }
+
+        // Falling back to the default server would answer "model not found".
+        if let Some(ollama) = self.providers.ollama.as_ref().filter(|o| o.enabled) {
+            if ollama_host_url(&ollama.host).is_none() {
+                anyhow::bail!(
+                    "Invalid Ollama address: {:?}. Set OLLAMA_HOST, or host under \
+                     [providers.ollama], to an address such as http://127.0.0.1:11434",
+                    ollama.host
+                );
+            }
         }
 
         tracing::debug!("Configuration validation passed");
@@ -3114,6 +3164,60 @@ enabled = false
         );
 
         std::env::remove_var("OLLAMA_BASE_URL");
+
+        // Regression: without a scheme, the provider silently used the default
+        // server instead of this one.
+        std::env::set_var("OLLAMA_HOST", "127.0.0.1:11435");
+        let config_with_env = Config::apply_env_overrides(Config::default()).unwrap();
+        assert_eq!(
+            config_with_env.providers.ollama.as_ref().unwrap().host,
+            "http://127.0.0.1:11435"
+        );
+        assert!(config_with_env.validate().is_ok());
+
+        std::env::remove_var("OLLAMA_HOST");
+    }
+
+    #[test]
+    fn ollama_addresses_are_read_as_ollama_reads_them() {
+        for (host, url) in [
+            ("127.0.0.1:11435", "http://127.0.0.1:11435"),
+            ("localhost:11434", "http://localhost:11434"),
+            ("ollama-box", "http://ollama-box:11434"),
+            ("box:80", "http://box:80"),
+            (":11435", "http://127.0.0.1:11435"),
+            ("", "http://127.0.0.1:11434"),
+            (" \"box:1234\" ", "http://box:1234"),
+            ("0.0.0.0", "http://127.0.0.1:11434"),
+            ("http://0.0.0.0:11435", "http://127.0.0.1:11435"),
+            ("[::1]:11435", "http://[::1]:11435"),
+            ("[::]", "http://[::1]:11434"),
+            // A URL stays as it is.
+            ("http://box:11434", "http://box:11434"),
+            ("https://box/ollama", "https://box/ollama"),
+        ] {
+            assert_eq!(ollama_host_url(host).as_deref(), Some(url), "{host:?}");
+        }
+        for host in ["not a url", "box:port", "http://", "ftp://box"] {
+            assert_eq!(ollama_host_url(host), None, "{host:?}");
+        }
+    }
+
+    #[test]
+    fn an_unreadable_ollama_address_is_refused() {
+        let mut config = Config::default();
+        config.providers.ollama = Some(OllamaProviderConfig {
+            host: "not a url".to_string(),
+            ..Default::default()
+        });
+        let error = config.validate().unwrap_err().to_string();
+        assert!(
+            error.contains("not a url") && error.contains("OLLAMA_HOST"),
+            "{error}"
+        );
+        // A provider that is off is not looked at.
+        config.providers.ollama.as_mut().unwrap().enabled = false;
+        assert!(config.validate().is_ok());
     }
 
     #[test]

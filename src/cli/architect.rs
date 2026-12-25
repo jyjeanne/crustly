@@ -282,8 +282,12 @@ mod tests {
         assert!(apply(&w, first, pending.clone(), false).await.is_err());
 
         // --auto-approve trusts no check; edits outside stay refused.
-        for (check, trusted, expected) in
-            [("true", true, 0), ("false", true, 3), ("true ", false, 3)]
+        // Neither `true` nor `false` is a program on Windows.
+        let (passes, fails) = match cfg!(windows) {
+            true => ("cargo --version", "cargo --no-such-flag"),
+            false => ("true", "false"),
+        };
+        for (check, trusted, expected) in [(passes, true, 0), (fails, true, 3), (passes, false, 3)]
         {
             let auto = agent(PlanExecMode::FullAuto, check, trusted);
             let w = Workflow::new(
