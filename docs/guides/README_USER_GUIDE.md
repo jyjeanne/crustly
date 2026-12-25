@@ -146,7 +146,7 @@ Crustly can execute tools to interact with your system:
 
 - **read** - Read files
 - **write** - Write/edit files
-- **bash** - Execute shell commands
+- **bash** - Execute shell commands (**powershell** on Windows)
 
 Example conversation:
 ```

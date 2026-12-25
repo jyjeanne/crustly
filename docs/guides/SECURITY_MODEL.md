@@ -63,6 +63,12 @@ subdirectory — edge cases that a naive string-prefix check would miss.
 
 ### Bash command allowlisting — resistant to operator smuggling
 
+On Windows the shell is PowerShell, and `allow_bash` applies to the
+`powershell` tool, more strictly: PowerShell runs code inside arguments
+(`echo (Remove-Item a)`), so only a command made of plain characters is
+trusted (`is_plain_powershell`). `deny_tools = ["bash"]` denies PowerShell too
+where it takes the place of `bash` (`[tools] shell`).
+
 `BashCommandAllowlist` (`sandbox.rs`) checks only the first token of a
 shell command against `security.allow_bash`. That's deliberately narrow:
 an allowlisted, **operator-free** command (`cargo test`) is `Trusted` (no

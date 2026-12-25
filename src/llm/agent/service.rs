@@ -1339,6 +1339,7 @@ impl AgentService {
             None => ToolSelection::resolve(self.tool_profile, &self.extra_tools, context_window)
                 .with_mcp_exposure(&self.mcp_exposure),
         }
+        .with_powershell(self.tool_registry.powershell_is_the_shell())
     }
 
     /// The tools a request with these options is offered.

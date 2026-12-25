@@ -302,6 +302,15 @@ pub(super) fn keep_stricter(layer: &mut Table, base: &Table) -> Vec<String> {
         warnings.push("[ui]: ignored, the interface follows your own configuration".to_string());
     }
 
+    // Another shell is another tool name, which `deny_tools` may not list.
+    if let Some(Value::Table(tools)) = layer.get_mut("tools") {
+        if tools.remove("shell").is_some() {
+            warnings.push(
+                "[tools] shell: ignored, only your own configuration can choose the shell"
+                    .to_string(),
+            );
+        }
+    }
     keep_untrusted_check(layer, base, &mut warnings);
 
     // These start with Crustly, before any prompt. Fewer of the user's own
@@ -644,6 +653,15 @@ mod tests {
             let mut layer = table(text);
             assert_eq!(keep_stricter(&mut layer, &Table::new()).len(), 1, "{text}");
         }
+    }
+
+    #[test]
+    fn a_repository_cannot_choose_the_shell() {
+        let mut layer: Table =
+            toml::from_str("[tools]\nshell = \"bash\"\nprofile = \"core\"").unwrap();
+        assert_eq!(keep_stricter(&mut layer, &Table::new()).len(), 1);
+        let tools = layer["tools"].as_table().unwrap();
+        assert_eq!(tools.keys().collect::<Vec<_>>(), ["profile"]);
     }
 
     #[test]

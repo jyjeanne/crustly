@@ -152,6 +152,13 @@ See the [guide](docs/guides/PROJECT_GUIDE.md).
 - **The length of a reply can be set.** It was at most 4,096 tokens, reasoning included on most servers. `[agent] max_reply_tokens` changes it, `[agent.model_reply_tokens]` does for one model, and `0` allows all that is left of the context window.
 - **`crustly run` says when a limit or the loop guard stopped the agent**, on stderr and as `stopped` in `--format json`. The exit code does not change.
 
+#### PowerShell on Windows
+
+- **On Windows, the agent's shell is PowerShell.** It takes the place of the `bash` tool, on both tool profiles, in the prompts and in sub-agents: PowerShell 7 when it is installed, else Windows PowerShell 5.1. With the core profile the agent only had `bash`, which needs Git for Windows and could start WSL instead. `[tools] shell = "bash"` goes back; a repository cannot change this setting.
+- **Rules that name `bash` cover it.** `allow_bash`, `deny_tools = ["bash"]` and the tools of a sub-agent profile apply to PowerShell where it is the shell. `allow_bash` trusts a PowerShell command only when it is one program and plain arguments: anything with `$`, `(`, `{` or an operator still asks. It also does so for the `powershell` tool on other systems.
+- **More destructive PowerShell commands are recognised**, such as `cd C:\work\; Remove-Item a` and `gci | % { ri $_ }`.
+- **PowerShell results are right:** the exit code of a failed program is kept (it was always 1), accents are UTF-8, and errors have no colour codes.
+
 #### Shell Commands
 
 - **The model sees what a failed command printed.** It was told only "Command exited with code 101", never the compiler's errors.

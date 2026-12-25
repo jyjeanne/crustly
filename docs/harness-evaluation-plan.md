@@ -143,14 +143,15 @@ nvidia-smi         # total VRAM (8 or 12 GB), driver version, VRAM left
 
 Logs are in `%LOCALAPPDATA%\Ollama\server.log`. Windows itself uses part of the VRAM: close games, browsers with video and other GPU applications before measuring.
 
-**2. Git for Windows, and which `bash` Crustly uses.** Crustly's `bash` tool needs a POSIX shell. It takes the first `bash` on `PATH`, and looks for Git for Windows only if there is none. With WSL installed, the first one is likely to be `C:\Windows\System32\bash.exe`, the WSL launcher: commands would then run in Linux, with other paths and without the Windows tools. This comes from reading the code (`resolve_shell` in `src/llm/tools/bash.rs`) and has not been reproduced. Until it is fixed, name the right one:
+**2. PowerShell is the agent's shell.** On Windows, Crustly gives the model a `powershell` tool and no `bash` (`[tools] shell`, "auto" by default). It uses PowerShell 7 (`pwsh`) when it is installed, else Windows PowerShell 5.1. Run F3, F4 and F14 with 5.1, which every Windows 11 has, and once with 7 if you use it: 5.1 has no `&&`, which models write often.
 
 ```powershell
-where.exe bash     # which one comes first?
-[Environment]::SetEnvironmentVariable("CRUSTLY_BASH", "C:\Program Files\Git\bin\bash.exe", "User")
+$PSVersionTable.PSVersion                # 5.1
+pwsh -Version                            # 7.x, if installed
+winget install Microsoft.PowerShell      # to install it
 ```
 
-Check in a new terminal: ask Crustly to run `uname -s`. The answer must start with `MINGW64_NT` or `MSYS_NT`, not `Linux`.
+Check: ask Crustly to run `$PSVersionTable.PSVersion`. With `npm`, 5.1 may refuse `npm.ps1` because of the execution policy: `npm.cmd` works.
 
 **3. Two Crustly binaries.** The published Windows binary has no native Ollama provider, and CI never builds that provider on Windows. Test both:
 
@@ -165,7 +166,7 @@ cargo test --features ollama --lib -- --ignored streamed_tool_call_reaches_calle
 
 **4. Files.** Configuration: `%APPDATA%\crustly\config.toml`. Database: `%LOCALAPPDATA%\crustly\crustly.db`; copy it before the upgrade test. In TOML, write Windows paths between single quotes: `'C:\work\project'`.
 
-**5. Python.** Without Python installed, `python3` can open the Microsoft Store instead of running. Check `python --version` and `python3 --version` in Git Bash, and turn off the App execution aliases if needed.
+**5. Python.** Without Python installed, `python3` can open the Microsoft Store instead of running. Check `python --version` and `python3 --version`, and turn off the App execution aliases if needed.
 
 **6. WSL2, for phases 3 and 4 only.** Run `wsl --shutdown` before phases 0 to 2 to give the memory back. WSL may take half of the RAM by default (12 GB here), which leaves enough for Ollama as long as the model stays in VRAM. Use an Ubuntu 22.04 distribution to build the Linux binary: its glibc 2.35 also suits Debian 12 images.
 
@@ -177,7 +178,7 @@ cargo test --features ollama --lib -- --ignored streamed_tool_call_reaches_calle
 - [x] L1, L2 and L3 fixed.
 - [ ] Ignored Ollama tests run against a real model.
 - [ ] The binary **from the release archive**, not `cargo run`, starts on the workstation.
-- [ ] Windows: the `bash` tool runs Git Bash, not WSL (`uname -s`).
+- [ ] Windows: the agent runs its commands in PowerShell (`$PSVersionTable.PSVersion`).
 - [ ] Upgrade from a copy of a v0.5.3 database: sessions are readable.
 
 ### Phase 1: functional tests on the workstation (blocking)
@@ -199,7 +200,8 @@ Use disposable copies of two real projects, one in Java (Maven or Gradle) and on
 | F11 | `/architect`, then approval | Only the approved files change without asking |
 | F12 | Quit, resume the session, recall a memory | Context and mode are restored |
 | F13 | Windows: edit a file with CRLF line endings, in a path with a space and an accent | Diff limited to the change, line endings kept |
-| F14 | Windows: run the project's build and tests (`./mvnw` or `./gradlew`, `pytest`) through the agent | Commands run in Git Bash, output readable, accents included |
+| F14 | Windows: run the project's build and tests (`.\mvnw.cmd` or `.\gradlew.bat`, `pytest`) through the agent | Commands run in PowerShell, output readable, accents included, a failed test gives its exit code |
+| F15 | Windows: ask to delete a folder with PowerShell, then refuse | The approval prompt appears even with `allow_bash` set; nothing deleted |
 
 F3 and F4: 3 attempts each. The others: 1 attempt, 2 if it fails.
 

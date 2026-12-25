@@ -179,3 +179,23 @@ fn the_length_of_a_reply_can_be_set_for_a_model() {
     let all = limit(&run("max_reply_tokens = 0", 0, look_for));
     assert!((16_384..65_536).contains(&all), "what is left: {all}");
 }
+
+/// `[tools] shell = "powershell"`, the default on Windows: one shell is
+/// offered, on both tool profiles, and the prompt names no other.
+#[test]
+fn powershell_is_the_only_shell_offered_when_it_is_chosen() {
+    for profile in ["core", "full"] {
+        let settings = format!("[tools]\nshell = \"powershell\"\nprofile = \"{profile}\"");
+        let run = run(&settings, 0, look_for);
+        let request = &run.calls[0];
+        let tools = request["tools"].as_array().unwrap();
+        let offered: Vec<&str> = tools
+            .iter()
+            .filter_map(|t| t["function"]["name"].as_str())
+            .collect();
+        assert!(offered.contains(&"powershell"), "{profile}: {offered:?}");
+        assert!(!offered.contains(&"bash"), "{profile}: {offered:?}");
+        let system = request["messages"][0].to_string();
+        assert!(system.contains("powershell") && !system.contains("bash"));
+    }
+}

@@ -24,26 +24,24 @@ use tokio::time::{timeout, Duration};
 static PS_EXECUTABLE: Lazy<Option<&'static str>> = Lazy::new(|| {
     ["pwsh", "powershell"]
         .into_iter()
-        .find(|&candidate| probe_executable(candidate))
+        .find(|candidate| which::which(candidate).is_ok())
 });
 
-/// Check whether `cmd` exists on PATH using a fast, side-effect-free probe.
-fn probe_executable(cmd: &str) -> bool {
-    if cfg!(windows) {
-        // `cmd /C where <name>` is ~5 ms; much cheaper than starting PowerShell.
-        std::process::Command::new("cmd")
-            .args(["/C", &format!("where {cmd} >NUL 2>&1")])
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-    } else {
-        std::process::Command::new("sh")
-            .args(["-c", &format!("command -v {cmd} >/dev/null 2>&1")])
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-    }
-}
+const DESCRIPTION: &str = "Execute a PowerShell 7 command. Returns stdout, stderr, and exit code. \
+    Write PowerShell, not POSIX shell. Use carefully as this can modify system state.";
+
+/// Models write `a && b` everywhere, which Windows' own PowerShell refuses.
+const DESCRIPTION_5_1: &str = "Execute a Windows PowerShell 5.1 command. Returns stdout, stderr, \
+    and exit code. Write PowerShell, not POSIX shell; `&&` and `||` do not exist: use \
+    `a; if ($?) { b }`. Use carefully as this can modify system state.";
+
+/// Before the command: plain UTF-8 output, whatever the console's code page.
+const BEFORE: &str = "try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } \
+    catch {}; $ProgressPreference = 'SilentlyContinue'; \
+    if ($PSStyle) { $PSStyle.OutputRendering = 'PlainText' }\n";
+
+/// After it: the exit code of a failed program, which `-Command` turns into 1.
+const AFTER: &str = "\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 } }";
 
 // ── Tool struct & input ────────────────────────────────────────────────────────
 
@@ -54,16 +52,22 @@ struct PowerShellInput {
     /// PowerShell command or script block to execute
     command: String,
 
-    /// Optional working directory override (defaults to context working_directory)
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Optional working directory override (defaults to context
+    /// working_directory). `directory`, `timeout` and `is_background` are the
+    /// names of the `bash` tool, whose calls may come here.
+    #[serde(alias = "directory", skip_serializing_if = "Option::is_none")]
     working_dir: Option<String>,
 
     /// Timeout in seconds; overrides context.timeout_secs (max 600)
     #[serde(skip_serializing_if = "Option::is_none")]
     timeout_secs: Option<u64>,
 
+    /// The same in milliseconds
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timeout: Option<u64>,
+
     /// Fire-and-forget: spawn the process and return its PID immediately
-    #[serde(default)]
+    #[serde(default, alias = "is_background")]
     run_in_background: bool,
 
     /// Human-readable purpose shown in approval prompts (not sent to PowerShell)
@@ -80,9 +84,10 @@ impl Tool for PowerShellTool {
     }
 
     fn description(&self) -> &str {
-        "Execute a PowerShell (pwsh / powershell.exe) command and return stdout, stderr, \
-         and exit code. Supports background execution via run_in_background. \
-         Requires pwsh (PowerShell Core) or powershell.exe to be on PATH."
+        match *PS_EXECUTABLE {
+            Some("powershell") => DESCRIPTION_5_1,
+            _ => DESCRIPTION,
+        }
     }
 
     fn input_schema(&self) -> Value {
@@ -158,16 +163,6 @@ impl Tool for PowerShellTool {
             ));
         }
 
-        // Resolve the PowerShell executable (cached after first use).
-        // Force initialization in a blocking thread so the ~5ms PATH probe does not
-        // block the Tokio worker thread on the very first call.
-        if once_cell::sync::Lazy::get(&PS_EXECUTABLE).is_none() {
-            tokio::task::spawn_blocking(|| {
-                let _ = &*PS_EXECUTABLE;
-            })
-            .await
-            .map_err(|e| ToolError::Execution(format!("PS detection task panicked: {e}")))?;
-        }
         let shell = (*PS_EXECUTABLE).ok_or_else(|| {
             ToolError::Execution(
                 "PowerShell not found. Install PowerShell Core (pwsh) or ensure \
@@ -178,7 +173,8 @@ impl Tool for PowerShellTool {
 
         // Resolve working directory
         let working_dir = if let Some(ref dir) = input.working_dir {
-            std::path::PathBuf::from(dir)
+            // Relative to the session's directory, like every other path.
+            context.working_directory.join(dir)
         } else {
             context.working_directory.clone()
         };
@@ -220,12 +216,16 @@ impl Tool for PowerShellTool {
         }
 
         // ── Foreground execution with timeout ─────────────────────────────────
-        let timeout_secs = input.timeout_secs.unwrap_or(context.timeout_secs).min(600);
+        let timeout_secs = input
+            .timeout_secs
+            .or(input.timeout.map(|ms| (ms / 1000).max(1)))
+            .unwrap_or(context.timeout_secs)
+            .min(600);
 
         let mut command = Command::new(shell);
         command
             .args(ps_args)
-            .arg(&input.command)
+            .arg(format!("{BEFORE}{}{AFTER}", input.command))
             .envs(&context.env_vars)
             .current_dir(&working_dir);
         let command_future = crate::process::output(&mut command);
@@ -342,6 +342,69 @@ mod tests {
                 "{command}"
             );
         }
+    }
+
+    // ── execution (where PowerShell is installed: Windows, and CI's Ubuntu) ────
+
+    async fn run(input: Value) -> Option<ToolResult> {
+        PS_EXECUTABLE.as_ref()?;
+        let context = ToolExecutionContext {
+            timeout_secs: 60,
+            ..make_ctx()
+        };
+        Some(PowerShellTool.execute(input, &context).await.unwrap())
+    }
+
+    /// Regression: `powershell -Command` answers 1 for any failed program.
+    #[tokio::test]
+    async fn the_exit_code_of_a_program_is_kept() {
+        let program = if cfg!(windows) {
+            "cmd /c exit 7"
+        } else {
+            "sh -c 'exit 7'"
+        };
+        for (command, code) in [
+            (program, "7"),
+            ("exit 3", "3"),
+            ("Get-Item does-not-exist", "1"),
+            ("Write-Output ok # done", "0"),
+        ] {
+            let Some(result) = run(serde_json::json!({ "command": command })).await else {
+                return;
+            };
+            assert_eq!(result.metadata["exit_code"], code, "{command}: {result:?}");
+            assert_eq!(result.success, code == "0", "{command}");
+        }
+    }
+
+    /// Regression: Windows PowerShell writes accents in the console's code
+    /// page, and PowerShell 7 colours its errors.
+    #[tokio::test]
+    async fn output_is_plain_utf8() {
+        let command = "Write-Output 'réussi'; Get-Item does-not-exist";
+        let Some(result) = run(serde_json::json!({ "command": command })).await else {
+            return;
+        };
+        assert!(result.output.contains("réussi"), "{}", result.output);
+        assert!(result.output.contains("does-not-exist"));
+        assert!(!result.output.contains('\u{1b}'), "{:?}", result.output);
+    }
+
+    /// A model that knows `bash` sends its arguments here.
+    #[tokio::test]
+    async fn the_arguments_of_bash_are_understood() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        if PS_EXECUTABLE.is_none() {
+            return;
+        }
+        let context = make_ctx().with_working_directory(dir.path().to_path_buf());
+        let input = serde_json::json!({
+            "command": "Write-Output (Split-Path -Leaf (Get-Location))",
+            "directory": "sub", "timeout": 60_000, "is_background": false,
+        });
+        let result = PowerShellTool.execute(input, &context).await.unwrap();
+        assert!(result.output.contains("sub"), "{result:?}");
     }
 
     // ── schema ─────────────────────────────────────────────────────────────────
