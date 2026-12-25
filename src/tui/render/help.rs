@@ -147,6 +147,107 @@ fn long_list(app: &App) -> (Vec<Line<'static>>, usize) {
     (lines, focus)
 }
 
+/// The keys of a group that do something, those that do the same together.
+fn rows(app: &App, group: Group) -> Vec<(String, &'static str)> {
+    let keys = keys(app, group);
+    let rows = keys.chunk_by(|a, b| a.help == b.help).map(|same| {
+        let labels: Vec<_> = same.iter().map(|key| key.label).collect();
+        (labels.join(" / "), same[0].help)
+    });
+    rows.collect()
+}
+
+/// The spans of `line`, its own style included, to put next to others.
+fn spans(line: Line<'static>) -> impl Iterator<Item = Span<'static>> {
+    let style = line.style;
+    line.spans.into_iter().map(move |s| s.patch_style(style))
+}
+
+/// The most columns [`spread`] makes.
+const MAX_COLUMNS: usize = 4;
+
+/// Every key with room around it: whole groups, in as many columns as fit.
+/// None when they do not all fit in `area`.
+fn spread(app: &App, area: Rect) -> Option<Vec<Line<'static>>> {
+    const GAP: usize = 4;
+    let groups: Vec<_> = Group::ALL
+        .into_iter()
+        .map(|group| (group, rows(app, group)))
+        .filter(|(_, rows)| !rows.is_empty())
+        .collect();
+    // Groups in order, down each column, none longer than `limit`.
+    let split = |limit: usize| {
+        let mut columns: Vec<Vec<usize>> = Vec::new();
+        let mut used = 0;
+        for (index, (_, rows)) in groups.iter().enumerate() {
+            let height = rows.len() + 1;
+            match columns.last_mut() {
+                Some(column) if used + 1 + height <= limit => {
+                    column.push(index);
+                    used += 1 + height;
+                }
+                _ => {
+                    columns.push(vec![index]);
+                    used = height;
+                }
+            }
+        }
+        columns
+    };
+    let draw = |column: Vec<usize>| {
+        let mut lines = Vec::new();
+        for at in column {
+            let (group, rows) = &groups[at];
+            let labels = rows.iter().map(|(label, _)| label.width()).max();
+            let labels = labels.unwrap_or(0) + 2;
+            if !lines.is_empty() {
+                lines.push(Line::default());
+            }
+            lines.push(title(app, *group));
+            lines.extend(
+                rows.iter()
+                    .map(|(label, help)| entry(app, label, help, labels)),
+            );
+        }
+        lines
+    };
+    // One row stays empty under the header.
+    let height = (area.height as usize).checked_sub(1)?;
+    let tallest = groups.iter().map(|(_, rows)| rows.len() + 1).max()?;
+    let mut before = usize::MAX;
+    for limit in tallest..=height {
+        let columns = split(limit);
+        // The lowest limit for a number of columns is the most even one.
+        if columns.len() > MAX_COLUMNS || columns.len() == before {
+            continue;
+        }
+        before = columns.len();
+        let columns: Vec<_> = columns.into_iter().map(draw).collect();
+        let widths: Vec<_> = columns
+            .iter()
+            .map(|lines| lines.iter().map(Line::width).max().unwrap_or(0))
+            .collect();
+        if widths.iter().sum::<usize>() + GAP * (widths.len() - 1) > area.width as usize {
+            continue;
+        }
+        let mut lines = vec![Line::default()];
+        for row in 0..columns.iter().map(Vec::len).max().unwrap_or(0) {
+            let mut line = Line::default();
+            let mut start = 0;
+            for (column, width) in columns.iter().zip(&widths) {
+                if let Some(cell) = column.get(row).filter(|cell| cell.width() > 0) {
+                    line.spans.push(Span::raw(" ".repeat(start - line.width())));
+                    line.spans.extend(spans(cell.clone()));
+                }
+                start += width + GAP;
+            }
+            lines.push(line);
+        }
+        return Some(lines);
+    }
+    None
+}
+
 /// The keys in 80 columns and 22 rows: those of the chat in two columns, the
 /// other groups a row each.
 fn compact(app: &App) -> Vec<Line<'static>> {
@@ -154,29 +255,18 @@ fn compact(app: &App) -> Vec<Line<'static>> {
     let mut chat = Vec::new();
     for group in [Group::Global, Group::Chat] {
         chat.push(title(app, group));
-        // Keys that do the same share a row.
-        let keys = keys(app, group);
-        chat.extend(keys.chunk_by(|a, b| a.help == b.help).map(|same| {
-            let labels: Vec<_> = same.iter().map(|key| key.label).collect();
-            entry(app, &labels.join(" / "), same[0].help, 13)
-        }));
+        let rows = rows(app, group).into_iter();
+        chat.extend(rows.map(|(label, help)| entry(app, &label, help, 13)));
     }
     let right = chat.split_off(chat.len().div_ceil(2));
     let mut right = right.into_iter();
     let mut lines: Vec<Line<'static>> = Vec::new();
-    for mut line in chat {
-        line.spans = line
-            .spans
-            .into_iter()
-            .map(|span| span.patch_style(line.style))
-            .collect();
-        line.style = Default::default();
+    for line in chat {
+        let mut line = Line::from_iter(spans(line));
         let gap = 41usize.saturating_sub(line.width());
         line.spans.push(Span::raw(" ".repeat(gap)));
         if let Some(right) = right.next() {
-            let spans = right.spans.into_iter();
-            line.spans
-                .extend(spans.map(|span| span.patch_style(right.style)));
+            line.spans.extend(spans(right));
         }
         lines.push(line);
     }
@@ -188,11 +278,7 @@ fn compact(app: &App) -> Vec<Line<'static>> {
     });
     for group in rest {
         let row = |group: Group| {
-            let title = title(app, group);
-            let title = title
-                .spans
-                .into_iter()
-                .map(move |s| s.patch_style(title.style));
+            let title = spans(title(app, group));
             let keys = keys(app, group).into_iter().flat_map(|key| {
                 [
                     Span::styled(format!("  {}", key.label), t.bold(t.text)),
@@ -271,7 +357,9 @@ pub(super) fn render_help(f: &mut Frame, app: &App, area: Rect) {
         }
     } else {
         match app.help.page {
-            Page::Keys if area.width >= 78 => lines = compact(app),
+            Page::Keys if area.width >= 78 => {
+                lines = spread(app, area).unwrap_or_else(|| compact(app));
+            }
             Page::Keys => (lines, focus) = long_list(app),
             Page::Commands => {
                 lines = commands(app);
@@ -332,6 +420,49 @@ mod tests {
                 assert!(screen.contains(command.help), "{command:?}\n{screen}");
             }
         }
+    }
+
+    /// Regression: a large window got the layout made for 80x24, squeezed in
+    /// its corner, with descriptions out of line after the long keys.
+    #[tokio::test]
+    async fn a_large_window_gives_the_keys_room() {
+        for (width, height) in [(209, 51), (160, 45), (120, 60)] {
+            let app = help(false).await;
+            let screen = render_to_string(&app, width, height);
+            let rows: Vec<Vec<char>> = screen.lines().map(|l| l.chars().collect()).collect();
+            // Where a text is, in columns.
+            let find = |text: &str| {
+                let text: Vec<char> = text.chars().collect();
+                rows.iter().enumerate().find_map(|(y, row)| {
+                    let x = row.windows(text.len()).position(|w| *w == text[..])?;
+                    Some((x, y))
+                })
+            };
+            let at = |text: &str| find(text).unwrap_or_else(|| panic!("{text}\n{screen}"));
+            // The descriptions of a group are in line, whatever the key.
+            let undo = at("Undo, redo").0;
+            for help in [
+                "Attach an image",
+                "New line",
+                "Move by word",
+                "Local models",
+            ] {
+                assert_eq!(at(help).0, undo, "{help}\n{screen}");
+            }
+            // An empty row above each group, and more than one column.
+            for title in ["Permission  ", "Sessions  ", "Models  ", "/verify  "] {
+                let (x, y) = at(title);
+                let above = rows[y - 1].iter().skip(x).take(title.len());
+                assert!(above.into_iter().all(|c| *c == ' '), "{title}\n{screen}");
+            }
+            assert!(at("/verify  ").0 > 30, "{screen}");
+            assert_eq!(app.help.shown.get().1, 0, "no scrolling:\n{screen}");
+        }
+        // 80x24 keeps every key on one screen.
+        let app = help(false).await;
+        let screen = render_to_string(&app, 80, 24);
+        assert!(screen.contains("/verify  y once"), "{screen}");
+        assert_eq!(app.help.shown.get().1, 0, "{screen}");
     }
 
     #[tokio::test]
