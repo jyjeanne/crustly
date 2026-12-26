@@ -1161,9 +1161,10 @@ impl App {
     }
 
     /// Record whether the terminal supports the Kitty keyboard enhancement
-    /// protocol, detected once at startup by the runner.
+    /// protocol, detected once at startup by the runner. The Windows console
+    /// tells the same keys apart without it.
     pub fn set_kitty_keyboard_protocol_active(&mut self, active: bool) {
-        self.kitty_keyboard_protocol_active = active;
+        self.kitty_keyboard_protocol_active = active || cfg!(windows);
     }
 
     /// Replace the Auto Mode shared cell with one already wired into the
