@@ -988,12 +988,15 @@ fn parse_keep_alive(s: &str) -> Option<KeepAlive> {
 /// (millisecond resolution, plus derived warm/cold-start flag).
 fn perf_metrics_from_final_data(final_data: &ChatMessageFinalResponseData) -> PerfMetrics {
     const NS_PER_MS: u64 = 1_000_000;
+    // Ollama reports some milliseconds of "load" for a model that is already
+    // in memory; reading one from the disk takes much longer.
+    const COLD_START_NS: u64 = 500 * NS_PER_MS;
     PerfMetrics {
         load_duration_ms: Some(final_data.load_duration / NS_PER_MS),
         prompt_eval_duration_ms: Some(final_data.prompt_eval_duration / NS_PER_MS),
         eval_duration_ms: Some(final_data.eval_duration / NS_PER_MS),
         total_duration_ms: Some(final_data.total_duration / NS_PER_MS),
-        model_was_loaded: Some(final_data.load_duration == 0),
+        model_was_loaded: Some(final_data.load_duration < COLD_START_NS),
         prompt_eval_count: u32::try_from(final_data.prompt_eval_count).ok(),
         cached_prompt_tokens: None,
     }
@@ -1250,6 +1253,14 @@ mod tests {
         assert_eq!(perf.eval_duration_ms, Some(4_000));
         assert_eq!(perf.model_was_loaded, Some(true));
         assert_eq!(perf.tokens_per_second(200), Some(50.0));
+
+        for (load_ms, warm) in [(5, true), (120, true), (3_000, false)] {
+            let mut data = final_data.clone();
+            data.load_duration = load_ms * 1_000_000;
+            let perf = perf_metrics_from_final_data(&data);
+            assert_eq!(perf.model_was_loaded, Some(warm), "{load_ms} ms");
+            assert_eq!(perf.load_duration_ms, Some(load_ms));
+        }
     }
 
     #[test]
