@@ -307,7 +307,8 @@ default_model = "qwen2.5-coder-7b-instruct"
 #                             # must answer; 0 = only max_tool_rounds. Not set:
 #                             # 6 in the chat, no limit in `crustly run`
 # max_reply_tokens = 4096     # most tokens of one reply, within what is left of
-#                             # the context window; 0 = all of it (local models).
+#                             # the context window; 0 = all of it (local models;
+#                             # cloud models keep 4096, give theirs a number below).
 #                             # Reasoning counts on most servers: raise it when a
 #                             # thinking model is cut off
 # default_mode = "code"       # or "ask": read-only until you type /code

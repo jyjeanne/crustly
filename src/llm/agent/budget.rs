@@ -33,22 +33,27 @@ impl Default for ReplyLimits {
 }
 
 impl ReplyLimits {
-    /// `default` for the models not in `models`; 0 = no limit but the window.
+    /// `default` for the models not in `models`; 0 = no limit but the window,
+    /// for a local model.
     pub fn new(default: u32, models: std::collections::BTreeMap<String, u32>) -> Self {
         Self { default, models }
     }
 
-    pub fn for_model(&self, model: &str) -> u32 {
+    /// The limit for `model`. A cloud provider refuses a request for more than
+    /// its model can write, which is far less than its window: 0 is the
+    /// default there.
+    pub fn for_model(&self, model: &str, local: bool) -> u32 {
         match self.models.get(model).copied().unwrap_or(self.default) {
-            0 => u32::MAX,
+            0 if local => u32::MAX,
+            0 => MAX_COMPLETION_TOKENS,
             limit => limit,
         }
     }
 
     /// The limit of the last reply of a run stopped early, normally at most
     /// `short`. A raised limit says the model needs the room to think.
-    pub fn for_last_reply(&self, model: &str, short: u32) -> u32 {
-        match self.for_model(model) {
+    pub fn for_last_reply(&self, model: &str, local: bool, short: u32) -> u32 {
+        match self.for_model(model, local) {
             limit if limit > MAX_COMPLETION_TOKENS => limit,
             limit => limit.min(short),
         }
@@ -331,20 +336,41 @@ mod tests {
             8192,
             [("thinker".to_string(), 16_384), ("free".to_string(), 0)].into(),
         );
-        assert_eq!(limits.for_model("other"), 8192);
-        assert_eq!(limits.for_model("thinker"), 16_384);
-        assert_eq!(ReplyLimits::default().for_model("any"), 4096);
+        assert_eq!(limits.for_model("other", true), 8192);
+        assert_eq!(limits.for_model("thinker", true), 16_384);
+        assert_eq!(ReplyLimits::default().for_model("any", true), 4096);
 
         let small = budget(8192, 1000, 1000, 0);
         let left = small.available();
         assert!(left < 8192);
-        assert_eq!(small.completion_budget(limits.for_model("thinker")), left);
-        assert_eq!(small.completion_budget(limits.for_model("free")), left);
+        assert_eq!(
+            small.completion_budget(limits.for_model("thinker", true)),
+            left
+        );
+        assert_eq!(
+            small.completion_budget(limits.for_model("free", true)),
+            left
+        );
+    }
+
+    /// Regression: "no limit" asked a cloud model for its whole window, far
+    /// above what it can write, and the request was refused.
+    #[test]
+    fn no_limit_is_for_local_models() {
+        let limits = ReplyLimits::new(0, [("raised".to_string(), 32_000)].into());
+        let window = budget(200_000, 5000, 5000, 0);
+        let asked = |model, local| window.completion_budget(limits.for_model(model, local));
+        assert_eq!(asked("m", true), window.available());
+        assert_eq!(asked("m", false), MAX_COMPLETION_TOKENS);
+        assert_eq!(limits.for_last_reply("m", false, 2048), 2048);
+        // A number is the user's own choice.
+        assert_eq!(asked("raised", false), 32_000);
     }
 
     #[test]
     fn the_last_reply_is_short_unless_the_limit_was_raised() {
-        let last = |limit| ReplyLimits::new(limit, Default::default()).for_last_reply("m", 2048);
+        let last =
+            |limit| ReplyLimits::new(limit, Default::default()).for_last_reply("m", true, 2048);
         assert_eq!(last(MAX_COMPLETION_TOKENS), 2048);
         assert_eq!(last(1000), 1000);
         assert_eq!(last(16_384), 16_384);

@@ -389,13 +389,14 @@ pub fn is_destructive_command(command: &str) -> bool {
 /// The same for PowerShell text, on top of [`is_destructive_command`]: `\` is
 /// an ordinary character there (`cd C:\work\; Remove-Item a`), a backtick
 /// escapes the next one, and commands also stand in `(...)` and `{...}`
-/// (`gci | % { ri $_ }`).
+/// (`gci | % { ri $_ }`) or behind an assignment (`$null = ri a`).
 fn is_destructive_powershell(command: &str) -> bool {
     let text = command
         .replace("`\r\n", " ")
         .replace("`\n", " ")
         .replace('`', "")
         .replace('\\', "/");
+    let text = crate::llm::tools::git_adapter::powershell_commands(&text);
     scan(&text, 0) || scan(&text.replace(['(', ')', '{', '}'], ";"), 0)
 }
 

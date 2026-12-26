@@ -15,7 +15,7 @@ Crustly shows what it does as it does it, in an interface made for it. It can di
 - **The default Anthropic model is now `claude-sonnet-5-6`**; the old default is retired and no longer answers. If `default_model` in your config names a `claude-3-*` model, change it. Details under "Current Claude Models".
 - **Config files are merged key by key.** A project `.crustly/config.toml` no longer hides the user config; settings it used to mask now apply.
 - **`ls` with `recursive` stops at 3 levels** by default, and `ls` returns at most 500 entries.
-- **`OLLAMA_HOST` takes the short forms Ollama takes**, such as `127.0.0.1:11435` or `ollama-box`. Without `http://`, the default server was used instead, without a word. An address that cannot be read now stops Crustly at startup with an error.
+- **`OLLAMA_HOST` takes the short forms Ollama takes**, such as `127.0.0.1:11435`, `ollama-box` or `::1`. Without `http://`, the default server was used instead, without a word. An address that cannot be read now stops Crustly at startup with an error.
 - **Building from source needs Rust 1.101.**
 - The database is migrated at first start. Back up the database file first if you may want to go back to 0.5.3.
 - **Plan view and read-only sub-agents have no shell any more.** Commands such as `git status` or `cargo test` used to run there; some that passed the filter could change files. `reviewer` now uses the new `git_inspect` tool. A profile of yours with `read_only = true` that lists `bash` gets a warning and no shell. MCP tools, `http_request` and `plan` are refused there too.
@@ -152,7 +152,7 @@ See the [guide](docs/guides/PROJECT_GUIDE.md).
 
 - **`crustly run` no longer stops a model that works without comment.** After 6 rounds of tool calls without text, the agent was told to answer, whatever `max_tool_rounds` said. That limit now applies to the chat only; `[agent] max_silent_rounds` sets it for both, and `0` removes it.
 - **The same shell command may run twice in a row.** The second `make test` ended the run. It is a loop once two runs in a row gave the same output, or at the 10th time in a row when the output keeps changing. A command that was refused is still not tried again.
-- **The length of a reply can be set.** It was at most 4,096 tokens, reasoning included on most servers. `[agent] max_reply_tokens` changes it, `[agent.model_reply_tokens]` does for one model, and `0` allows all that is left of the context window.
+- **The length of a reply can be set.** It was at most 4,096 tokens, reasoning included on most servers. `[agent] max_reply_tokens` changes it, `[agent.model_reply_tokens]` does for one model, and `0` allows a local model all that is left of the context window.
 - **Reasoning no longer counts against the context window.** No provider gets it back, but it was counted as if it were sent, so with a model that reasons at length older messages were summarized too early.
 - **`crustly run` says when a limit or the loop guard stopped the agent**, on stderr and as `stopped` in `--format json`. The exit code does not change.
 
@@ -168,6 +168,10 @@ See the [guide](docs/guides/PROJECT_GUIDE.md).
 - **The model sees what a failed command printed.** It was told only "Command exited with code 101", never the compiler's errors.
 - **`parse_document` sends the model to `read_file` for source code.** Its error only listed the formats it knows.
 - **An Ollama model that is already loaded is shown as warm.** The few milliseconds Ollama always reports counted as a cold start.
+- **PowerShell commands behind an assignment are recognized.** `$null = Remove-Item a` and `$out = git reset --hard` ask like the command alone.
+- **PowerShell commands may start with `using` or `param`**, and with Windows PowerShell 5.1 a program that succeeds is no longer reported as failed because of `2>&1`.
+- PowerShell commands that only read (`git status`, `Get-Content a`) no longer take a checkpoint.
+- A model that starts the same background command again and again is stopped at the third time, not the tenth.
 - A command stopped at its timeout or cancelled is killed, with every program it started; it went on running in the background. This also holds for `powershell` and `execute_code`.
 - Commands no longer read the terminal's input, and a relative `working_dir` starts at the session's directory.
 - **`max_silent_rounds` for sub-agent profiles.** A sub-agent that calls tools for 6 rounds without writing any text is still told to answer; `[subagents.profiles.<name>] max_silent_rounds` changes that limit, and `0` removes it.

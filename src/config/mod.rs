@@ -1777,14 +1777,17 @@ fn ollama_host_url(host: &str) -> Option<String> {
         None => (None, host),
     };
     let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-    // The last colon starts the port, unless it is inside `[::1]`.
+    // The last colon starts the port, unless it is inside `[::1]` or `::1`.
+    let is_ipv6 = |name: &str| name.parse::<std::net::Ipv6Addr>().is_ok();
     let (name, port) = match authority.rfind(':') {
+        _ if is_ipv6(authority) => (authority, ""),
         Some(at) if !authority[at..].contains(']') => (&authority[..at], &authority[at + 1..]),
         _ => (authority, ""),
     };
     let name = match name {
         "" | "0.0.0.0" => "127.0.0.1",
-        "[::]" => "[::1]",
+        "::" | "[::]" => "[::1]",
+        name if is_ipv6(name) => &format!("[{name}]"),
         name => name,
     };
     let port = match port {
@@ -2398,8 +2401,8 @@ mod tests {
         );
         assert_eq!(set.max_silent_rounds(Some(6)), Some(12));
         assert_eq!(set.max_silent_rounds(None), Some(12));
-        assert_eq!(set.reply_limits().for_model("ornith-1.5:9b"), 16_384);
-        assert_eq!(set.reply_limits().for_model("other"), 8192);
+        assert_eq!(set.reply_limits().for_model("ornith-1.5:9b", true), 16_384);
+        assert_eq!(set.reply_limits().for_model("other", true), 8192);
 
         assert_eq!(
             agent("max_silent_rounds = 0").max_silent_rounds(Some(6)),
@@ -3192,6 +3195,10 @@ enabled = false
             ("http://0.0.0.0:11435", "http://127.0.0.1:11435"),
             ("[::1]:11435", "http://[::1]:11435"),
             ("[::]", "http://[::1]:11434"),
+            ("::", "http://[::1]:11434"),
+            ("::1", "http://[::1]:11434"),
+            ("fe80::1", "http://[fe80::1]:11434"),
+            ("::1:11435", "http://[::1]:11435"),
             // A URL stays as it is.
             ("http://box:11434", "http://box:11434"),
             ("https://box/ollama", "https://box/ollama"),

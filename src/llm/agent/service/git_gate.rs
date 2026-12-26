@@ -12,7 +12,7 @@ use crate::llm::agent::edit_set::recorder::{Recording, Writes};
 use crate::llm::tools::apply_patch::touched_paths;
 use crate::llm::tools::bash::is_read_only_command;
 use crate::llm::tools::git_adapter::GitCall;
-use crate::llm::tools::sandbox::resolve_in;
+use crate::llm::tools::sandbox::{is_plain_powershell, resolve_in};
 use crate::llm::tools::Tool;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -257,6 +257,20 @@ fn way_back(operations: &[GitOperation], root: &Path, checkpointed: bool) -> &'s
     }
 }
 
+/// PowerShell's commands that only read, on top of [`is_read_only_command`].
+const READING_CMDLETS: &[&str] = &[
+    "get-childitem",
+    "gci",
+    "dir",
+    "get-content",
+    "gc",
+    "get-item",
+    "get-location",
+    "select-string",
+    "sls",
+    "test-path",
+];
+
 /// What a call may write, `None` when it changes no file of the user.
 pub(super) fn writes(
     name: &str,
@@ -297,7 +311,17 @@ pub(super) fn writes(
             }
             anything()
         }
-        "powershell" | "execute_code" => anything(),
+        "powershell" => {
+            let command = text("command")?;
+            let program = command.split_whitespace().next().unwrap_or("");
+            let reads = READING_CMDLETS.contains(&program.to_lowercase().as_str())
+                || (program != "cargo" && is_read_only_command(command, root));
+            if git.is_some_and(|call| call.only_reads) || (reads && is_plain_powershell(command)) {
+                return None;
+            }
+            anything()
+        }
+        "execute_code" => anything(),
         _ if name.starts_with("mcp__") => match git {
             Some(call) if call.class == GitClass::Read => None,
             _ => anything(),
@@ -323,4 +347,42 @@ fn refusal(call: &GitCall, forced_push_allowed: bool) -> String {
         "Refused: `{what}`: {why}.{hint} Do not look for another way to do the same. \
          Tell the user which command to run themselves, if it is needed."
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::llm::tools::git_adapter;
+
+    /// Regression: with PowerShell, `git status` was recorded as a command
+    /// that can change anything.
+    #[test]
+    fn commands_that_read_write_nothing_in_either_shell() {
+        let root = tempfile::tempdir().unwrap();
+        let writes = |tool: &str, command: &str| {
+            let input = serde_json::json!({ "command": command });
+            let git = git_adapter::inspect(tool, &input, root.path());
+            writes(tool, &input, root.path(), git.as_ref(), BTreeSet::new()).is_some()
+        };
+        for command in ["git status", "git log --oneline -5", "ls src", "cat a.txt"] {
+            assert!(!writes("bash", command), "bash: {command}");
+            assert!(!writes("powershell", command), "powershell: {command}");
+        }
+        for command in ["Get-ChildItem -Recurse src", "Get-Content a.txt", "gci"] {
+            assert!(!writes("powershell", command), "{command}");
+        }
+        for command in [
+            "git commit -m x",
+            "git status; Remove-Item a",
+            "$x = git status",
+            "Get-Content a.txt > b.txt",
+            "Get-Content (Remove-Item a)",
+            "Get-ChildItem | Remove-Item",
+            "cat a | Set-Content b",
+            "cargo build",
+            "npm test",
+        ] {
+            assert!(writes("powershell", command), "{command}");
+        }
+    }
 }

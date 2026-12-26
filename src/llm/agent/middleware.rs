@@ -302,6 +302,10 @@ const LOOP_HISTORY: usize = 15;
 /// keeps changing (a build that prints timings, a wait for a server).
 const SHELL_REPEATS: usize = 10;
 
+/// The same for a command started in the background. Its answer holds a new
+/// process number each time and says nothing of what the program does.
+const BACKGROUND_REPEATS: usize = 3;
+
 /// What a round of tool calls gave, to tell a stuck model from one that
 /// checks again.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -351,7 +355,7 @@ impl LoopGuard {
     /// Running one again is ordinary work (tests, a wait for a server), so
     /// what the earlier runs gave decides. A refused one is not tried again:
     /// the user would be asked the same question twice.
-    fn shell_is_stuck(&self, times: usize) -> bool {
+    fn shell_is_stuck(&self, times: usize, background: bool) -> bool {
         let mut earlier = self.results.iter().rev().skip(1).map(Option::as_ref);
         let last = earlier.next().flatten();
         let before = earlier.next().flatten();
@@ -359,6 +363,7 @@ impl LoopGuard {
             0 | 1 => false,
             _ if last.is_some_and(|result| result.denied) => true,
             2 => false,
+            _ if background => times >= BACKGROUND_REPEATS,
             _ => (last.is_some() && last == before) || times >= SHELL_REPEATS,
         }
     }
@@ -461,7 +466,12 @@ impl RoundMiddleware for LoopGuard {
             .take_while(|s| *s == &signature)
             .count();
         let repeating = if is_shell {
-            self.shell_is_stuck(times)
+            let background = state.tool_calls.iter().any(|c| {
+                ["run_in_background", "is_background"]
+                    .iter()
+                    .any(|key| c.input.get(key).and_then(|v| v.as_bool()) == Some(true))
+            });
+            self.shell_is_stuck(times, background)
         } else {
             times >= threshold
         };
@@ -937,12 +947,20 @@ mod tests {
     /// for the same shell command again and again. `answer` gives what each
     /// run is answered with.
     fn same_command_stops_at(
+        guard: LoopGuard,
+        answer: impl Fn(usize) -> ToolCallRecord,
+    ) -> Option<usize> {
+        same_input_stops_at(guard, json!({"command": "make test"}), answer)
+    }
+
+    fn same_input_stops_at(
         mut guard: LoopGuard,
+        input: Value,
         answer: impl Fn(usize) -> ToolCallRecord,
     ) -> Option<usize> {
         let calls = [call(
             "bash",
-            json!({"command": "make test"}),
+            input,
             vec![
                 ToolCapability::ExecuteShell,
                 ToolCapability::SystemModification,
@@ -985,6 +1003,22 @@ mod tests {
             printed(if n == 1 { "starting" } else { "ready" })
         });
         assert_eq!(stop, Some(4));
+    }
+
+    /// Regression: the process number in each answer hid the repetition, and
+    /// nine servers were left running.
+    #[test]
+    fn a_background_command_is_not_started_again_and_again() {
+        for key in ["run_in_background", "is_background"] {
+            let stops = |background: bool| {
+                let input = json!({"command": "npm run dev", key: background});
+                same_input_stops_at(no_silent_limit(), input, |n| {
+                    printed(&format!("Command started in background (PID: {n})."))
+                })
+            };
+            assert_eq!(stops(true), Some(BACKGROUND_REPEATS), "{key}");
+            assert_eq!(stops(false), Some(SHELL_REPEATS), "{key}");
+        }
     }
 
     #[test]

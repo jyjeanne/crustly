@@ -6,6 +6,8 @@
 
 use crate::git::policy::{self, GitClass, GitOperation, Word};
 use crate::llm::tools::sandbox::resolve_in;
+use once_cell::sync::Lazy;
+use regex::Regex;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -217,7 +219,11 @@ impl Scan {
             }
             return;
         }
-        let tokens = tokenize(text, powershell);
+        let tokens = if powershell {
+            tokenize(&powershell_commands(text), true)
+        } else {
+            tokenize(text, false)
+        };
         self.redirects |= tokens.redirects;
         self.names_git_dir |= tokens.outputs.iter().any(|w| in_git_dir(&w.text));
         for words in &tokens.commands {
@@ -421,6 +427,20 @@ fn program(word: &str) -> String {
     let name = word.rsplit(['/', '\\']).next().unwrap_or(word);
     let name = name.to_ascii_lowercase();
     name.strip_suffix(".exe").unwrap_or(&name).to_string()
+}
+
+/// PowerShell text with each assignment, `return` and `.` taken off the command
+/// it stands before: `$null = git stash drop` runs `git`, not `$null`.
+pub(crate) fn powershell_commands(text: &str) -> String {
+    static ASSIGNMENT: Lazy<Regex> = Lazy::new(|| {
+        let variable = r"\$(?:\{[^}]*\}|[\w:?]+)(?:\.\w+|\[[^\]\n]*\])*";
+        let target = format!(r"{variable}(?:\s*,\s*{variable})*");
+        Regex::new(&format!(r"({target})\s*(?:\?\?|[-+*/%])?=")).unwrap()
+    });
+    static PREFIX: Lazy<Regex> =
+        Lazy::new(|| Regex::new(r"(?i)(^|[;{(|&\n])([ \t]*)(?:return|\.)[ \t]+").unwrap());
+    let text = ASSIGNMENT.replace_all(text, "$1 ; ");
+    PREFIX.replace_all(&text, "$1$2").into_owned()
 }
 
 fn assignment(word: &Word) -> Option<(String, Word)> {
@@ -798,6 +818,24 @@ mod tests {
         assert_eq!(run("dir; git stash drop"), Some(Destructive));
         assert_eq!(run("git status"), Some(Read));
         assert_eq!(run("C:\\Git\\bin\\git.exe stash drop"), Some(Destructive));
+    }
+
+    /// Regression: `$null` was taken for the program.
+    #[test]
+    fn git_is_found_behind_a_powershell_assignment() {
+        let class = |command: &str| {
+            inspect("powershell", &json!({ "command": command }), Path::new("/")).map(|c| c.class)
+        };
+        for command in [
+            "$null = git reset --hard",
+            "$out=git reset --hard",
+            "$a = $b = & git reset --hard",
+            "return git reset --hard",
+        ] {
+            assert_eq!(class(command), Some(Destructive), "{command}");
+        }
+        assert_eq!(class("$out = git status"), Some(Read));
+        assert_eq!(class("Write-Output '$x = git reset --hard'"), None);
     }
 
     #[test]
