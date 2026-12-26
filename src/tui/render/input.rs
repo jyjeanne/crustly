@@ -87,6 +87,17 @@ mod tests {
         assert!(screen.contains("Shift+Enter newline"), "{screen}");
     }
 
+    /// Regression: on Windows the hint named Alt+Enter, which makes Windows
+    /// Terminal full screen, although Shift+Enter works.
+    #[tokio::test]
+    async fn the_newline_hint_names_a_key_that_works() {
+        let mut app = test_app().await;
+        app.set_kitty_keyboard_protocol_active(false);
+        let screen = render_to_string(&app, 100, 20);
+        let key = if cfg!(windows) { "Shift" } else { "Alt" };
+        assert!(screen.contains(&format!("{key}+Enter newline")), "{screen}");
+    }
+
     #[tokio::test]
     async fn at_23_a_long_line_enlarges_the_input_and_keeps_the_cursor() {
         let mut app = test_app().await;
