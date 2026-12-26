@@ -54,8 +54,8 @@ impl Tool for DocParserTool {
     }
 
     fn description(&self) -> &str {
-        "Parse and extract text content from documents (PDF, DOCX, TXT, MD, HTML). \
-        Useful for analyzing documents, extracting information, and converting document content to plain text."
+        "Extract the text of a document: PDF, DOCX, HTML, TXT, MD, JSON or XML only. \
+         For source code and any other text file, use read_file."
     }
 
     fn input_schema(&self) -> Value {
@@ -170,7 +170,8 @@ impl Tool for DocParserTool {
             "xml" => self.parse_xml(&path).await?,
             _ => {
                 return Ok(ToolResult::error(format!(
-                    "Unsupported document format: .{}. Supported formats: PDF, DOCX, TXT, MD, HTML, JSON, XML",
+                    "Unsupported document format: .{}. Supported formats: PDF, DOCX, TXT, MD, HTML, JSON, XML. \
+                     Use read_file for source code and other text files.",
                     extension
                 )));
             }
@@ -763,7 +764,9 @@ mod tests {
 
         let result = tool.execute(input, &context).await.unwrap();
         assert!(!result.success);
-        assert!(result.error.unwrap().contains("Unsupported"));
+        let error = result.error.unwrap();
+        assert!(error.contains("Unsupported"));
+        assert!(error.contains("read_file"), "{error}");
     }
 
     #[tokio::test]

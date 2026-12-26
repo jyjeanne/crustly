@@ -166,6 +166,8 @@ See the [guide](docs/guides/PROJECT_GUIDE.md).
 #### Shell Commands
 
 - **The model sees what a failed command printed.** It was told only "Command exited with code 101", never the compiler's errors.
+- **`parse_document` sends the model to `read_file` for source code.** Its error only listed the formats it knows.
+- **An Ollama model that is already loaded is shown as warm.** The few milliseconds Ollama always reports counted as a cold start.
 - A command stopped at its timeout or cancelled is killed, with every program it started; it went on running in the background. This also holds for `powershell` and `execute_code`.
 - Commands no longer read the terminal's input, and a relative `working_dir` starts at the session's directory.
 - **`max_silent_rounds` for sub-agent profiles.** A sub-agent that calls tools for 6 rounds without writing any text is still told to answer; `[subagents.profiles.<name>] max_silent_rounds` changes that limit, and `0` removes it.
