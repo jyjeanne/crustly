@@ -48,11 +48,23 @@ fn destructive_powershell_is_recognised() {
         "Get-Item a |`\n  Remove-Item",
         "Write-Output \"$(Remove-Item a)\"",
         "git reset --hard",
+        // Behind an assignment.
+        "$null = Remove-Item a",
+        "$null=Remove-Item a",
+        "[void]$x = Remove-Item a",
+        "$log += Remove-Item a -Verbose",
+        "$h['a'].b, $c = Remove-Item a",
+        "$env:X = Remove-Item a",
+        "${my var} = (Remove-Item a)",
+        "return Remove-Item a",
+        ". Remove-Item a",
     ] {
         assert_eq!(class(command), Operation::Destructive, "{command}");
     }
     for command in [
         "cargo test",
+        "$out = cargo test; $out",
+        "$text = 'Remove-Item a'",
         r".\mvnw.cmd -q test",
         "Get-ChildItem -Recurse | Select-String 'TODO'",
         "if ($?) { python -m pytest }",

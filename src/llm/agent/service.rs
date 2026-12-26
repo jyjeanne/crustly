@@ -2589,7 +2589,10 @@ impl AgentService {
             .await
             .map_err(|e| AgentError::Database(e.to_string()))?;
 
-        let max_tokens = budget.completion_budget(self.reply_limits.for_model(&model_name));
+        let max_tokens = budget.completion_budget(
+            self.reply_limits
+                .for_model(&model_name, self.provider.is_local()),
+        );
         let mut request = self.build_request(&model_name, &context, &no_tools, max_tokens);
         self.load_images(&mut request, session_id).await;
 

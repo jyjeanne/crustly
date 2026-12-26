@@ -538,7 +538,11 @@ impl AgentRun<'_> {
                 &self.model_name,
                 &self.context,
                 self.tools,
-                budget.completion_budget(self.service.reply_limits.for_model(&self.model_name)),
+                budget.completion_budget(
+                    self.service
+                        .reply_limits
+                        .for_model(&self.model_name, self.provider.is_local()),
+                ),
             );
             let images = references(&request.messages).count();
             self.service
@@ -854,7 +858,11 @@ impl AgentRun<'_> {
         }
         let short = if asks_for_tool { 8192 } else { 2048 };
         let limits = &self.service.reply_limits;
-        let max_tokens = budget.completion_budget(limits.for_last_reply(&self.model_name, short));
+        let max_tokens = budget.completion_budget(limits.for_last_reply(
+            &self.model_name,
+            self.provider.is_local(),
+            short,
+        ));
         let mut request =
             self.service
                 .build_request(&self.model_name, &self.context, &no_tools, max_tokens);

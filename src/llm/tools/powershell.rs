@@ -41,7 +41,25 @@ const BEFORE: &str = "try { [Console]::OutputEncoding = [System.Text.UTF8Encodin
     if ($PSStyle) { $PSStyle.OutputRendering = 'PlainText' }\n";
 
 /// After it: the exit code of a failed program, which `-Command` turns into 1.
-const AFTER: &str = "\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 } }";
+/// Windows PowerShell also calls a program failed because it wrote to a
+/// redirected stderr (`2>&1`), whatever its exit code.
+const AFTER: &str = "\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE } \
+    elseif ($LASTEXITCODE -eq 0 -and \"$($Error[0].FullyQualifiedErrorId)\" -like \
+    'NativeCommandError*') { exit 0 } else { exit 1 } }";
+
+/// What PowerShell is given to run `command`. It is a script block of its own:
+/// `using` and `param` must come first in a script.
+fn script(command: &str) -> String {
+    let mut quoted = String::with_capacity(command.len() + 256);
+    for c in command.chars().chain(AFTER.chars()) {
+        // All of these close a single-quoted string; doubled, they are text.
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') {
+            quoted.push(c);
+        }
+        quoted.push(c);
+    }
+    format!("{BEFORE}. ([scriptblock]::Create('{quoted}'))")
+}
 
 // ── Tool struct & input ────────────────────────────────────────────────────────
 
@@ -225,7 +243,7 @@ impl Tool for PowerShellTool {
         let mut command = Command::new(shell);
         command
             .args(ps_args)
-            .arg(format!("{BEFORE}{}{AFTER}", input.command))
+            .arg(script(&input.command))
             .envs(&context.env_vars)
             .current_dir(&working_dir);
         let command_future = crate::process::output(&mut command);
@@ -374,6 +392,64 @@ mod tests {
             };
             assert_eq!(result.metadata["exit_code"], code, "{command}: {result:?}");
             assert_eq!(result.success, code == "0", "{command}");
+        }
+    }
+
+    /// What each installed PowerShell answers: exit code and output.
+    fn run_in_each(command: &str) -> Vec<(&'static str, i32, String)> {
+        ["pwsh", "powershell"]
+            .into_iter()
+            .filter(|shell| which::which(shell).is_ok())
+            .map(|shell| {
+                let output = std::process::Command::new(shell)
+                    .args(["-NoProfile", "-NonInteractive", "-Command"])
+                    .arg(script(command))
+                    .output()
+                    .unwrap();
+                let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                (shell, output.status.code().unwrap(), text)
+            })
+            .collect()
+    }
+
+    /// Regression: with `2>&1`, Windows PowerShell 5.1 calls a program that
+    /// wrote to stderr failed, and `cargo build 2>&1` was reported as such.
+    #[test]
+    fn writing_to_stderr_is_not_failing() {
+        let program = |code: i32| {
+            if cfg!(windows) {
+                format!("cmd /c \"echo warn 1>&2 & exit {code}\" 2>&1")
+            } else {
+                format!("sh -c 'echo warn >&2; exit {code}' 2>&1")
+            }
+        };
+        for (command, expected) in [
+            (program(0), 0),
+            (format!("{} | Select-Object -Last 5", program(0)), 0),
+            (program(7), 7),
+            // The program was fine, what came after was not.
+            (format!("{}; Get-Item does-not-exist", program(0)), 1),
+        ] {
+            for (shell, code, output) in run_in_each(&command) {
+                assert_eq!(code, expected, "{shell}: {command}: {output}");
+            }
+        }
+    }
+
+    /// Regression: what ran before the command made these fail.
+    #[test]
+    fn a_command_may_start_with_using_or_param() {
+        for (command, expected) in [
+            ("using namespace System.IO\n[Path]::GetFileName('a/b')", "b"),
+            ("param($a = 'it''s') Write-Output $a", "it's"),
+            (
+                "Write-Output \"l\u{2019}\u{e9}t\u{e9}\"",
+                "l\u{2019}\u{e9}t\u{e9}",
+            ),
+        ] {
+            for (shell, code, output) in run_in_each(command) {
+                assert_eq!((code, output.as_str()), (0, expected), "{shell}: {command}");
+            }
         }
     }
 

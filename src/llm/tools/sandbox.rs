@@ -314,7 +314,7 @@ impl PermissionPolicy for BashCommandAllowlist {
 /// `{...}` in an argument, and its quotes have Unicode variants. So this lists
 /// the characters that mean nothing special, quoted or not, instead of the
 /// operators: `git log --format="%h (%an)"` asks, which is the safe mistake.
-fn is_plain_powershell(cmd: &str) -> bool {
+pub(crate) fn is_plain_powershell(cmd: &str) -> bool {
     cmd.chars()
         .all(|c| c.is_alphanumeric() || " -_./\\:=,+~'\"*?[]^!%".contains(c))
 }
