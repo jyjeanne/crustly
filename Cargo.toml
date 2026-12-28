@@ -156,7 +156,7 @@ base64 = "0.23"
 # Document Parsing
 pdf-extract = "0.12"
 zip = "9.0"
-quick-xml = "0.42"
+quick-xml = "0.43"
 
 [dev-dependencies]
 rstest = "0.29"
