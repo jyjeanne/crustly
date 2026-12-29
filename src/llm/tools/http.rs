@@ -185,16 +185,17 @@ impl Tool for HttpClientTool {
         }
 
         // Build client with timeout
-        let client = super::ssrf_guard::guard(
-            crate::utils::http::client_builder()
-                .timeout(StdDuration::from_secs(input.timeout_secs))
-                .redirect(if input.follow_redirects {
-                    super::ssrf_guard::checked_redirect_policy(10)
-                } else {
-                    reqwest::redirect::Policy::none()
-                }),
-        )
-        .build()
+        let client = crate::utils::http::build(|builder| {
+            super::ssrf_guard::guard(
+                builder
+                    .timeout(StdDuration::from_secs(input.timeout_secs))
+                    .redirect(if input.follow_redirects {
+                        super::ssrf_guard::checked_redirect_policy(10)
+                    } else {
+                        reqwest::redirect::Policy::none()
+                    }),
+            )
+        })
         .map_err(|e| ToolError::Execution(format!("Failed to build HTTP client: {}", e)))?;
 
         // Build request

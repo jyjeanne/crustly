@@ -83,11 +83,11 @@ async fn ask(target: &DoctorTarget, number: u16) -> VisionProbe {
         "max_tokens": 1024,
         "stream": false,
     });
-    let client = match crate::utils::http::client_builder()
-        .connect_timeout(target.timeouts.connect)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-    {
+    let client = match crate::utils::http::build(|builder| {
+        builder
+            .connect_timeout(target.timeouts.connect)
+            .redirect(reqwest::redirect::Policy::none())
+    }) {
         Ok(client) => client,
         Err(e) => return VisionProbe::Failed(describe_transport_error(&e)),
     };

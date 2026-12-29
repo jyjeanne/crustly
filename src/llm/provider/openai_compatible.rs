@@ -816,11 +816,12 @@ impl std::fmt::Display for Diagnosis {
 /// `GET /v1/models`, `GET /health`, `GET /props` and, with
 /// `run_inference`, one Chat Completions request of at most 8 tokens.
 pub async fn diagnose(target: &DoctorTarget, run_inference: bool) -> Diagnosis {
-    let client = crate::utils::http::client_builder()
-        .connect_timeout(target.timeouts.connect)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .unwrap_or_default();
+    let client = crate::utils::http::build(|builder| {
+        builder
+            .connect_timeout(target.timeouts.connect)
+            .redirect(reqwest::redirect::Policy::none())
+    })
+    .unwrap_or_default();
     let key = target.api_key.as_deref();
     let mut diagnosis = Diagnosis {
         name: target.name.clone(),

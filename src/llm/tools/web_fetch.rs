@@ -171,13 +171,14 @@ impl Tool for WebFetchTool {
             return Ok(ToolResult::error(reason));
         }
 
-        let client = super::ssrf_guard::guard(
-            crate::utils::http::client_builder()
-                .timeout(std::time::Duration::from_secs(input.timeout_secs))
-                .user_agent("crustly/0.4 (https://github.com/jyjeanne/crustly)")
-                .redirect(super::ssrf_guard::checked_redirect_policy(10)),
-        )
-        .build()
+        let client = crate::utils::http::build(|builder| {
+            super::ssrf_guard::guard(
+                builder
+                    .timeout(std::time::Duration::from_secs(input.timeout_secs))
+                    .user_agent("crustly/0.4 (https://github.com/jyjeanne/crustly)")
+                    .redirect(super::ssrf_guard::checked_redirect_policy(10)),
+            )
+        })
         .map_err(|e| ToolError::Execution(format!("Failed to build HTTP client: {}", e)))?;
 
         let response = client.get(&input.url).send().await.map_err(|e| {
