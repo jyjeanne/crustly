@@ -11,14 +11,14 @@ Crustly reads the configuration file the guides told you to write, and says so w
 
 #### ⚠️ Before You Upgrade
 - **HTTPS connections now use rustls** instead of the system's TLS library (OpenSSL, Schannel or Secure Transport). Certificates are still checked against the system's store, one a company proxy added included. rustls refuses servers limited to TLS 1.1 or older. If a connection that worked in 0.6.0 fails, please open an issue.
-- **The macOS binaries need macOS 13** or newer.
+- **There are no macOS binaries any more.** On a Mac, [compile Crustly](README.md#1-install) with `cargo install crustly --features ollama` or from source. Crustly is no longer built or tested on macOS before a release.
 
 #### Install
 - **The Linux binaries start on older distributions**: they need glibc 2.28 instead of 2.38, and no OpenSSL. Debian 12, Ubuntu 22.04 and RHEL 8 and 9 now work.
 - **The Windows binary includes the native Ollama provider**: `Ctrl+D` downloads a model and `Ctrl+W` switches to another, as on Linux and macOS.
 - **Each release has a `SHA256SUMS` file and build provenance.** The [security policy](SECURITY.md#check-a-download) shows how to check a download.
 - The archives also hold the license and the README. Their names have not changed.
-- The [README](README.md#1-install) has one install command for each system.
+- The [README](README.md#1-install) has one install command for each system with a binary.
 
 #### Configuration
 - **A provider written in `crustly.toml` in your configuration directory is now read** ([#154](https://github.com/jyjeanne/crustly/issues/154)). The guides gave that name, but only `config.toml` was read, so Crustly answered "No provider configured" as if an environment variable were required. `config.toml` stays the documented name and wins when both exist; Crustly then says that the other one is not read. On macOS, `~/.config/crustly/` is read too.

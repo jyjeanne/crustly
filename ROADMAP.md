@@ -303,8 +303,9 @@ local-model benchmark item under v0.7).
 - `crustly config` lists the files read and every configured provider
 - Linux binaries for glibc 2.28 without OpenSSL, the native Ollama provider in the Windows binary, and
   rustls for every HTTPS connection
-- Releases are published only once the five archives are built and tested, with checksums and build provenance
+- Releases are published only once the three archives are built and tested, with checksums and build provenance
   ([`docs/development/RELEASING.md`](./docs/development/RELEASING.md))
+- No more macOS binaries, nor macOS in CI: Crustly is compiled from source there
 
 ---
 
@@ -340,7 +341,7 @@ are done; the rest are tracked here as they get picked up:
   plainly that Crustly never starts a background server or opens a local port, unlike
   OpenCode's Hono HTTP/SSE server (see `docs/plans/differentiation-strategy.md` §3.2)
 - [ ] **Integration test suite** — full chat/tool/approval flows with a mock provider (no live API calls required)
-- [x] **CI/CD pipeline** — GitHub Actions (`.github/workflows/ci.yml`): `cargo test` (Linux/Windows/macOS on stable Rust),
+- [x] **CI/CD pipeline** — GitHub Actions (`.github/workflows/ci.yml`): `cargo test` (Linux/Windows on stable Rust),
   `cargo clippy -D warnings`, `cargo fmt --check`, and release `cargo build` on every PR; `cargo tarpaulin` coverage runs on demand (`coverage.yml`).
   `cargo audit` is not yet wired in
 - [x] **Fixed the CI feature matrix** — `--all-features` was unconditionally enabling the six GPU backend features
@@ -349,7 +350,7 @@ are done; the rest are tracked here as they get picked up:
   and one Test matrix leg. Replaced with an explicit `CI_FEATURES` list covering only what a plain C/C++ toolchain
   builds. `.github/workflows/release.yml` now uses the same kind of explicit list (`UNIX_FEATURES`), and builds
   aarch64 Linux natively on `ubuntu-24.04-arm` instead of cross-compiling. The CI target cache is keyed on the
-  runner image, so a stale llama.cpp CMake tree from an older image can no longer break the macOS build
+  runner image, so a stale llama.cpp CMake tree from an older image can no longer break a build
 - [ ] **More in the settings screen** — provider, API keys (masked), tool toggles, approval timeout. `/settings` (v0.6.0) has the interface, mode at start, tool profile and memory
 - [ ] **Session search & export** — fuzzy search sessions by content; export to Markdown or JSON
 - [ ] **Git state in the header** — dirty/clean state and count of uncommitted changes, next to the branch (shown since v0.6.0)

@@ -11,8 +11,10 @@ on:
     branches: [ master, develop ]
     paths-ignore: [ 'docs/**', 'knowledge/**', '*.md' ]
 
-# Only 5 macOS jobs run at once per account: runs nobody needs any more must
-# not hold them.
+# macOS is not built or tested here, nor in release.yml: its users compile
+# Crustly from source.
+#
+# Runs nobody needs any more must not hold the runners:
 # - A new push to a pull request replaces its previous run, and closing or
 #   merging it stops the run (`closed` above starts one whose jobs are all
 #   skipped, only to cancel the other).
@@ -34,7 +36,7 @@ env:
   # feature it's given regardless of hardware availability, so this fails
   # every job that uses it (confirmed: cmake configure error "CUDA Toolkit
   # not found" on ubuntu-latest). This list is every feature that only
-  # needs a C/C++ toolchain, already present on GitHub's ubuntu/macos
+  # needs a C/C++ toolchain, already present on GitHub's ubuntu
   # runners (llama-cpp compiles vendored llama.cpp via cmake; see
   # docs/plans/llama-cpp-integration.md §3/§4.2).
   CI_FEATURES: openai,aws-bedrock,ollama,llama-cpp,llama-cpp-llguidance,profiling
@@ -44,12 +46,6 @@ env:
   # aws-lc-sys (TLS) then needs no NASM on Windows.
   AWS_LC_SYS_PREBUILT_NASM: 1
 
-# macOS jobs run on Intel. GitHub is short of arm64 macOS runners
-# (`macos-latest`, `macos-15`, `macos-26`) and cancels a job that has waited
-# 15 minutes for one, before any step runs:
-# https://github.com/orgs/community/discussions/211885
-# The Build job still compiles for Apple Silicon. Go back to `macos-latest`
-# once arm64 jobs start promptly again.
 jobs:
   test:
     name: Test
@@ -57,14 +53,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-26-intel]
+        os: [ubuntu-latest, windows-latest]
         rust: [stable]
     # A cold run takes about 30 minutes. The default limit is 6 hours.
     timeout-minutes: 60
     env:
       # Enough for file and line in backtraces. Full debug info makes `target`
-      # nearly three times larger (20 GB against 7 GB on Linux), and a macOS
-      # runner was lost while restoring it from the cache.
+      # nearly three times larger (20 GB against 7 GB on Linux).
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_INCREMENTAL: 0
     steps:
@@ -75,7 +70,7 @@ jobs:
         with:
           toolchain: ${{ matrix.rust }}
 
-      # How the caches work, here and in the Build job:
+      # How the caches work:
       # - They hold the compiled dependencies. Crustly itself is always
       #   rebuilt, and its test binaries are most of `target`: they are removed
       #   before saving.
@@ -89,13 +84,13 @@ jobs:
       #
       # `target` holds llama.cpp's CMake build tree (llama-cpp-sys-2's
       # OUT_DIR), whose CMakeCache.txt pins absolute paths to system packages
-      # found at configure time (e.g. OpenSSL's include dir on macOS), and
+      # found at configure time (e.g. OpenSSL's include dir), and
       # llama-cpp-sys-2's build script never re-runs CMake configure once
       # that cache exists (`always_configure(false)`). A target cache
       # restored onto a newer runner image therefore builds against paths
-      # that may no longer exist ("'openssl/err.h' file not found" on
-      # macos-latest) even though a fresh build is fine - so key the target
-      # cache on the runner image version too.
+      # that may no longer exist ("'openssl/err.h' file not found") even
+      # though a fresh build is fine - so key the target cache on the runner
+      # image version too.
       - name: Get cache key
         id: cache-key
         shell: bash
@@ -193,14 +188,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-26-intel]
+        os: [ubuntu-latest, windows-latest]
     # The default limit is 6 hours.
     timeout-minutes: 75
     env:
       # The release profile's fat LTO with one codegen unit is the heaviest
-      # step of the CI: 24 to 41 minutes on macOS Intel, where a runner was
-      # lost during it. Compiling Crustly with thin LTO still took 6 to 9
-      # minutes there, on every run since no cache helps it. This job checks that a release build works;
+      # step of the CI. This job checks that a release build works;
       # the binaries we publish come from release.yml, which keeps the profile.
       CARGO_PROFILE_RELEASE_LTO: "off"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
@@ -210,33 +203,6 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
-      # See the Test job. macOS only, where compiling the dependencies takes 20
-      # of the job's 32 minutes.
-      - name: Get cache key
-        id: cache-key
-        if: runner.os == 'macOS'
-        shell: bash
-        run: echo "prefix=${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS}-${ImageVersion}-deps-build-" >> "$GITHUB_OUTPUT"
-
-      - name: Restore dependencies
-        id: deps-cache
-        if: runner.os == 'macOS'
-        uses: actions/cache/restore@v6
-        timeout-minutes: 8
-        continue-on-error: true
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ steps.cache-key.outputs.prefix }}${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ github.event_name == 'pull_request' && steps.cache-key.outputs.prefix || '' }}
-
-      - name: Drop a partly restored cache
-        if: runner.os == 'macOS' && steps.deps-cache.outcome != 'success'
-        shell: bash
-        run: rm -rf target ~/.cargo/registry ~/.cargo/git
-
       - name: Build (Windows)
         if: matrix.os == 'windows-latest'
         run: cargo build --release --features ${{ env.WINDOWS_FEATURES }}
@@ -244,14 +210,6 @@ jobs:
       - name: Build (Unix)
         if: matrix.os != 'windows-latest'
         run: cargo build --release --features ${{ env.CI_FEATURES }}
-
-      # Without llama.cpp, whose C++ build is not set up for cross-compiling
-      # here; the release workflow builds it on a real arm64 runner.
-      - name: Check Apple Silicon build
-        if: runner.os == 'macOS'
-        run: |
-          rustup target add aarch64-apple-darwin
-          cargo check --target aarch64-apple-darwin --features openai,aws-bedrock,ollama,profiling
 
       - name: Start the binary, and send a prompt to a mock server
         shell: bash
@@ -266,23 +224,3 @@ jobs:
           name: crustly-${{ matrix.os }}
           path: |
             target/release/crustly${{ matrix.os == 'windows-latest' && '.exe' || '' }}
-
-      - name: Remove Crustly's own output before saving the cache
-        id: trim
-        if: runner.os == 'macOS' && github.ref == 'refs/heads/master' && steps.deps-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          cargo clean -p crustly --release
-          cargo clean -p crustly --target aarch64-apple-darwin
-
-      - name: Save dependencies
-        if: steps.trim.outcome == 'success'
-        uses: actions/cache/save@v6
-        timeout-minutes: 8
-        continue-on-error: true
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ steps.cache-key.outputs.prefix }}${{ hashFiles('**/Cargo.lock') }}

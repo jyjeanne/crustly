@@ -1,7 +1,9 @@
 # Releasing Crustly
 
-`.github/workflows/release.yml` does the work. Nothing is public before the five
-archives are built, and tested on a clean system.
+`.github/workflows/release.yml` does the work. Nothing is public before the three
+archives (Linux x86_64 and arm64, Windows x64) are built, and tested on a clean
+system. macOS has no archive and is not tested in CI: its users compile Crustly
+from source.
 
 ## Release a version
 
@@ -42,7 +44,7 @@ is skipped, with a notice, as long as its secret does not exist.
 
 | Channel | To set up once | Secret |
 |---|---|---|
-| Homebrew | Repository `jyjeanne/homebrew-tap`, with a first commit | `PACKAGES_TOKEN` |
+| Homebrew (Linux only) | Repository `jyjeanne/homebrew-tap`, with a first commit | `PACKAGES_TOKEN` |
 | Scoop | Repository `jyjeanne/scoop-bucket`, with a first commit | `PACKAGES_TOKEN` |
 | AUR | An AUR account that owns `crustly-bin` | `AUR_SSH_KEY`: a private key used for nothing else |
 
