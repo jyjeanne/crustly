@@ -148,7 +148,7 @@ impl AttachmentRepository {
         }
         let paths = select.fetch_all(&mut *tx).await?;
         for deletion in deletions {
-            let mut delete = sqlx::query(deletion);
+            let mut delete = sqlx::query(*deletion);
             if let Some(id) = id {
                 delete = delete.bind(id.to_string());
             }
