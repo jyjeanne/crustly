@@ -26,16 +26,13 @@ env:
   # not found" on ubuntu-latest). This list is every feature that only
   # needs a C/C++ toolchain, already present on GitHub's ubuntu/macos
   # runners (llama-cpp compiles vendored llama.cpp via cmake; see
-  # llama-cpp-2-integration-plan.md §3/§4.2). Windows keeps its own
-  # narrower openai,aws-bedrock list below - but that list still exercises
-  # `gguf-management` (local .gguf list/pull/rm, no FFI/cmake) because it's
-  # part of `default`, which every command below includes automatically
-  # (none pass `--no-default-features`). That's the point of
-  # ccguf-managment-imrpoment-plan.md Phase M0: Windows CI could never
-  # exercise the model-management commands before this split (they lived
-  # behind `llama-cpp`, which Windows CI has never enabled, since it has no
-  # `cmake` install step for it), and now it does, with no toolchain cost.
+  # llama-cpp-2-integration-plan.md §3/§4.2).
   CI_FEATURES: openai,aws-bedrock,ollama,llama-cpp,llama-cpp-llguidance,profiling
+  # Windows has no llama.cpp: the list release.yml builds with. The commands
+  # for local .gguf files are tested there too, through the default features.
+  WINDOWS_FEATURES: ollama
+  # aws-lc-sys (TLS) then needs no NASM on Windows.
+  AWS_LC_SYS_PREBUILT_NASM: 1
 
 # macOS jobs run on Intel. GitHub is short of arm64 macOS runners
 # (`macos-latest`, `macos-15`, `macos-26`) and cancels a job that has waited
@@ -66,10 +63,6 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ matrix.rust }}
-
-      - name: Install CMake (Windows)
-        if: runner.os == 'Windows'
-        run: choco install cmake -y
 
       - name: Cache cargo registry
         uses: actions/cache@v6
@@ -114,7 +107,7 @@ jobs:
 
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
-        run: cargo test --features openai,aws-bedrock --verbose
+        run: cargo test --features ${{ env.WINDOWS_FEATURES }} --verbose
 
       - name: Run tests (Unix)
         if: runner.os != 'Windows'
@@ -122,7 +115,7 @@ jobs:
 
       - name: Run doc tests (Windows)
         if: runner.os == 'Windows'
-        run: cargo test --doc --features openai,aws-bedrock
+        run: cargo test --doc --features ${{ env.WINDOWS_FEATURES }}
 
       - name: Run doc tests (Unix)
         if: runner.os != 'Windows'
@@ -180,13 +173,9 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Install CMake (Windows)
-        if: runner.os == 'Windows'
-        run: choco install cmake -y
-
       - name: Build (Windows)
         if: matrix.os == 'windows-latest'
-        run: cargo build --release --features openai,aws-bedrock
+        run: cargo build --release --features ${{ env.WINDOWS_FEATURES }}
 
       - name: Build (Unix)
         if: matrix.os != 'windows-latest'
