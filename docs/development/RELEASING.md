@@ -18,7 +18,8 @@ has run, a draft release is the most there can be.
 ## Rehearse
 
 Run the workflow with **rehearsal** on, from any branch. It goes as far as a
-draft release named `rehearsal-…`, creates no tag and publishes nothing. Delete
+draft release named `rehearsal-…`, creates no tag, records no provenance and
+publishes nothing. Delete
 the draft afterwards. With **fail_platform** set, that build fails on purpose:
 the run must then end without even a draft.
 
