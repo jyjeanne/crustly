@@ -37,6 +37,23 @@ the version of `llama-cpp-2` changes:
 - an install by someone new to Crustly: a first local answer in under 5 minutes,
   without the model download.
 
+## crates.io
+
+The `publish-crate` job uses [Trusted Publishing](https://crates.io/docs/trusted-publishing):
+crates.io gives it a short-lived token, and no secret is stored. To set up once,
+in the [settings of the crate](https://crates.io/crates/crustly/settings), add a
+GitHub publisher:
+
+| Field | Value |
+|---|---|
+| Repository owner | `jyjeanne` |
+| Repository name | `crustly` |
+| Workflow filename | `release.yml` |
+| Environment | none |
+
+A rehearsal does not test this job. If it fails, the GitHub release is already
+public: fix the cause, then re-run the failed jobs.
+
 ## Package managers
 
 `scripts/release/render_packages.py` writes the files from `SHA256SUMS`. A channel
