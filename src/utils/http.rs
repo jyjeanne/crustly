@@ -1,35 +1,28 @@
 //! The HTTP client every request of Crustly starts from.
 
-use std::sync::OnceLock;
+use reqwest::{Client, ClientBuilder};
 
-/// Use this instead of `reqwest::Client::builder()`.
+/// Use this instead of `reqwest::Client::builder()`: `configure` gets the
+/// builder, and may be called twice.
 ///
-/// rustls refuses to make a client when the system has no root certificate, as
-/// in a minimal container, even for a model server reached over plain HTTP.
-/// There, the client trusts no certificate: HTTP works and HTTPS fails when it
-/// connects.
-pub fn client_builder() -> reqwest::ClientBuilder {
-    static HAS_ROOTS: OnceLock<bool> = OnceLock::new();
-    let builder = reqwest::Client::builder();
-    if *HAS_ROOTS.get_or_init(|| match reqwest::Client::builder().build() {
-        Ok(_) => true,
-        Err(e) => {
-            tracing::warn!(
-                "HTTPS will not work: {e:?}. Install the system's certificates \
-                 (package ca-certificates on most distributions)"
-            );
-            false
-        }
-    }) {
-        builder
-    } else {
-        builder.tls_certs_only([])
-    }
+/// rustls reads the system's root certificates each time a client is made, and
+/// refuses to make one without any: in a minimal container, or when the files
+/// cannot be read at that moment. A model server on this machine, reached over
+/// plain HTTP, needs none. So the client then trusts no certificate: HTTP works
+/// and HTTPS fails when it connects.
+pub fn build(configure: impl Fn(ClientBuilder) -> ClientBuilder) -> reqwest::Result<Client> {
+    configure(Client::builder()).build().or_else(|error| {
+        // Reads no file. A mistake in `configure` fails here again.
+        let client = configure(Client::builder().tls_certs_only([])).build()?;
+        tracing::warn!(
+            "HTTPS will not work with this client: {error:?}. If the system has no \
+             certificates, install them (package ca-certificates on most distributions)"
+        );
+        Ok(client)
+    })
 }
 
-/// Use this instead of `reqwest::Client::new()`.
-pub fn client() -> reqwest::Client {
-    client_builder()
-        .build()
-        .expect("Failed to create HTTP client")
+/// Use this instead of `reqwest::Client::new()`, which panics on failure.
+pub fn client() -> reqwest::Result<Client> {
+    build(|builder| builder)
 }

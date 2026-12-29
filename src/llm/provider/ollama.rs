@@ -667,7 +667,13 @@ impl Provider for OllamaProvider {
 
     async fn describe_model(&self, model: &str) {
         if let Some(server) = &self.server {
-            let client = crate::utils::http::client();
+            let client = match crate::utils::http::client() {
+                Ok(client) => client,
+                Err(e) => {
+                    tracing::warn!("Cannot ask Ollama about {model}: {e}");
+                    return;
+                }
+            };
             let found = super::vision::detect_ollama(&client, server, model).await;
             self.described.record(model, found);
         }

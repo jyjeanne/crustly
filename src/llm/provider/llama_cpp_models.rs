@@ -913,6 +913,7 @@ async fn fetch_hf_lfs_sha256(
         None => format!("https://huggingface.co/api/models/{org}/{repo}"),
     };
     let response = crate::utils::http::client()
+        .ok()?
         .get(&api_url)
         .send()
         .await
@@ -1227,7 +1228,7 @@ async fn download_as(
         .map(|m| m.len())
         .unwrap_or(0);
 
-    let client = crate::utils::http::client();
+    let client = crate::utils::http::client().context("Cannot create an HTTP client")?;
     let ask = |from: u64| {
         let mut request = client.get(url);
         if from > 0 {

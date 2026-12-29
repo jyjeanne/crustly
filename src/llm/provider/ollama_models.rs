@@ -67,7 +67,7 @@ pub(crate) fn client_for(host: &str) -> Result<Ollama> {
         .with_context(|| format!("Invalid Ollama host: {host}"))?;
     Ok(Ollama::builder()
         .url(url)
-        .reqwest_client(crate::utils::http::client())
+        .reqwest_client(crate::utils::http::client().context("Cannot create an HTTP client")?)
         .build())
 }
 
