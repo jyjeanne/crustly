@@ -5,6 +5,8 @@ name: Release
 # - Actions > Release > Run workflow, on master: this run creates the tag
 #   itself, because a tag pushed with GITHUB_TOKEN starts no other workflow.
 #
+# There is no macOS archive: its users compile Crustly from source.
+#
 # Nothing is public before every archive is built, and tested on a clean system:
 #   check -> build -> test -> draft -> publish -> crates.io and packages
 #
@@ -34,8 +36,6 @@ on:
           - linux-amd64
           - linux-arm64
           - windows-amd64
-          - macos-amd64
-          - macos-arm64
 
 # One release at a time, and never cancelled halfway.
 concurrency:
@@ -55,8 +55,6 @@ env:
   WINDOWS_FEATURES: ollama
   # The oldest glibc the Linux binaries start with: RHEL 8's.
   GLIBC: '2.28'
-  # The oldest macOS the macOS binaries start on.
-  MACOS_MINIMUM: '13.0'
 
 jobs:
   check:
@@ -114,8 +112,7 @@ jobs:
     needs: check
     runs-on: ${{ matrix.os }}
     strategy:
-      # One platform failing (often macOS arm64, when GitHub has no runner)
-      # must not cancel the others; re-run the failed job alone.
+      # One platform failing must not cancel the others; re-run the failed job alone.
       fail-fast: false
       matrix:
         include:
@@ -134,18 +131,6 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
             archive: crustly-windows-amd64.exe.zip
-
-          # Native Intel runner: arm64 macOS runners are in short supply (see
-          # ci.yml), so only the arm64 build below asks for one.
-          - platform: macos-amd64
-            os: macos-26-intel
-            target: x86_64-apple-darwin
-            archive: crustly-macos-amd64.tar.gz
-
-          - platform: macos-arm64
-            os: macos-latest
-            target: aarch64-apple-darwin
-            archive: crustly-macos-arm64.tar.gz
 
     steps:
       - name: Fail on purpose (rehearsal)
@@ -190,20 +175,6 @@ jobs:
           LIBZ_SYS_STATIC: 1
         run: cargo zigbuild --locked --release --target "${{ matrix.target }}.$GLIBC" --features "$UNIX_FEATURES"
 
-      - name: Build (macOS)
-        if: runner.os == 'macOS'
-        env:
-          MACOSX_DEPLOYMENT_TARGET: ${{ env.MACOS_MINIMUM }}
-        run: |
-          # llama.cpp's Metal code asks at run time whether macOS is recent
-          # enough, once the minimum above is older than what it uses. The
-          # function for that, __isPlatformVersionAtLeast, is in Rust's std,
-          # but the fat LTO of the release profile can drop it: link clang's.
-          CLANG_RT="$(clang --print-resource-dir)/lib/darwin/libclang_rt.osx.a"
-          test -f "$CLANG_RT"
-          export RUSTFLAGS="-C link-arg=$CLANG_RT"
-          cargo build --locked --release --target ${{ matrix.target }} --features "$UNIX_FEATURES"
-
       - name: Build (Windows)
         if: runner.os == 'Windows'
         env:
@@ -218,13 +189,6 @@ jobs:
       - name: Check the processor features of llama.cpp (Linux x86_64)
         if: matrix.platform == 'linux-amd64'
         run: scripts/release/check-llama-cpu-flags.sh target/${{ matrix.target }}/release
-
-      - name: Check the minimum macOS version (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          MINIMUM=$(otool -l target/${{ matrix.target }}/release/crustly | awk '$1 == "minos" { print $2 }')
-          echo "Minimum macOS version: $MINIMUM"
-          [ "$MINIMUM" = "$MACOS_MINIMUM" ]
 
       - name: Create the archive
         shell: bash
@@ -259,8 +223,6 @@ jobs:
           - { platform: linux-amd64, os: ubuntu-latest }
           - { platform: linux-arm64, os: ubuntu-24.04-arm }
           - { platform: windows-amd64, os: windows-latest }
-          - { platform: macos-amd64, os: macos-26-intel }
-          - { platform: macos-arm64, os: macos-latest }
     steps:
       - uses: actions/checkout@v7
 
@@ -321,8 +283,8 @@ jobs:
         run: |
           sha256sum -- *.tar.gz *.zip > SHA256SUMS
           cat SHA256SUMS
-          if [ "$(wc -l < SHA256SUMS)" -ne 5 ]; then
-            echo "::error::Five archives are expected"
+          if [ "$(wc -l < SHA256SUMS)" -ne 3 ]; then
+            echo "::error::Three archives are expected"
             exit 1
           fi
 

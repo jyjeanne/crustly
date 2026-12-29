@@ -103,7 +103,7 @@ Layers merged key by key, lowest first: defaults, the user config (`~/.config/cr
 - **Generated knowledge:** a post-commit hook (`.githooks/`, installed by `scripts/setup-graphify-hooks.sh`) commits a refresh of `docs/graph/` after commits that touch `*.rs` or `Cargo.*`, so an extra commit appears; `GRAPHIFY_SKIP_HOOK=1` skips it. `okf-rs generate` rewrites most of `knowledge/` (each file records the generator version): commit it on its own.
 - **HTTP clients** start from `utils::http::build(|b| …)` or `client()`, never `reqwest::Client::builder()` or `new()`, which fail when the system's root certificates cannot be read.
 - **TLS** is rustls everywhere (`reqwest`'s `rustls` feature; `sqlx` has none): a dependency that brings `native-tls` or `openssl-sys` back breaks the Linux binaries, which `scripts/release/check-linux-binary.sh` checks.
-- **Releases** (`.github/workflows/release.yml`, `docs/development/RELEASING.md`): draft first, published once the five archives are tested. The Linux binaries are linked by `cargo-zigbuild` for glibc 2.28. `scripts/release/smoke_test.py <binary>` sends a prompt to a mock server.
+- **Releases** (`.github/workflows/release.yml`, `docs/development/RELEASING.md`): draft first, published once the three archives (Linux x86_64 and arm64, Windows) are tested. macOS is in neither CI nor the releases: its users compile from source. The Linux binaries are linked by `cargo-zigbuild` for glibc 2.28. `scripts/release/smoke_test.py <binary>` sends a prompt to a mock server.
 - Architecture checks: `scripts/validate-architecture.sh`, `check-architecture-drift.sh`, `analyze-module-coupling.sh`.
 
 <!-- okf-rs:begin -->

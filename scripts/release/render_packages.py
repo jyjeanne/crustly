@@ -17,8 +17,6 @@ LICENSE = "FSL-1.1-MIT"
 
 LINUX_X64 = "crustly-linux-amd64.tar.gz"
 LINUX_ARM = "crustly-linux-arm64.tar.gz"
-MACOS_X64 = "crustly-macos-amd64.tar.gz"
-MACOS_ARM = "crustly-macos-arm64.tar.gz"
 WINDOWS = "crustly-windows-amd64.exe.zip"
 
 
@@ -29,7 +27,7 @@ def read_checksums(path):
         if not match:
             sys.exit(f"error: not a sha256sum line: {line!r}")
         checksums[match[2]] = match[1]
-    missing = {LINUX_X64, LINUX_ARM, MACOS_X64, MACOS_ARM, WINDOWS} - checksums.keys()
+    missing = {LINUX_X64, LINUX_ARM, WINDOWS} - checksums.keys()
     if missing:
         sys.exit(f"error: no checksum for {', '.join(sorted(missing))}")
     return checksums
@@ -50,16 +48,8 @@ class Crustly < Formula
   version "{version}"
   license "{LICENSE}"
 
-  on_macos do
-    depends_on macos: :ventura
-
-    on_arm do
-{source(MACOS_ARM, 6)}
-    end
-    on_intel do
-{source(MACOS_X64, 6)}
-    end
-  end
+  # No macOS archive: compile Crustly from source there.
+  depends_on :linux
 
   on_linux do
     on_arm do

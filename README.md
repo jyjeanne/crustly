@@ -51,7 +51,6 @@ terminal, and asks before doing anything risky.
 |---|---|
 | Linux x86_64 | glibc 2.28 or newer (RHEL 8, Debian 10, Ubuntu 20.04), and a processor with AVX2 for llama.cpp |
 | Linux arm64 | glibc 2.28 or newer |
-| macOS, Intel or Apple Silicon | macOS 13 or newer |
 | Windows x64 | Windows 10 or newer, and the [Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most machines have |
 
 Linux x86_64 (for arm64, replace `amd64` with `arm64`):
@@ -60,20 +59,17 @@ Linux x86_64 (for arm64, replace `amd64` with `arm64`):
 mkdir -p ~/.local/bin && curl -fsSL https://github.com/jyjeanne/crustly/releases/latest/download/crustly-linux-amd64.tar.gz | tar -xz -C ~/.local/bin crustly
 ```
 
-macOS on Apple Silicon (for Intel, replace `arm64` with `amd64`):
-
-```bash
-mkdir -p ~/.local/bin && curl -fsSL https://github.com/jyjeanne/crustly/releases/latest/download/crustly-macos-arm64.tar.gz | tar -xz -C ~/.local/bin crustly
-```
-
 Windows, in PowerShell:
 
 ```powershell
 $d = "$env:LOCALAPPDATA\Programs\crustly"; iwr https://github.com/jyjeanne/crustly/releases/latest/download/crustly-windows-amd64.exe.zip -OutFile "$env:TEMP\crustly.zip"; Expand-Archive "$env:TEMP\crustly.zip" $d -Force; [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$d", "User")
 ```
 
-Then open a new terminal. On Linux and macOS, `~/.local/bin` must be on your
+Then open a new terminal. On Linux, `~/.local/bin` must be on your
 `PATH`. To check a download, see the [security policy](SECURITY.md#check-a-download).
+
+**macOS** has no prebuilt binary since v0.6.1: compile Crustly with Cargo or from
+source, as below. It is not tested on macOS before a release.
 
 **With Cargo** (Rust 1.101 or newer):
 
@@ -89,7 +85,8 @@ cd crustly
 cargo build --release --features ollama   # binary: target/release/crustly
 ```
 
-Linux needs a C compiler (`build-essential`). For Windows, see
+Linux needs a C compiler (`build-essential`), macOS the Xcode command-line tools
+(`xcode-select --install`). For Windows, see
 [Building on Windows](docs/guides/BUILD_NOTES.md#building-on-windows).
 
 ### 2. Choose a model
@@ -250,7 +247,7 @@ export OPENAI_BASE_URL="http://localhost:1234/v1"   # LM Studio
 
 Loads a `.gguf` file straight into Crustly: no server, no port. It needs the
 `llama-cpp` feature (CMake and a C++ compiler), included for CPU in the Linux
-and macOS release binaries. GPU backends are separate build features.
+release binaries. GPU backends are separate build features.
 
 ```toml
 [providers.llama_cpp]
@@ -343,7 +340,8 @@ For model choices and memory needs, see
 - Unknown or misspelt settings are reported instead of being ignored without a word.
 - `crustly config` lists the files read and every configured provider.
 - The Linux binaries need only glibc 2.28 and no OpenSSL; the Windows binary includes the native Ollama provider.
-- HTTPS connections use rustls. The macOS binaries need macOS 13 or newer.
+- HTTPS connections use rustls.
+- No more macOS binaries: compile from source there.
 
 ### New in v0.6.0
 
