@@ -27,6 +27,9 @@ Crustly reads the configuration file the guides told you to write, and says so w
 - **"No provider configured" and `crustly init` name the file to edit** and show a local server, which needs no key and no environment variable.
 - **`crustly run` no longer prints a link to a paid pricing service** for a model without a known price, such as a local one. It came from a dependency, now pinned to a version without it.
 
+#### Architect / Editor
+- **`/architect` and `Ctrl+P` always open the revised proposal.** After `/architect --revise`, they could open the proposal it replaced.
+
 ---
 
 ### v0.6.0 — A New Terminal Interface, Ask & Code, Verified Changes, Git Undo & Long-Term Memory
