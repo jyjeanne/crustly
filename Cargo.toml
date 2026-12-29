@@ -43,9 +43,8 @@ arboard = { version = "3.4", features = ["wayland-data-control"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
 # Database
-sqlx = { version = "0.8", features = ["runtime-tokio-native-tls", "sqlite", "chrono", "uuid"] }
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "chrono", "uuid"] }
 # Note: Using only sqlx to avoid libsqlite3-sys version conflict
-# Note: Using native-tls on Windows to avoid aws-lc-rs CMake/NASM requirement
 # refinery = { version = "0.8", features = ["sqlx"] }  # TODO: Add migrations later
 
 # Serialization
@@ -60,7 +59,9 @@ dirs = "7.0"
 shellexpand = "3.1"
 
 # HTTP & LLM Clients
-reqwest = { version = "0.13", features = ["json", "native-tls", "stream", "query"], default-features = false }
+# rustls, not native-tls: a Linux binary must not depend on the OpenSSL of the
+# machine that runs it. It trusts the system's certificate store.
+reqwest = { version = "0.13", features = ["json", "rustls", "stream", "query"], default-features = false }
 llm-prices = "1.8.0"
 # Native Ollama provider. Pulls its own reqwest 0.12 client internally (ollama-rs
 # is built against reqwest 0.12, incompatible with the reqwest 0.11 client used
