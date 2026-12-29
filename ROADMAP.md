@@ -332,7 +332,7 @@ are done; the rest are tracked here as they get picked up:
   OpenCode's Hono HTTP/SSE server (see `docs/plans/differentiation-strategy.md` §3.2)
 - [ ] **Integration test suite** — full chat/tool/approval flows with a mock provider (no live API calls required)
 - [x] **CI/CD pipeline** — GitHub Actions (`.github/workflows/ci.yml`): `cargo test` (Linux/Windows/macOS on stable Rust),
-  `cargo clippy -D warnings`, `cargo fmt --check`, release `cargo build`, and `cargo tarpaulin` coverage on every PR.
+  `cargo clippy -D warnings`, `cargo fmt --check`, and release `cargo build` on every PR; `cargo tarpaulin` coverage runs on demand (`coverage.yml`).
   `cargo audit` is not yet wired in
 - [x] **Fixed the CI feature matrix** — `--all-features` was unconditionally enabling the six GPU backend features
   added for llama.cpp (`llama-cpp-cuda`/`-metal`/`-vulkan`/`-rocm`/`-opencl`/`-mkl`), each needing a GPU SDK the

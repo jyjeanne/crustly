@@ -332,6 +332,7 @@ cargo tarpaulin --out Html --output-dir coverage
 - Aim for **>80% code coverage** for new features
 - **100% coverage** for critical paths (database migrations, security features)
 - Use `cargo tarpaulin` to measure coverage
+- In CI, coverage runs on demand only (about an hour): Actions tab > Code Coverage > Run workflow
 
 ## Documentation
 
