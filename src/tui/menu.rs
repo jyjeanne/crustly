@@ -618,7 +618,10 @@ fn changed_files(root: &Path) -> BTreeSet<String> {
     let find = || -> Result<BTreeSet<String>, git2::Error> {
         let repository = git2::Repository::discover(root)?;
         let mut options = git2::StatusOptions::new();
-        options.include_untracked(true).recurse_untracked_dirs(true);
+        options
+            .include_untracked(true)
+            .recurse_untracked_dirs(true)
+            .update_index(false);
         let statuses = repository.statuses(Some(&mut options))?;
         let top = repository.workdir().map(|top| top.canonicalize());
         let (Some(Ok(top)), Ok(root)) = (top, root.canonicalize()) else {

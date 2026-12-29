@@ -191,7 +191,7 @@ impl Repo {
             .disable_pathspec_match(true)
             .update_index(false);
         if !scope.is_empty() {
-            options.pathspec(scope);
+            options.pathspec(scope)?;
         }
         let mut dirty = Dirty::new();
         let mut unusable = Vec::new();
@@ -369,7 +369,7 @@ impl Repo {
             .disable_pathspec_match(true)
             .target_dir(dir.path());
         for (path, _) in &files {
-            checkout.path(path.as_str());
+            checkout.path(path.as_str()).map_err(error)?;
         }
         self.inner
             .checkout_tree(tree.as_object(), Some(&mut checkout))

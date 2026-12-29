@@ -364,7 +364,7 @@ impl<'a> Inspector<'a> {
     }
 
     /// Limits a diff to `path` and to what the model may see at all.
-    fn diff_options(&self, path: Option<&str>) -> DiffOptions {
+    fn diff_options(&self, path: Option<&str>) -> Outcome<DiffOptions> {
         let mut options = DiffOptions::new();
         options
             .include_untracked(false)
@@ -376,10 +376,12 @@ impl<'a> Inspector<'a> {
         };
         if let Ok(relative) = wanted.strip_prefix(&self.top) {
             if !relative.as_os_str().is_empty() {
-                options.pathspec(relative.to_string_lossy().replace('\\', "/"));
+                options
+                    .pathspec(relative.to_string_lossy().replace('\\', "/"))
+                    .map_err(git)?;
             }
         }
-        options
+        Ok(options)
     }
 
     fn diff(&self, input: &GitInput) -> Outcome<Diff<'a>> {
@@ -387,7 +389,7 @@ impl<'a> Inspector<'a> {
             return Err("'revision' is for show; compare commits with 'from' and 'to'".to_string());
         }
         let repository = self.repository;
-        let mut options = self.diff_options(input.path.as_deref());
+        let mut options = self.diff_options(input.path.as_deref())?;
         let options = Some(&mut options);
         let tree = |revision: &str| self.commit(revision)?.tree().map_err(git);
         let head = || repository.head().ok().and_then(|h| h.peel_to_tree().ok());
@@ -493,7 +495,7 @@ impl<'a> Inspector<'a> {
     /// What `commit` changed, compared with its first parent.
     fn commit_diff(&self, commit: &Commit<'_>, path: Option<&str>) -> Outcome<Diff<'a>> {
         let parent = commit.parent(0).ok().and_then(|p| p.tree().ok());
-        let mut options = self.diff_options(path);
+        let mut options = self.diff_options(path)?;
         self.repository
             .diff_tree_to_tree(
                 parent.as_ref(),

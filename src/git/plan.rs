@@ -698,10 +698,11 @@ fn diffs(
         .include_untracked(true)
         .recurse_untracked_dirs(true)
         .show_untracked_content(true)
+        .update_index(false)
         .disable_pathspec_match(true)
         .ignore_submodules(true);
     for change in changes {
-        options.pathspec(&change.change.path);
+        options.pathspec(&change.change.path)?;
     }
     let head = repo.head()?;
     let tree = repo.tree(head.commit())?;

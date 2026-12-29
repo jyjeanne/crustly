@@ -349,7 +349,8 @@ async fn the_drawer_shows_what_the_session_did() {
 
 fn repository(root: &Path) -> git2::Repository {
     let mut options = git2::RepositoryInitOptions::new();
-    git2::Repository::init_opts(root, options.initial_head("main")).unwrap()
+    options.initial_head("main").unwrap();
+    git2::Repository::init_opts(root, &options).unwrap()
 }
 
 async fn next_branch(app: &mut App) {

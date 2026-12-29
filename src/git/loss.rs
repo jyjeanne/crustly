@@ -500,7 +500,7 @@ fn statuses(
         .update_index(false);
     if !paths.iter().any(|p| p == ".") {
         for path in paths {
-            options.pathspec(path);
+            options.pathspec(path.as_str())?;
         }
     }
     Ok(repository
