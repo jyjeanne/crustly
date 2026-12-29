@@ -47,7 +47,7 @@ terminal, and asks before doing anything risky.
 
 **Prebuilt binary**, with Ollama support and no compiler needed:
 
-| System | Needs (from v0.6.1) |
+| System | Needs |
 |---|---|
 | Linux x86_64 | glibc 2.28 or newer (RHEL 8, Debian 10, Ubuntu 20.04), and a processor with AVX2 for llama.cpp |
 | Linux arm64 | glibc 2.28 or newer |
@@ -149,7 +149,9 @@ crustly run --format json "..."      # for scripts
 | Use a hosted model | [Anthropic, OpenAI, Gemini, Azure, Qwen](#cloud-providers) | Cloud |
 
 Settings go in `config.toml` (`crustly init` writes one; every key is shown in
-[config.toml.example](config.toml.example)). When several providers are
+[config.toml.example](config.toml.example)). No environment variable is needed.
+`crustly config` lists the files that were read and the providers found, and a
+setting Crustly does not know is reported at startup. When several providers are
 configured, name the main one:
 
 ```toml
@@ -189,8 +191,7 @@ temperature = 0.6
 crustly ollama list | pull <model> | show <model> | rm <model>
 ```
 
-It needs the `ollama` feature, which the release binaries include (on Windows,
-from v0.6.1).
+It needs the `ollama` feature, which the release binaries include.
 
 📖 [Ollama guide](docs/guides/OLLAMA_GUIDE.md)
 
@@ -335,6 +336,14 @@ For model choices and memory needs, see
 - **Skills:** `/review` checks a diff or PR in several passes; `/spec` goes from a specification to tested code. Add your own as Markdown files. [Guide](docs/guides/SKILLS_GUIDE.md)
 - **Sub-agents:** explorer, implementer and reviewer profiles work on a task and report back.
 - **Scripts:** `crustly run --format json`, with an exit code that tells the verdict of the checks.
+
+### New in v0.6.1
+
+- A provider written in `crustly.toml` in your configuration directory is now read, as the guides said.
+- Unknown or misspelt settings are reported instead of being ignored without a word.
+- `crustly config` lists the files read and every configured provider.
+- The Linux binaries need only glibc 2.28 and no OpenSSL; the Windows binary includes the native Ollama provider.
+- HTTPS connections use rustls. The macOS binaries need macOS 13 or newer.
 
 ### New in v0.6.0
 
