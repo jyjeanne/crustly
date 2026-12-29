@@ -6,7 +6,7 @@ name: Release
 #   itself, because a tag pushed with GITHUB_TOKEN starts no other workflow.
 #
 # Nothing is public before every archive is built, and tested on a clean system:
-#   check -> build -> test -> draft -> publish -> crates.io
+#   check -> build -> test -> draft -> publish -> crates.io -> packages
 #
 # To rehearse, run the workflow with "rehearsal" on, from any branch: it stops
 # at a draft release, which you delete afterwards, and creates no tag. Name a
@@ -405,3 +405,86 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_TOKEN }}
         run: cargo publish --locked
+
+  # Each channel is skipped until its secret exists: see docs/development/RELEASING.md.
+  packages:
+    name: Update the ${{ matrix.channel }} package
+    needs: [check, publish-crate]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [homebrew, scoop, aur]
+    env:
+      CHANNEL: ${{ matrix.channel }}
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Write the package files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --pattern SHA256SUMS
+          python3 scripts/release/render_packages.py "${TAG#v}" SHA256SUMS packages
+
+      - name: Open a pull request (Homebrew, Scoop)
+        if: matrix.channel != 'aur'
+        env:
+          GH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::No PACKAGES_TOKEN secret: the $CHANNEL package is not updated"
+            exit 0
+          fi
+          if [ "$CHANNEL" = homebrew ]; then
+            REPO="$GITHUB_REPOSITORY_OWNER/homebrew-tap" FILE=Formula/crustly.rb
+          else
+            REPO="$GITHUB_REPOSITORY_OWNER/scoop-bucket" FILE=bucket/crustly.json
+          fi
+          gh auth setup-git
+          gh repo clone "$REPO" target-repo -- --depth 1
+          mkdir -p "target-repo/$(dirname "$FILE")"
+          cp "packages/$CHANNEL/$(basename "$FILE")" "target-repo/$FILE"
+          cd target-repo
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "crustly-${TAG#v}"
+          git add "$FILE"
+          if git diff --cached --quiet; then
+            echo "Already up to date"
+            exit 0
+          fi
+          git commit -m "crustly ${TAG#v}"
+          git push --force origin "HEAD:crustly-${TAG#v}"
+          if [ "$(gh pr list --head "crustly-${TAG#v}" --json number --jq length)" -eq 0 ]; then
+            gh pr create --title "crustly ${TAG#v}" --head "crustly-${TAG#v}" \
+              --body "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          fi
+
+      - name: Push to the AUR
+        if: matrix.channel == 'aur'
+        env:
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+        run: |
+          if [ -z "$AUR_SSH_KEY" ]; then
+            echo "::notice::No AUR_SSH_KEY secret: the AUR package is not updated"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$AUR_SSH_KEY" > "$RUNNER_TEMP/aur"
+          # Published in https://archlinux.org/news/aur-migration-new-ssh-hostkeys/
+          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > "$RUNNER_TEMP/aur-hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/aur -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/aur-hosts"
+          git clone ssh://aur@aur.archlinux.org/crustly-bin.git target-repo
+          cp packages/aur/PKGBUILD packages/aur/.SRCINFO target-repo/
+          cd target-repo
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then
+            echo "Already up to date"
+            exit 0
+          fi
+          git commit -m "crustly ${TAG#v}"
+          git push origin HEAD:master
