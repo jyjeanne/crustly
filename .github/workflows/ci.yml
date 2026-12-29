@@ -202,26 +202,3 @@ jobs:
           name: crustly-${{ matrix.os }}
           path: |
             target/release/crustly${{ matrix.os == 'windows-latest' && '.exe' || '' }}
-
-  coverage:
-    name: Code Coverage
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install tarpaulin
-        run: cargo install cargo-tarpaulin
-
-      - name: Generate coverage
-        run: cargo tarpaulin --out Xml --features ${{ env.CI_FEATURES }}
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./cobertura.xml
-          fail_ci_if_error: true
-          verbose: true
