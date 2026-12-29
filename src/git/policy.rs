@@ -951,7 +951,7 @@ fn is_only_a_revision(name: &str, dir: Option<&Path>) -> bool {
         repository.remotes().is_ok_and(|remotes| {
             remotes
                 .iter()
-                .filter_map(|remote| remote.ok().flatten())
+                .flatten()
                 .any(|remote| commit(&format!("refs/remotes/{remote}/{name}")))
         })
     };
