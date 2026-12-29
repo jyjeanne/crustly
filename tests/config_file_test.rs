@@ -109,6 +109,9 @@ fn a_provider_in_the_user_file_answers_without_environment_variables() {
             home.write(file, &text);
             let (ok, output) = home.crustly(&["run", "ping"]);
             assert!(ok && output.contains("PONG"), "{file}\n{text}\n{output}");
+            // Newer versions of this dependency print an advert for a model
+            // they do not know (see Cargo.toml).
+            assert!(!output.contains("llm-prices"), "{output}");
         }
     }
 }

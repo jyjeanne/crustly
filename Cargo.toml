@@ -62,7 +62,9 @@ shellexpand = "3.1"
 # rustls, not native-tls: a Linux binary must not depend on the OpenSSL of the
 # machine that runs it. It trusts the system's certificate store.
 reqwest = { version = "0.13", features = ["json", "rustls", "stream", "query"], default-features = false }
-llm-prices = "1.8.0"
+# Pinned: from 1.13.1 a lookup of a model it does not know, such as any local
+# one, prints a link to a paid plan on stderr. Dependabot ignores it too.
+llm-prices = "=1.12.2"
 # Native Ollama provider. Pulls its own reqwest 0.12 client internally (ollama-rs
 # is built against reqwest 0.12, incompatible with the reqwest 0.11 client used
 # by the rest of this crate) - the two major versions coexist in the dependency
