@@ -123,7 +123,7 @@ pkgdesc='{DESCRIPTION}'
 arch=('x86_64' 'aarch64')
 url='{REPOSITORY}'
 license=('{LICENSE}')
-depends=('glibc' 'gcc-libs')
+depends=('glibc')
 provides=('crustly')
 conflicts=('crustly')
 options=('!strip' '!debug')
@@ -147,7 +147,6 @@ package() {{
         ("arch", "aarch64"),
         ("license", LICENSE),
         ("depends", "glibc"),
-        ("depends", "gcc-libs"),
         ("provides", "crustly"),
         ("conflicts", "crustly"),
         ("options", "!strip"),
