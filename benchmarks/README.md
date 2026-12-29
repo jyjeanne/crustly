@@ -1,7 +1,7 @@
 # Benchmarks
 
 Reproducible performance comparisons between Crustly and other terminal AI
-coding tools. See `differentiation-strategy-vs-opencode.md` (repo root) §5-6
+coding tools. See `docs/plans/differentiation-strategy.md` §5-6
 for why these benchmarks exist and the ground rules for publishing them
 (raw numbers only, unfavorable results included, re-run periodically).
 

@@ -4,7 +4,7 @@
 //! Originally written for `OllamaProvider` - some Ollama chat templates
 //! (qwen2.5-coder's among them) never populate the native `tool_calls`
 //! field; the model prints `{"name": ..., "arguments": {...}}` as message
-//! content instead. Extracted here (`llama-cpp-2-integration-plan.md`
+//! content instead. Extracted here (`docs/plans/llama-cpp-integration.md`
 //! Phase 4) because `llama.cpp` has no native tool-calling API at all -
 //! `LlamaCppProvider` needs exactly this same recovery, not a second,
 //! divergent implementation of the same fairly intricate,
@@ -36,7 +36,7 @@ pub fn maybe_tool_call_json(text: &str) -> bool {
 /// `maybe_tool_call_json` decides what to *withhold* from a live stream, so
 /// a false positive there only delays a harmless flush. This function
 /// decides whether it's safe to switch to grammar-*constrained* decoding
-/// (`llama-cpp-2-integration-plan.md` Phase 4b) - a false positive there
+/// (`docs/plans/llama-cpp-integration.md` Phase 4b) - a false positive there
 /// permanently forces whatever the model is actually generating (which
 /// could be ordinary prose or an unrelated JSON answer that merely starts
 /// with `{`) into a fabricated call to an offered tool, which then gets

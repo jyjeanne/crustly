@@ -75,11 +75,11 @@ schemars = { version = "1.2", optional = true, features = ["preserve_order"] }
 # In-process llama.cpp inference (loads a local .gguf file directly, no
 # external server). Builds the vendored llama.cpp C++ sources via `cmake` at
 # `cargo build` time - requires a C/C++ toolchain, only when this feature is
-# enabled. See llama-cpp-2-integration-plan.md.
+# enabled. See docs/plans/llama-cpp-integration.md.
 llama-cpp-2 = { version = "0.1.153", optional = true, default-features = false }
 # Checksum verification for downloaded .gguf files (llama_cpp_models.rs) -
-# see llama-cpp-2-integration-plan.md §4.11/§8 and, for why this is gated on
-# `gguf-management` rather than `llama-cpp`, ccguf-managment-imrpoment-plan.md
+# see docs/plans/llama-cpp-integration.md §4.11/§8 and, for why this is gated on
+# `gguf-management` rather than `llama-cpp`, docs/plans/gguf-management.md
 # Phase M0.
 sha2 = "0.11"
 # Cross-platform free-disk-space query for the download precheck
@@ -213,7 +213,7 @@ openai = []
 aws-bedrock = []
 ollama = ["dep:ollama-rs", "dep:schemars"]
 # Local `.gguf` file management (list/pull/rm - directory scan + plain HTTP)
-# plus hardware detection - see ccguf-managment-imrpoment-plan.md Phases M0
+# plus hardware detection - see docs/plans/gguf-management.md Phases M0
 # and M11. Unlike `llama-cpp` below, this carries no C/C++ toolchain cost on
 # any platform (`sha2`/`sysinfo` are small pure-Rust deps; `windows` is
 # Microsoft's own metadata-only FFI bindings crate, Windows-only per the
@@ -224,11 +224,11 @@ gguf-management = ["dep:sysinfo", "dep:windows"]
 # Deliberately NOT part of `all-llm`/`default`: unlike every other provider
 # feature (and unlike `gguf-management` above), this one compiles native
 # C++ (cmake + a C/C++ toolchain required) - see
-# llama-cpp-2-integration-plan.md §3/§3.4/§4.2. Depends on `gguf-management`
+# docs/plans/llama-cpp-integration.md §3/§3.4/§4.2. Depends on `gguf-management`
 # so `--features llama-cpp` still gets `crustly llama-cpp list/pull/rm`
 # exactly as before this feature was split out.
 llama-cpp = ["dep:llama-cpp-2", "gguf-management", "llguidance-grammar"]
-# GPU backends (llama-cpp-2-integration-plan.md §4.1/Phase 8), each layered
+# GPU backends (docs/plans/llama-cpp-integration.md §4.1/Phase 8), each layered
 # on top of `llama-cpp` and requiring its own SDK/toolkit at build time -
 # see §4.2. Opt-in individually; none are implied by `llama-cpp` alone
 # (CPU-only) or by `all-llm` (§3.4).
@@ -238,7 +238,7 @@ llama-cpp-vulkan = ["llama-cpp", "llama-cpp-2/vulkan"]
 llama-cpp-rocm = ["llama-cpp", "llama-cpp-2/rocm"]
 llama-cpp-opencl = ["llama-cpp", "llama-cpp-2/opencl"]
 llama-cpp-mkl = ["llama-cpp", "llama-cpp-2/mkl"]
-# Grammar-constrained tool-call decoding (llama-cpp-2-integration-plan.md
+# Grammar-constrained tool-call decoding (docs/plans/llama-cpp-integration.md
 # Phase 4b) - additive on top of the always-on JSON-recovery heuristic
 # (§4.7), not a replacement for it: once a response commits to a call to an
 # offered tool, the rest is decoded under a grammar of valid calls (see

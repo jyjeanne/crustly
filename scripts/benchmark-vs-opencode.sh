@@ -3,7 +3,7 @@
 #
 # Measures cold-start time, resident memory (RSS), and installed binary
 # size for both tools on the SAME machine, and writes a Markdown report.
-# See differentiation-strategy-vs-opencode.md §5 for the methodology
+# See docs/plans/differentiation-strategy.md §5 for the methodology
 # rationale (why these three metrics, why raw numbers get published even
 # when unfavorable, why this must stay independently re-runnable).
 #
@@ -253,7 +253,7 @@ extract_field() { echo "$1" | grep -o "$2=[0-9.]*" | cut -d= -f2; }
   echo
   echo "Generated: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "Host: $(hostname 2>/dev/null || echo unknown) ($OS_NAME, $(uname -m))"
-  echo "Methodology: differentiation-strategy-vs-opencode.md §5"
+  echo "Methodology: docs/plans/differentiation-strategy.md §5"
   echo "Runs per tool: $RUNS"
   echo "Timing tool: $([ "$HAVE_HYPERFINE" -eq 1 ] && echo hyperfine || echo 'manual loop (hyperfine not installed)')"
   echo "RSS tool: $([ "$HAVE_GNU_TIME" -eq 1 ] && echo '/usr/bin/time -v' || ([ "$OS_NAME" = "Linux" ] && echo '/proc polling (approximate)' || echo 'not available on this OS'))"
@@ -301,7 +301,7 @@ extract_field() { echo "$1" | grep -o "$2=[0-9.]*" | cut -d= -f2; }
   echo "---"
   echo
   echo "Raw numbers only - no interpretation is added by this script. See"
-  echo "\`differentiation-strategy-vs-opencode.md\` §5-6 before publishing any"
+  echo "\`docs/plans/differentiation-strategy.md\` §5-6 before publishing any"
   echo "of this externally: publish unfavorable results too, and re-run"
   echo "periodically since both tools evolve."
 } > "$OUTPUT"

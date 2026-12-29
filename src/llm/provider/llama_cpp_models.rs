@@ -2,7 +2,7 @@
 //!
 //! Unlike `ollama_models.rs`, there is no server to address - this is local
 //! filesystem scanning plus a plain HTTP download, named and shaped to
-//! match `ollama_models.rs` field-for-field (`llama-cpp-2-integration-plan.md`
+//! match `ollama_models.rs` field-for-field (`docs/plans/llama-cpp-integration.md`
 //! §8) rather than inventing new vocabulary for the same kind of operation.
 
 use anyhow::{Context, Result};
@@ -341,7 +341,7 @@ struct OllamaManifestLayer {
 /// The subset of an Ollama manifest's JSON this module reads. Verified
 /// against Ollama's own source (`server/manifest.go`/`server/images.go`,
 /// `types/model/name.go`) rather than assumed - see
-/// `ccguf-managment-imrpoment-plan.md` Phase M3.
+/// `docs/plans/gguf-management.md` Phase M3.
 #[derive(Debug, Deserialize)]
 struct OllamaManifest {
     layers: Vec<OllamaManifestLayer>,
@@ -492,7 +492,7 @@ fn parse_ollama_manifest(
 
 /// Detects the `<base>-00001-of-00005.gguf` split-file naming convention
 /// (both numbers zero-padded to the same width, per
-/// `ccguf-managment-imrpoment-plan.md` Phase M4). Pure string parsing, no
+/// `docs/plans/gguf-management.md` Phase M4). Pure string parsing, no
 /// regex dependency needed. Returns `(base, part_index, total_parts)` -
 /// `part_index` is 1-based, matching the filename's own convention. `None`
 /// if `filename` doesn't match (including a width mismatch between the two
@@ -691,7 +691,7 @@ fn mmproj_core_name(filename: &str) -> String {
 
 /// Pairs `is_mmproj` entries with a confident-match base model in the same
 /// directory (never across directories), per
-/// `ccguf-managment-imrpoment-plan.md` Phase M5. Conservative by design: a
+/// `docs/plans/gguf-management.md` Phase M5. Conservative by design: a
 /// wrong pairing is actively misleading, so this only pairs on an
 /// unambiguous exact core-name match - zero or more than one candidate
 /// leaves the projector as its own standalone entry rather than guessing.
@@ -873,7 +873,7 @@ fn parse_hf_shorthand(source: &str) -> Option<(&str, &str, &str, Option<&str>)> 
 /// A direct URL has no metadata endpoint to query at all, so it always
 /// resolves with `None` - callers must treat that as "no integrity hash
 /// available", not silently skip the gap
-/// (`llama-cpp-2-integration-plan.md` §4.11 point 2).
+/// (`docs/plans/llama-cpp-integration.md` §4.11 point 2).
 pub async fn resolve_download_source(source: &str) -> Result<(String, Option<String>)> {
     let Some((org, repo, file, revision)) = parse_hf_shorthand(source) else {
         return Ok((source.to_string(), None));
@@ -898,7 +898,7 @@ pub async fn resolve_download_source(source: &str) -> Result<(String, Option<Str
 /// already uses via `resolve/{revision}/`). **Unverified against a live
 /// response**: `huggingface.co` is unreachable from this development
 /// sandbox's own network policy (already known, not newly discovered -
-/// see `llama-cpp-2-integration-plan.md`'s prior finding on this exact
+/// see `docs/plans/llama-cpp-integration.md`'s prior finding on this exact
 /// point). A wrong guess here costs a missing checksum for pinned
 /// revisions, never a crash or bad data, given this function's existing
 /// degrade-to-`None` posture on any failure.

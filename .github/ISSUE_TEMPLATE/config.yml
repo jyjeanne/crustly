@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/jyjeanne/crustly/security/advisories/new
+    about: Report it privately, not in an issue
+  - name: Guides
+    url: https://github.com/jyjeanne/crustly#documentation
+    about: Configuration, providers, debug logs

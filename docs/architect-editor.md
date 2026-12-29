@@ -829,8 +829,8 @@ OQ-1, OQ-2 and OQ-5 were settled by D-1, D-2 and D-3.
 | Other document | Change |
 |---|---|
 | `README.md`, Auto Mode table | Now says file changes always ask in `AutoPlan`. Use the wording above. |
-| `ollama-local-llm-test-plan.md` | TC-ERG-25 expects writes to ask: limit it to "no approved plan". TC-ERG-29 says auto modes skip `Ctrl+A`: they do not. |
-| `ornith-9b-test-plan.md` | TC-ORN-11 stays valid, as no plan is running; say so. |
+| `docs/plans/ollama-local-llm-test-plan.md` | TC-ERG-25 expects writes to ask: limit it to "no approved plan". TC-ERG-29 says auto modes skip `Ctrl+A`: they do not. |
+| `docs/plans/ornith-9b-test-plan.md` | TC-ORN-11 stays valid, as no plan is running; say so. |
 | `config.toml.example` | Add commented `[plan_mode]` and `[architect]` sections. |
 | `config/mod.rs`, `cli/mod.rs` | Update the comment on `PlanExecMode`; it says `interactive` asks "before every task", but it asks for each edit and command. |
 | `CHANGELOG.md` | Two behaviour changes: fewer prompts for planned writes, new prompts for MCP tools and `http_request`. |

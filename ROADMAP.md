@@ -3,7 +3,7 @@
 **Current Version:** 0.6.0 — December 2026
 **Author:** Jeremy JEANNE
 
-**Related strategy docs:** [`differentiation-strategy-vs-opencode.md`](./differentiation-strategy-vs-opencode.md) (competitive positioning — depth over breadth), [`docs/guides/SECURITY_MODEL.md`](./docs/guides/SECURITY_MODEL.md) (permission engine, compared to OpenCode's), [`llm-file-gguf-support.md`](./llm-file-gguf-support.md) (direct GGUF loading evaluation, conditional Go/No-Go), [`ccguf-managment-imrpoment-plan.md`](./ccguf-managment-imrpoment-plan.md) (GGUF model-management improvement plan, informed by a `llamastash` feature analysis — full design/rationale for the v0.5.3 milestone below)
+**Related strategy docs:** [`docs/plans/differentiation-strategy.md`](./docs/plans/differentiation-strategy.md) (competitive positioning — depth over breadth), [`docs/guides/SECURITY_MODEL.md`](./docs/guides/SECURITY_MODEL.md) (permission engine, compared to OpenCode's), [`docs/plans/gguf-support.md`](./docs/plans/gguf-support.md) (direct GGUF loading evaluation, conditional Go/No-Go), [`docs/plans/gguf-management.md`](./docs/plans/gguf-management.md) (GGUF model-management improvement plan, informed by a `llamastash` feature analysis — full design/rationale for the v0.5.3 milestone below)
 
 ---
 
@@ -45,7 +45,7 @@
 - `Ctrl+D` **Model Download dialog** — pick or type a model, pull with a live progress bar, cancel with `Esc`, without leaving the TUI
 - Model management CLI: `crustly ollama list|pull|rm|show|embed`
 - `keep_alive` / `num_ctx` control; `OLLAMA_HOST`/`OLLAMA_MODEL` env vars
-- See [`ollama-rs-integration-plan.md`](./ollama-rs-integration-plan.md) for the full design and implementation status
+- See [`docs/plans/ollama-integration.md`](./docs/plans/ollama-integration.md) for the full design and implementation status
 
 ### v0.5 — Gemini Provider & Claude Code / Qwen Compatibility
 - Native Google Gemini provider (streaming, function calling, vision, extended thinking, structured output) — also serves Gemma 3/4 through the same API
@@ -71,7 +71,7 @@ The GGUF-loading backlog item below shipped: `providers.llama_cpp` loads a
 `.gguf` file directly into the Crustly process via `llama-cpp-2`, no Ollama
 daemon or server of any kind. Delivered across 10 phases plus a follow-up
 grammar-constrained tool-calling phase — see
-[`llama-cpp-2-integration-plan.md`](./llama-cpp-2-integration-plan.md) §0.0
+[`docs/plans/llama-cpp-integration.md`](./docs/plans/llama-cpp-integration.md) §0.0
 for the phase-by-phase record.
 
 - Worker-thread architecture (one dedicated OS thread per provider instance,
@@ -98,7 +98,7 @@ judged sound enough to ship unverified, but a real run is the next step for
 whoever has a model and terminal to try it against.
 
 ### v0.5.3 — GGUF Model Management
-**Full design/rationale:** [`ccguf-managment-imrpoment-plan.md`](./ccguf-managment-imrpoment-plan.md)
+**Full design/rationale:** [`docs/plans/gguf-management.md`](./docs/plans/gguf-management.md)
 — informed by a feature analysis of [`llamastash`](https://github.com/llamastash/llamastash),
 scoped to what's portable without adopting its daemon/launcher/proxy architecture (Crustly
 already runs inference in-process, see the in-process llama.cpp entry above). Follows the same
@@ -136,7 +136,7 @@ tasks and acceptance criteria per item.
   than assumed, resolving each manifest's model-weights layer to its blob and a real `name:tag`
   display name, not a raw blob-store scan). HuggingFace/LM Studio well-known-cache auto-scan
   explicitly deferred (both need a properly bounded recursive walker a flat scan can't provide —
-  see `ccguf-managment-imrpoment-plan.md` M3's scope note)
+  see `docs/plans/gguf-management.md` M3's scope note)
 - [x] **Deduplication** — canonical-path collapsing (symlinks, and two Ollama manifest tags sharing
   one blob — names combine rather than one being dropped) and split-GGUF
   (`-00001-of-00005.gguf`) unification with summed size, handling a partial/incomplete group
@@ -272,7 +272,7 @@ local-model benchmark item under v0.7).
   pasted line break no longer sends the message half-written
 - One long-lived clipboard handle; copy and paste confirmations in the
   status bar; `Ctrl+Z`/`Ctrl+Shift+Z` undo and redo in the input (closes
-  Phase 2 of [`ergonomy-improvment.md`](./ergonomy-improvment.md))
+  Phase 2 of [`docs/plans/tui-ergonomics.md`](./docs/plans/tui-ergonomics.md))
 - Rendered messages cached, and scrolling counted in wrapped rows so the
   end of a long reply stays on screen
 - An animated Ferris on the welcome screen and while the model thinks,
@@ -304,7 +304,7 @@ local-model benchmark item under v0.7).
 ### v0.6.x — Stability & Developer Experience
 **Target:** Q4 2026
 
-**Competitive positioning (from `differentiation-strategy-vs-opencode.md`)** — the study
+**Competitive positioning (from `docs/plans/differentiation-strategy.md`)** — the study
 concluded Crustly should compete on depth (resource efficiency, permission-model rigor,
 auditability) rather than chasing OpenCode's breadth (75+ providers, plugin ecosystem,
 multi-frontend client/server). The two cheapest, highest-confidence items from its roadmap
@@ -326,10 +326,10 @@ are done; the rest are tracked here as they get picked up:
   have been fabricated)
 - [ ] **Plan Mode audit export** — `crustly plan export --session <id>`, turning the existing
   persisted `PlanDocument`/`plan_tasks` model (ADR 0004) into a reviewable audit report; see
-  `differentiation-strategy-vs-opencode.md` §3.4
+  `docs/plans/differentiation-strategy.md` §3.4
 - [ ] **"Zero-daemon" positioning in user-facing docs** — README/onboarding language stating
   plainly that Crustly never starts a background server or opens a local port, unlike
-  OpenCode's Hono HTTP/SSE server (see `differentiation-strategy-vs-opencode.md` §3.2)
+  OpenCode's Hono HTTP/SSE server (see `docs/plans/differentiation-strategy.md` §3.2)
 - [ ] **Integration test suite** — full chat/tool/approval flows with a mock provider (no live API calls required)
 - [x] **CI/CD pipeline** — GitHub Actions (`.github/workflows/ci.yml`): `cargo test` (Linux/Windows/macOS on stable Rust),
   `cargo clippy -D warnings`, `cargo fmt --check`, release `cargo build`, and `cargo tarpaulin` coverage on every PR.
@@ -401,7 +401,7 @@ are done; the rest are tracked here as they get picked up:
 | Telemetry (opt-in) | Anonymous usage stats; cost analytics charts in TUI |
 | Azure OpenAI provider | Azure-specific auth and endpoint routing |
 | `crustly run` pipelines | Chain multiple prompts with conditional logic in a YAML file |
-| Catalog-based, benchmark-ranked GGUF recommend | Rank models *not yet downloaded* against a benchmark dataset (llamastash's `recommend`, minus the VRAM-fit-only subset already covered by v0.5.3's hardware-aware local selection). Needs an external, CI-refreshed benchmark pipeline — deferred until a concrete need shows up; see `ccguf-managment-imrpoment-plan.md` Phase M10 |
+| Catalog-based, benchmark-ranked GGUF recommend | Rank models *not yet downloaded* against a benchmark dataset (llamastash's `recommend`, minus the VRAM-fit-only subset already covered by v0.5.3's hardware-aware local selection). Needs an external, CI-refreshed benchmark pipeline — deferred until a concrete need shows up; see `docs/plans/gguf-management.md` Phase M10 |
 | Runtime-verify Windows AMD/Intel GPU detection (DXGI) on real hardware | `hardware_detect::detect_windows_dxgi` (v0.5.3 M11) is implemented against the real Win32 DXGI API and cross-compile verified (`cargo check`/`build --target x86_64-pc-windows-gnu`, produces a real linked Windows binary), but has never run against actual Windows hardware/drivers — this project's development environment has no Windows machine. If it misbehaves on a real machine (wrong adapter picked, vendor ID mismatch, description string garbled), that's the first thing to check; the two pure logic pieces are unit-tested but the live `CreateDXGIFactory1`/`EnumAdapters1`/`GetDesc1` call chain itself isn't |
 
 ---
@@ -415,5 +415,5 @@ are done; the rest are tracked here as they get picked up:
 5. **Security before features** — path traversal, injection, and API key hygiene are non-negotiable pre-conditions for 1.0.
 6. **Depth over breadth** — compete on resource efficiency, permission-model rigor, and
    auditability rather than chasing provider count, plugin ecosystems, or multi-frontend
-   surface area; see `differentiation-strategy-vs-opencode.md` for the reasoning and the
+   surface area; see `docs/plans/differentiation-strategy.md` for the reasoning and the
    explicit list of what this project deliberately does not chase.

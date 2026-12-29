@@ -35,7 +35,7 @@ purpose-built for local-GGUF lifecycle management around `llama.cpp`.
 
 This document does **not** propose adopting llamastash's daemon/launcher/proxy
 architecture. Crustly already runs inference in-process (`LlamaCppProvider`,
-see `llama-cpp-2-integration-plan.md`) and already has its own TUI, config
+see `llama-cpp-integration.md`) and already has its own TUI, config
 format, and agent-facing CLI. The relevant overlap is narrower: llamastash is
 excellent at the part of the problem Crustly currently does the least well —
 **knowing what `.gguf` files exist, what they are, and managing them safely**
@@ -138,7 +138,7 @@ management layer around it. Concretely, as of this writing:
 
 | Capability | File | Status |
 |---|---|---|
-| In-process GGUF inference (load + run, streaming, tool calling, grammar constraints, GPU offload, idle-unload) | `src/llm/provider/llama_cpp.rs` | **Done** — see `llama-cpp-2-integration-plan.md`, all 10 phases + 4b landed |
+| In-process GGUF inference (load + run, streaming, tool calling, grammar constraints, GPU offload, idle-unload) | `src/llm/provider/llama_cpp.rs` | **Done** — see `llama-cpp-integration.md`, all 10 phases + 4b landed |
 | List local `.gguf` files | `llama_cpp_models::list_local_models` | Directory scan of **one** configured `models_dir`, non-recursive |
 | Quantization detection | `quantization_hint_from_filename` | **Filename-convention guess only** (`Q4_K_M` substring match) — never reads the GGUF header, so an unconventionally-named file reports "unknown" even though the header has the real answer |
 | Model metadata (architecture, param count, context length, chat template) | — | **None.** Crustly has no GGUF header parser at all; `LlamaCppProvider` only reads what `llama-cpp-2`/`llama.cpp` itself extracts at load time, and doesn't surface it back to management commands |
@@ -174,7 +174,7 @@ Crustly:
 
 1. **No embedded daemon/process-supervisor.** Crustly's `LlamaCppProvider`
    already loads and serves a model in-process on a dedicated worker thread
-   (`llama-cpp-2-integration-plan.md` §4.4). llamastash's loopback daemon +
+   (`llama-cpp-integration.md` §4.4). llamastash's loopback daemon +
    per-model port allocation solves a different problem (running an
    *external* `llama-server` you point other tools at) that Crustly doesn't
    have and shouldn't grow just because llamastash has it.
@@ -203,7 +203,7 @@ Crustly:
    its launcher). Crustly's `LlamaCppProvider` has no speculative-decoding
    implementation at all today, so detecting the flag with nothing to
    consume it is metadata for its own sake. Revisit this only alongside a
-   future speculative-decoding phase in `llama-cpp-2-integration-plan.md`,
+   future speculative-decoding phase in `llama-cpp-integration.md`,
    not as a standalone management-side addition — at that point it's a
    small extra field on the M1 parser output, not a new subsystem.
 
@@ -286,7 +286,7 @@ acceptable in a default build.
 This is the one prerequisite change every later phase benefits from: it
 makes "manage my GGUF files" a zero-toolchain operation, matching
 llamastash's actual value proposition, without touching the inference
-feature-gating decision made in `llama-cpp-2-integration-plan.md` §3.4.
+feature-gating decision made in `llama-cpp-integration.md` §3.4.
 
 **Effort**: Small. Moving `#[cfg(...)]` boundaries across the two files
 above and updating `Cargo.toml` feature declarations (new `gguf-management`
@@ -328,7 +328,7 @@ simple enough to parse directly with `std::io` (read the fixed header, then
 walk typed KV pairs) rather than pull in a general-purpose GGUF/ML crate.
 This keeps the dependency footprint aligned with Crustly's stated
 "performance, memory efficiency, reduced resource consumption" positioning —
-the same reasoning `llm-file-gguf-support.md` already applied when weighing
+the same reasoning `gguf-support.md` already applied when weighing
 `llama-cpp-2` itself. Read only the header and KV/tensor-info section, never
 the tensor data itself, so this stays fast and memory-light even for a
 40GB model file — note this section's actual size varies (typically well
@@ -418,7 +418,7 @@ transformer KV-cache formula, and surface it:
 
 At the time this phase was first drafted, "available memory" meant only
 whatever the user's own OS-level tools reported, since
-`llama-cpp-2-integration-plan.md` §4.11 correctly kept Crustly out of the
+`llama-cpp-integration.md` §4.11 correctly kept Crustly out of the
 hardware-detection business for the *inference engine itself* (no
 auto-guessed `n_gpu_layers`). **Update 3 note**: Phase M11 below adds actual
 hardware detection, but strictly on the management/display side — it never
@@ -556,7 +556,7 @@ vision-or-audio-specific text - a disclosed simplification, not an oversight.
 Detect `mmproj`-pattern filenames/header hints and associate them with their
 base text model in listings, so the TUI/CLI show "Qwen2.5-VL-7B (+ vision
 projector)" rather than two unrelated entries. This directly benefits
-Crustly's own multimodal path (`llama-cpp-2-integration-plan.md` §4.9,
+Crustly's own multimodal path (`llama-cpp-integration.md` §4.9,
 `mtmd` support) once a projector is present locally.
 
 **Effort**: Small–Medium.
@@ -666,7 +666,7 @@ existing `#[cfg(feature = "gguf-management")]` split exactly.
   indicators.
 
 **Effort**: Medium (rendering/state-machine work, following the existing
-`render_llama_cpp_models` pattern noted in `llama-cpp-2-integration-plan.md`
+`render_llama_cpp_models` pattern noted in `llama-cpp-integration.md`
 Phase 7's corrected-assumptions note).
 
 ### Phase M9 — `crustly llama-cpp doctor` ✅ Done
@@ -1025,7 +1025,7 @@ strictly *requires* DP1).
 |---|---|
 | Files | `src/cli/mod.rs` (`--json` flag on `list`, documented exit codes); new integration test fixture for the JSON schema; `src/tui/llama_cpp_download.rs` and its `render_llama_cpp_models`-family functions (`src/tui/render.rs`) |
 | Tasks | `crustly llama-cpp list --json` with a versioned, documented schema (include a `schema_version` field from the start — cheaper to add now than to retrofit once agents depend on the shape); document and stabilize exit codes for `list`/`pull`/`rm` failure modes; extend the Ctrl+G dialog with the new metadata columns and split/mmproj grouped rows; extend the Ctrl+O info panel with header-parsed quantization/context-length/chat-template indicators |
-| Acceptance criteria | `--json` output round-trips through `serde_json` in a test with a fixed expected shape; a snapshot test per new TUI row/column (following the existing `render` snapshot-test pattern noted in `llama-cpp-2-integration-plan.md` Phase 7); exit codes documented in the CLI's own `--help` text or a docs table, not only in this plan |
+| Acceptance criteria | `--json` output round-trips through `serde_json` in a test with a fixed expected shape; a snapshot test per new TUI row/column (following the existing `render` snapshot-test pattern noted in `llama-cpp-integration.md` Phase 7); exit codes documented in the CLI's own `--help` text or a docs table, not only in this plan |
 | Effort | ~2.5 dev-days (M7) + ~3 dev-days (M8) ≈ **5.5 dev-days** |
 | Exit gate | An external script can call `crustly llama-cpp list --json`, parse a stable schema, and branch on a documented exit code without reading Crustly's source |
 
@@ -1037,9 +1037,9 @@ there's a stable feature set to describe).
 
 | | |
 |---|---|
-| Files | New `crustly llama-cpp doctor` subcommand in `src/cli/mod.rs`; `README.md` (`gguf-management`/new config keys); `config.toml.example` (`extra_model_paths`, Ollama-blob opt-in, revision-pinned `hf:` examples); `docs/guides/LLAMA_CPP_GUIDE.md` (management section, following the precedent `llama-cpp-2-integration-plan.md` Phase 10 already set for this same guide) |
+| Files | New `crustly llama-cpp doctor` subcommand in `src/cli/mod.rs`; `README.md` (`gguf-management`/new config keys); `config.toml.example` (`extra_model_paths`, Ollama-blob opt-in, revision-pinned `hf:` examples); `docs/guides/LLAMA_CPP_GUIDE.md` (management section, following the precedent `llama-cpp-integration.md` Phase 10 already set for this same guide) |
 | Tasks | `doctor` checks: build-feature detection (`gguf-management` vs `llama-cpp` vs neither), `models_dir` existence/writability, available disk space, and — once DP6 lands — the actually-detected hardware plus a "largest model your hardware can hold" line (before DP6, this line is simply omitted rather than guessed); update all three docs to describe the shipped feature set — capability by capability, not aspirationally |
-| Acceptance criteria | `doctor` always exits 0 and produces structured (not free-text-only) findings, matching this plan's own §5 M9 description; docs describe only what has actually shipped by this point, cross-referencing this plan the way `llama-cpp-2-integration-plan.md`'s own Phase 10 cross-references `llm-file-gguf-support.md` rather than restating it |
+| Acceptance criteria | `doctor` always exits 0 and produces structured (not free-text-only) findings, matching this plan's own §5 M9 description; docs describe only what has actually shipped by this point, cross-referencing this plan the way `llama-cpp-integration.md`'s own Phase 10 cross-references `gguf-support.md` rather than restating it |
 | Effort | ~1.5 dev-days (M9) + ~1 dev-day (docs) ≈ **2.5 dev-days** |
 | Exit gate | A new user with no prior context can run `crustly llama-cpp doctor` and the shipped guide section to get from zero to a listed, inspectable local model |
 
@@ -1089,7 +1089,7 @@ land, same as §7's dependency graph already implies.
 - **GGUF format drift**: the header format is stable and versioned, but new
   architectures periodically introduce new KV keys. Mitigate by parsing
   defensively (unknown keys are skipped, not errors) — same posture
-  `llama-cpp-2-integration-plan.md` already takes toward unexpected upstream
+  `llama-cpp-integration.md` already takes toward unexpected upstream
   behavior.
 - **Parameter-count estimation accuracy**: not all publishers set
   `general.parameter_count`; deriving it from tensor shapes is more reliable
@@ -1115,14 +1115,14 @@ land, same as §7's dependency graph already implies.
 
 ## 10. Relationship to existing docs
 
-- `llama-cpp-2-integration-plan.md` — the in-process inference engine this
+- `llama-cpp-integration.md` — the in-process inference engine this
   plan's management layer feeds model files to. Phase 6 of that plan is the
   starting point this document extends; nothing here revisits that plan's
   own (settled) architectural decisions.
-- `llm-file-gguf-support.md` — the original Go/No-Go evaluation for
+- `gguf-support.md` — the original Go/No-Go evaluation for
   `llama-cpp-2`; this plan reuses its dependency-minimalism reasoning (§6
   above) rather than re-litigating it.
-- `ollama-rs-integration-plan.md` — precedent for the file/module naming
+- `ollama-integration.md` — precedent for the file/module naming
   conventions (`LocalModelInfo`/`PullProgress` ↔
   `LocalGgufModel`/`DownloadProgress`) this plan's new types should keep
   following.

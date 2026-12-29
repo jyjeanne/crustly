@@ -466,7 +466,7 @@ fn try_create_ollama(config: &Config) -> Result<Option<Arc<dyn Provider>>> {
 /// is configured. Unlike every other `try_create_*` here, this one loads a
 /// model file (a multi-second-to-tens-of-seconds operation depending on
 /// size/disk speed) rather than just constructing an HTTP client - see
-/// `llama-cpp-2-integration-plan.md` §4.5.
+/// `docs/plans/llama-cpp-integration.md` §4.5.
 #[cfg(feature = "llama-cpp")]
 fn try_create_llama_cpp(config: &Config) -> Result<Option<Arc<dyn Provider>>> {
     let llama_cpp_config = match &config.providers.llama_cpp {

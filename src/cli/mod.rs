@@ -818,7 +818,7 @@ const DOWNLOAD_FAILED_ERROR_PREFIX: &str = "Download failed for";
 /// (every prefix here is a string this codebase already produces
 /// elsewhere, unchanged by this function) rather than inventing new ones
 /// or importing llamastash's specific numeric meanings - see
-/// `ccguf-managment-imrpoment-plan.md` Phase M7.
+/// `docs/plans/gguf-management.md` Phase M7.
 ///
 /// An unmatched error falls back to `1`, identical to every other Crustly
 /// command's behavior today - this only adds finer-grained codes on top of

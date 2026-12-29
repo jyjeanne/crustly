@@ -3,7 +3,7 @@
 //! Unlike every other provider in this module, this one is not an HTTP
 //! client - it loads model weights and runs inference inside this process,
 //! via the `llama-cpp-2` crate (FFI bindings to `llama.cpp`). See
-//! `llama-cpp-2-integration-plan.md` for the full design; this file
+//! `docs/plans/llama-cpp-integration.md` for the full design; this file
 //! implements Phases 1-4 (`complete()`, `stream()`, full sampling/context
 //! reporting, and tool-call recovery via the shared
 //! `tool_call_recovery` module). Grammar-constrained tool calling
@@ -98,7 +98,7 @@ enum InferenceJob {
 
 /// Whether this binary was built with at least one llama.cpp GPU backend
 /// feature (`llama-cpp-cuda`/`-metal`/`-vulkan`/`-rocm`/`-opencl`/`-mkl`,
-/// `llama-cpp-2-integration-plan.md` §4.1/Phase 8). `n_gpu_layers` in
+/// `docs/plans/llama-cpp-integration.md` §4.1/Phase 8). `n_gpu_layers` in
 /// config is otherwise a silent no-op - `llama.cpp` itself has no GPU
 /// kernels compiled in to offload to, so it just runs on CPU.
 const fn gpu_backend_compiled_in() -> bool {
@@ -1526,7 +1526,7 @@ impl Provider for LlamaCppProvider {
     }
 
     fn vision(&self, _model: &str) -> super::capability::Cap {
-        // Deferred (llama-cpp-2-integration-plan.md §4.9) - not a claim
+        // Deferred (docs/plans/llama-cpp-integration.md §4.9) - not a claim
         // that mtmd/multimodal is unsupportable, just not built yet.
         super::capability::Cap::Declared(false)
     }
@@ -1545,7 +1545,7 @@ impl Provider for LlamaCppProvider {
 
     fn supported_models(&self) -> Vec<String> {
         // One provider instance is bound to exactly one loaded GGUF file
-        // (llama-cpp-2-integration-plan.md §10.2) - there is no registry of
+        // (docs/plans/llama-cpp-integration.md §10.2) - there is no registry of
         // other models to list.
         vec![self.display_name.clone()]
     }
@@ -1597,7 +1597,7 @@ mod tests {
     fn display_name_defaults_to_the_file_stem() {
         // Exercises the same file-stem derivation `new()` uses, without
         // requiring a real model load (covered instead by the manual test
-        // plan - llama-cpp-2-integration-plan.md §12.5).
+        // plan - docs/plans/llama-cpp-integration.md §12.5).
         let path = PathBuf::from("/models/qwen2.5-coder-7b-instruct-q4_k_m.gguf");
         let derived = path
             .file_stem()
