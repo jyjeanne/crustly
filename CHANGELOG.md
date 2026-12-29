@@ -5,7 +5,9 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
-### Unreleased (v0.6.1)
+### v0.6.1 — Your Configuration File Is Read, Portable Linux Binaries & Ollama on Windows
+
+Crustly reads the configuration file the guides told you to write, and says so when a setting in it is not used. The Linux binaries start on older distributions, and the Windows binary includes the native Ollama provider.
 
 #### ⚠️ Before You Upgrade
 - **HTTPS connections now use rustls** instead of the system's TLS library (OpenSSL, Schannel or Secure Transport). Certificates are still checked against the system's store, one a company proxy added included. rustls refuses servers limited to TLS 1.1 or older. If a connection that worked in 0.6.0 fails, please open an issue.
@@ -20,6 +22,7 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 #### Configuration
 - **A provider written in `crustly.toml` in your configuration directory is now read** ([#154](https://github.com/jyjeanne/crustly/issues/154)). The guides gave that name, but only `config.toml` was read, so Crustly answered "No provider configured" as if an environment variable were required. `config.toml` stays the documented name and wins when both exist; Crustly then says that the other one is not read. On macOS, `~/.config/crustly/` is read too.
+- **A setting Crustly does not know is reported**, with its file and, for a provider, the name that was probably meant. It was dropped without a word, so `[providers.lmstudio]` or `endpoint` in `[providers.openai]` ended in "No provider configured" as if the file had not been read ([#154](https://github.com/jyjeanne/crustly/issues/154)).
 - **`crustly config` lists the files it read and every configured provider**, named OpenAI-compatible endpoints, Ollama, Gemini, Azure, Qwen and llama.cpp included.
 - **"No provider configured" and `crustly init` name the file to edit** and show a local server, which needs no key and no environment variable.
 - **`crustly run` no longer prints a link to a paid pricing service** for a model without a known price, such as a local one. It came from a dependency, now pinned to a version without it.

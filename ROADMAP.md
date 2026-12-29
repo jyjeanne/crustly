@@ -1,6 +1,6 @@
 # Crustly Roadmap
 
-**Current Version:** 0.6.0 — December 2026
+**Current Version:** 0.6.1 — December 2026
 **Author:** Jeremy JEANNE
 
 **Related strategy docs:** [`docs/plans/differentiation-strategy.md`](./docs/plans/differentiation-strategy.md) (competitive positioning — depth over breadth), [`docs/guides/SECURITY_MODEL.md`](./docs/guides/SECURITY_MODEL.md) (permission engine, compared to OpenCode's), [`docs/plans/gguf-support.md`](./docs/plans/gguf-support.md) (direct GGUF loading evaluation, conditional Go/No-Go), [`docs/plans/gguf-management.md`](./docs/plans/gguf-management.md) (GGUF model-management improvement plan, informed by a `llamastash` feature analysis — full design/rationale for the v0.5.3 milestone below)
@@ -296,6 +296,15 @@ local-model benchmark item under v0.7).
 - Requests that leave no room for an answer free context, fall back or stop before being sent
 - Local models stream as they write; long replies are no longer cut at a fixed deadline
 - Claimed edits are checked against the tools that ran
+
+### v0.6.1 — Your Configuration File Is Read, Portable Linux Binaries & Ollama on Windows
+- `crustly.toml` in the user configuration directory is read when there is no `config.toml`, and unknown
+  settings are reported ([#154](https://github.com/jyjeanne/crustly/issues/154))
+- `crustly config` lists the files read and every configured provider
+- Linux binaries for glibc 2.28 without OpenSSL, the native Ollama provider in the Windows binary, and
+  rustls for every HTTPS connection
+- Releases are published only once the five archives are built and tested, with checksums and build provenance
+  ([`docs/development/RELEASING.md`](./docs/development/RELEASING.md))
 
 ---
 
