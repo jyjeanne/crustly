@@ -5,6 +5,12 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
+### Unreleased
+
+- **A provider written in `crustly.toml` in your configuration directory is now read** ([#154](https://github.com/jyjeanne/crustly/issues/154)). The guides gave that name, but only `config.toml` was read, so Crustly answered "No provider configured" as if an environment variable were required. `config.toml` stays the documented name and wins when both exist; Crustly then says that the other one is not read. On macOS, `~/.config/crustly/` is read too.
+- **`crustly config` lists the files it read and every configured provider**, named OpenAI-compatible endpoints, Ollama, Gemini, Azure, Qwen and llama.cpp included.
+- **"No provider configured" and `crustly init` name the file to edit** and show a local server, which needs no key and no environment variable.
+
 ### v0.6.0 — A New Terminal Interface, Ask & Code, Verified Changes, Git Undo & Long-Term Memory
 
 Crustly shows what it does as it does it, in an interface made for it. It can discuss without touching anything, design a change before applying it, check the result with your project's own checks, and take a task back. It remembers facts and preferences across sessions, reads screenshots, talks to any number of named OpenAI-compatible servers next to a cloud provider, and keeps requests inside the context window.

@@ -1,7 +1,8 @@
 # Crustly Configuration File
-# Copy this file to one of these locations:
-#   - Linux/macOS: ~/.config/crustly/config.toml or ~/crustly/config.toml
-#   - Windows: %APPDATA%\crustly\config.toml or crustly\config.toml
+# Copy this file to:
+#   - Linux/macOS: ~/.config/crustly/config.toml
+#   - Windows: %APPDATA%\crustly\config.toml
+# `crustly config` shows which files are read.
 
 [database]
 # Database file location (stores conversation history)

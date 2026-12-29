@@ -436,7 +436,7 @@ Error: Invalid model identifier 'gpt-4-turbo-preview'
 LM Studio logs: Model 'gpt-4-turbo-preview' not found
 ```
 
-**Root Cause:** The `default_model` in your `crustly.toml` doesn't match the loaded model in LM Studio.
+**Root Cause:** The `default_model` in your `config.toml` doesn't match the loaded model in LM Studio.
 
 **Solution:**
 
@@ -451,7 +451,7 @@ LM Studio logs: Model 'gpt-4-turbo-preview' not found
    - `mistral-7b-instruct-v0.2.Q4_K_M.gguf` ✅
    - `llama-3.2-1b-instruct` ✅
 
-2. **Update your `crustly.toml`:**
+2. **Update your `config.toml`:**
    ```toml
    [providers.openai]
    enabled = true
@@ -480,7 +480,7 @@ LM Studio logs: Model 'gpt-4-turbo-preview' not found
 - Model name is **case-sensitive**
 - Must include version numbers and quantization if shown
 - Don't use generic names like "local-model" or "gpt-4"
-- The name in `crustly.toml` must match LM Studio **exactly**
+- The name in `config.toml` must match LM Studio **exactly**
 
 ---
 
@@ -666,7 +666,7 @@ If context limit is 8192 → Success! ✅
 
 3. **Reduce max output tokens:**
    ```toml
-   # In crustly.toml
+   # In config.toml
    [providers.openai]
    max_tokens = 512  # Reduce from default 2048
    ```
@@ -765,7 +765,7 @@ This can happen if:
 # 2. Click "Reload Model"
 # 3. Wait for full load (check progress bar)
 # 4. Verify model name again
-# 5. Update crustly.toml with exact name
+# 5. Update config.toml with exact name
 # 6. Test with: cargo run -- run "Hello"
 ```
 
@@ -792,8 +792,8 @@ When things don't work, check in this order:
    - Server restarted after changing
 
 5. ✅ **Config file in correct location?**
-   - `~/.config/crustly/crustly.toml` (Linux/macOS)
-   - `%APPDATA%\crustly\crustly.toml` (Windows)
+   - `~/.config/crustly/config.toml` (Linux/macOS)
+   - `%APPDATA%\crustly\config.toml` (Windows)
 
 6. ✅ **No firewall blocking localhost?**
    - Rare, but check if nothing else works

@@ -1363,10 +1363,8 @@ async fn cmd_init(_config: &crate::config::Config, force: bool) -> Result<()> {
 
     println!("🦀 Crustly Configuration Initialization\n");
 
-    let config_path = dirs::config_dir()
-        .context("Could not determine config directory")?
-        .join("crustly")
-        .join("config.toml");
+    let config_path =
+        Config::system_config_path().context("Could not determine config directory")?;
 
     // Check if config already exists
     if config_path.exists() && !force {
@@ -1382,8 +1380,14 @@ async fn cmd_init(_config: &crate::config::Config, force: bool) -> Result<()> {
 
     println!("✅ Configuration initialized at: {}", config_path.display());
     println!("\n📝 Next steps:");
-    println!("   1. Edit the config file to add your API keys");
-    println!("   2. Set ANTHROPIC_API_KEY environment variable");
+    println!("   1. Add a provider to the config file, or set its API key in the environment");
+    println!("      (e.g. ANTHROPIC_API_KEY). A local server needs only the file:");
+    println!();
+    println!("      [providers.openai_compatible.local]");
+    println!("      endpoint = \"http://127.0.0.1:8080/v1\"");
+    println!("      default_model = \"your-model\"");
+    println!();
+    println!("   2. Run 'crustly config' to check what is read");
     println!("   3. Run 'crustly' or 'crustly chat' to start");
 
     Ok(())
@@ -1393,6 +1397,18 @@ async fn cmd_init(_config: &crate::config::Config, force: bool) -> Result<()> {
 async fn cmd_config(config: &crate::config::Config, show_secrets: bool) -> Result<()> {
     println!("🦀 Crustly Configuration\n");
 
+    if config.origin.files.is_empty() {
+        println!("Config files: none found");
+        if let Some(path) = crate::config::Config::system_config_path() {
+            println!("  (create {} with `crustly init`)", path.display());
+        }
+    } else {
+        println!("Config files (the last one wins):");
+        for path in &config.origin.files {
+            println!("  - {}", display_path(path));
+        }
+    }
+
     if show_secrets {
         println!("{:#?}", config);
     } else {
@@ -1400,46 +1416,95 @@ async fn cmd_config(config: &crate::config::Config, show_secrets: bool) -> Resul
         println!("Log level: {}", config.logging.level);
         println!("\nProviders:");
 
-        if let Some(ref anthropic) = config.providers.anthropic {
-            println!(
-                "  - anthropic: {}",
-                anthropic
-                    .default_model
-                    .as_ref()
-                    .unwrap_or(&"claude-sonnet-5-6".to_string())
-            );
-            println!(
-                "    API Key: {}",
-                if anthropic.api_key.is_some() {
-                    "[SET]"
-                } else {
-                    "[NOT SET]"
-                }
-            );
+        let lines = provider_lines(&config.providers);
+        if lines.is_empty() {
+            println!("  none configured");
         }
-
-        if let Some(ref openai) = config.providers.openai {
-            println!(
-                "  - openai: {}",
-                openai
-                    .default_model
-                    .as_ref()
-                    .unwrap_or(&"gpt-4".to_string())
-            );
-            println!(
-                "    API Key: {}",
-                if openai.api_key.is_some() {
-                    "[SET]"
-                } else {
-                    "[NOT SET]"
-                }
-            );
+        for line in lines {
+            println!("{line}");
         }
 
         println!("\n💡 Use --show-secrets to display API keys");
     }
 
     Ok(())
+}
+
+/// The configured providers, for `crustly config`. Never shows a key.
+fn provider_lines(providers: &crate::config::ProviderConfigs) -> Vec<String> {
+    use crate::llm::provider::{openai_compatible as oc, vision::display_endpoint};
+
+    let mut lines = Vec::new();
+    let mut add =
+        |name: &str, enabled: bool, model: &str, url: Option<String>, key: Option<bool>| {
+            let primary = providers.primary.as_deref() == Some(name);
+            lines.push(format!(
+                "  - {name}: {model}{}{}",
+                if primary { " (primary)" } else { "" },
+                if enabled { "" } else { " (disabled)" }
+            ));
+            if let Some(url) = url {
+                lines.push(format!("    Base URL: {url}"));
+            }
+            if let Some(key) = key {
+                let state = if key { "[SET]" } else { "[NOT SET]" };
+                lines.push(format!("    API Key: {state}"));
+            }
+        };
+
+    for (name, cfg) in &providers.openai_compatible {
+        let url = oc::normalize_chat_endpoint(&cfg.endpoint)
+            .map(|url| display_endpoint(url.as_str()))
+            .unwrap_or_else(|e| format!("invalid endpoint: {e}"));
+        // The key of an endpoint is optional and resolved when it is used.
+        let key = providers.key_sources.contains_key(name);
+        add(
+            name,
+            cfg.enabled,
+            &cfg.model_label(name),
+            Some(url),
+            Some(key),
+        );
+    }
+    let builtin = [
+        ("anthropic", &providers.anthropic, "claude-sonnet-5-6"),
+        ("openai", &providers.openai, "gpt-4"),
+        ("gemini", &providers.gemini, "default model"),
+        ("azure", &providers.azure, "default model"),
+    ];
+    for (name, cfg, default_model) in builtin {
+        let Some(cfg) = cfg else { continue };
+        add(
+            name,
+            cfg.enabled,
+            cfg.default_model.as_deref().unwrap_or(default_model),
+            cfg.base_url.as_deref().map(display_endpoint),
+            Some(cfg.api_key.is_some()),
+        );
+    }
+    if let Some(cfg) = &providers.qwen {
+        add(
+            "qwen",
+            cfg.enabled,
+            cfg.default_model.as_deref().unwrap_or("default model"),
+            cfg.base_url.as_deref().map(display_endpoint),
+            Some(cfg.api_key.is_some()),
+        );
+    }
+    if let Some(cfg) = &providers.ollama {
+        let model = cfg.default_model.as_deref().unwrap_or("default model");
+        add(
+            "ollama",
+            cfg.enabled,
+            model,
+            Some(display_endpoint(&cfg.host)),
+            None,
+        );
+    }
+    if let Some(cfg) = &providers.llama_cpp {
+        add("llama_cpp", cfg.enabled, "local .gguf file", None, None);
+    }
+    lines
 }
 
 /// A path for people to read: Windows verbatim prefixes removed.

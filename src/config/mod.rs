@@ -965,6 +965,8 @@ pub struct McpConfig {
 pub struct Origin {
     /// `--config`: the only file read.
     pub only: Option<PathBuf>,
+    /// The files read, lowest priority first.
+    pub files: Vec<PathBuf>,
     /// The project's file that sets a key, by its dotted name.
     pub project: std::collections::BTreeMap<String, PathBuf>,
 }
@@ -974,6 +976,34 @@ impl Origin {
     pub fn of(&self, section: &str, key: &str) -> Option<&Path> {
         let project = self.project.get(&format!("{section}.{key}"));
         self.only.as_ref().or(project).map(PathBuf::as_path)
+    }
+}
+
+/// Where the user's configuration file can be, first choice first.
+/// `config.toml` is the documented name; `crustly.toml` is the one the guides
+/// gave for a long time (issue #154). `dot_config` is `~/.config` where the
+/// platform's own directory is another one (macOS).
+fn user_config_candidates(
+    config_dir: Option<PathBuf>,
+    dot_config: Option<PathBuf>,
+) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    for dir in config_dir.into_iter().chain(dot_config) {
+        for name in ["config.toml", "crustly.toml"] {
+            let path = dir.join("crustly").join(name);
+            if !paths.contains(&path) {
+                paths.push(path);
+            }
+        }
+    }
+    paths
+}
+
+/// Whether two paths lead to the same existing file.
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
     }
 }
 
@@ -1961,12 +1991,32 @@ impl Config {
 
         // 3. Local config
         let local_config_path = Self::local_config_path();
-        if local_config_path.exists() {
+        // Started from the user's configuration directory, it is the user's
+        // own file, already read.
+        let already_read = layers
+            .iter()
+            .any(|path| same_file(path, &local_config_path));
+        if local_config_path.exists() && !already_read {
             tracing::debug!("Loading local config from: {:?}", local_config_path);
             layers.push(local_config_path);
         }
 
-        let config = Self::from_trusted_layers(&layers, trusted)?;
+        let mut config = Self::from_trusted_layers(&layers, trusted)?;
+        if let Some(used) = layers.first().filter(|_| trusted > 0) {
+            for unread in Self::unread_user_configs() {
+                if layers.iter().any(|path| same_file(path, &unread)) {
+                    continue;
+                }
+                let warning = format!(
+                    "{} is not read: {} is used instead. Keep one of them.",
+                    unread.display(),
+                    used.display()
+                );
+                tracing::warn!("{warning}");
+                config.ignored_keys.push(warning);
+            }
+        }
+        config.origin.files = layers;
 
         // 4. Apply environment variable overrides
         let config = Self::apply_env_overrides(config)?;
@@ -1990,6 +2040,7 @@ impl Config {
         }
         let mut config = Self::from_layers(&[path.to_path_buf()])?;
         config.origin.only = Some(path.to_path_buf());
+        config.origin.files = vec![path.to_path_buf()];
 
         // Apply environment variable overrides
         let config = Self::apply_env_overrides(config)?;
@@ -1998,9 +2049,36 @@ impl Config {
         Ok(config)
     }
 
-    /// The user's own file: ~/.config/crustly/config.toml
+    /// The user's own file: the first of [`user_config_candidates`] that
+    /// exists, else the first one, where a new file goes. Everything that
+    /// reads or writes the user's configuration goes through here, so that a
+    /// write never creates a second file that hides the one in use.
     pub fn system_config_path() -> Option<PathBuf> {
-        dirs::config_dir().map(|dir| dir.join("crustly").join("config.toml"))
+        let candidates = Self::user_config_paths();
+        candidates
+            .iter()
+            .find(|path| path.exists())
+            .or(candidates.first())
+            .cloned()
+    }
+
+    fn user_config_paths() -> Vec<PathBuf> {
+        let dot_config = if cfg!(target_os = "macos") {
+            dirs::home_dir().map(|home| home.join(".config"))
+        } else {
+            None
+        };
+        user_config_candidates(dirs::config_dir(), dot_config)
+    }
+
+    /// The user's configuration files that exist but are not read, because
+    /// `system_config_path` comes before them.
+    fn unread_user_configs() -> Vec<PathBuf> {
+        Self::user_config_paths()
+            .into_iter()
+            .filter(|path| path.exists())
+            .skip(1)
+            .collect()
     }
 
     /// Walk up from cwd looking for `.crustly/config.toml` (project-level config).
@@ -3238,12 +3316,24 @@ enabled = false
     }
 
     #[test]
-    fn test_system_config_path() {
-        let path = Config::system_config_path();
-        assert!(path.is_some());
-        let path = path.unwrap();
-        assert!(path.to_string_lossy().contains("crustly"));
-        assert!(path.to_string_lossy().ends_with("config.toml"));
+    fn user_config_candidates_prefer_config_toml_in_the_platform_directory() {
+        let expected = [
+            "/platform/crustly/config.toml",
+            "/platform/crustly/crustly.toml",
+            "/home/.config/crustly/config.toml",
+            "/home/.config/crustly/crustly.toml",
+        ]
+        .map(PathBuf::from);
+        let dot_config = Some(PathBuf::from("/home/.config"));
+        assert_eq!(
+            user_config_candidates(Some("/platform".into()), dot_config.clone()),
+            expected
+        );
+        // macOS with XDG-like settings: the same directory is listed once.
+        assert_eq!(
+            user_config_candidates(dot_config.clone(), dot_config),
+            expected[2..]
+        );
     }
 
     #[test]

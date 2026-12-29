@@ -46,7 +46,7 @@ cargo run
 | `DASHSCOPE_API_KEY` | DashScope cloud API key | `sk-...` |
 | `QWEN_ENABLE_THINKING` | Enable Qwen3 thinking mode | `true` |
 
-### Configuration File (crustly.toml)
+### Configuration File (config.toml)
 
 ```toml
 [providers.qwen]
@@ -133,7 +133,7 @@ OpenAI schema, so they're only auto-injected for local deployments —
 DashScope only ever gets the standard `top_p`, unless you override it below.
 
 To override any of these (e.g. for DashScope, or to tune repetition
-yourself), set them explicitly in `crustly.toml`:
+yourself), set them explicitly in `config.toml`:
 
 ```toml
 [providers.qwen]
