@@ -1970,53 +1970,11 @@ impl Config {
     pub fn load() -> Result<Self> {
         tracing::debug!("Loading configuration...");
 
-        let mut layers = Vec::new();
-
-        // 1. System config
-        if let Some(system_config_path) = Self::system_config_path() {
-            if system_config_path.exists() {
-                tracing::debug!("Loading system config from: {:?}", system_config_path);
-                layers.push(system_config_path);
-            }
-        }
-
-        // The layers after this one come with the repository.
-        let trusted = layers.len();
-
-        // 2. Project-level config (.crustly/config.toml in cwd or ancestors)
-        if let Some(project_config) = Self::project_config_path() {
-            tracing::debug!("Loading project config from: {:?}", project_config);
-            layers.push(project_config);
-        }
-
-        // 3. Local config
-        let local_config_path = Self::local_config_path();
-        // Started from the user's configuration directory, it is the user's
-        // own file, already read.
-        let already_read = layers
-            .iter()
-            .any(|path| same_file(path, &local_config_path));
-        if local_config_path.exists() && !already_read {
-            tracing::debug!("Loading local config from: {:?}", local_config_path);
-            layers.push(local_config_path);
-        }
-
-        let mut config = Self::from_trusted_layers(&layers, trusted)?;
-        if let Some(used) = layers.first().filter(|_| trusted > 0) {
-            for unread in Self::unread_user_configs() {
-                if layers.iter().any(|path| same_file(path, &unread)) {
-                    continue;
-                }
-                let warning = format!(
-                    "{} is not read: {} is used instead. Keep one of them.",
-                    unread.display(),
-                    used.display()
-                );
-                tracing::warn!("{warning}");
-                config.ignored_keys.push(warning);
-            }
-        }
-        config.origin.files = layers;
+        let config = Self::from_files(
+            &Self::user_config_paths(),
+            Self::project_config_path(),
+            Self::local_config_path(),
+        )?;
 
         // 4. Apply environment variable overrides
         let config = Self::apply_env_overrides(config)?;
@@ -2071,14 +2029,41 @@ impl Config {
         user_config_candidates(dirs::config_dir(), dot_config)
     }
 
-    /// The user's configuration files that exist but are not read, because
-    /// `system_config_path` comes before them.
-    fn unread_user_configs() -> Vec<PathBuf> {
-        Self::user_config_paths()
-            .into_iter()
-            .filter(|path| path.exists())
-            .skip(1)
-            .collect()
+    /// The configuration of the files that exist, before the environment:
+    /// the first of the user's `candidates`, then the project's file, then
+    /// the current directory's (`local`).
+    fn from_files(
+        candidates: &[PathBuf],
+        project: Option<PathBuf>,
+        local: PathBuf,
+    ) -> Result<Self> {
+        let mut user_files = candidates.iter().filter(|path| path.exists());
+        let used = user_files.next();
+        let mut layers: Vec<PathBuf> = used.cloned().into_iter().collect();
+        // The layers after this one come with the repository.
+        let trusted = layers.len();
+        layers.extend(project);
+        // Started from the user's configuration directory, the local file is
+        // the user's own, already read.
+        if local.exists() && !layers.iter().any(|path| same_file(path, &local)) {
+            layers.push(local);
+        }
+        tracing::debug!("Loading configuration files: {:?}", layers);
+
+        let mut config = Self::from_trusted_layers(&layers, trusted)?;
+        if let Some(used) = used {
+            for unread in user_files.filter(|u| !layers.iter().any(|path| same_file(path, u))) {
+                let warning = format!(
+                    "{} is not read: {} is used instead. Keep one of them.",
+                    unread.display(),
+                    used.display()
+                );
+                tracing::warn!("{warning}");
+                config.ignored_keys.push(warning);
+            }
+        }
+        config.origin.files = layers;
+        Ok(config)
     }
 
     /// Walk up from cwd looking for `.crustly/config.toml` (project-level config).
@@ -3313,6 +3298,44 @@ enabled = false
         assert_eq!(cfg.default_model, None);
         assert_eq!(cfg.keep_alive, None);
         assert_eq!(cfg.num_ctx, None);
+    }
+
+    #[test]
+    fn from_files_reads_the_first_user_file_and_names_the_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let candidates = user_config_candidates(Some(dir.path().into()), None);
+        std::fs::create_dir_all(dir.path().join("crustly")).unwrap();
+        let level = |path: &Path, level: &str| {
+            std::fs::write(path, format!("[logging]\nlevel = \"{level}\"\n")).unwrap()
+        };
+        let load = |local: PathBuf| Config::from_files(&candidates, None, local).unwrap();
+        let nothing = dir.path().join("none.toml");
+
+        let config = load(nothing.clone());
+        assert!(config.origin.files.is_empty());
+
+        // The name of the old guides, alone (issue #154).
+        level(&candidates[1], "warn");
+        let config = load(nothing.clone());
+        assert_eq!(config.logging.level, "warn");
+        assert_eq!(config.origin.files, candidates[1..]);
+        assert!(config.ignored_keys.is_empty());
+
+        // The same file as `./crustly.toml` is not read a second time.
+        assert_eq!(load(candidates[1].clone()).origin.files, candidates[1..]);
+
+        level(&candidates[0], "error");
+        let config = load(nothing);
+        assert_eq!(config.logging.level, "error");
+        assert_eq!(config.origin.files, candidates[..1]);
+        assert_eq!(config.ignored_keys.len(), 1);
+        assert!(config.ignored_keys[0].contains("crustly.toml is not read"));
+
+        // Read as the local file, it is not reported.
+        let config = load(candidates[1].clone());
+        assert_eq!(config.logging.level, "warn");
+        assert_eq!(config.origin.files, candidates);
+        assert!(config.ignored_keys.is_empty());
     }
 
     #[test]
