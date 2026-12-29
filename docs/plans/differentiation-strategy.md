@@ -178,7 +178,7 @@ pas nativement — environnements air-gapped, postes contraints par une
 politique IT qui bloque les daemons/ports d'écoute locaux, pipelines
 CI/CD éphémères où démarrer et attendre un serveur compagnon ajoute de la
 complexité d'orchestration. C'est directement lié à l'évaluation déjà faite
-dans `llm-file-gguf-support.md` (chargement direct de modèles `.gguf` sans
+dans `gguf-support.md` (chargement direct de modèles `.gguf` sans
 dépendre d'un serveur Ollama externe) : les deux initiatives se renforcent
 mutuellement — si l'inférence locale devient elle aussi monolithique (pas
 de daemon Ollama), Crustly devient l'un des seuls agents de code du segment
@@ -286,7 +286,7 @@ car structurellement absent du modèle de session d'OpenCode.
 | 2 | Script de benchmark reproductible (démarrage, RSS, taille binaire) vs OpenCode | Ressources | Faible-moyen | Élevé (si favorable) | Aucune |
 | 3 | Formaliser le positionnement "zéro démon" dans la doc | Architecture | Faible | Moyen | Aucune |
 | 4 | Export d'audit Plan Mode (`crustly plan export`) | Auditabilité | Moyen | Moyen-élevé | `src/plan/mod.rs` existant |
-| 5 | Décision Go/No-Go sur le chargement GGUF direct | Architecture | Élevé (plusieurs semaines si GO) | Élevé à moyen terme | Voir `llm-file-gguf-support.md` §6 |
+| 5 | Décision Go/No-Go sur le chargement GGUF direct | Architecture | Élevé (plusieurs semaines si GO) | Élevé à moyen terme | Voir `gguf-support.md` §6 |
 
 **Ordre recommandé** : 1 → 2 → 3 avant 4 et 5. Les trois premières
 initiatives ne nécessitent aucun développement de fonctionnalité — seulement
@@ -364,7 +364,7 @@ tiers, ce qui est probable vu la popularité d'OpenCode.
 2. Lancer les initiatives 1-3 de la feuille de route (§4), qui ne
    nécessitent aucun développement de fonctionnalité nouvelle.
 3. Pour les initiatives 4-5, traiter chacune comme un projet séparé avec
-   son propre cadrage (sur le modèle de `llm-file-gguf-support.md` pour la
+   son propre cadrage (sur le modèle de `gguf-support.md` pour la
    #5, qui existe déjà).
 
 ---
@@ -384,6 +384,6 @@ tiers, ce qui est probable vu la popularité d'OpenCode.
   gating.md` — rationale du Plan Mode
 - `docs/architecture/PERFORMANCE_PLAN.md` (ce dépôt) — travaux de
   performance déjà engagés, notamment sur l'inférence locale
-- `llm-file-gguf-support.md` (ce dépôt) — évaluation liée sur le chargement
+- `gguf-support.md` (ce dépôt) — évaluation liée sur le chargement
   GGUF direct, référencée comme initiative complémentaire à l'axe
   "architecture monolithique"

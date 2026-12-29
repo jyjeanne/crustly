@@ -41,7 +41,7 @@ Three things to keep in mind:
 |---|---|
 | Custom model endpoint | Yes, `[providers.openai_compatible.<name>]` |
 | Headless mode | Yes, `crustly run --auto-approve` |
-| Plain install on Linux | To check: built on Ubuntu 24.04, the binary needs glibc 2.39 and OpenSSL 3. It will not start in an older image (Debian 12 has glibc 2.36) |
+| Plain install on Linux | Yes from v0.6.1, which needs glibc 2.28 and no OpenSSL. The v0.6.0 binary needs glibc 2.38 and OpenSSL 3, and does not start in an older image (Debian 12 has glibc 2.36) |
 | Settings for context window and longest reply | Yes, `context_window` and `[agent] max_reply_tokens` |
 | No other service required | A quick search of the code found none; to confirm without network access |
 | Licence that allows publishing results | To confirm with them: FSL-1.1-MIT is not an OSI open source licence, and they take open source harnesses first |

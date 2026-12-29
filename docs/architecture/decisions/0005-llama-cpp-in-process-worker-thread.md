@@ -109,7 +109,7 @@ absence of a loaded model between iterations *is* the unloaded state.
 - A single, auditable point (the worker thread body) where every FFI call
   into `llama.cpp` happens, making the `catch_unwind` panic-isolation
   boundary (a native-code panic must not take the whole process down, per
-  `llama-cpp-2-integration-plan.md` §4.11) trivial to apply completely,
+  `docs/plans/llama-cpp-integration.md` §4.11) trivial to apply completely,
   rather than needing to wrap every call site individually.
 - Idle-unload and reload require no unsafe code and no extra dependency
   (`self_cell` et al.), because the self-referential
@@ -125,7 +125,7 @@ absence of a loaded model between iterations *is* the unloaded state.
   a request sends to an already-running server). It requires tearing down
   and reconstructing the whole `LlamaCppProvider` — a multi-second-to-
   tens-of-seconds operation depending on file size and disk speed. Any
-  future TUI model-switch UX for this provider (`llama-cpp-2-integration-plan.md`
+  future TUI model-switch UX for this provider (`docs/plans/llama-cpp-integration.md`
   §7 point 4) must show a blocking "Loading model…" state, not the
   near-instant swap Ollama's dialog gives today.
 - Debugging FFI-boundary issues means reasoning about a plain OS thread
@@ -134,7 +134,7 @@ absence of a loaded model between iterations *is* the unloaded state.
   concurrency relies on — a different mental model to hold when working on
   this provider specifically.
 
-See `llama-cpp-2-integration-plan.md` (repo root) for the full technical
+See `docs/plans/llama-cpp-integration.md` for the full technical
 design this ADR summarizes the load-bearing decision from, and
-`llm-file-gguf-support.md` for the original benefit/cost feasibility study
+`docs/plans/gguf-support.md` for the original benefit/cost feasibility study
 and Go/No-Go framework this feature was built under.

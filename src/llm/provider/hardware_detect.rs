@@ -1,5 +1,5 @@
 //! Best-effort local hardware detection (GPU vendor/VRAM, system RAM) for
-//! Phase M11 of `ccguf-managment-imrpoment-plan.md` - read-only and
+//! Phase M11 of `docs/plans/gguf-management.md` - read-only and
 //! advisory, same posture as the rest of this module's siblings
 //! (`gguf_metadata`, `llama_cpp_models`): a missing tool, a timeout, a
 //! non-zero exit, or unparseable output all degrade to "unknown," never an

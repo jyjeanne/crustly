@@ -29,8 +29,8 @@ running — just Crustly and a model file.
   is near-instant; here, switching models means unloading and reloading a
   multi-GB file (seconds to tens of seconds).
 
-See [`llama-cpp-2-integration-plan.md`](../../llama-cpp-2-integration-plan.md)
-(repo root) for the full design and [`llm-file-gguf-support.md`](../../llm-file-gguf-support.md)
+See [`docs/plans/llama-cpp-integration.md`](../plans/llama-cpp-integration.md)
+for the full design and [`docs/plans/gguf-support.md`](../plans/gguf-support.md)
 for the original feasibility study, including a documented, currently-unmet
 Go/No-Go gate — this feature exists and works, but the study's own
 recommendation was conditional. Read §0.1 of the integration plan before
@@ -388,15 +388,15 @@ crashing the process, but genuine memory-unsafety in the native library
 (triggered by a corrupt or malicious `.gguf` file, for instance) is not
 something Rust-level panic handling can catch. Only load `.gguf` files you
 trust, the same posture as running any other native binary/library against
-untrusted input — see `llama-cpp-2-integration-plan.md` §4.11 for the full
+untrusted input — see `docs/plans/llama-cpp-integration.md` §4.11 for the full
 threat-model discussion.
 
 ## See also
 
 - [`OLLAMA_GUIDE.md`](./OLLAMA_GUIDE.md) — the server-based alternative,
   recommended for most users.
-- [`llama-cpp-2-integration-plan.md`](../../llama-cpp-2-integration-plan.md)
+- [`docs/plans/llama-cpp-integration.md`](../plans/llama-cpp-integration.md)
   — full technical design, phasing, and known gaps.
-- [`llm-file-gguf-support.md`](../../llm-file-gguf-support.md) — the
+- [`docs/plans/gguf-support.md`](../plans/gguf-support.md) — the
   original feasibility study and Go/No-Go framework this feature was built
   under.

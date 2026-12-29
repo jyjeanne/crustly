@@ -5,6 +5,21 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
+### Unreleased (v0.6.1)
+
+#### ⚠️ Before You Upgrade
+- **HTTPS connections now use rustls** instead of the system's TLS library (OpenSSL, Schannel or Secure Transport). Certificates are still checked against the system's store, one a company proxy added included. rustls refuses servers limited to TLS 1.1 or older. If a connection that worked in 0.6.0 fails, please open an issue.
+- **The macOS binaries need macOS 13** or newer.
+
+#### Install
+- **The Linux binaries start on older distributions**: they need glibc 2.28 instead of 2.38, and no OpenSSL. Debian 12, Ubuntu 22.04 and RHEL 8 and 9 now work.
+- **The Windows binary includes the native Ollama provider**: `Ctrl+D` downloads a model and `Ctrl+W` switches to another, as on Linux and macOS.
+- **Each release has a `SHA256SUMS` file and build provenance.** The [security policy](SECURITY.md#check-a-download) shows how to check a download.
+- The archives also hold the license and the README. Their names have not changed.
+- The [README](README.md#1-install) has one install command for each system.
+
+---
+
 ### v0.6.0 — A New Terminal Interface, Ask & Code, Verified Changes, Git Undo & Long-Term Memory
 
 Crustly shows what it does as it does it, in an interface made for it. It can discuss without touching anything, design a change before applying it, check the result with your project's own checks, and take a task back. It remembers facts and preferences across sessions, reads screenshots, talks to any number of named OpenAI-compatible servers next to a cloud provider, and keeps requests inside the context window.
@@ -571,4 +586,4 @@ Crustly now speaks Ollama's native `/api/chat` protocol directly (via [`ollama-r
 - **Model management CLI** — `crustly ollama list|pull|rm|show|embed`
 - **`keep_alive` / `num_ctx` control** and provider identity (badge + icon) shown in the header for every configured provider, not just Ollama
 
-Both the native (`providers.ollama`) and OpenAI-compatible (`providers.openai.base_url`) routes to Ollama can be configured side by side — see the "Native Ollama" section under Providers in [README.md](README.md), and [`ollama-rs-integration-plan.md`](ollama-rs-integration-plan.md) for the full design.
+Both the native (`providers.ollama`) and OpenAI-compatible (`providers.openai.base_url`) routes to Ollama can be configured side by side — see the "Native Ollama" section under Providers in [README.md](README.md), and [`docs/plans/ollama-integration.md`](./docs/plans/ollama-integration.md) for the full design.

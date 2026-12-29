@@ -3,7 +3,7 @@
 This document explains how Crustly decides whether a tool call (file write,
 shell command, etc.) runs automatically, prompts for approval, or is
 blocked outright — and how that compares to other terminal AI coding
-agents. See `differentiation-strategy-vs-opencode.md` (repo root) for the
+agents. See `docs/plans/differentiation-strategy.md` for the
 competitive context this document supports.
 
 Every claim below is backed by code in this repository, referenced by file

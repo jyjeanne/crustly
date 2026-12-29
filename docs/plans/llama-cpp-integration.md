@@ -18,7 +18,7 @@ newer than the v0.1.151 the feasibility study cited) + `llama-cpp-sys-2`,
 both published from
 [`utilityai/llama-cpp-rs`](https://github.com/utilityai/llama-cpp-rs) (Rust
 bindings over `llama.cpp`).
-Prior art: `llm-file-gguf-support.md` (this repo) — a dedicated feasibility
+Prior art: `gguf-support.md` (this repo) — a dedicated feasibility
 study of this exact integration, dated 2026-07-21, whose benefit/cost
 analysis and Go/No-Go framework this plan builds on (§0.1).
 
@@ -37,7 +37,7 @@ analysis and Go/No-Go framework this plan builds on (§0.1).
 | Phase 7 — TUI integration | ✅ Done (unverified against a real model/terminal) | Provider badge: `provider_icon()` (`src/tui/render.rs`) gained `"llama-cpp" => "⚙️"`, keyed to the exact string `LlamaCppProvider::name()` returns (confirmed by reading it, not assumed). Model Info panel (Ctrl+O): extended with GPU-layers/quantization rows via new `App::llama_cpp_model_details()`, shown only when the active provider is `llama-cpp`; context size stays generic (unchanged). New dialog per §7 point 4 option (a): `Ctrl+G` (`keys::is_llama_cpp_models`, confirmed free against the current `events.rs` key list, not the plan's stale snapshot), `AppMode::LlamaCppModelPicker`, new always-compiled `src/tui/llama_cpp_download.rs` (mirrors `ollama_download.rs`'s shape: local-file listing instead of a curated suggestions list, since there's no online search API to search *or* curate against; `spawn_download`/`spawn_delete`/`spawn_switch` background tasks; feature-gated real implementations with clear-error fallbacks when `--features llama-cpp` isn't compiled in, exactly like `ollama_download.rs`'s own not-compiled-in paths). Switching to a local model runs `LlamaCppProvider::new()` (which blocks while it loads the whole file) inside `tokio::task::spawn_blocking`, never on the async runtime; the built provider crosses back into `App` through a `PendingProvider` slot (`Arc<Mutex<Option<Arc<dyn Provider>>>>`) rather than riding on `TuiEvent`, since `Provider` trait objects aren't `Clone`/`Debug` (which `TuiEvent` derives) - the event only signals "check the slot". The dialog shows a genuine "Loading model…" state while this runs, per §4.5's blocking-swap requirement (deliberately not instant like Ollama's Ctrl+W). Status bar: no new mechanism needed - `llama_cpp_config`/`llama_cpp_download`/switch failures already flow through the existing generic `app.error_message` surface (`render_status_bar`) and through the same chat-notification pattern Ollama's dialogs already use for success/failure. **Corrected two stale plan assumptions found while implementing**: (1) `§7`'s file list named `components/dialogs/mod.rs` for the new dialog render function, but the Ollama dialogs actually live as free functions directly in `render.rs` (`render_model_download` et al.) - `render_llama_cpp_models` and its sub-views follow that real, current pattern instead. (2) Extracted the models-directory-resolution fallback (previously a private, `#[cfg(feature = "llama-cpp")]`-gated fn duplicated nowhere else) into `ProviderConfigs::llama_cpp_models_dir()` (`src/config/mod.rs`) so the CLI's `crustly llama-cpp` subcommand and the new TUI dialog share one implementation instead of the TUI reinventing it, exactly as the old function's own doc comment anticipated ("drop the cfg once a Phase 7 call site needs it unconditionally"). 24 new tests (9 `llama_cpp_download` unit tests covering both feature states, 9 `App` dialog-state-machine tests including the provider-swap-in-place path via the `PendingProvider` slot, 5 `render` snapshot tests, 1 new keybinding test) - 841/841 with `--features llama-cpp`, 815/815 with no features (all pre-existing Ollama dialog snapshot/behavior tests pass unmodified, confirming no regression per §7's own exit criterion). **Not verified**: no real `.gguf` file or live terminal session exists in this sandbox, so the actual "Loading model…" blocking-swap timing, live download progress rendering, and visual layout have not been driven end-to-end - only the state machine and static rendering are test-covered. |
 | Phase 8 — GPU acceleration | ✅ Done | Six Cargo features added (`llama-cpp-cuda`/`-metal`/`-vulkan`/`-rocm`/`-opencl`/`-mkl`), each layered on `llama-cpp` and mapping straight to `llama-cpp-2`'s own real feature names (confirmed via `cargo tree -e features`, no unknown-feature errors, for all six). `n_gpu_layers` was already wired through to context creation in Phase 1; what Phase 8 added is `gpu_backend_compiled_in()` (a `cfg!`-based check) and a startup warning when `n_gpu_layers > 0` but no GPU feature is compiled in, so the setting's no-op-ness is surfaced instead of silent. Cannot be build-verified end-to-end in this sandbox (no CUDA/Metal/Vulkan/ROCm/OpenCL/MKL SDK installed) — consistent with the plan's own scope note for this phase. VRAM/hardware documentation landed in Phase 10's guide. |
 | Phase 9 — Idle-unload hardening | ✅ Done | `providers.llama_cpp.idle_unload_secs` implemented: `worker_loop` restructured from a single load-then-serve pass into an outer "load, then serve" loop, so an idle-unload just lets one iteration's `backend`/`model`/`context` go out of scope and the next iteration reloads them — sidesteps a genuine self-referential-struct problem (`LlamaContext<'a>` borrows from `LlamaModel`) without `unsafe`/`self_cell`. Idle detection polls `job_rx.try_recv()` every 2s while a model is loaded and the setting is configured; once unloaded, the worker returns to a real zero-CPU `blocking_recv()` and waits for the next job before reloading (not speculatively). `idle_unload_secs = None` (default) is behaviorally identical to before this phase — no polling overhead. Panic isolation (`catch_unwind`) was already done in Phase 1. The reload cycle itself needs a real `.gguf` file to exercise end-to-end (manual-test gap, below). |
-| Phase 10 — Documentation & rollout | ✅ Done | README.md (new "llama.cpp (no server, in-process)" overview subsection plus a detailed one next to native Ollama's), `config.toml.example` (`[providers.llama_cpp]` block matching the existing Ollama examples' style), `docs/guides/LLAMA_CPP_GUIDE.md` (build requirements, getting a model, GPU backend table with VRAM guidance, comparison table vs. Ollama, troubleshooting including the §4.11 process-isolation caveat stated plainly), and ADR `0005-llama-cpp-in-process-worker-thread.md` (the worker-thread decision from §4.4/ADR-worthy per the existing ADR process, indexed in `decisions/README.md`) — both new docs cross-reference this plan and `llm-file-gguf-support.md` rather than restating their analysis. |
+| Phase 10 — Documentation & rollout | ✅ Done | README.md (new "llama.cpp (no server, in-process)" overview subsection plus a detailed one next to native Ollama's), `config.toml.example` (`[providers.llama_cpp]` block matching the existing Ollama examples' style), `docs/guides/LLAMA_CPP_GUIDE.md` (build requirements, getting a model, GPU backend table with VRAM guidance, comparison table vs. Ollama, troubleshooting including the §4.11 process-isolation caveat stated plainly), and ADR `0005-llama-cpp-in-process-worker-thread.md` (the worker-thread decision from §4.4/ADR-worthy per the existing ADR process, indexed in `decisions/README.md`) — both new docs cross-reference this plan and `gguf-support.md` rather than restating their analysis. |
 | Phase 4b — Grammar-constrained tool calling | ✅ Done (mid-stream swap wired in, unverified against a real model) | `llguidance`/`toktrie` added as explicit optional deps; `llama-cpp-llguidance` feature; `src/llm/provider/llama_cpp_grammar.rs` (`tool_call_json_schema`/`build_tool_call_sampler`, unchanged from the infrastructure-only pass — see the git history for that landing). **The mid-stream swap is now wired into `run_complete`/`run_stream`** (`src/llm/provider/llama_cpp.rs`): `build_sampler()` gained an `Option<LlamaSampler>` grammar parameter, prepended first in the chain (before penalties/top-k/top-p/temp/dist - masked tokens simply never survive later ranking, matching llama.cpp's own `common_sampler` "grammar first" ordering); a per-model `ToolCallTokEnv` (`toktrie::TokEnv` behind the feature, `()` without it) is built once right after model load in `worker_loop` and threaded through `dispatch_job` alongside `chat_template`/`display_name`, never rebuilt per request. Both generation loops now track `generated_tokens: Vec<LlamaToken>` and, the moment accumulated text trims to a bare `{` (deliberately **not** the fenced-block case - a fence needs unconstrained prose before/after it, which a JSON-only grammar can't express, so that case is left to the always-on recovery heuristic exactly as before), call `try_build_constrained_sampler()` once: build the grammar sampler, `accept_many()` the tokens generated so far to sync its parser state, and swap it in as the sampler for the rest of that response. Runs decision: **the repo owner explicitly asked to proceed with this wiring** after the infrastructure-only pass's own writeup flagged it as unverified-without-a-real-model risk; re-reading `llguidance` 1.7.6's `Matcher::consume_tokens`/`with_inner` and `llama-cpp-2` 0.1.153's `llg_accept`/`llg_apply` directly (not assumed) while implementing found the actual failure mode is **not** a hang/panic/corruption as originally feared - a replay mismatch poisons the `Matcher` into an `Error` state, after which `llg_apply` is a documented no-op (`let Ok(mask) = ... else { return; }`) and `llg_accept` silently ignores further errors, so a bad replay just silently reverts to the exact unconstrained behavior Phase 4 already had, with the always-on recovery heuristic still catching whatever comes out. This materially changed the risk assessment from "could corrupt every request" to "worst case, no improvement for that one response" - safe enough to ship without live-model verification once understood, which the swap's own doc comment (`try_build_constrained_sampler`) and a new offline test (`try_build_constrained_sampler_does_not_panic_on_an_arbitrary_token_replay`, feeding it fabricated `LlamaToken`s the stand-in `TokEnv` never produced) both call out explicitly. 19/19 `llama_cpp` tests (2 new grammar-swap tests plus the not-compiled-in stub test), 4/4 `llama_cpp_grammar` tests - all still pass identically without the feature (847/847 with `--features llama-cpp-llguidance`, 842/842 with `--features llama-cpp`, 815/815 with none, 864/864 with `--features all-llm`, confirming this is genuinely additive/feature-gated, not a silent behavior change). **Still not verified end-to-end against a real `.gguf` model** - no such file exists in this sandbox, and huggingface.co is blocked by this environment's network policy (confirmed directly, not assumed) so one couldn't be fetched either; the manual verification §13's original exit criteria calls for (a real multi-tool agentic turn, confirming via a temporary log line that the recovery heuristic wasn't needed) remains outstanding for whoever next has a real model and terminal to run it against. **Post-wiring `/code-review` correction** (5 parallel review angles, 4 independently converging on the same core bug): the original swap trigger ("any bare `{`") was too loose - a legitimate JSON-shaped free-text answer (not a tool call at all) would get permanently hijacked into a fabricated, then-executed tool call whenever tools happened to be offered, which is nearly every turn. Fixed by replacing the trigger with the new `tool_call_recovery::commits_to_an_offered_tool_call` (requires the model to have already typed `"name": "<a real offered tool>"`, not merely opened a brace), shared by both loops instead of two divergent inline checks. `run_stream`'s trigger also used to check `pending_flush` (reset on every flush) while replaying `generated_tokens` (never reset) - the two windows disagreeing meant the swap either poisoned the matcher on any prose-then-call response (the exact case it targets) or fired on a resumed block of text rather than the response's true start; fixed by checking `full_text` (never reset) instead, matching what gets replayed. The swap also used to rebuild a fresh `penalties`/`dist` chain, silently discarding repeat-penalty history and re-seeding the RNG to literally replay the start of the pre-swap draw sequence; fixed by replaying `generated_tokens` into the *whole* assembled chain (`LlamaSampler::chain`'s `accept` propagates to every member, confirmed via `llama-sampler.cpp`'s `llama_sampler_chain_accept`) and perturbing the resolved seed by the token count already generated. Also fixed: `String::from_utf8_lossy` no longer runs unconditionally per token (only when a stop sequence or a still-live swap trigger needs it); `generated_tokens` stops accumulating once the swap is no longer possible or already decided; the `ParserFactory` (previously rebuilt per swap) is now cached alongside `TokEnv` once per model load as `ToolCallGrammarEnv`. 6 new tests (`commits_to_an_offered_tool_call`'s 4 cases in `tool_call_recovery.rs`, the seed-offset regression in `llama_cpp.rs`, factory reuse in `llama_cpp_grammar.rs`) - 853/853 with `--features llama-cpp-llguidance`, 847/847 with `--features llama-cpp`, 819/819 with none, 868/868 with `--features all-llm`. **Second `/code-review` pass, two agent-verified findings**: (1) `commits_to_an_offered_tool_call`'s `text.contains(&format!(...))` re-scanned the *entire* accumulated response on every token for as long as a response opened with `{` but never actually named an offered tool (confirmed: an O(n²) regression versus the pre-fix `O(1)` `starts_with('{')` check, and the common case per this row's own description - most responses aren't tool calls even when tools are offered) - fixed by bounding the scan to a fixed 256-byte leading window (`NAME_KEY_SCAN_WINDOW`) and dropping the `format!` allocations for a zero-alloc slice-based match, since a genuine top-level `"name"` key (the only shape `tool_instructions_block` ever instructs the model to produce) always appears within the first few dozen bytes of a real call. (2) The same substring search matched a `"name": "<tool>"` occurrence *anywhere* in the text, including nested inside an array/sub-object (e.g. `{"records": [{"name": "bash"}], ...}`) - confirmed real but "PLAUSIBLE" rather than an automatic hijack, since the `oneOf`/`additionalProperties:false` grammar would still poison-and-no-op on any response whose top-level shape didn't already happen to match a call; fixed anyway with a proper `{`/`}` depth tracker (string-escape-aware) requiring the match sit at depth 1, folded into the same windowed scan at no extra cost. A third finding (the swap trigger-and-apply block duplicated near-verbatim between `run_complete`/`run_stream`, the same class of drift risk that caused two of the first review's bugs) fixed by extracting both into one shared `maybe_swap_to_constrained_sampler`. 6 more new tests. 857/857 with `--features llama-cpp-llguidance`, 851/851 with `--features llama-cpp`, 823/823 with none, 872/872 with `--features all-llm`. |
 
 **No manual test against a real `.gguf` file has been run in any phase
@@ -77,7 +77,7 @@ the threading model in detail — read those before starting Phase 1.
 
 ### 0.1 Go/No-Go status inherited from the prior feasibility study
 
-`llm-file-gguf-support.md` did the benefit/cost work this plan doesn't
+`gguf-support.md` did the benefit/cost work this plan doesn't
 repeat: seven sourced benefits (§4 there — resource footprint, air-gapped
 support, tool-calling reliability via grammar constraints, multimodal
 parity, model-lifecycle control, onboarding simplicity, competitive
@@ -105,8 +105,8 @@ record when the study was written:
 
 1. Is air-gapped / no-local-network-access a documented target use case?
    **Re-checked — still "no" as of this writing.** Searched the repo
-   (`ROADMAP.md`, `differentiation-strategy-vs-opencode.md`,
-   `llm-file-gguf-support.md`, `docs/`) and GitHub issues/PRs on
+   (`ROADMAP.md`, `differentiation-strategy.md`,
+   `gguf-support.md`, `docs/`) and GitHub issues/PRs on
    `jyjeanne/crustly` directly. `ROADMAP.md:154` states outright: *"currently
    No-Go pending confirmation of either an air-gapped/IT-restricted
    deployment requirement or a measured local-model tool-calling failure
@@ -172,7 +172,7 @@ user who never configures `providers.llama_cpp` sees zero behavior change.
 | Model swap cost | Cheap — Ollama's server manages load/unload | Expensive — reloading a GGUF into this process is a multi-second-to-minute operation (Section 4.5) |
 | Multi-client sharing of one loaded model | ✅ (Ollama server can serve several clients) | ❌ (single process, single loaded model at a time) |
 | Idle memory footprint (daemon running, no active chat) | **~1GB+** — Ollama's own maintainers confirm this for the daemon's "embedded runners" alone, before any model is loaded ([ollama/ollama#7168](https://github.com/ollama/ollama/issues/7168)); grows further with a `keep_alive`-resident model | **0** outside an active `crustly` session — no daemon exists to be idle |
-| Cross-process model sharing | ✅ (Ollama's server holds one copy, serves every client) | ❌ — two `crustly` processes both configured with the same `providers.llama_cpp.model_path` each load their own independent copy into RAM/VRAM; no shared-weights mechanism in this plan (`llm-file-gguf-support.md` §5.4) |
+| Cross-process model sharing | ✅ (Ollama's server holds one copy, serves every client) | ❌ — two `crustly` processes both configured with the same `providers.llama_cpp.model_path` each load their own independent copy into RAM/VRAM; no shared-weights mechanism in this plan (`gguf-support.md` §5.4) |
 | Build complexity | None (pure Rust HTTP client) | Significant — native C++ compilation (Section 3.4) |
 | Process isolation on a crash | Ollama crashing drops the HTTP connection; `crustly` survives, shows a connection error | A native-code crash in `llama.cpp` can take the whole `crustly` process down — no separate process to insulate the TUI/DB/session state (§4.11) |
 
@@ -182,7 +182,7 @@ zero-server local inference, already manage their own GGUF files, or want
 tighter control over GPU offload than Ollama exposes. Given the build-cost
 tradeoff in the row above, this is deliberately **not** proposed for the
 `default` or even `all-llm` feature set — see Section 3.4. The idle-memory
-row is the most concretely sourced benefit in `llm-file-gguf-support.md`
+row is the most concretely sourced benefit in `gguf-support.md`
 (§4.1 there) but was, on its own, judged insufficient to flip that study's
 overall Go/No-Go verdict — see §0.1.
 
@@ -206,14 +206,14 @@ overall Go/No-Go verdict — see §0.1.
 5. All new fields on shared types (`LLMResponse`, `AgentResponse`,
    `DisplayMessage`, DB columns) are `Option<T>` defaulting to `None`/absent,
    exactly like the `perf_metrics`/`provider_name` fields added for Ollama
-   (`ollama-rs-integration-plan.md` §5.2) — this provider reuses those same
+   (`ollama-integration.md` §5.2) — this provider reuses those same
    fields rather than inventing parallel ones.
 6. `cargo build`/`cargo test` **without** `--features llama-cpp` must be
    completely unaffected: no new required system dependency (cmake, C++
    compiler) for anyone not opting in.
 7. All existing tests continue to pass, with and without the new feature.
 8. **License compatibility, confirmed, not assumed**: `llama-cpp-2` and
-   `llama-cpp-sys-2` are `MIT OR Apache-2.0` (`llm-file-gguf-support.md`
+   `llama-cpp-sys-2` are `MIT OR Apache-2.0` (`gguf-support.md`
    §2.2), compatible with Crustly's own `FSL-1.1-MIT` (`Cargo.toml:7`). No
    legal blocker. Re-verify at Phase 0 in case the upstream license changes
    before implementation.
@@ -242,7 +242,7 @@ out where the row points, not deferred to an open question — this table
 exists to make the checking itself auditable, not to introduce new unowned
 risk.
 
-### 3.2 Known costs and risks (carried over from `llm-file-gguf-support.md` §5)
+### 3.2 Known costs and risks (carried over from `gguf-support.md` §5)
 
 The feasibility study's cost analysis is not superseded by this plan — it's
 the reason several design choices above look the way they do. Recorded here
@@ -287,7 +287,7 @@ once, referenced rather than re-derived elsewhere in this document:
 
 None of these costs are new information relative to the study — they're
 restated here so a reader of *this* document doesn't have to cross-reference
-`llm-file-gguf-support.md` to know what tradeoffs Phase 0 onward is
+`gguf-support.md` to know what tradeoffs Phase 0 onward is
 actually signing up for.
 
 ## 4. Architecture
@@ -335,7 +335,7 @@ analysis:
    `TEXT`, keyed by provider name, not an Ollama-specific schema. This
    provider needs **zero new migrations**; see §4.8.
 5. **The benefit/cost/feasibility analysis is already done.**
-   `llm-file-gguf-support.md` (this repo, dated 2026-07-21) is a dedicated
+   `gguf-support.md` (this repo, dated 2026-07-21) is a dedicated
    study of exactly this integration — sourced benefits (§4 there),
    itemized costs (§5), and an explicit Go/No-Go decision framework (§6).
    This plan does not re-litigate any of that; §0.1, §3.2, §4.7, §4.9, and
@@ -352,7 +352,7 @@ integration for the same reason (§11).
 
 ### 4.1 Dependencies (`Cargo.toml`)
 
-Per `llm-file-gguf-support.md` §2.1/§2.4, the upstream repo
+Per `gguf-support.md` §2.1/§2.4, the upstream repo
 (`utilityai/llama-cpp-rs`) publishes two crates: `llama-cpp-2` (the
 high-level Rust API this plan targets) and `llama-cpp-sys-2` (raw
 `bindgen` FFI, compiles the vendored `llama.cpp` submodule via the `cmake`
@@ -362,7 +362,7 @@ project's own Cargo features being:
 
 ```toml
 # llama-cpp-2's OWN Cargo.toml (upstream, as documented in
-# llm-file-gguf-support.md §2.4) — the actual feature surface this plan's
+# gguf-support.md §2.4) — the actual feature surface this plan's
 # own features map onto, not a guess:
 [features]
 default = ["openmp", "android-shared-stdcxx", "common"]
@@ -402,7 +402,7 @@ llama-cpp-llguidance = ["llama-cpp", "llama-cpp-2/llguidance"] # §4.7, deferred
 `default-features = false` is deliberate: upstream's own `default` set
 includes `android-shared-stdcxx` (irrelevant to every platform Crustly
 targets) and `openmp`/`common`, neither of which should be silently forced
-on Crustly's users. **Open item for Phase 0**: `llm-file-gguf-support.md`
+on Crustly's users. **Open item for Phase 0**: `gguf-support.md`
 does not document what the `common`/`sampler`/`dynamic-link`/`system-ggml`
 features actually gate — read the upstream `Cargo.toml`/docs directly
 before finalizing which of them (if any) `llama-cpp` (the base feature)
@@ -425,7 +425,7 @@ machine:
   `llama.cpp` from its vendored/pinned source via `cmake`). Windows needs
   Visual Studio Build Tools (C++ workload) or MinGW specifically — no
   toolchain ships by default the way it effectively does on Linux/macOS
-  (`llm-file-gguf-support.md` §5.1).
+  (`gguf-support.md` §5.1).
 - For `llama-cpp-cuda`: the CUDA toolkit matching the GPU driver.
 - For `llama-cpp-metal`: Xcode command-line tools (macOS only; this feature
   is a no-op / should be excluded from non-Apple targets).
@@ -662,7 +662,7 @@ JSON object naming the function and arguments when it wants to call one.
 
 **Not a stretch goal anymore — a concrete, deferred phase.** The first
 draft of this plan treated grammar-constrained decoding as speculative,
-requiring a hand-built JSON-Schema→GBNF converter. `llm-file-gguf-support.md`
+requiring a hand-built JSON-Schema→GBNF converter. `gguf-support.md`
 §2.4/§4.3 corrects this: `llama-cpp-2` already ships a first-class
 `llguidance` Cargo feature (`llguidance = ["dep:llguidance", "dep:toktrie"]`,
 §4.1) wrapping [`llguidance`](https://github.com/guidance-ai/llguidance) —
@@ -699,7 +699,7 @@ and its Rust API shape (open question §10.1).
 count/time, generation count/time, load time) — the moral equivalent of
 what `OllamaProvider` already reports via the **existing, provider-agnostic
 `PerfMetrics` type** (`src/llm/provider/types.rs`, added for Ollama; see
-`ollama-rs-integration-plan.md` §5.2). No new type is needed:
+`ollama-integration.md` §5.2). No new type is needed:
 
 ```rust
 // LlamaCppProvider::from_llama_response(), mirroring
@@ -735,7 +735,7 @@ migration file.
 ### 4.9 Vision support
 
 **Correction from this plan's first draft**: multimodal is not an
-immature/unstable corner of `llama-cpp-2` — `llm-file-gguf-support.md`
+immature/unstable corner of `llama-cpp-2` — `gguf-support.md`
 §2.4/§4.4 found it's a real, documented, first-class Cargo feature
 (`mtmd = ["llama-cpp-sys-2/mtmd"]`, §4.1) with its own example in the
 upstream repo, and the study explicitly frames a native GGUF engine
@@ -869,7 +869,7 @@ next feature.
 
 ### 4.11 Process isolation & security surface
 
-Flagged by `llm-file-gguf-support.md` §5.3 and its open question §7.6, and
+Flagged by `gguf-support.md` §5.3 and its open question §7.6, and
 not addressed anywhere in this plan's first draft — worth fixing before
 Phase 1, not discovered during it.
 
@@ -1051,7 +1051,7 @@ keeping app startup fast even with `providers.llama_cpp` configured.
 ## 7. TUI integration
 
 Reuses every piece of plumbing already built for Ollama's Phase 2/3
-(`ollama-rs-integration-plan.md` §5, §5.7) rather than re-designing it:
+(`ollama-integration.md` §5, §5.7) rather than re-designing it:
 
 1. **Provider badge / tok/s in the header**: automatic, no new code beyond
    one match arm in `provider_icon()` (`src/tui/render.rs:89-98` — currently
@@ -1295,7 +1295,7 @@ enum (`src/llm/provider/error.rs`), analogous to `map_ollama_error`:
 1. **Exact `llama-cpp-2` version and its actual API surface** for: chat
    template application, `llguidance`-backed grammar-constrained sampling
    (§4.7 — confirmed to exist as a Cargo feature by
-   `llm-file-gguf-support.md`, but this plan hasn't verified its Rust API
+   `gguf-support.md`, but this plan hasn't verified its Rust API
    shape), and performance-counter access. This plan describes the *shape*
    of the integration; Phase 0 must confirm these calls exist as described
    (or adjust) against the version actually pinned.
@@ -1309,7 +1309,7 @@ enum (`src/llm/provider/error.rs`), analogous to `map_ollama_error`:
 3. ~~GBNF grammar-constrained tool calling — commit to a phase number, or
    leave indefinitely as prompt-based recovery?~~ **Resolved** in §4.7: the
    `llguidance` Cargo feature is real and documented
-   (`llm-file-gguf-support.md` §2.4/§4.3), so this is committed as Phase 4b
+   (`gguf-support.md` §2.4/§4.3), so this is committed as Phase 4b
    (§13) — additive on top of the always-on recovery heuristic, not a
    replacement for it, and gated on Phase 0 confirming the feature's actual
    Rust API shape (open question 1 above).
@@ -1333,7 +1333,7 @@ enum (`src/llm/provider/error.rs`), analogous to `map_ollama_error`:
    the existing Ollama-specific `ollama_download.rs`. Re-confirm the actual
    free key against `events.rs` at implementation time — new bindings may
    have been added since this plan was written.
-8. **GPU backend launch scope** (`llm-file-gguf-support.md` §7.3): CPU-only
+8. **GPU backend launch scope** (`gguf-support.md` §7.3): CPU-only
    for the first shipped release (simplest, smallest build/CI surface), or
    CPU+GPU from day one? And if GPU, which of the six real backends named
    in §4.1 (`cuda`/`metal`/`vulkan`/`rocm`/`opencl`/`mkl`) — likely
@@ -1342,7 +1342,7 @@ enum (`src/llm/provider/error.rs`), analogous to `map_ollama_error`:
    as later additions if requested. This is a product/roadmap call, not an
    engineering one — §13 Phase 8 executes whatever scope is decided here.
 9. **Are any of the three "hard" Go criteria confirmed yet?**
-   (`llm-file-gguf-support.md` §6/§7.1/§7.2, restated at §0.1 above.) This
+   (`gguf-support.md` §6/§7.1/§7.2, restated at §0.1 above.) This
    is the actual gate on whether Phase 1 should start at all — everything
    else in this open-questions list is downstream of this one being a
    "yes" for at least one criterion. **Criteria 1 and 2 re-checked and
@@ -1351,7 +1351,7 @@ enum (`src/llm/provider/error.rs`), analogous to `map_ollama_error`:
    re-checked** — still genuinely open. Re-check all three again against
    current product priorities before proceeding, not the answer on record
    here either, if meaningful time passes before Phase 1 starts.
-10. **Two blocking prerequisites, both from `llm-file-gguf-support.md`
+10. **Two blocking prerequisites, both from `gguf-support.md`
     §6**, independent of how many hard criteria (§9 above) are confirmed —
     a "no" on either blocks proceeding regardless of §9's answer:
     - **Team CMake/C++ maintenance capacity** (study §7.5): does the team
@@ -1449,7 +1449,7 @@ Each phase below lists **Deliverables** (what ships), **Files** (new or
 touched — concrete paths, following §4.0's naming precedents rather than
 placeholders), and **Exit criteria** (how the phase is verified done). A
 phase is not "complete" until its exit criteria pass, not just its code
-written — this mirrors how `ollama-rs-integration-plan.md` §0 tracks
+written — this mirrors how `ollama-integration.md` §0 tracks
 implemented phases against honest gaps rather than intent.
 
 ### Phase 0 — Feasibility spike (no user-facing code) ✅ Done — see §0.0
@@ -1458,7 +1458,7 @@ Two distinct gates live in this phase, in order — a technical spike cannot
 substitute for the product decision, and shouldn't be read as one:
 
 - **Gate A — product decision (§0.1), before anything else**: confirm at
-  least one hard criterion from `llm-file-gguf-support.md` §6 is a "yes"
+  least one hard criterion from `gguf-support.md` §6 is a "yes"
   against *current* priorities (air-gapped/IT-restricted target; measured
   tool-calling friction — open question §10.9), or that the two blocking
   prerequisites (C++/CMake maintenance capacity, engineering-weeks budget —
@@ -1752,7 +1752,7 @@ a fundamentally different effort.
   (Context/Decision/Consequences), explicitly recording the §7 point 4
   keybinding/dialog decision as a Consequence, and — like ADR `0003`
   pointing to `docs/guides/CRABRACE_INTEGRATION.md` for wire-protocol detail
-  — pointing to **both** `llm-file-gguf-support.md` (the original
+  — pointing to **both** `gguf-support.md` (the original
   benefit/cost/Go-No-Go analysis) and this plan (the execution detail) for
   anyone asking "why does this exist and why does it work this way" later.
 - **Exit criteria**: a new contributor can go from a clean checkout to a

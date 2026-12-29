@@ -7,13 +7,13 @@ Scope: verification of the two most recently merged pull requests —
   (`src/llm/provider/ollama.rs`), model management
   (`src/llm/provider/ollama_models.rs`), CLI `ollama` subcommand, config
   (`OllamaProviderConfig`), factory wiring. Design doc:
-  [`ollama-rs-integration-plan.md`](./ollama-rs-integration-plan.md).
+  [`ollama-integration.md`](./ollama-integration.md).
 - **PR #15 — "Add TUI ergonomics improvement plan"** (merged 2026-07-03,
   branch `claude/tui-ergonomics-ollama-4nym3m`): Enter/Shift+Enter
   keybinding swap, clipboard copy/paste, Model Info panel (`Ctrl+O`),
   Provider Switch dialog (`Ctrl+W`), Auto Mode (`Shift+Tab`), `/skills` and
   `/mcp` slash commands. Design doc:
-  [`ergonomy-improvment.md`](./ergonomy-improvment.md).
+  [`tui-ergonomics.md`](./tui-ergonomics.md).
 
 The distinguishing requirement of this plan (vs. the design docs' own
 "Plan de test" / acceptance-criteria sections) is **Section 3**: every
@@ -257,14 +257,14 @@ actual approval behavior.
 
 | Design-doc acceptance criterion | Covered by |
 |---|---|
-| ollama-rs-integration-plan.md §7 unit/rendering/regression tests | Section 2.2 (automated suite) |
-| ollama-rs-integration-plan.md §7 manual local test (real Ollama, chat/stream/tool-call/pull) | Sections 3, 4, 7 |
-| ollama-rs-integration-plan.md §7 OpenAI-compat non-regression | TC-REG-01 |
-| ergonomy-improvment.md Phase 1 acceptance criteria | TC-ERG-01–07 |
-| ergonomy-improvment.md Phase 2 acceptance criteria | TC-ERG-08–14 |
-| ergonomy-improvment.md Phase 3 acceptance criteria | TC-ERG-15–21 |
-| ergonomy-improvment.md Phase 4 acceptance criteria | TC-ERG-22–31 |
-| ergonomy-improvment.md Phase 5 acceptance criteria | TC-ERG-32–36 |
+| ollama-integration.md §7 unit/rendering/regression tests | Section 2.2 (automated suite) |
+| ollama-integration.md §7 manual local test (real Ollama, chat/stream/tool-call/pull) | Sections 3, 4, 7 |
+| ollama-integration.md §7 OpenAI-compat non-regression | TC-REG-01 |
+| tui-ergonomics.md Phase 1 acceptance criteria | TC-ERG-01–07 |
+| tui-ergonomics.md Phase 2 acceptance criteria | TC-ERG-08–14 |
+| tui-ergonomics.md Phase 3 acceptance criteria | TC-ERG-15–21 |
+| tui-ergonomics.md Phase 4 acceptance criteria | TC-ERG-22–31 |
+| tui-ergonomics.md Phase 5 acceptance criteria | TC-ERG-32–36 |
 
 ## 9. Out of Scope
 
@@ -275,7 +275,7 @@ actual approval behavior.
   out as not landed in PR #15).
 - Multi-iteration `PlanModeState::FullAuto{goal, iteration, max_iterations}`
   autoplan loop beyond the single-flag CLI fix (deferred to a later phase
-  per `ergonomy-improvment.md`'s Phase 4a.2 note).
+  per `tui-ergonomics.md`'s Phase 4a.2 note).
 
 ## 10. Sign-off Checklist
 

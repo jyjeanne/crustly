@@ -381,7 +381,7 @@ pub(super) fn plain_textarea() -> TextArea<'static> {
 /// GGUF header read - `None`/defaults when this build wasn't compiled with
 /// `--features gguf-management` (on by `default`) or nothing could be
 /// determined at all. Gated on `gguf-management`, not `llama-cpp`, since
-/// this involves no FFI - see `ccguf-managment-imrpoment-plan.md` Phase M0.
+/// this involves no FFI - see `docs/plans/gguf-management.md` Phase M0.
 ///
 /// `render_model_info` (`render.rs`) redraws on every `terminal.draw` while
 /// the panel is open (every ~100ms per the runner's cadence, not the

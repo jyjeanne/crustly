@@ -1,0 +1,65 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a security problem, use the [private form](https://github.com/jyjeanne/crustly/security/advisories/new) instead.
+        Remove API keys and private code from what you paste here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, what you expected, and what you got. Paste the error message if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `crustly ...`
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `crustly --version`
+      placeholder: crustly 0.6.1
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed it
+      options:
+        - Archive from GitHub Releases
+        - Homebrew
+        - Scoop
+        - AUR
+        - cargo install
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Operating system and version, processor type, and terminal
+      placeholder: Debian 12, x86_64, Alacritty
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Provider and model
+      placeholder: Ollama, qwen2.5-coder:7b
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: Run `crustly -d`, repeat the problem, and paste the lines around it from `.crustly/logs/`.
+      render: text

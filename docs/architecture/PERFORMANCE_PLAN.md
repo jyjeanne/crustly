@@ -185,7 +185,7 @@ before and after each phase, since that field already exists and is Ollama-speci
 instrumentation needed to start collecting a baseline, **and it is confirmed wired through the
 streaming path today** (`service.rs:290-294` carries `perf_metrics` out of `drain_stream_to_response`,
 covered by the `drain_stream_to_response_carries_perf_metrics_through` test), superseding an earlier
-note in `ollama-rs-integration-plan.md` (repo root) that streaming metrics were computed but discarded
+note in `docs/plans/ollama-integration.md` that streaming metrics were computed but discarded
 — that gap has since been closed.
 
 **Caveat found during review:** capture the baseline from a *live* run, not from a reloaded session.
