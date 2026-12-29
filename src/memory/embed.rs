@@ -131,9 +131,7 @@ fn check_settings(settings: &EmbedSettings) -> Result<(), EmbedError> {
 }
 
 fn client(timeout: Duration) -> Result<reqwest::Client, EmbedError> {
-    reqwest::Client::builder()
-        .timeout(timeout)
-        .build()
+    crate::utils::http::build(|builder| builder.timeout(timeout))
         .map_err(|e| EmbedError::Config(e.to_string()))
 }
 

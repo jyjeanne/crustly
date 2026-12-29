@@ -12,7 +12,7 @@ Companion documents:
   general Ollama + TUI ergonomics test plan (PR #14/#15). This plan reuses
   its structure but focuses on one specific model and on the model
   **upload/import** path that the earlier plan did not cover.
-- [`ollama-rs-integration-plan.md`](./ollama-rs-integration-plan.md) —
+- [`ollama-integration.md`](./ollama-integration.md) —
   design doc for the native provider.
 
 ## 1. The model under test

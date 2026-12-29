@@ -136,10 +136,10 @@ impl Tool for WebSearchTool {
         );
 
         // Make HTTP request
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| ToolError::Execution(format!("Failed to create HTTP client: {}", e)))?;
+        let client = crate::utils::http::build(|builder| {
+            builder.timeout(std::time::Duration::from_secs(10))
+        })
+        .map_err(|e| ToolError::Execution(format!("Failed to create HTTP client: {}", e)))?;
 
         let response = client
             .get(&url)

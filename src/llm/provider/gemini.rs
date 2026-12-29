@@ -50,12 +50,13 @@ pub struct GeminiProvider {
 impl GeminiProvider {
     /// Create a new Gemini provider using the official Google AI API.
     pub fn new(api_key: String) -> Self {
-        let client = Client::builder()
-            .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
-            .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
-            .pool_max_idle_per_host(2)
-            .build()
-            .expect("Failed to create HTTP client");
+        let client = crate::utils::http::build(|builder| {
+            builder
+                .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
+                .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
+                .pool_max_idle_per_host(2)
+        })
+        .expect("Failed to create HTTP client");
 
         Self {
             api_key,

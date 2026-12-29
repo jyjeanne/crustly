@@ -106,12 +106,13 @@ impl OpenAIProvider {
     pub fn new(api_key: String) -> Self {
         // No client-wide total timeout: it would cut an active stream
         // (review E-05). `send` applies the deadlines per request.
-        let client = Client::builder()
-            .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
-            .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
-            .pool_max_idle_per_host(2)
-            .build()
-            .expect("Failed to create HTTP client");
+        let client = crate::utils::http::build(|builder| {
+            builder
+                .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
+                .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
+                .pool_max_idle_per_host(2)
+        })
+        .expect("Failed to create HTTP client");
 
         Self {
             api_key,
@@ -130,12 +131,13 @@ impl OpenAIProvider {
     pub fn local(base_url: String) -> Self {
         // No client-wide total timeout: it would cut an active stream
         // (review E-05). `send` applies the deadlines per request.
-        let client = Client::builder()
-            .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
-            .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
-            .pool_max_idle_per_host(2)
-            .build()
-            .expect("Failed to create HTTP client");
+        let client = crate::utils::http::build(|builder| {
+            builder
+                .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
+                .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
+                .pool_max_idle_per_host(2)
+        })
+        .expect("Failed to create HTTP client");
 
         Self {
             api_key: NO_KEY.to_string(),
@@ -154,12 +156,13 @@ impl OpenAIProvider {
     pub fn with_base_url(api_key: String, base_url: String) -> Self {
         // No client-wide total timeout: it would cut an active stream
         // (review E-05). `send` applies the deadlines per request.
-        let client = Client::builder()
-            .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
-            .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
-            .pool_max_idle_per_host(2)
-            .build()
-            .expect("Failed to create HTTP client");
+        let client = crate::utils::http::build(|builder| {
+            builder
+                .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
+                .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
+                .pool_max_idle_per_host(2)
+        })
+        .expect("Failed to create HTTP client");
 
         Self {
             api_key,
@@ -192,13 +195,14 @@ impl OpenAIProvider {
         // total deadlines per request, the stream applies the idle timeout.
         // No redirects, so the Authorization header never reaches another
         // origin.
-        let client = Client::builder()
-            .connect_timeout(timeouts.connect)
-            .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
-            .pool_max_idle_per_host(2)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .expect("Failed to create HTTP client");
+        let client = crate::utils::http::build(|builder| {
+            builder
+                .connect_timeout(timeouts.connect)
+                .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
+                .pool_max_idle_per_host(2)
+                .redirect(reqwest::redirect::Policy::none())
+        })
+        .expect("Failed to create HTTP client");
         Self {
             api_key: api_key
                 .map(|k| k.trim().to_string())

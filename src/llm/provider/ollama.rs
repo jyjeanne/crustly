@@ -177,13 +177,9 @@ impl OllamaProvider {
     /// URL, to avoid a hard panic on a malformed config value.
     pub fn new(host: impl Into<String>) -> Self {
         let host = host.into();
-        let client = Ollama::try_new(host.clone()).unwrap_or_else(|e| {
-            tracing::warn!(
-                "Invalid Ollama host '{}' ({e}); falling back to {}",
-                host,
-                DEFAULT_OLLAMA_HOST
-            );
-            Ollama::default()
+        let client = super::ollama_models::client_for(&host).unwrap_or_else(|e| {
+            tracing::warn!("{e}; falling back to {DEFAULT_OLLAMA_HOST}");
+            super::ollama_models::client_for(DEFAULT_OLLAMA_HOST).expect("a valid address")
         });
 
         let with_scheme = if host.contains("://") {
@@ -671,7 +667,13 @@ impl Provider for OllamaProvider {
 
     async fn describe_model(&self, model: &str) {
         if let Some(server) = &self.server {
-            let client = reqwest::Client::new();
+            let client = match crate::utils::http::client() {
+                Ok(client) => client,
+                Err(e) => {
+                    tracing::warn!("Cannot ask Ollama about {model}: {e}");
+                    return;
+                }
+            };
             let found = super::vision::detect_ollama(&client, server, model).await;
             self.described.record(model, found);
         }
@@ -1340,7 +1342,7 @@ mod tests {
     // Pure tool-call-recovery-logic tests (tool_call_from_content,
     // maybe_tool_call_json, etc.) live in
     // `src/llm/provider/tool_call_recovery.rs` since
-    // llama-cpp-2-integration-plan.md Phase 4 - this module only keeps the
+    // docs/plans/llama-cpp-integration.md Phase 4 - this module only keeps the
     // end-to-end tests below, which exercise OllamaProvider's own wiring
     // (from_ollama_response) around that shared logic, not the logic itself.
 

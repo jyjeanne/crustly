@@ -3,7 +3,7 @@
 Status: All 5 phases landed — see Implementation Tracking for sub-items
 explicitly deferred as follow-up work (4b.2, 4b.3 partial, 5.5)
 Owner: TUI team
-Related: `ollama-rs-integration-plan.md` (native Ollama provider, already implemented)
+Related: `ollama-integration.md` (native Ollama provider, already implemented)
 
 ## Implementation Tracking
 
@@ -284,7 +284,7 @@ Improve day-to-day usability of the Crustly TUI:
   (`src/tui/ollama_download.rs`, `Ctrl+D`), config (`OllamaProviderConfig` in
   `src/config/mod.rs:351-393`), factory wiring
   (`src/llm/provider/factory.rs:130-191`). Documented remaining gaps in
-  `ollama-rs-integration-plan.md`: no "Model Info" panel in the TUI, no live
+  `ollama-integration.md`: no "Model Info" panel in the TUI, no live
   streaming perf metrics attached to `StreamEvent`, switching providers
   requires editing config and restarting (no in-TUI switcher).
 
@@ -381,7 +381,7 @@ Improve day-to-day usability of the Crustly TUI:
 ## Phase 3 — Ollama-in-TUI Polish
 
 Ollama support itself is done; this phase closes the TUI-surface gaps noted
-in `ollama-rs-integration-plan.md`.
+in `ollama-integration.md`.
 
 ### Changes
 

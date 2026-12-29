@@ -5,11 +5,25 @@ For the forward-looking plan, see [ROADMAP.md](ROADMAP.md).
 
 ---
 
-### Unreleased
+### Unreleased (v0.6.1)
 
+#### ⚠️ Before You Upgrade
+- **HTTPS connections now use rustls** instead of the system's TLS library (OpenSSL, Schannel or Secure Transport). Certificates are still checked against the system's store, one a company proxy added included. rustls refuses servers limited to TLS 1.1 or older. If a connection that worked in 0.6.0 fails, please open an issue.
+- **The macOS binaries need macOS 13** or newer.
+
+#### Install
+- **The Linux binaries start on older distributions**: they need glibc 2.28 instead of 2.38, and no OpenSSL. Debian 12, Ubuntu 22.04 and RHEL 8 and 9 now work.
+- **The Windows binary includes the native Ollama provider**: `Ctrl+D` downloads a model and `Ctrl+W` switches to another, as on Linux and macOS.
+- **Each release has a `SHA256SUMS` file and build provenance.** The [security policy](SECURITY.md#check-a-download) shows how to check a download.
+- The archives also hold the license and the README. Their names have not changed.
+- The [README](README.md#1-install) has one install command for each system.
+
+#### Configuration
 - **A provider written in `crustly.toml` in your configuration directory is now read** ([#154](https://github.com/jyjeanne/crustly/issues/154)). The guides gave that name, but only `config.toml` was read, so Crustly answered "No provider configured" as if an environment variable were required. `config.toml` stays the documented name and wins when both exist; Crustly then says that the other one is not read. On macOS, `~/.config/crustly/` is read too.
 - **`crustly config` lists the files it read and every configured provider**, named OpenAI-compatible endpoints, Ollama, Gemini, Azure, Qwen and llama.cpp included.
 - **"No provider configured" and `crustly init` name the file to edit** and show a local server, which needs no key and no environment variable.
+
+---
 
 ### v0.6.0 — A New Terminal Interface, Ask & Code, Verified Changes, Git Undo & Long-Term Memory
 
@@ -577,4 +591,4 @@ Crustly now speaks Ollama's native `/api/chat` protocol directly (via [`ollama-r
 - **Model management CLI** — `crustly ollama list|pull|rm|show|embed`
 - **`keep_alive` / `num_ctx` control** and provider identity (badge + icon) shown in the header for every configured provider, not just Ollama
 
-Both the native (`providers.ollama`) and OpenAI-compatible (`providers.openai.base_url`) routes to Ollama can be configured side by side — see the "Native Ollama" section under Providers in [README.md](README.md), and [`ollama-rs-integration-plan.md`](ollama-rs-integration-plan.md) for the full design.
+Both the native (`providers.ollama`) and OpenAI-compatible (`providers.openai.base_url`) routes to Ollama can be configured side by side — see the "Native Ollama" section under Providers in [README.md](README.md), and [`docs/plans/ollama-integration.md`](./docs/plans/ollama-integration.md) for the full design.

@@ -1224,7 +1224,7 @@ pub struct ProviderConfigs {
     /// crate's `llama-cpp` build feature). Loads a local `.gguf` file
     /// directly into the `crustly` process - no external server, unlike
     /// every other local-inference path above. See
-    /// `llama-cpp-2-integration-plan.md`.
+    /// `docs/plans/llama-cpp-integration.md`.
     #[serde(default)]
     pub llama_cpp: Option<LlamaCppProviderConfig>,
 
@@ -1670,7 +1670,7 @@ impl ThinkSetting {
 /// Unlike `OllamaProviderConfig`, this binds to exactly one loaded `.gguf`
 /// file per provider instance - there is no server-side model registry to
 /// resolve a name against, so `model_path` (not a model name) is the
-/// required field. See `llama-cpp-2-integration-plan.md` §5.
+/// required field. See `docs/plans/llama-cpp-integration.md` §5.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LlamaCppProviderConfig {
     /// Provider enabled
@@ -1734,7 +1734,7 @@ pub struct LlamaCppProviderConfig {
 
     /// Extra directories the `llama-cpp` model-management commands also
     /// scan for `.gguf` files, beyond `models_dir`. Empty by default -
-    /// see `ccguf-managment-imrpoment-plan.md` Phase M3.
+    /// see `docs/plans/gguf-management.md` Phase M3.
     #[serde(default)]
     pub extra_model_paths: Vec<std::path::PathBuf>,
 
@@ -1745,7 +1745,7 @@ pub struct LlamaCppProviderConfig {
     /// build was compiled with the `ollama` Cargo feature (that feature
     /// only governs talking to an Ollama *server*; whether an Ollama
     /// *daemon* left models on disk is unrelated) - see Phase M3's
-    /// correction in `ccguf-managment-imrpoment-plan.md`.
+    /// correction in `docs/plans/gguf-management.md`.
     #[serde(default)]
     pub scan_ollama_models: bool,
 }

@@ -229,12 +229,13 @@ impl QwenProvider {
     }
 
     fn build_client() -> Client {
-        Client::builder()
-            .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
-            .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
-            .pool_max_idle_per_host(2)
-            .build()
-            .expect("Failed to create HTTP client")
+        crate::utils::http::build(|builder| {
+            builder
+                .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
+                .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
+                .pool_max_idle_per_host(2)
+        })
+        .expect("Failed to create HTTP client")
     }
 
     /// Whether this provider talks to a local deployment (vLLM, LM Studio)

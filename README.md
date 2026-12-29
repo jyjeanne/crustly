@@ -45,9 +45,35 @@ terminal, and asks before doing anything risky.
 
 ### 1. Install
 
-**Prebuilt binary:** download the archive for Linux, macOS or Windows from the
-[latest release](https://github.com/jyjeanne/crustly/releases/latest), extract
-it and put `crustly` on your `PATH`.
+**Prebuilt binary**, with Ollama support and no compiler needed:
+
+| System | Needs (from v0.6.1) |
+|---|---|
+| Linux x86_64 | glibc 2.28 or newer (RHEL 8, Debian 10, Ubuntu 20.04), and a processor with AVX2 for llama.cpp |
+| Linux arm64 | glibc 2.28 or newer |
+| macOS, Intel or Apple Silicon | macOS 13 or newer |
+| Windows x64 | Windows 10 or newer, and the [Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most machines have |
+
+Linux x86_64 (for arm64, replace `amd64` with `arm64`):
+
+```bash
+mkdir -p ~/.local/bin && curl -fsSL https://github.com/jyjeanne/crustly/releases/latest/download/crustly-linux-amd64.tar.gz | tar -xz -C ~/.local/bin crustly
+```
+
+macOS on Apple Silicon (for Intel, replace `arm64` with `amd64`):
+
+```bash
+mkdir -p ~/.local/bin && curl -fsSL https://github.com/jyjeanne/crustly/releases/latest/download/crustly-macos-arm64.tar.gz | tar -xz -C ~/.local/bin crustly
+```
+
+Windows, in PowerShell:
+
+```powershell
+$d = "$env:LOCALAPPDATA\Programs\crustly"; iwr https://github.com/jyjeanne/crustly/releases/latest/download/crustly-windows-amd64.exe.zip -OutFile "$env:TEMP\crustly.zip"; Expand-Archive "$env:TEMP\crustly.zip" $d -Force; [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$d", "User")
+```
+
+Then open a new terminal. On Linux and macOS, `~/.local/bin` must be on your
+`PATH`. To check a download, see the [security policy](SECURITY.md#check-a-download).
 
 **With Cargo** (Rust 1.101 or newer):
 
@@ -63,7 +89,7 @@ cd crustly
 cargo build --release --features ollama   # binary: target/release/crustly
 ```
 
-Linux needs `build-essential`, `pkg-config` and `libssl-dev`. For Windows, see
+Linux needs a C compiler (`build-essential`). For Windows, see
 [Building on Windows](docs/guides/BUILD_NOTES.md#building-on-windows).
 
 ### 2. Choose a model
@@ -72,7 +98,7 @@ Linux needs `build-essential`, `pkg-config` and `libssl-dev`. For Windows, see
 
 ```bash
 ollama pull qwen2.5-coder:7b
-export OLLAMA_MODEL="qwen2.5-coder:7b"
+export OLLAMA_MODEL="qwen2.5-coder:7b"   # PowerShell: $env:OLLAMA_MODEL = "qwen2.5-coder:7b"
 ```
 
 **Cloud**, for example Anthropic:
@@ -163,9 +189,8 @@ temperature = 0.6
 crustly ollama list | pull <model> | show <model> | rm <model>
 ```
 
-It needs the `ollama` feature, which the Linux and macOS release binaries
-include. The Windows binary does not: build with `--features ollama`, or use
-Ollama's `/v1` endpoint [as below](#lm-studio-localai-openrouter-groq).
+It needs the `ollama` feature, which the release binaries include (on Windows,
+from v0.6.1).
 
 📖 [Ollama guide](docs/guides/OLLAMA_GUIDE.md)
 
@@ -337,7 +362,7 @@ often it asks:
 The rules in `[security]` (`deny_tools`, `deny_paths`, `allow_bash`) apply at
 every level. `crustly run --auto-approve` skips approvals for one-shot runs.
 
-📖 [Security model](docs/guides/SECURITY_MODEL.md)
+📖 [Security model](docs/guides/SECURITY_MODEL.md) · [Report a vulnerability](SECURITY.md)
 
 ## Documentation
 

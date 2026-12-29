@@ -15,16 +15,15 @@ error: Error calling dlltool 'dlltool.exe': program not found
 ```
 
 **Root Cause:**
-The `aws-lc-sys` crate (used by cryptographic libraries) requires CMake and NASM for Windows builds.
+The `aws-lc-sys` crate (used for TLS) requires CMake and NASM for Windows builds.
 
 **Solutions (choose one):**
 
 **Option 1: Install Build Tools (Recommended for Windows development)**
 1. Install [CMake](https://cmake.org/download/) (Windows x64 Installer)
    - During installation, choose "Add CMake to the system PATH"
-2. Install [NASM](https://www.nasm.us/)
-   - Download Windows 64-bit installer
-   - Add to PATH: `C:\Program Files\NASM`
+2. Install [NASM](https://www.nasm.us/) and add `C:\Program Files\NASM` to PATH,
+   or set the environment variable `AWS_LC_SYS_PREBUILT_NASM=1` to do without it
 3. Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/)
    - Select "Desktop development with C++"
 4. Restart terminal and run: `cargo build`
@@ -34,7 +33,7 @@ The `aws-lc-sys` crate (used by cryptographic libraries) requires CMake and NASM
 # In WSL2 Ubuntu
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 sudo apt-get update
-sudo apt-get install build-essential pkg-config libssl-dev
+sudo apt-get install build-essential
 git clone https://github.com/jyjeanne/crustly.git
 cd crustly
 cargo build --release
@@ -42,7 +41,7 @@ cargo build --release
 
 **Option 3: Use a prebuilt binary**
 
-Download it from [Releases](https://github.com/jyjeanne/crustly/releases). It does not include the native Ollama or llama.cpp providers.
+Download it from [Releases](https://github.com/jyjeanne/crustly/releases). It includes the native Ollama provider from v0.6.1, but not llama.cpp.
 
 ## Known Build Issues
 

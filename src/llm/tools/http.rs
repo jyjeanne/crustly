@@ -5,7 +5,7 @@
 use super::error::{Result, ToolError};
 use super::r#trait::{Tool, ToolCapability, ToolExecutionContext, ToolResult};
 use async_trait::async_trait;
-use reqwest::{header::HeaderMap, Client, Method};
+use reqwest::{header::HeaderMap, Method};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -185,16 +185,17 @@ impl Tool for HttpClientTool {
         }
 
         // Build client with timeout
-        let client = super::ssrf_guard::guard(
-            Client::builder()
-                .timeout(StdDuration::from_secs(input.timeout_secs))
-                .redirect(if input.follow_redirects {
-                    super::ssrf_guard::checked_redirect_policy(10)
-                } else {
-                    reqwest::redirect::Policy::none()
-                }),
-        )
-        .build()
+        let client = crate::utils::http::build(|builder| {
+            super::ssrf_guard::guard(
+                builder
+                    .timeout(StdDuration::from_secs(input.timeout_secs))
+                    .redirect(if input.follow_redirects {
+                        super::ssrf_guard::checked_redirect_policy(10)
+                    } else {
+                        reqwest::redirect::Policy::none()
+                    }),
+            )
+        })
         .map_err(|e| ToolError::Execution(format!("Failed to build HTTP client: {}", e)))?;
 
         // Build request

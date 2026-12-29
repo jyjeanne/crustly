@@ -249,12 +249,13 @@ pub async fn fetch(
     api_key: Option<&str>,
     timeout: Duration,
 ) -> Result<RuntimeMetrics, MetricsUnavailable> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(timeout)
-        .timeout(timeout)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| MetricsUnavailable(e.without_url().to_string()))?;
+    let client = crate::utils::http::build(|builder| {
+        builder
+            .connect_timeout(timeout)
+            .timeout(timeout)
+            .redirect(reqwest::redirect::Policy::none())
+    })
+    .map_err(|e| MetricsUnavailable(e.without_url().to_string()))?;
     let url = super::openai_compatible::root_url(endpoint, "/metrics");
     let parse = |body: &str| match serde_json::from_str::<Value>(body) {
         Ok(v) => RuntimeMetrics::from_json(&v),

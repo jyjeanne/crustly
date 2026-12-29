@@ -77,7 +77,7 @@ Dans les deux cas, **Crustly ne charge jamais lui-même de poids de modèle** :
 il délègue entièrement l'inférence (lecture du `.gguf`, dé-quantization au
 runtime, kernels CPU/GPU, gestion mémoire du KV-cache) à un processus tiers.
 C'est ce qui rend l'intégration `ollama-rs` relativement légère (voir
-`ollama-rs-integration-plan.md`, ~700 lignes de plan pour un client HTTP
+`ollama-integration.md`, ~700 lignes de plan pour un client HTTP
 typé) : aucun code d'inférence, uniquement du mapping requête/réponse — mais
 c'est aussi précisément ce qui *coûte* en ressources et en dépendance
 externe, matière du §4.
@@ -467,6 +467,6 @@ d'ingénierie et une nouvelle dépendance C++ à maintenir hors SemVer.
 - `llama-cpp-2/Cargo.toml` (dépôt `utilityai/llama-cpp-rs`) — features Cargo
 - [ollama/ollama issue #7168](https://github.com/ollama/ollama/issues/7168) — empreinte mémoire du daemon Ollama au repos (~1 Go, "embedded runners")
 - Documentation `llama.cpp` sur les grammaires GBNF et la génération contrainte (structured output / function calling)
-- `ollama-rs-integration-plan.md` (ce dépôt) — référence de comparaison d'effort et patrons d'implémentation (streaming, tool-calling heuristique, feature flags)
+- `ollama-integration.md` (ce dépôt) — référence de comparaison d'effort et patrons d'implémentation (streaming, tool-calling heuristique, feature flags)
 - `docs/architecture/decisions/0003-crabrace-provider-registry.md` — architecture de découverte de providers existante
 - `src/llm/provider/trait.rs`, `src/llm/provider/ollama.rs`, `src/config/mod.rs`, `Cargo.toml` (ce dépôt) — interface `Provider`, conventions de feature flags et écarts de schéma de configuration actuels

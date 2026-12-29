@@ -2,7 +2,7 @@
 //!
 //! Reads only the GGUF header, metadata key-value section, and tensor-info
 //! section of a `.gguf` file — never the (multi-GB) tensor data blob that
-//! follows. See `ccguf-managment-imrpoment-plan.md` Phase M1 for the design
+//! follows. See `docs/plans/gguf-management.md` Phase M1 for the design
 //! rationale and the public GGUF spec this implements against.
 //!
 //! **Hardening**: every value handed to this parser may come from an
@@ -34,7 +34,7 @@ const MAX_SUPPORTED_VERSION: u32 = 3;
 /// Per-value hardening caps — generous enough for any real GGUF file (a
 /// tokenizer vocabulary array commonly runs to 100-200k entries, for
 /// example) while still bounding worst-case adversarial memory use. See the
-/// module doc comment and `ccguf-managment-imrpoment-plan.md` Phase M1's
+/// module doc comment and `docs/plans/gguf-management.md` Phase M1's
 /// "Hardening" section for the reasoning behind each number.
 const MAX_KV_COUNT: u64 = 100_000;
 const MAX_TENSOR_COUNT: u64 = 100_000;
