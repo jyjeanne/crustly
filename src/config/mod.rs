@@ -9,6 +9,7 @@ pub mod openai_compatible;
 pub mod project;
 pub mod secrets;
 pub mod ui;
+mod unknown;
 
 pub use crabrace::CrabraceConfig;
 pub use credentials::{KeyProvenance, KeySource};
@@ -1082,7 +1083,8 @@ pub struct Config {
     #[serde(default)]
     pub git: GitConfig,
 
-    /// Keys of the repository's own configuration that were not applied.
+    /// What the files say that was not applied: settings a repository may not
+    /// change, and settings Crustly does not know.
     #[serde(skip)]
     pub ignored_keys: Vec<String>,
 
@@ -2111,6 +2113,7 @@ impl Config {
         let mut merged = toml::Table::new();
         let mut ignored_keys = Vec::new();
         let mut project = std::collections::BTreeMap::new();
+        let mut layers = Vec::new();
         for (index, path) in paths.iter().enumerate() {
             let contents = fs::read_to_string(path)
                 .with_context(|| format!("Failed to read config file: {:?}", path))?;
@@ -2125,6 +2128,7 @@ impl Config {
                     project.insert(key, path.clone());
                 }
             }
+            layers.push((path.clone(), layer.clone()));
             merge_toml_tables(&mut merged, layer);
         }
         for warning in git::sanitize(&mut merged) {
@@ -2132,9 +2136,9 @@ impl Config {
             ignored_keys.push(warning);
         }
 
-        merged
-            .try_into::<Self>()
-            .map(|mut config| {
+        unknown::read(merged, &layers)
+            .map(|(mut config, unknown)| {
+                ignored_keys.extend(unknown);
                 config.memory = config.memory.clone().sanitized();
                 config.verification = config.verification.clone().sanitized();
                 config.ignored_keys = ignored_keys;

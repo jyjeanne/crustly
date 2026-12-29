@@ -750,8 +750,12 @@ fn configure_openai(provider: OpenAIProvider, config: &ProviderConfig) -> OpenAI
 }
 
 /// What to do when neither a file nor the environment gives a provider.
-fn no_provider_message() -> String {
-    let file = Config::system_config_path()
+fn no_provider_message(config: &Config) -> String {
+    let file = config
+        .origin
+        .only
+        .clone()
+        .or_else(Config::system_config_path)
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "config.toml".to_string());
     format!(
@@ -777,7 +781,7 @@ fn create_anthropic(config: &Config) -> Result<Arc<dyn Provider>> {
         .providers
         .anthropic
         .as_ref()
-        .with_context(no_provider_message)?;
+        .with_context(|| no_provider_message(config))?;
 
     // Anthropic is the terminal fallback, so a disabled one cannot quietly fall
     // through to another provider the way the others can - it must say so, rather
