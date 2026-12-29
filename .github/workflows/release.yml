@@ -1,10 +1,16 @@
 name: Release
 
 # Two ways to release the version in Cargo.toml:
-# - push its tag (v1.2.3);
-# - Actions > Release > Run workflow, on master: this run creates the tag, then
-#   goes on. It does all of it itself because a tag pushed with GITHUB_TOKEN
-#   starts no other workflow.
+# - push its tag (v1.2.3), once CI has passed on the commit;
+# - Actions > Release > Run workflow, on master: this run creates the tag
+#   itself, because a tag pushed with GITHUB_TOKEN starts no other workflow.
+#
+# Nothing is public before every archive is built, and tested on a clean system:
+#   check -> build -> test -> draft -> publish -> crates.io
+#
+# To rehearse, run the workflow with "rehearsal" on, from any branch: it stops
+# at a draft release, which you delete afterwards, and creates no tag. Name a
+# platform in "fail_platform" to see that a failed build leaves nothing.
 on:
   push:
     tags:
@@ -15,11 +21,29 @@ on:
         description: 'Version to release, as in Cargo.toml (e.g. 1.2.3)'
         required: true
         type: string
+      rehearsal:
+        description: 'Rehearsal: stop at the draft, publish nothing'
+        type: boolean
+        default: false
+      fail_platform:
+        description: 'Rehearsal only: platform whose build must fail'
+        type: choice
+        default: none
+        options:
+          - none
+          - linux-amd64
+          - linux-arm64
+          - windows-amd64
+          - macos-amd64
+          - macos-arm64
 
 # One release at a time, and never cancelled halfway.
 concurrency:
   group: release
   cancel-in-progress: false
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -28,25 +52,30 @@ env:
   # -opencl/-mkl, each needing a GPU SDK/toolkit that GitHub-hosted runners
   # don't have, so it can't build on any of them.
   UNIX_FEATURES: openai,aws-bedrock,ollama,llama-cpp,llama-cpp-llguidance,profiling
+  WINDOWS_FEATURES: ollama
+  # The oldest glibc the Linux binaries start with: RHEL 8's.
+  GLIBC: '2.28'
+  # The oldest macOS the macOS binaries start on.
+  MACOS_MINIMUM: '13.0'
 
 jobs:
-  create-release:
-    name: Create Release
+  check:
+    name: Check
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
       actions: read
     outputs:
-      upload_url: ${{ steps.create_release.outputs.upload_url }}
-      tag: ${{ steps.notes.outputs.tag }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
 
-      # docs/releases/<tag>.md, when there is one.
-      - name: Check the version and find the release notes
-        id: notes
+      - name: Check the version
+        id: version
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+          FAIL_PLATFORM: ${{ inputs.fail_platform }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             TAG="v${INPUT_VERSION#v}"
@@ -58,26 +87,256 @@ jobs:
             echo "::error::The tag is $TAG and Cargo.toml says $VERSION"
             exit 1
           fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          if [ -f "docs/releases/$TAG.md" ]; then
-            echo "path=docs/releases/$TAG.md" >> "$GITHUB_OUTPUT"
+          if [ "$REHEARSAL" != "true" ] && [ "${FAIL_PLATFORM:-none}" != "none" ]; then
+            echo "::error::fail_platform is for a rehearsal only"
+            exit 1
           fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Create the tag
-        if: github.event_name == 'workflow_dispatch'
+      - name: Check that CI passed on this commit
+        if: ${{ !inputs.rehearsal }}
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.notes.outputs.tag }}
         run: |
-          if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_REF" != "refs/heads/master" ]; then
             echo "::error::Run this workflow on master, not on $GITHUB_REF_NAME"
             exit 1
           fi
-          PASSED=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq .total_count)
+          COMMIT=$(git rev-parse HEAD)
+          PASSED=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$COMMIT&event=push&status=success" --jq .total_count)
           if [ "$PASSED" -eq 0 ]; then
-            echo "::error::CI has not passed on $GITHUB_SHA: wait for it, or fix it, then run this again"
+            echo "::error::CI has not passed on $COMMIT: wait for it, or fix it, then run this again"
             exit 1
           fi
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: check
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # One platform failing (often macOS arm64, when GitHub has no runner)
+      # must not cancel the others; re-run the failed job alone.
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-amd64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: crustly-linux-amd64.tar.gz
+
+          # Native arm64 runner, free for public repositories.
+          - platform: linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            archive: crustly-linux-arm64.tar.gz
+
+          - platform: windows-amd64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: crustly-windows-amd64.exe.zip
+
+          # Native Intel runner: arm64 macOS runners are in short supply (see
+          # ci.yml), so only the arm64 build below asks for one.
+          - platform: macos-amd64
+            os: macos-26-intel
+            target: x86_64-apple-darwin
+            archive: crustly-macos-amd64.tar.gz
+
+          - platform: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            archive: crustly-macos-arm64.tar.gz
+
+    steps:
+      - name: Fail on purpose (rehearsal)
+        if: inputs.rehearsal && inputs.fail_platform == matrix.platform
+        shell: bash
+        run: |
+          echo "::error::This rehearsal asked for ${{ matrix.platform }} to fail"
+          exit 1
+
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Python (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      # Zig links against the symbols of the glibc version asked for, whatever
+      # the runner has, and puts its C++ library into the binary. The versions
+      # are fixed: check the speed of llama.cpp when changing them.
+      - name: Install cargo-zigbuild (Linux)
+        if: runner.os == 'Linux'
+        run: pip install ziglang==0.17.1 cargo-zigbuild==0.25.1
+
+      # For a cross-build, llama.cpp turns these off without a warning.
+      - name: Ask for AVX2 in llama.cpp (Linux x86_64)
+        if: matrix.platform == 'linux-amd64'
+        run: |
+          for flag in SSE42 AVX AVX2 FMA F16C BMI2; do
+            echo "GGML_$flag=ON" >> "$GITHUB_ENV"
+          done
+
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        env:
+          # Otherwise the zlib of the runner is linked, as a shared library.
+          LIBZ_SYS_STATIC: 1
+        run: cargo zigbuild --locked --release --target "${{ matrix.target }}.$GLIBC" --features "$UNIX_FEATURES"
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ env.MACOS_MINIMUM }}
+        run: cargo build --locked --release --target ${{ matrix.target }} --features "$UNIX_FEATURES"
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        env:
+          # aws-lc-sys then needs no NASM.
+          AWS_LC_SYS_PREBUILT_NASM: 1
+        run: cargo build --locked --release --target ${{ matrix.target }} --features ${{ env.WINDOWS_FEATURES }}
+
+      - name: Check glibc and shared libraries (Linux)
+        if: runner.os == 'Linux'
+        run: scripts/release/check-linux-binary.sh target/${{ matrix.target }}/release/crustly "$GLIBC"
+
+      - name: Check the processor features of llama.cpp (Linux x86_64)
+        if: matrix.platform == 'linux-amd64'
+        run: scripts/release/check-llama-cpu-flags.sh target/${{ matrix.target }}/release
+
+      - name: Check the minimum macOS version (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          MINIMUM=$(otool -l target/${{ matrix.target }}/release/crustly | awk '$1 == "minos" { print $2 }')
+          echo "Minimum macOS version: $MINIMUM"
+          [ "$MINIMUM" = "$MACOS_MINIMUM" ]
+
+      - name: Create the archive
+        shell: bash
+        run: |
+          mkdir dist
+          cp LICENSE.md README.md dist/
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp target/${{ matrix.target }}/release/crustly.exe dist/
+            cd dist && 7z a ../${{ matrix.archive }} crustly.exe LICENSE.md README.md
+          else
+            cp target/${{ matrix.target }}/release/crustly dist/
+            tar czf ${{ matrix.archive }} -C dist crustly LICENSE.md README.md
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archive-${{ matrix.platform }}
+          path: ${{ matrix.archive }}
+          if-no-files-found: error
+          # A re-run of this job replaces what the first run left.
+          overwrite: true
+
+  # On a new runner: nothing the build installed or left behind can help.
+  test:
+    name: Test ${{ matrix.platform }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-amd64, os: ubuntu-latest }
+          - { platform: linux-arm64, os: ubuntu-24.04-arm }
+          - { platform: windows-amd64, os: windows-latest }
+          - { platform: macos-amd64, os: macos-26-intel }
+          - { platform: macos-arm64, os: macos-latest }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: archive-${{ matrix.platform }}
+
+      - name: Unpack
+        shell: bash
+        run: |
+          mkdir unpacked
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z x -ounpacked crustly-windows-amd64.exe.zip
+          else
+            tar xzf crustly-${{ matrix.platform }}.tar.gz -C unpacked
+          fi
+          ls -l unpacked
+          test -s unpacked/LICENSE.md
+          test -s unpacked/README.md
+
+      - name: Start it, and send a prompt to a mock server
+        shell: bash
+        run: |
+          BINARY=unpacked/crustly
+          if [ "$RUNNER_OS" = "Windows" ]; then BINARY=$BINARY.exe; fi
+          "$(command -v python3 || command -v python)" scripts/release/smoke_test.py "$BINARY"
+
+      - name: Start it on older distributions (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          for image in rockylinux:8 rockylinux:9 debian:12 ubuntu:22.04; do
+            echo "== $image"
+            docker run --rm -v "$PWD/unpacked:/crustly:ro" "$image" /crustly/crustly --version
+          done
+
+  draft:
+    name: Draft the release
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: archive-*
+          path: archives
+          merge-multiple: true
+
+      - name: Write the checksums
+        working-directory: archives
+        run: |
+          sha256sum -- *.tar.gz *.zip > SHA256SUMS
+          cat SHA256SUMS
+          if [ "$(wc -l < SHA256SUMS)" -ne 5 ]; then
+            echo "::error::Five archives are expected"
+            exit 1
+          fi
+
+      # Refused before the tag and the provenance are written.
+      - name: Check that the release is not already public
+        if: ${{ !inputs.rehearsal }}
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
+            echo "::error::$TAG is already public"
+            exit 1
+          fi
+
+      - name: Record where the archives come from
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            archives/*.tar.gz
+            archives/*.zip
+
+      - name: Create the tag
+        if: github.event_name == 'workflow_dispatch' && !inputs.rehearsal
+        run: |
           # A tag left on this commit by a run that failed later is reused.
           git fetch --force origin 'refs/tags/*:refs/tags/*'
           if EXISTING=$(git rev-parse -q --verify "refs/tags/$TAG^{commit}"); then
@@ -93,130 +352,56 @@ jobs:
           git tag -a "$TAG" -m "Crustly ${TAG#v}"
           git push origin "refs/tags/$TAG"
 
-      - name: Create Release
-        id: create_release
-        uses: actions/create-release@v1
+      # Notes: docs/releases/<tag>.md, when there is one.
+      - name: Create the draft
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ steps.notes.outputs.tag }}
-          release_name: Release ${{ steps.notes.outputs.tag }}
-          body_path: ${{ steps.notes.outputs.path }}
-          draft: false
-          prerelease: false
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          RELEASE=$TAG
+          TITLE="Release $TAG"
+          OPTIONS=(--verify-tag)
+          if [ "$REHEARSAL" = "true" ]; then
+            # A draft creates no tag, so this one needs none.
+            RELEASE="rehearsal-$GITHUB_RUN_ID"
+            TITLE="Rehearsal of $TAG: delete this draft"
+            OPTIONS=(--target "$GITHUB_SHA")
+          fi
+          # A draft left by an earlier attempt is replaced.
+          if gh release view "$RELEASE" --json isDraft > /dev/null 2>&1; then
+            gh release delete "$RELEASE" --yes
+          fi
+          if [ -f "docs/releases/$TAG.md" ]; then
+            OPTIONS+=(--notes-file "docs/releases/$TAG.md")
+          else
+            OPTIONS+=(--notes "See the [changelog](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md).")
+          fi
+          gh release create "$RELEASE" --draft --title "$TITLE" "${OPTIONS[@]}" archives/*
 
-  build-release:
-    name: Build Release
-    needs: create-release
-    runs-on: ${{ matrix.os }}
+  publish:
+    name: Publish the release
+    needs: [check, draft]
+    if: ${{ !inputs.rehearsal }}
+    runs-on: ubuntu-latest
     permissions:
       contents: write
-    strategy:
-      # One platform failing (often macOS arm64, when GitHub has no runner)
-      # must not cancel the others; re-run the failed job alone.
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            artifact_name: crustly
-            asset_name: crustly-linux-amd64
-
-          # Native arm64 runner (free for public repos) rather than cross-
-          # compiling from ubuntu-latest: besides a cross linker, the build
-          # needs arm64 OpenSSL (openssl-sys via native-tls) and an arm64
-          # C/C++ toolchain for llama.cpp - all available natively here.
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            artifact_name: crustly
-            asset_name: crustly-linux-arm64
-
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            artifact_name: crustly.exe
-            asset_name: crustly-windows-amd64.exe
-
-          # Native Intel runner: arm64 macOS runners are in short supply (see
-          # ci.yml), so only the arm64 build below asks for one.
-          - os: macos-26-intel
-            target: x86_64-apple-darwin
-            artifact_name: crustly
-            asset_name: crustly-macos-amd64
-
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            artifact_name: crustly
-            asset_name: crustly-macos-arm64
-
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: refs/tags/${{ needs.create-release.outputs.tag }}
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Install CMake (Windows)
-        if: matrix.os == 'windows-latest'
-        run: choco install cmake -y
-
-      - name: Build (Windows)
-        if: matrix.os == 'windows-latest'
-        run: cargo build --release --target ${{ matrix.target }} --features openai,aws-bedrock
-
-      - name: Build (Unix)
-        if: matrix.os != 'windows-latest'
-        run: cargo build --release --target ${{ matrix.target }} --features ${{ env.UNIX_FEATURES }}
-
-      - name: Strip binary (Unix)
-        if: matrix.os != 'windows-latest'
-        run: strip target/${{ matrix.target }}/release/${{ matrix.artifact_name }}
-
-      - name: Create archive
-        shell: bash
-        run: |
-          cd target/${{ matrix.target }}/release
-          if [ "${{ matrix.os }}" = "windows-latest" ]; then
-            7z a ../../../${{ matrix.asset_name }}.zip ${{ matrix.artifact_name }}
-          else
-            tar czf ../../../${{ matrix.asset_name }}.tar.gz ${{ matrix.artifact_name }}
-          fi
-
-      - name: Upload Release Asset (Unix)
-        if: matrix.os != 'windows-latest'
-        uses: actions/upload-release-asset@v1
+      - name: Make the draft public
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ needs.create-release.outputs.upload_url }}
-          asset_path: ./${{ matrix.asset_name }}.tar.gz
-          asset_name: ${{ matrix.asset_name }}.tar.gz
-          asset_content_type: application/gzip
-
-      - name: Upload Release Asset (Windows)
-        if: matrix.os == 'windows-latest'
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ needs.create-release.outputs.upload_url }}
-          asset_path: ./${{ matrix.asset_name }}.zip
-          asset_name: ${{ matrix.asset_name }}.zip
-          asset_content_type: application/zip
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
 
   publish-crate:
     name: Publish to crates.io
-    needs: [create-release, build-release]
+    needs: publish
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: refs/tags/${{ needs.create-release.outputs.tag }}
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
       - name: Publish to crates.io
-        run: cargo publish --token ${{ secrets.CARGO_TOKEN }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_TOKEN }}
+        run: cargo publish --locked
