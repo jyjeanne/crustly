@@ -111,10 +111,14 @@ Earlier versions of this guide named the first file `crustly.toml`. That name is
 read too when there is no `config.toml`; when both exist, `config.toml` is used
 and Crustly warns that the other one is not read. Crustly 0.6.0 and older read
 only `config.toml`, and on macOS only in `~/Library/Application Support/crustly`.
+Named endpoints (`[providers.openai_compatible.<name>]`) need 0.6.0: older
+versions ignore them and take `[providers.openai]` with a `base_url`. Check yours
+with `crustly --version`.
 
 `crustly init` creates your own file and prints where it is. `crustly config`
-lists the files that were read. No environment variable is needed when the file
-has a provider. Environment variables **override** config file settings.
+lists the files that were read. A setting Crustly does not know, such as a
+misspelt section, is reported at startup and ignored. No environment variable is
+needed when the file has a provider. Environment variables **override** config file settings.
 
 In a project's own file (`./crustly.toml` or `.crustly/config.toml`), a server
 address (`base_url`, `endpoint`, `host`) is used only when it is on this

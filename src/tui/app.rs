@@ -927,7 +927,7 @@ impl App {
         // Printed at startup too, but the TUI covers that.
         if !self.config.ignored_keys.is_empty() {
             let keys = self.config.ignored_keys.join("\n");
-            self.say(format!("Settings of this repository not applied:\n{keys}"));
+            self.say(format!("Settings not applied:\n{keys}"));
         }
         let mut warnings =
             crate::llm::agent::profiles::profile_warnings(&self.config.subagents.profiles);
