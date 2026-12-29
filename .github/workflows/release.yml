@@ -194,7 +194,15 @@ jobs:
         if: runner.os == 'macOS'
         env:
           MACOSX_DEPLOYMENT_TARGET: ${{ env.MACOS_MINIMUM }}
-        run: cargo build --locked --release --target ${{ matrix.target }} --features "$UNIX_FEATURES"
+        run: |
+          # llama.cpp's Metal code asks at run time whether macOS is recent
+          # enough, once the minimum above is older than what it uses. The
+          # function for that, __isPlatformVersionAtLeast, is in Rust's std,
+          # but the fat LTO of the release profile can drop it: link clang's.
+          CLANG_RT="$(clang --print-resource-dir)/lib/darwin/libclang_rt.osx.a"
+          test -f "$CLANG_RT"
+          export RUSTFLAGS="-C link-arg=$CLANG_RT"
+          cargo build --locked --release --target ${{ matrix.target }} --features "$UNIX_FEATURES"
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
