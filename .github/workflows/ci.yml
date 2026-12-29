@@ -1,10 +1,14 @@
 name: CI
 
+# Nothing below reads these files. A change that touches any other file runs
+# everything.
 on:
   push:
     branches: [ master, develop ]
+    paths-ignore: [ 'docs/**', 'knowledge/**', '*.md' ]
   pull_request:
     branches: [ master, develop ]
+    paths-ignore: [ 'docs/**', 'knowledge/**', '*.md' ]
 
 # A new push to a pull request replaces its previous run: only 5 macOS jobs
 # run at once per account, and stale runs would hold them. Runs on branches
@@ -64,18 +68,18 @@ jobs:
         with:
           toolchain: ${{ matrix.rust }}
 
-      - name: Cache cargo registry
-        uses: actions/cache@v6
-        with:
-          path: ~/.cargo/registry
-          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
-
-      - name: Cache cargo index
-        uses: actions/cache@v6
-        with:
-          path: ~/.cargo/git
-          key: ${{ runner.os }}-cargo-git-${{ hashFiles('**/Cargo.lock') }}
-
+      # How the caches work, here and in the Build job:
+      # - They hold the compiled dependencies. Crustly itself is always
+      #   rebuilt, and its test binaries are most of `target`: they are removed
+      #   before saving.
+      # - Only master saves, and every pull request can read what it saved. A
+      #   repository has 10 GB: with a set per pull request, each pushed the
+      #   others out and most runs compiled everything.
+      # - A pull request that changes Cargo.lock starts from master's latest
+      #   cache and compiles what changed. Master does not, or its caches would
+      #   keep the old dependencies.
+      # - They only save time: when one is stuck or fails, build from nothing.
+      #
       # `target` holds llama.cpp's CMake build tree (llama-cpp-sys-2's
       # OUT_DIR), whose CMakeCache.txt pins absolute paths to system packages
       # found at configure time (e.g. OpenSSL's include dir on macOS), and
@@ -85,25 +89,28 @@ jobs:
       # that may no longer exist ("'openssl/err.h' file not found" on
       # macos-latest) even though a fresh build is fine - so key the target
       # cache on the runner image version too.
-      - name: Get runner image version
-        id: runner-image
+      - name: Get cache key
+        id: cache-key
         shell: bash
-        run: echo "version=${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+        run: echo "prefix=${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS}-${ImageVersion}-deps-test-" >> "$GITHUB_OUTPUT"
 
-      # Only saves time: when it is stuck or fails, build from nothing.
-      - name: Cache target
-        id: target-cache
-        uses: actions/cache@v6
+      - name: Restore dependencies
+        id: deps-cache
+        uses: actions/cache/restore@v6
         timeout-minutes: 8
         continue-on-error: true
         with:
-          path: target
-          key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.runner-image.outputs.version }}-target-lines-${{ matrix.rust }}-${{ hashFiles('**/Cargo.lock') }}
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache-key.outputs.prefix }}${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ github.event_name == 'pull_request' && steps.cache-key.outputs.prefix || '' }}
 
-      - name: Drop a partly restored target
-        if: steps.target-cache.outcome != 'success'
+      - name: Drop a partly restored cache
+        if: steps.deps-cache.outcome != 'success'
         shell: bash
-        run: rm -rf target
+        run: rm -rf target ~/.cargo/registry ~/.cargo/git
 
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
@@ -120,6 +127,25 @@ jobs:
       - name: Run doc tests (Unix)
         if: runner.os != 'Windows'
         run: cargo test --doc --features ${{ env.CI_FEATURES }}
+
+      - name: Remove Crustly's own output before saving the cache
+        id: trim
+        if: github.ref == 'refs/heads/master' && steps.deps-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          cargo clean -p crustly
+
+      - name: Save dependencies
+        if: steps.trim.outcome == 'success'
+        uses: actions/cache/save@v6
+        timeout-minutes: 8
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache-key.outputs.prefix }}${{ hashFiles('**/Cargo.lock') }}
 
   clippy:
     name: Clippy
@@ -163,9 +189,10 @@ jobs:
     env:
       # The release profile's fat LTO with one codegen unit is the heaviest
       # step of the CI: 24 to 41 minutes on macOS Intel, where a runner was
-      # lost during it. This job checks that a release build works; the
-      # binaries we publish come from release.yml, which keeps the profile.
-      CARGO_PROFILE_RELEASE_LTO: thin
+      # lost during it. Compiling Crustly with thin LTO still took 6 to 9
+      # minutes there, on every run since no cache helps it. This job checks that a release build works;
+      # the binaries we publish come from release.yml, which keeps the profile.
+      CARGO_PROFILE_RELEASE_LTO: "off"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
     steps:
       - uses: actions/checkout@v7
@@ -173,33 +200,32 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
-      # macOS only, where compiling the dependencies takes 20 of the job's 32
-      # minutes. Saved from master alone, whose caches every pull request can
-      # read: one per pull request would push the others out of the 10 GB a
-      # repository has. The runner image is in the key for the reason given
-      # in the Test job.
+      # See the Test job. macOS only, where compiling the dependencies takes 20
+      # of the job's 32 minutes.
       - name: Get cache key
         id: cache-key
         if: runner.os == 'macOS'
-        run: echo "prefix=${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS}-${ImageVersion}-target-build-" >> "$GITHUB_OUTPUT"
+        shell: bash
+        run: echo "prefix=${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS}-${ImageVersion}-deps-build-" >> "$GITHUB_OUTPUT"
 
-      # Only saves time: when it is stuck or fails, build from nothing. A pull
-      # request that changes Cargo.lock starts from master's latest cache;
-      # master does not, or its caches would keep the old dependencies.
-      - name: Restore target
-        id: target-cache
+      - name: Restore dependencies
+        id: deps-cache
         if: runner.os == 'macOS'
         uses: actions/cache/restore@v6
         timeout-minutes: 8
         continue-on-error: true
         with:
-          path: target
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
           key: ${{ steps.cache-key.outputs.prefix }}${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ github.event_name == 'pull_request' && steps.cache-key.outputs.prefix || '' }}
 
-      - name: Drop a partly restored target
-        if: runner.os == 'macOS' && steps.target-cache.outcome != 'success'
-        run: rm -rf target
+      - name: Drop a partly restored cache
+        if: runner.os == 'macOS' && steps.deps-cache.outcome != 'success'
+        shell: bash
+        run: rm -rf target ~/.cargo/registry ~/.cargo/git
 
       - name: Build (Windows)
         if: matrix.os == 'windows-latest'
@@ -217,15 +243,6 @@ jobs:
           rustup target add aarch64-apple-darwin
           cargo check --target aarch64-apple-darwin --features openai,aws-bedrock,ollama,profiling
 
-      - name: Save target
-        if: runner.os == 'macOS' && github.ref == 'refs/heads/master' && steps.target-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        timeout-minutes: 8
-        continue-on-error: true
-        with:
-          path: target
-          key: ${{ steps.cache-key.outputs.prefix }}${{ hashFiles('**/Cargo.lock') }}
-
       - name: Start the binary, and send a prompt to a mock server
         shell: bash
         run: |
@@ -239,3 +256,23 @@ jobs:
           name: crustly-${{ matrix.os }}
           path: |
             target/release/crustly${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+
+      - name: Remove Crustly's own output before saving the cache
+        id: trim
+        if: runner.os == 'macOS' && github.ref == 'refs/heads/master' && steps.deps-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          cargo clean -p crustly --release
+          cargo clean -p crustly --target aarch64-apple-darwin
+
+      - name: Save dependencies
+        if: steps.trim.outcome == 'success'
+        uses: actions/cache/save@v6
+        timeout-minutes: 8
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache-key.outputs.prefix }}${{ hashFiles('**/Cargo.lock') }}
