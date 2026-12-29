@@ -6,7 +6,7 @@ name: Release
 #   itself, because a tag pushed with GITHUB_TOKEN starts no other workflow.
 #
 # Nothing is public before every archive is built, and tested on a clean system:
-#   check -> build -> test -> draft -> publish -> crates.io -> packages
+#   check -> build -> test -> draft -> publish -> crates.io and packages
 #
 # To rehearse, run the workflow with "rehearsal" on, from any branch: it stops
 # at a draft release, which you delete afterwards, and creates no tag. Name a
@@ -321,13 +321,12 @@ jobs:
       # Refused before the tag and the provenance are written.
       - name: Check that the release is not already public
         if: ${{ !inputs.rehearsal }}
-        run: |
-          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
-            echo "::error::$TAG is already public"
-            exit 1
-          fi
+        run: scripts/release/drafts.sh "$TAG"
 
+      # Not for a rehearsal: it is permanent, and would vouch for archives that
+      # were never released.
       - name: Record where the archives come from
+        if: ${{ !inputs.rehearsal }}
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
@@ -366,10 +365,12 @@ jobs:
             TITLE="Rehearsal of $TAG: delete this draft"
             OPTIONS=(--target "$GITHUB_SHA")
           fi
-          # A draft left by an earlier attempt is replaced.
-          if gh release view "$RELEASE" --json isDraft > /dev/null 2>&1; then
-            gh release delete "$RELEASE" --yes
-          fi
+          # A draft left by an earlier attempt is replaced; a public release
+          # stops this step.
+          DRAFTS=$(scripts/release/drafts.sh "$RELEASE")
+          for id in $DRAFTS; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done
           if [ -f "docs/releases/$TAG.md" ]; then
             OPTIONS+=(--notes-file "docs/releases/$TAG.md")
           else
@@ -393,7 +394,7 @@ jobs:
 
   publish-crate:
     name: Publish to crates.io
-    needs: publish
+    needs: [check, publish]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -401,15 +402,25 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
+      # A version cannot be uploaded twice: a re-run after an upload that was
+      # reported as failed has nothing left to do.
       - name: Publish to crates.io
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_TOKEN }}
-        run: cargo publish --locked
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          INDEX=$(curl -fsS --retry 3 https://index.crates.io/cr/us/crustly)
+          if jq -e --arg v "${TAG#v}" 'select(.vers == $v)' <<<"$INDEX" > /dev/null; then
+            echo "${TAG#v} is already on crates.io"
+            exit 0
+          fi
+          cargo publish --locked
 
   # Each channel is skipped until its secret exists: see docs/development/RELEASING.md.
   packages:
     name: Update the ${{ matrix.channel }} package
-    needs: [check, publish-crate]
+    # Not publish-crate: these packages only use the GitHub release.
+    needs: [check, publish]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
