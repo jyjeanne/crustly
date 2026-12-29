@@ -260,10 +260,11 @@ impl PlanRepository {
     pub async fn transition(&self, id: Uuid, from: &[PlanStatus], to: &PlanStatus) -> Result<bool> {
         let from: Vec<String> = from.iter().map(|s| self.format_plan_status(s)).collect();
         let marks = vec!["?"; from.len()].join(", ");
+        // Only `?` marks go into the text; the statuses are bound.
         let sql = format!(
             "UPDATE plans SET status = ?, updated_at = ? WHERE id = ? AND status IN ({marks})"
         );
-        let mut query = sqlx::query(&sql)
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(self.format_plan_status(to))
             .bind(chrono::Utc::now().timestamp())
             .bind(id.to_string());

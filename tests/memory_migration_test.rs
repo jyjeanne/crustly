@@ -86,10 +86,10 @@ async fn a_checksum_recorded_with_other_line_endings_is_accepted_and_updated() {
         .iter()
         .find(|m| m.version == 20251028000001)
         .expect("the initial migration exists");
-    let other = if target.sql.contains("\r\n") {
-        target.sql.replace("\r\n", "\n")
+    let other = if target.sql.as_str().contains("\r\n") {
+        target.sql.as_str().replace("\r\n", "\n")
     } else {
-        target.sql.replace('\n', "\r\n")
+        target.sql.as_str().replace('\n', "\r\n")
     };
     let other_checksum = Sha384::digest(other.as_bytes()).to_vec();
     sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = 20251028000001")

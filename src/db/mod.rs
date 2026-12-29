@@ -253,8 +253,8 @@ async fn reconcile_line_endings(
         return Ok(());
     }
     for migration in migrator.iter() {
-        let other = other_line_endings(&migration.sql);
-        if other == migration.sql {
+        let other = other_line_endings(migration.sql.as_str());
+        if other == migration.sql.as_str() {
             continue;
         }
         let other_checksum = Sha384::digest(other.as_bytes()).to_vec();

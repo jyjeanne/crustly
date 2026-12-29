@@ -11,10 +11,12 @@ use crate::memory::model::{
 use crate::memory::project::ProjectIdentity;
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
-use sqlx::{Row, SqlitePool};
+use sqlx::{AssertSqlSafe, Row, SqlitePool};
 use uuid::Uuid;
 
 /// Columns read back for a `Memory`, in the order `row_to_memory` expects.
+/// The queries that name these columns are built with `format!`, hence
+/// `AssertSqlSafe`: only constants may go into their text, values are bound.
 const MEMORY_COLUMNS: &str = "id, scope, project_id, category, content, source, importance, \
      status, superseded_by, created_at, updated_at, last_recalled_at, recall_count, expires_at";
 
@@ -128,11 +130,11 @@ impl MemoryRepository {
     /// The active or pending memory in `scope` with this hash, if any.
     pub async fn find_by_hash(&self, scope: &MemoryScope, hash: &str) -> Result<Option<Memory>> {
         let (_, project_id) = scope_columns(scope);
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(AssertSqlSafe(format!(
             "SELECT {MEMORY_COLUMNS} FROM memories \
              WHERE content_hash = ? AND status IN ('active', 'pending') \
              AND ifnull(project_id, '') = ifnull(?, '') LIMIT 1"
-        ))
+        )))
         .bind(hash)
         .bind(project_id)
         .fetch_optional(&self.pool)
@@ -265,10 +267,10 @@ impl MemoryRepository {
 
     /// Pending memories of `project_id`, oldest first.
     pub async fn pending_for(&self, project_id: &ProjectId) -> Result<Vec<Memory>> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {MEMORY_COLUMNS} FROM memories \
              WHERE status = 'pending' AND (scope = 'global' OR project_id = ?) ORDER BY created_at"
-        ))
+        )))
         .bind(project_id)
         .fetch_all(&self.pool)
         .await?;
@@ -277,11 +279,11 @@ impl MemoryRepository {
 
     /// The newest active episodes of a project, oldest first among them.
     pub async fn episodes_for(&self, project_id: &ProjectId, limit: i64) -> Result<Vec<Memory>> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {MEMORY_COLUMNS} FROM memories \
              WHERE category = 'episode' AND status = 'active' AND project_id = ? \
              ORDER BY created_at DESC LIMIT ?"
-        ))
+        )))
         .bind(project_id)
         .bind(limit)
         .fetch_all(&self.pool)
@@ -472,9 +474,9 @@ impl MemoryRepository {
     // ── P1.9: reads ──────────────────────────────────────────────────────
 
     pub async fn get(&self, id: Uuid) -> Result<Option<Memory>> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(AssertSqlSafe(format!(
             "SELECT {MEMORY_COLUMNS} FROM memories WHERE id = ?"
-        ))
+        )))
         .bind(id.to_string())
         .fetch_optional(&self.pool)
         .await?;
@@ -484,9 +486,9 @@ impl MemoryRepository {
     /// Memories whose id starts with `prefix` (the short ids shown to users).
     pub async fn find_by_prefix(&self, prefix: &str) -> Result<Vec<Memory>> {
         let pattern = format!("{}%", prefix.to_lowercase());
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {MEMORY_COLUMNS} FROM memories WHERE id LIKE ? ORDER BY created_at LIMIT 20"
-        ))
+        )))
         .bind(pattern)
         .fetch_all(&self.pool)
         .await?;
@@ -501,13 +503,13 @@ impl MemoryRepository {
         project_id: &ProjectId,
         now: DateTime<Utc>,
     ) -> Result<Vec<Memory>> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {MEMORY_COLUMNS} FROM memories \
              WHERE status = 'active' \
              AND (expires_at IS NULL OR expires_at > ?) \
              AND (scope = 'global' OR project_id = ?) \
              ORDER BY importance DESC, updated_at DESC"
-        ))
+        )))
         .bind(now.timestamp())
         .bind(project_id)
         .fetch_all(&self.pool)
@@ -527,11 +529,11 @@ impl MemoryRepository {
         } else {
             "AND status = 'active'"
         };
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {MEMORY_COLUMNS} FROM memories \
              WHERE (scope = 'global' OR project_id = ?) {status_filter} \
              ORDER BY updated_at DESC"
-        ))
+        )))
         .bind(project_id)
         .fetch_all(&self.pool)
         .await?;
@@ -540,9 +542,9 @@ impl MemoryRepository {
 
     /// Every memory in the database, in any scope and status, for export.
     pub async fn list_all(&self) -> Result<Vec<Memory>> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {MEMORY_COLUMNS} FROM memories ORDER BY created_at"
-        ))
+        )))
         .fetch_all(&self.pool)
         .await?;
         rows.iter().map(row_to_memory).collect()
@@ -827,12 +829,12 @@ impl MemoryRepository {
 
     /// Active memories that have no vector for `model` yet, oldest first.
     pub async fn missing_embeddings(&self, model: &str, limit: i64) -> Result<Vec<Memory>> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {MEMORY_COLUMNS} FROM memories m \
              WHERE m.status = 'active' AND NOT EXISTS ( \
                SELECT 1 FROM memory_embeddings e WHERE e.memory_id = m.id AND e.model = ?) \
              ORDER BY m.created_at LIMIT ?"
-        ))
+        )))
         .bind(model)
         .bind(limit)
         .fetch_all(&self.pool)
