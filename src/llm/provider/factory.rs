@@ -749,11 +749,35 @@ fn configure_openai(provider: OpenAIProvider, config: &ProviderConfig) -> OpenAI
     provider
 }
 
+/// What to do when neither a file nor the environment gives a provider.
+fn no_provider_message() -> String {
+    let file = Config::system_config_path()
+        .map(|path| path.display().to_string())
+        .unwrap_or_else(|| "config.toml".to_string());
+    format!(
+        "No provider configured.\n\n\
+         Add one to {file}, for example a local OpenAI-compatible server (no key needed):\n  \
+         [providers.openai_compatible.local]\n  \
+         endpoint = \"http://127.0.0.1:8080/v1\"\n  \
+         default_model = \"your-model\"\n\n\
+         Or set one of:\n  \
+         - ANTHROPIC_API_KEY for Claude\n  \
+         - OPENAI_API_KEY for OpenAI/GPT\n  \
+         - OPENAI_BASE_URL for local LLMs (LM Studio, Ollama)\n  \
+         - GEMINI_API_KEY for Google Gemini/Gemma\n  \
+         - QWEN_BASE_URL for local Qwen (vLLM)\n  \
+         - DASHSCOPE_API_KEY for DashScope cloud\n\n\
+         `crustly config` shows which files are read."
+    )
+}
+
 /// Create Anthropic provider (default fallback)
 fn create_anthropic(config: &Config) -> Result<Arc<dyn Provider>> {
-    let anthropic_config = config.providers.anthropic.as_ref().context(
-        "No provider configured.\n\nPlease set one of:\n  - ANTHROPIC_API_KEY for Claude\n  - OPENAI_API_KEY for OpenAI/GPT\n  - OPENAI_BASE_URL for local LLMs (LM Studio, Ollama)\n  - GEMINI_API_KEY for Google Gemini/Gemma\n  - QWEN_BASE_URL for local Qwen (vLLM)\n  - DASHSCOPE_API_KEY for DashScope cloud\n\nExample for vLLM with Qwen:\n  export QWEN_BASE_URL=\"http://localhost:8000/v1/chat/completions\"",
-    )?;
+    let anthropic_config = config
+        .providers
+        .anthropic
+        .as_ref()
+        .with_context(no_provider_message)?;
 
     // Anthropic is the terminal fallback, so a disabled one cannot quietly fall
     // through to another provider the way the others can - it must say so, rather

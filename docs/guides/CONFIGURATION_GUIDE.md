@@ -1,11 +1,11 @@
-# 📝 Local Configuration with crustly.toml
+# 📝 Local Configuration with config.toml
 
 ### Understanding Configuration Options
 
 Crustly supports **two configuration methods**:
 
 1. **Environment Variables** (quick setup, temporary)
-2. **Configuration File** (`crustly.toml`) - **RECOMMENDED for local LLMs**
+2. **Configuration File** (`config.toml`) - **RECOMMENDED for local LLMs**
 
 The configuration file approach is **preferred for local LLM setups** because:
 - ✅ Persistent across sessions (no need to re-export variables)
@@ -23,10 +23,10 @@ The repository includes a complete example configuration file:
 
 ```bash
 # Linux/macOS
-cp config.toml.example ~/.config/crustly/crustly.toml
+cp config.toml.example ~/.config/crustly/config.toml
 
 # Windows (PowerShell)
-Copy-Item config.toml.example $env:APPDATA\crustly\crustly.toml
+Copy-Item config.toml.example $env:APPDATA\crustly\config.toml
 
 # Alternative: Let Crustly create the directories
 cargo run -- init
@@ -41,12 +41,12 @@ Open the config file in your favorite editor:
 
 ```bash
 # Linux/macOS
-nano ~/.config/crustly/crustly.toml
+nano ~/.config/crustly/config.toml
 # or
-code ~/.config/crustly/crustly.toml
+code ~/.config/crustly/config.toml
 
 # Windows
-notepad %APPDATA%\crustly\crustly.toml
+notepad %APPDATA%\crustly\config.toml
 ```
 
 ---
@@ -56,8 +56,8 @@ notepad %APPDATA%\crustly\crustly.toml
 Here's a **complete working configuration** for LM Studio:
 
 ```toml
-# ~/.config/crustly/crustly.toml (Linux/macOS)
-# or %APPDATA%\crustly\crustly.toml (Windows)
+# ~/.config/crustly/config.toml (Linux/macOS)
+# or %APPDATA%\crustly\config.toml (Windows)
 
 [database]
 # Database file location (stores conversation history)
@@ -98,15 +98,23 @@ default_model = "qwen2.5-coder-7b-instruct"
 
 ### Configuration File Locations
 
-Crustly searches for `crustly.toml` in these locations (in order):
+Crustly reads these files and merges them key by key; the last one wins:
 
-1. **Current directory**: `./crustly.toml`
-2. **User config directory**:
-   - **Linux/macOS**: `~/.config/crustly/crustly.toml`
-   - **Windows**: `%APPDATA%\crustly\crustly.toml` (typically `C:\Users\YourName\AppData\Roaming\crustly\crustly.toml`)
-3. **User home directory**: `~/crustly.toml` (Linux/macOS)
+1. **Your own configuration**, `config.toml` in the user config directory:
+   - **Linux**: `~/.config/crustly/config.toml` (or under `$XDG_CONFIG_HOME`)
+   - **macOS**: `~/Library/Application Support/crustly/config.toml`, else `~/.config/crustly/config.toml`
+   - **Windows**: `%APPDATA%\crustly\config.toml` (typically `C:\Users\YourName\AppData\Roaming\crustly\config.toml`)
+2. **The project's**: `.crustly/config.toml` in the current directory or a parent
+3. **The current directory's**: `./crustly.toml`
 
-Environment variables **override** config file settings.
+Earlier versions of this guide named the first file `crustly.toml`. That name is
+read too when there is no `config.toml`; when both exist, `config.toml` is used
+and Crustly warns that the other one is not read. Crustly 0.6.0 and older read
+only `config.toml`, and on macOS only in `~/Library/Application Support/crustly`.
+
+`crustly init` creates your own file and prints where it is. `crustly config`
+lists the files that were read. No environment variable is needed when the file
+has a provider. Environment variables **override** config file settings.
 
 In a project's own file (`./crustly.toml` or `.crustly/config.toml`), a server
 address (`base_url`, `endpoint`, `host`) is used only when it is on this
@@ -117,7 +125,7 @@ company one or a machine on your network, in your user configuration.
 
 ### Verify Your Configuration
 
-After creating `crustly.toml`, verify it's correctly loaded:
+After creating `config.toml`, verify it's correctly loaded:
 
 ```bash
 # Check configuration
@@ -126,13 +134,16 @@ cargo run -- config
 # Expected output:
 # 🦀 Crustly Configuration
 #
+# Config files (the last one wins):
+#   - /home/user/.config/crustly/config.toml
+#
 # Database: /home/user/.crustly/crustly.db
 # Log level: info
 #
 # Providers:
 #   - openai: qwen2.5-coder-7b-instruct  <-- Your model name
 #     Base URL: http://localhost:1234/v1/chat/completions
-#     API Key: [SET]
+#     API Key: [NOT SET]                     <-- fine for a local server
 ```
 
 If you see your model name listed, **configuration is successful!** ✅
@@ -200,7 +211,7 @@ default_model = "claude-sonnet-5-6"
 
 ### Configuration Tips
 
-1. **Use `crustly.toml` for local LLMs** - Much easier than environment variables
+1. **Use `config.toml` for local LLMs** - Much easier than environment variables
 2. **Keep secrets in environment variables** - Don't commit API keys to git
 3. **The model name is critical** - Must match LM Studio exactly
 4. **Test with `crustly config`** - Always verify before using

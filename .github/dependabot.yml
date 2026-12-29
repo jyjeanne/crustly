@@ -14,6 +14,9 @@ updates:
       - "rust"
     commit-message:
       prefix: "deps"
+    ignore:
+      # Pinned in Cargo.toml: newer versions print an advert.
+      - dependency-name: "llm-prices"
     groups:
       # Group patch/minor updates into a single PR to reduce noise
       minor-and-patch:

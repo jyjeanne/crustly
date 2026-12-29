@@ -1363,35 +1363,45 @@ async fn cmd_init(_config: &crate::config::Config, force: bool) -> Result<()> {
 
     println!("🦀 Crustly Configuration Initialization\n");
 
-    let config_path = dirs::config_dir()
-        .context("Could not determine config directory")?
-        .join("crustly")
-        .join("config.toml");
+    let config_path =
+        Config::system_config_path().context("Could not determine config directory")?;
 
-    // Check if config already exists
-    if config_path.exists() && !force {
+    println!("{}", init_file(&config_path, force)?);
+    Ok(())
+}
+
+/// Write a default configuration to `path`, and return what to do next.
+fn init_file(path: &std::path::Path, force: bool) -> Result<String> {
+    if path.exists() && !force {
         anyhow::bail!(
             "Configuration file already exists at: {}\nUse --force to overwrite",
-            config_path.display()
+            path.display()
         );
     }
+    crate::config::Config::default().save(path)?;
+    Ok(format!(
+        "✅ Configuration initialized at: {}
 
-    // Save default configuration
-    let default_config = Config::default();
-    default_config.save(&config_path)?;
+📝 Next steps:
+   1. Add a provider to the config file, or set its API key in the environment
+      (e.g. ANTHROPIC_API_KEY). A local server needs only the file:
 
-    println!("✅ Configuration initialized at: {}", config_path.display());
-    println!("\n📝 Next steps:");
-    println!("   1. Edit the config file to add your API keys");
-    println!("   2. Set ANTHROPIC_API_KEY environment variable");
-    println!("   3. Run 'crustly' or 'crustly chat' to start");
+      [providers.openai_compatible.local]
+      endpoint = \"http://127.0.0.1:8080/v1\"
+      default_model = \"your-model\"
 
-    Ok(())
+   2. Run 'crustly config' to check what is read
+   3. Run 'crustly' or 'crustly chat' to start",
+        path.display()
+    ))
 }
 
 /// Show configuration
 async fn cmd_config(config: &crate::config::Config, show_secrets: bool) -> Result<()> {
     println!("🦀 Crustly Configuration\n");
+    for line in config_file_lines(config) {
+        println!("{line}");
+    }
 
     if show_secrets {
         println!("{:#?}", config);
@@ -1399,47 +1409,108 @@ async fn cmd_config(config: &crate::config::Config, show_secrets: bool) -> Resul
         println!("Database: {}", config.database.path.display());
         println!("Log level: {}", config.logging.level);
         println!("\nProviders:");
-
-        if let Some(ref anthropic) = config.providers.anthropic {
-            println!(
-                "  - anthropic: {}",
-                anthropic
-                    .default_model
-                    .as_ref()
-                    .unwrap_or(&"claude-sonnet-5-6".to_string())
-            );
-            println!(
-                "    API Key: {}",
-                if anthropic.api_key.is_some() {
-                    "[SET]"
-                } else {
-                    "[NOT SET]"
-                }
-            );
+        for line in provider_lines(&config.providers) {
+            println!("{line}");
         }
-
-        if let Some(ref openai) = config.providers.openai {
-            println!(
-                "  - openai: {}",
-                openai
-                    .default_model
-                    .as_ref()
-                    .unwrap_or(&"gpt-4".to_string())
-            );
-            println!(
-                "    API Key: {}",
-                if openai.api_key.is_some() {
-                    "[SET]"
-                } else {
-                    "[NOT SET]"
-                }
-            );
-        }
-
         println!("\n💡 Use --show-secrets to display API keys");
     }
 
     Ok(())
+}
+
+/// The configuration files that were read, for `crustly config`.
+fn config_file_lines(config: &crate::config::Config) -> Vec<String> {
+    if config.origin.files.is_empty() {
+        let mut lines = vec!["Config files: none found".to_string()];
+        if let Some(path) = crate::config::Config::system_config_path() {
+            lines.push(format!("  (create {} with `crustly init`)", path.display()));
+        }
+        return lines;
+    }
+    let mut lines = vec!["Config files (the last one wins):".to_string()];
+    let files = config.origin.files.iter();
+    lines.extend(files.map(|path| format!("  - {}", display_path(path))));
+    lines
+}
+
+/// The configured providers, for `crustly config`. Never shows a key.
+fn provider_lines(providers: &crate::config::ProviderConfigs) -> Vec<String> {
+    use crate::llm::provider::{openai_compatible as oc, vision::display_endpoint};
+
+    let mut lines = Vec::new();
+    let mut add =
+        |name: &str, enabled: bool, model: &str, url: Option<String>, key: Option<bool>| {
+            let primary = providers.primary.as_deref() == Some(name);
+            lines.push(format!(
+                "  - {name}: {model}{}{}",
+                if primary { " (primary)" } else { "" },
+                if enabled { "" } else { " (disabled)" }
+            ));
+            if let Some(url) = url {
+                lines.push(format!("    Base URL: {url}"));
+            }
+            if let Some(key) = key {
+                let state = if key { "[SET]" } else { "[NOT SET]" };
+                lines.push(format!("    API Key: {state}"));
+            }
+        };
+
+    for (name, cfg) in &providers.openai_compatible {
+        let url = oc::normalize_chat_endpoint(&cfg.endpoint)
+            .map(|url| display_endpoint(url.as_str()))
+            .unwrap_or_else(|e| format!("invalid endpoint: {e}"));
+        // The key of an endpoint is optional and resolved when it is used.
+        let key = providers.key_sources.contains_key(name);
+        add(
+            name,
+            cfg.enabled,
+            &cfg.model_label(name),
+            Some(url),
+            Some(key),
+        );
+    }
+    let builtin = [
+        ("anthropic", &providers.anthropic, "claude-sonnet-5-6"),
+        ("openai", &providers.openai, "gpt-4"),
+        ("gemini", &providers.gemini, "default model"),
+        ("azure", &providers.azure, "default model"),
+    ];
+    for (name, cfg, default_model) in builtin {
+        let Some(cfg) = cfg else { continue };
+        add(
+            name,
+            cfg.enabled,
+            cfg.default_model.as_deref().unwrap_or(default_model),
+            cfg.base_url.as_deref().map(display_endpoint),
+            Some(cfg.api_key.is_some()),
+        );
+    }
+    if let Some(cfg) = &providers.qwen {
+        add(
+            "qwen",
+            cfg.enabled,
+            cfg.default_model.as_deref().unwrap_or("default model"),
+            cfg.base_url.as_deref().map(display_endpoint),
+            Some(cfg.api_key.is_some()),
+        );
+    }
+    if let Some(cfg) = &providers.ollama {
+        let model = cfg.default_model.as_deref().unwrap_or("default model");
+        add(
+            "ollama",
+            cfg.enabled,
+            model,
+            Some(display_endpoint(&cfg.host)),
+            None,
+        );
+    }
+    if let Some(cfg) = &providers.llama_cpp {
+        add("llama_cpp", cfg.enabled, "local .gguf file", None, None);
+    }
+    if lines.is_empty() {
+        lines.push("  none configured".to_string());
+    }
+    lines
 }
 
 /// A path for people to read: Windows verbatim prefixes removed.
@@ -3890,6 +3961,73 @@ async fn cmd_logs(operation: LogCommands) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn init_writes_a_file_that_loads_and_keeps_an_existing_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("crustly/config.toml");
+        let message = init_file(&path, false).unwrap();
+        assert!(message.contains(&path.display().to_string()), "{message}");
+        let written = std::fs::read_to_string(&path).unwrap();
+        toml::from_str::<crate::config::Config>(&written).unwrap();
+
+        std::fs::write(&path, "# mine").unwrap();
+        assert!(init_file(&path, false).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "# mine");
+        init_file(&path, true).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), written);
+    }
+
+    #[test]
+    fn config_lists_the_files_read() {
+        let mut config = crate::config::Config::default();
+        assert!(config_file_lines(&config)[0].contains("none found"));
+        config.origin.files = vec!["/a/config.toml".into(), "/b/crustly.toml".into()];
+        let lines = config_file_lines(&config);
+        assert_eq!(lines[1..], ["  - /a/config.toml", "  - /b/crustly.toml"]);
+    }
+
+    #[test]
+    fn config_lists_every_provider_and_no_key() {
+        let config: crate::config::Config = toml::from_str("").unwrap();
+        assert_eq!(provider_lines(&config.providers), ["  none configured"]);
+
+        let config: crate::config::Config = toml::from_str(
+            r#"
+            [providers]
+            primary = "local"
+            [providers.openai_compatible.local]
+            endpoint = "http://127.0.0.1:8080/v1"
+            default_model = "m1"
+            [providers.openai]
+            enabled = false
+            api_key = "hidden"
+            base_url = "http://user:hidden@localhost:1234/v1"
+            [providers.gemini]
+            enabled = true
+            [providers.qwen]
+            enabled = true
+            default_model = "q"
+            [providers.ollama]
+            host = "http://localhost:11434"
+            [providers.llama_cpp]
+            model_path = "/m.gguf"
+            "#,
+        )
+        .unwrap();
+        let text = provider_lines(&config.providers).join("\n");
+        for expected in [
+            "  - local: m1 (primary)\n    Base URL: http://127.0.0.1:8080/v1/chat/completions\n    API Key: [NOT SET]",
+            "  - openai: gpt-4 (disabled)\n    Base URL: http://localhost:1234/v1\n    API Key: [SET]",
+            "  - gemini: default model",
+            "  - qwen: q",
+            "  - ollama: default model\n    Base URL: http://localhost:11434",
+            "  - llama_cpp: local .gguf file",
+        ] {
+            assert!(text.contains(expected), "{expected}\n---\n{text}");
+        }
+        assert!(!text.contains("hidden"), "{text}");
+    }
 
     #[test]
     fn test_cli_parse() {
