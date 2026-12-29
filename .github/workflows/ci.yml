@@ -7,15 +7,21 @@ on:
     branches: [ master, develop ]
     paths-ignore: [ 'docs/**', 'knowledge/**', '*.md' ]
   pull_request:
+    types: [ opened, synchronize, reopened, closed ]
     branches: [ master, develop ]
     paths-ignore: [ 'docs/**', 'knowledge/**', '*.md' ]
 
-# A new push to a pull request replaces its previous run: only 5 macOS jobs
-# run at once per account, and stale runs would hold them. Runs on branches
-# are never cancelled.
+# Only 5 macOS jobs run at once per account: runs nobody needs any more must
+# not hold them.
+# - A new push to a pull request replaces its previous run, and closing or
+#   merging it stops the run (`closed` above starts one whose jobs are all
+#   skipped, only to cancel the other).
+# - On a branch, a run that has started always finishes. One more waits behind
+#   it, for the latest commit: when several pull requests are merged in a row,
+#   the commits in between are not tested on their own.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -47,6 +53,7 @@ env:
 jobs:
   test:
     name: Test
+    if: github.event.action != 'closed'
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -149,6 +156,7 @@ jobs:
 
   clippy:
     name: Clippy
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -163,6 +171,7 @@ jobs:
 
   fmt:
     name: Format
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -180,6 +189,7 @@ jobs:
 
   build:
     name: Build
+    if: github.event.action != 'closed'
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
