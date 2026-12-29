@@ -1,5 +1,6 @@
 //! Utility modules for common functionality
 
+pub mod http;
 pub mod retry;
 
 pub use retry::{retry, retry_with_check, RetryConfig, RetryableError};

@@ -249,7 +249,7 @@ pub async fn fetch(
     api_key: Option<&str>,
     timeout: Duration,
 ) -> Result<RuntimeMetrics, MetricsUnavailable> {
-    let client = reqwest::Client::builder()
+    let client = crate::utils::http::client_builder()
         .connect_timeout(timeout)
         .timeout(timeout)
         .redirect(reqwest::redirect::Policy::none())

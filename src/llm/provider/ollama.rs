@@ -177,13 +177,9 @@ impl OllamaProvider {
     /// URL, to avoid a hard panic on a malformed config value.
     pub fn new(host: impl Into<String>) -> Self {
         let host = host.into();
-        let client = Ollama::try_new(host.clone()).unwrap_or_else(|e| {
-            tracing::warn!(
-                "Invalid Ollama host '{}' ({e}); falling back to {}",
-                host,
-                DEFAULT_OLLAMA_HOST
-            );
-            Ollama::default()
+        let client = super::ollama_models::client_for(&host).unwrap_or_else(|e| {
+            tracing::warn!("{e}; falling back to {DEFAULT_OLLAMA_HOST}");
+            super::ollama_models::client_for(DEFAULT_OLLAMA_HOST).expect("a valid address")
         });
 
         let with_scheme = if host.contains("://") {
@@ -671,7 +667,7 @@ impl Provider for OllamaProvider {
 
     async fn describe_model(&self, model: &str) {
         if let Some(server) = &self.server {
-            let client = reqwest::Client::new();
+            let client = crate::utils::http::client();
             let found = super::vision::detect_ollama(&client, server, model).await;
             self.described.record(model, found);
         }

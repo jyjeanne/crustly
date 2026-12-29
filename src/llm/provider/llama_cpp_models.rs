@@ -912,7 +912,11 @@ async fn fetch_hf_lfs_sha256(
         Some(rev) => format!("https://huggingface.co/api/models/{org}/{repo}/revision/{rev}"),
         None => format!("https://huggingface.co/api/models/{org}/{repo}"),
     };
-    let response = reqwest::get(&api_url).await.ok()?;
+    let response = crate::utils::http::client()
+        .get(&api_url)
+        .send()
+        .await
+        .ok()?;
     let body: serde_json::Value = response.json().await.ok()?;
     body.get("siblings")?
         .as_array()?
@@ -1217,15 +1221,13 @@ async fn download_as(
     let partial_path = part_path(models_dir, filename);
 
     // Resume support: if a `.part` file already exists, ask the server to
-    // continue from where it left off via a `Range` header. Needs
-    // `reqwest::Client` rather than the bare `reqwest::get` free function
-    // used elsewhere in this module, since that has no header control.
+    // continue from where it left off via a `Range` header.
     let existing_bytes = tokio::fs::metadata(&partial_path)
         .await
         .map(|m| m.len())
         .unwrap_or(0);
 
-    let client = reqwest::Client::new();
+    let client = crate::utils::http::client();
     let ask = |from: u64| {
         let mut request = client.get(url);
         if from > 0 {
