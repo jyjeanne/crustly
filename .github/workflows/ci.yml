@@ -173,6 +173,34 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
+      # macOS only, where compiling the dependencies takes 20 of the job's 32
+      # minutes. Saved from master alone, whose caches every pull request can
+      # read: one per pull request would push the others out of the 10 GB a
+      # repository has. The runner image is in the key for the reason given
+      # in the Test job.
+      - name: Get cache key
+        id: cache-key
+        if: runner.os == 'macOS'
+        run: echo "prefix=${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS}-${ImageVersion}-target-build-" >> "$GITHUB_OUTPUT"
+
+      # Only saves time: when it is stuck or fails, build from nothing. A pull
+      # request that changes Cargo.lock starts from master's latest cache;
+      # master does not, or its caches would keep the old dependencies.
+      - name: Restore target
+        id: target-cache
+        if: runner.os == 'macOS'
+        uses: actions/cache/restore@v6
+        timeout-minutes: 8
+        continue-on-error: true
+        with:
+          path: target
+          key: ${{ steps.cache-key.outputs.prefix }}${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ github.event_name == 'pull_request' && steps.cache-key.outputs.prefix || '' }}
+
+      - name: Drop a partly restored target
+        if: runner.os == 'macOS' && steps.target-cache.outcome != 'success'
+        run: rm -rf target
+
       - name: Build (Windows)
         if: matrix.os == 'windows-latest'
         run: cargo build --release --features ${{ env.WINDOWS_FEATURES }}
@@ -188,6 +216,15 @@ jobs:
         run: |
           rustup target add aarch64-apple-darwin
           cargo check --target aarch64-apple-darwin --features openai,aws-bedrock,ollama,profiling
+
+      - name: Save target
+        if: runner.os == 'macOS' && github.ref == 'refs/heads/master' && steps.target-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        timeout-minutes: 8
+        continue-on-error: true
+        with:
+          path: target
+          key: ${{ steps.cache-key.outputs.prefix }}${{ hashFiles('**/Cargo.lock') }}
 
       - name: Start the binary, and send a prompt to a mock server
         shell: bash
