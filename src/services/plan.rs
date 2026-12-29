@@ -118,13 +118,17 @@ impl PlanService {
             }))
     }
 
-    /// The newest Architect / Editor proposal of a session.
+    /// The newest Architect / Editor proposal of a session. Never one that a
+    /// revision replaced: cancelling it can make its row the latest.
     pub async fn newest_proposal(&self, session_id: Uuid) -> Result<Option<PlanDocument>> {
-        Ok(self
-            .find_by_session_id(session_id)
-            .await?
+        let plans = self.find_by_session_id(session_id).await?;
+        let replaced: std::collections::HashSet<Uuid> = plans
+            .iter()
+            .filter_map(|p| p.architect.as_ref()?.supersedes)
+            .collect();
+        Ok(plans
             .into_iter()
-            .find(|p| p.architect.is_some()))
+            .find(|p| p.architect.is_some() && !replaced.contains(&p.id)))
     }
 
     /// Delete a plan
@@ -357,6 +361,29 @@ mod tests {
         let recent_plan = recent.unwrap();
         // Verify it's one of our plans
         assert!(recent_plan.id == plan1_id || recent_plan.id == plan2.id);
+    }
+
+    /// The replaced proposal is cancelled after its revision is saved, so its
+    /// row can be the later one: dates are stored in whole seconds.
+    #[tokio::test]
+    async fn the_newest_proposal_is_never_one_that_was_replaced() {
+        let (_db, service, session, _temp) = setup_test_service().await;
+        let meta = |supersedes| crate::plan::ArchitectMeta {
+            supersedes,
+            ..Default::default()
+        };
+        let mut old = create_test_plan(session.id);
+        old.architect = Some(meta(None));
+        let mut revision = create_test_plan(session.id);
+        revision.architect = Some(meta(Some(old.id)));
+        old.status = PlanStatus::Cancelled;
+        old.updated_at = revision.updated_at + chrono::Duration::seconds(1);
+        for plan in [&old, &revision] {
+            service.create(plan).await.unwrap();
+        }
+
+        let newest = service.newest_proposal(session.id).await.unwrap();
+        assert_eq!(newest.unwrap().id, revision.id);
     }
 
     #[tokio::test]
