@@ -48,7 +48,7 @@ pub struct AnthropicProvider {
 impl AnthropicProvider {
     /// Create a new Anthropic provider
     pub fn new(api_key: String) -> Self {
-        let client = Client::builder()
+        let client = crate::utils::http::client_builder()
             .connect_timeout(DEFAULT_CONNECT_TIMEOUT) // Connection establishment timeout
             .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT) // Keep connections in pool
             .pool_max_idle_per_host(2) // Max idle connections per host

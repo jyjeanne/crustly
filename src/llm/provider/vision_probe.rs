@@ -83,7 +83,7 @@ async fn ask(target: &DoctorTarget, number: u16) -> VisionProbe {
         "max_tokens": 1024,
         "stream": false,
     });
-    let client = match reqwest::Client::builder()
+    let client = match crate::utils::http::client_builder()
         .connect_timeout(target.timeouts.connect)
         .redirect(reqwest::redirect::Policy::none())
         .build()

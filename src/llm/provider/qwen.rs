@@ -229,7 +229,7 @@ impl QwenProvider {
     }
 
     fn build_client() -> Client {
-        Client::builder()
+        crate::utils::http::client_builder()
             .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
             .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
             .pool_max_idle_per_host(2)

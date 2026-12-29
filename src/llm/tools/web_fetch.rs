@@ -172,7 +172,7 @@ impl Tool for WebFetchTool {
         }
 
         let client = super::ssrf_guard::guard(
-            reqwest::Client::builder()
+            crate::utils::http::client_builder()
                 .timeout(std::time::Duration::from_secs(input.timeout_secs))
                 .user_agent("crustly/0.4 (https://github.com/jyjeanne/crustly)")
                 .redirect(super::ssrf_guard::checked_redirect_policy(10)),

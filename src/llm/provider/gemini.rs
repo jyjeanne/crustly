@@ -50,7 +50,7 @@ pub struct GeminiProvider {
 impl GeminiProvider {
     /// Create a new Gemini provider using the official Google AI API.
     pub fn new(api_key: String) -> Self {
-        let client = Client::builder()
+        let client = crate::utils::http::client_builder()
             .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
             .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
             .pool_max_idle_per_host(2)

@@ -89,7 +89,7 @@ class MockModel(BaseHTTPRequestHandler):
         pass
 
 
-def crustly(binary, home, *args):
+def crustly(binary, home, *args, **variables):
     # Nothing of the machine's own configuration, keys or proxy may answer.
     drop = ("OLLAMA_", "OPENAI_", "ANTHROPIC_", "GEMINI_", "GOOGLE_", "AZURE_", "QWEN_", "DASHSCOPE_")
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(drop)}
@@ -103,6 +103,7 @@ def crustly(binary, home, *args):
         CRUSTLY_NO_KEYRING="1",
         NO_PROXY="127.0.0.1",
         no_proxy="127.0.0.1",
+        **variables,
     )
     result = subprocess.run(
         [str(binary), *args],
@@ -122,7 +123,7 @@ def crustly(binary, home, *args):
     return result.stdout
 
 
-def prompt(binary, name, provider, expected_path):
+def prompt(binary, name, provider, expected_path, **variables):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         home = Path(directory)
         config = home / "smoke.toml"
@@ -133,7 +134,7 @@ def prompt(binary, name, provider, expected_path):
             encoding="utf-8",
         )
         MockModel.chats.clear()
-        output = crustly(binary, home, "--config", str(config), "run", "Say hello")
+        output = crustly(binary, home, "--config", str(config), "run", "Say hello", **variables)
         if REPLY not in output:
             sys.exit(f"FAILED: {name}: the reply is not in the output:\n{output}")
         if expected_path not in MockModel.chats:
@@ -153,12 +154,18 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), MockModel)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}"
-    prompt(
-        binary,
-        "the native Ollama provider",
-        f'[providers.ollama]\nenabled = true\nhost = "{url}"\ndefault_model = "mock"\n',
-        "/api/chat",
-    )
+    ollama = f'[providers.ollama]\nenabled = true\nhost = "{url}"\ndefault_model = "mock"\n'
+    prompt(binary, "the native Ollama provider", ollama, "/api/chat")
+    if sys.platform == "linux":
+        # A minimal container has no root certificate, and a local model needs none.
+        prompt(
+            binary,
+            "the native Ollama provider, without system certificates",
+            ollama,
+            "/api/chat",
+            SSL_CERT_FILE="/dev/null",
+            SSL_CERT_DIR="/nonexistent",
+        )
     prompt(
         binary,
         "an OpenAI-compatible server",

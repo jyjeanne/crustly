@@ -60,8 +60,15 @@ pub struct ModelDetails {
     pub capabilities: Vec<String>,
 }
 
-fn client_for(host: &str) -> Result<Ollama> {
-    Ollama::try_new(host).with_context(|| format!("Invalid Ollama host: {host}"))
+pub(crate) fn client_for(host: &str) -> Result<Ollama> {
+    let url = reqwest::Url::parse(host)
+        .ok()
+        .filter(reqwest::Url::has_host)
+        .with_context(|| format!("Invalid Ollama host: {host}"))?;
+    Ok(Ollama::builder()
+        .url(url)
+        .reqwest_client(crate::utils::http::client())
+        .build())
 }
 
 /// List models already pulled/installed on the target Ollama instance.
