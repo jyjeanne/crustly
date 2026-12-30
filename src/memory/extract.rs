@@ -54,7 +54,7 @@ fn redact_and_omit(text: &str) -> String {
                 if code.len() > CODE_OMIT_LINES {
                     out.push("[code omitted]".to_string());
                 } else {
-                    out.extend(code.drain(..).map(redact_line));
+                    out.extend(code.drain(..).map(secret_scan::redact_line));
                 }
                 code.clear();
                 in_code = false;
@@ -66,21 +66,13 @@ fn redact_and_omit(text: &str) -> String {
         if in_code {
             code.push(line);
         } else {
-            out.push(redact_line(line));
+            out.push(secret_scan::redact_line(line));
         }
     }
     if in_code {
-        out.extend(code.into_iter().map(redact_line));
+        out.extend(code.into_iter().map(secret_scan::redact_line));
     }
     out.join("\n")
-}
-
-fn redact_line(line: &str) -> String {
-    if secret_scan::scan(line).is_some() {
-        "[redacted]".to_string()
-    } else {
-        line.to_string()
-    }
 }
 
 /// Whether to run extraction now (§12.1): enough new user messages, or the

@@ -15,6 +15,7 @@
 
 use super::context::token_count;
 use super::middleware::ToolCallRecord;
+use crate::memory::secret_scan::redact_line;
 use serde_json::Value;
 use std::path::Path;
 
@@ -183,7 +184,7 @@ fn take_tokens(text: &str, max_tokens: u32) -> (String, bool) {
 }
 
 /// One request's tool calls as one line: tool, target, and whether it
-/// failed, for example `read_file src/main.rs; bash cargo check (failed)`.
+/// failed, without secrets since it is stored, for example `read_file src/main.rs; bash cargo check (failed)`.
 /// Long requests keep their first calls and a count of the rest.
 pub fn summarize_tool_calls(records: &[ToolCallRecord]) -> Option<String> {
     const MAX_CALLS: usize = 12;
@@ -195,7 +196,9 @@ pub fn summarize_tool_calls(records: &[ToolCallRecord]) -> Option<String> {
         .take(MAX_CALLS)
         .map(|r| {
             let mut part = r.name.clone();
-            if let Some(target) = call_target(&r.input) {
+            if let Some(target) =
+                target_text(&r.input).map(|t| shorten(&redact_line(first_of(t)), t))
+            {
                 part.push(' ');
                 part.push_str(&target);
             }
@@ -213,6 +216,11 @@ pub fn summarize_tool_calls(records: &[ToolCallRecord]) -> Option<String> {
 
 /// What a call acted on: its path, command, pattern or URL, shortened.
 pub(super) fn call_target(input: &Value) -> Option<String> {
+    target_text(input).map(|text| shorten(first_of(text), text))
+}
+
+/// The argument that says what a call acts on, whole.
+fn target_text(input: &Value) -> Option<&str> {
     const KEYS: &[&str] = &[
         "path",
         "file_path",
@@ -223,15 +231,23 @@ pub(super) fn call_target(input: &Value) -> Option<String> {
         "operation",
         "description",
     ];
-    let value = KEYS
-        .iter()
-        .find_map(|k| input.get(*k).and_then(Value::as_str))?;
-    let one_line = value.lines().next().unwrap_or_default().trim();
-    let mut target: String = one_line.chars().take(60).collect();
-    if one_line.chars().count() > 60 || value.lines().nth(1).is_some() {
+    KEYS.iter()
+        .find_map(|k| input.get(*k).and_then(Value::as_str))
+}
+
+/// The first line of a call's target.
+fn first_of(text: &str) -> &str {
+    text.lines().next().unwrap_or_default().trim()
+}
+
+/// `line`, the first line of `text`, at most 60 characters long, with a mark
+/// when something is left out.
+fn shorten(line: &str, text: &str) -> String {
+    let mut target: String = line.chars().take(60).collect();
+    if line.chars().count() > 60 || text.lines().nth(1).is_some() {
         target.push('…');
     }
-    Some(target)
+    target
 }
 
 /// One finished request, for the progress log.
@@ -281,13 +297,15 @@ pub fn append_progress(dir: &Path, entry: &ProgressEntry) -> std::io::Result<()>
     std::fs::write(path, log)
 }
 
-/// The first non-empty line of `text`, at most `max_chars` long.
+/// The first non-empty line of `text`, at most `max_chars` long, redacted when
+/// it holds a secret.
 fn first_line(text: &str, max_chars: usize) -> String {
     let line = text
         .lines()
         .map(str::trim)
         .find(|l| !l.is_empty())
         .unwrap_or_default();
+    let line = redact_line(line);
     let mut short: String = line.chars().take(max_chars).collect();
     if line.chars().count() > max_chars {
         short.push('…');
@@ -313,9 +331,11 @@ pub fn recent_work(dir: &Path, entries: usize, max_tokens: u32) -> Vec<String> {
             if let Some(h) = header.take() {
                 let (date, request) = h.split_once(" - ").unwrap_or(("", h.as_str()));
                 parsed.push((
-                    date.to_string(),
-                    request.trim_end_matches('.').to_string(),
-                    result.to_string(),
+                    // The file can come from an older version, or from a
+                    // cloned repository.
+                    redact_line(date),
+                    redact_line(request.trim_end_matches('.')),
+                    redact_line(result),
                 ));
             }
         }
@@ -488,6 +508,51 @@ mod tests {
         );
         assert!(lines[2].contains("Task 5"));
         assert!(lines[2].ends_with("Result: Done 5"));
+    }
+
+    /// A fake key, built at runtime so no key-shaped literal is in the source.
+    fn fake_key() -> String {
+        ["sk-", "ant-", &"a1B2c3D4".repeat(5)].concat()
+    }
+
+    #[test]
+    fn a_secret_never_reaches_the_progress_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = fake_key();
+        // Far enough along that the cut would leave only a piece of the key.
+        let request = format!("{} {key}", "x".repeat(88));
+        let command = format!("curl https://example.com/a/rather/long/path?key={key}");
+        let tools =
+            summarize_tool_calls(&[record("bash", json!({ "command": command }), true)]).unwrap();
+        append_progress(
+            dir.path(),
+            &ProgressEntry {
+                request: &request,
+                tools: &tools,
+                result: &format!("Stored {key} in the config"),
+            },
+        )
+        .unwrap();
+        let log = std::fs::read_to_string(dir.path().join(PROGRESS_FILE)).unwrap();
+        assert!(!log.contains("sk-"), "{log}");
+        assert_eq!(log.matches("[redacted]").count(), 3, "{log}");
+    }
+
+    #[test]
+    fn a_secret_already_in_the_log_is_not_recalled() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(PROGRESS_FILE);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let key = fake_key();
+        std::fs::write(
+            path,
+            format!("## 2026-12-01 10:00 - Use {key}\n\n- Tools: x\n- Result: Wrote {key}\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            recent_work(dir.path(), 3, 150),
+            ["2026-12-01 10:00: [redacted]. Result: [redacted]"]
+        );
     }
 
     #[test]

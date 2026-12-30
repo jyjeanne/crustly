@@ -4,6 +4,7 @@
 use async_trait::async_trait;
 use crustly::config::{MemoryConfig, MemoryExtractionConfig};
 use crustly::db::Database;
+use crustly::llm::agent::project_memory::{append_progress, ProgressEntry};
 use crustly::llm::provider::{
     ContentBlock, LLMRequest, LLMResponse, Provider, ProviderStream, Result as ProviderResult,
     StopReason, TokenUsage,
@@ -720,6 +721,53 @@ async fn an_episode_in_recent_work_is_not_listed_twice() {
     assert_eq!(block.matches("Added CSV export").count(), 1, "{block}");
     assert_eq!(block.matches("login redirect loop").count(), 1, "{block}");
     assert!(block.contains("Recent work"), "{block}");
+}
+
+#[tokio::test]
+async fn an_expired_episode_is_not_recent_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = database(dir.path()).await;
+    let store = MemoryStore::new(db.pool().clone(), MemoryConfig::default());
+    let project = project(dir.path());
+    store.register_project(&project).await.unwrap();
+    store
+        .save(NewMemory {
+            content: "Release freeze until Friday.".into(),
+            scope: MemoryScope::Project(project.id.clone()),
+            category: MemoryCategory::Episode,
+            source: MemorySource::Extracted,
+            importance: 3,
+            replaces: None,
+            session_id: None,
+            expires_at: Some(chrono::Utc::now() - chrono::Duration::days(1)),
+        })
+        .await
+        .unwrap();
+    assert_eq!(first_request_block(&store, &project, 128_000).await, "");
+
+    // The progress log takes its place instead of being hidden by it.
+    append_progress(
+        dir.path(),
+        &ProgressEntry {
+            request: "Add CSV export",
+            tools: "edit_file src/export.rs",
+            result: "export works",
+        },
+    )
+    .unwrap();
+    let block = store
+        .recall(&RecallRequest {
+            project: &project,
+            message: "carry on",
+            previous: None,
+            window: 128_000,
+            first_request: true,
+            root: dir.path(),
+        })
+        .await
+        .unwrap();
+    assert!(block.contains("Add CSV export"), "{block}");
+    assert!(!block.contains("Release freeze"), "{block}");
 }
 
 #[tokio::test]
