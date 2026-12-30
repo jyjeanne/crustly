@@ -101,6 +101,17 @@ pub fn scan(text: &str) -> Option<&'static str> {
     None
 }
 
+/// `line`, or `[redacted]` when it matches a rule. The whole line goes: a rule
+/// can match only a part of the secret. Call it before the line is cut short,
+/// since a cut key may no longer match.
+pub fn redact_line(line: &str) -> String {
+    if scan(line).is_some() {
+        "[redacted]".to_string()
+    } else {
+        line.to_string()
+    }
+}
+
 /// The lines of `text` that match a rule, at most one finding for each. For
 /// source code, where [`scan`] would refuse whole files.
 pub fn scan_lines(text: &str) -> Vec<Finding> {

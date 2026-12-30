@@ -277,14 +277,22 @@ impl MemoryRepository {
         rows.iter().map(row_to_memory).collect()
     }
 
-    /// The newest active episodes of a project, oldest first among them.
-    pub async fn episodes_for(&self, project_id: &ProjectId, limit: i64) -> Result<Vec<Memory>> {
+    /// The newest active, unexpired episodes of a project, oldest first among
+    /// them.
+    pub async fn episodes_for(
+        &self,
+        project_id: &ProjectId,
+        now: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<Memory>> {
         let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {MEMORY_COLUMNS} FROM memories \
              WHERE category = 'episode' AND status = 'active' AND project_id = ? \
+             AND (expires_at IS NULL OR expires_at > ?) \
              ORDER BY created_at DESC LIMIT ?"
         )))
         .bind(project_id)
+        .bind(now.timestamp())
         .bind(limit)
         .fetch_all(&self.pool)
         .await?;

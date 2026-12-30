@@ -447,7 +447,7 @@ impl MemoryStore {
         if candidates.is_empty() {
             // Nothing to rank, but a session's first request still gets the
             // project's recent work from the progress log (§9.3).
-            let (recent, _) = self.recent_work(request, &project_id, budget).await;
+            let (recent, _) = self.recent_work(request, &project_id, budget, now).await;
             return Ok(recall::render_block(&[], &recent));
         }
 
@@ -543,7 +543,7 @@ impl MemoryStore {
             })
             .collect();
 
-        let (recent, recent_ids) = self.recent_work(request, &project_id, budget).await;
+        let (recent, recent_ids) = self.recent_work(request, &project_id, budget, now).await;
         // Recent work is taken from the budget (§9.3), and an episode shown
         // there is not listed a second time among the project's memories.
         let recent_tokens: u32 = recent
@@ -588,6 +588,7 @@ impl MemoryStore {
         request: &RecallRequest<'_>,
         project_id: &ProjectId,
         budget: u32,
+        now: DateTime<Utc>,
     ) -> (Vec<String>, Vec<Uuid>) {
         if !(request.first_request && self.config.recent_work) {
             return (Vec::new(), Vec::new());
@@ -595,7 +596,7 @@ impl MemoryStore {
         let cap = RECENT_WORK_MAX_TOKENS.min(budget);
         let episodes = self
             .repo
-            .episodes_for(project_id, RECENT_WORK_ENTRIES as i64)
+            .episodes_for(project_id, now, RECENT_WORK_ENTRIES as i64)
             .await
             .unwrap_or_default();
         if episodes.is_empty() {
