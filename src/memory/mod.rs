@@ -445,7 +445,10 @@ impl MemoryStore {
 
         let candidates = self.repo.candidates(&project_id, now).await?;
         if candidates.is_empty() {
-            return Ok(None);
+            // Nothing to rank, but a session's first request still gets the
+            // project's recent work from the progress log (§9.3).
+            let (recent, _) = self.recent_work(request, &project_id, budget).await;
+            return Ok(recall::render_block(&[], &recent));
         }
 
         // Keyword scores, when the message has searchable words.

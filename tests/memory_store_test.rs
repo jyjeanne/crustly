@@ -346,6 +346,52 @@ async fn recent_work_is_added_only_on_the_first_request() {
 }
 
 #[tokio::test]
+async fn recent_work_is_sent_even_with_no_memories() {
+    let (db, store) = store().await;
+    let root = tempfile::tempdir().unwrap();
+    append_progress(
+        root.path(),
+        &ProgressEntry {
+            request: "Add CSV export",
+            tools: "edit_file src/export.rs",
+            result: "export works",
+        },
+    )
+    .unwrap();
+
+    let a = project("a");
+    let first = store
+        .recall(&request(&a, "carry on", root.path(), true))
+        .await
+        .expect("the progress log alone is worth a block");
+    assert!(first.contains("Recent work in this project:"), "{first}");
+    assert!(first.contains("Add CSV export"), "{first}");
+    assert!(!first.contains("This project:"), "{first}");
+
+    assert_eq!(
+        store
+            .recall(&request(&a, "carry on", root.path(), false))
+            .await,
+        None,
+        "only on the first request"
+    );
+
+    let off = MemoryStore::new(
+        db.pool().clone(),
+        MemoryConfig {
+            recent_work: false,
+            ..MemoryConfig::default()
+        },
+    );
+    assert_eq!(
+        off.recall(&request(&a, "carry on", root.path(), true))
+            .await,
+        None,
+        "the setting turns it off"
+    );
+}
+
+#[tokio::test]
 async fn recall_records_what_it_sent() {
     let (db, store) = store().await;
     store.register_project(&project("a")).await.unwrap();
