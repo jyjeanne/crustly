@@ -8,7 +8,7 @@
 
 use super::model::{Memory, MemoryCategory, MemoryScope, MemorySource, NewMemory, SaveOutcome};
 use super::project::ProjectIdentity;
-use super::semantic::near_duplicate_to_archive;
+use super::semantic::{near_duplicate, NearDuplicate};
 use super::vector::similarity;
 use super::MemoryStore;
 use crate::llm::provider::{ContentBlock, LLMRequest, Message};
@@ -40,6 +40,9 @@ pub struct ConsolidationReport {
     /// Near-duplicate pairs: (superseded, kept, similarity).
     pub merge_candidates: Vec<(Memory, Memory, f32)>,
     pub merged: usize,
+    /// Close pairs that may contradict each other: (the user's, the newer one,
+    /// similarity). Listed for the user to settle, never changed here (§13.2).
+    pub conflicts: Vec<(Memory, Memory, f32)>,
     /// Facts and lessons not used for a year, for the user to keep or forget.
     pub stale: Vec<Memory>,
     pub lessons_written: usize,
@@ -136,11 +139,23 @@ impl MemoryStore {
                     let Some(score) = pair_similarity(a_vec, b_vec) else {
                         continue;
                     };
-                    if !(MERGE_LOW..MERGE_HIGH).contains(&score) {
+                    if score < MERGE_LOW {
                         continue;
                     }
-                    let Some(loser) = near_duplicate_to_archive(a, b) else {
-                        continue;
+                    let (user, newer) = if a.source == MemorySource::User {
+                        (*a, *b)
+                    } else {
+                        (*b, *a)
+                    };
+                    let loser = match near_duplicate(a, b) {
+                        NearDuplicate::Archive(loser) if score < MERGE_HIGH => loser,
+                        // A paraphrase: the user sees the pair before `--yes`.
+                        NearDuplicate::Conflict { reversed: false } if score < MERGE_HIGH => newer,
+                        NearDuplicate::Conflict { .. } => {
+                            report.conflicts.push((user.clone(), newer.clone(), score));
+                            continue;
+                        }
+                        _ => continue,
                     };
                     let (superseded, kept) = if loser.id == a.id { (*a, *b) } else { (*b, *a) };
                     report

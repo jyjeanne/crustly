@@ -7,7 +7,9 @@ use async_trait::async_trait;
 use crustly::config::MemoryConfig;
 use crustly::db::Database;
 use crustly::memory::embed::{EmbedError, EmbedPurpose, Embedder};
-use crustly::memory::model::{MemoryCategory, MemoryScope, MemorySource, NewMemory};
+use crustly::memory::model::{
+    MemoryCategory, MemoryScope, MemorySource, MemoryStatus, NewMemory, SaveOutcome,
+};
 use crustly::memory::project::{id_for_root, ProjectIdentity};
 use crustly::memory::semantic::EmbedRuntime;
 use crustly::memory::vector::normalize;
@@ -439,6 +441,134 @@ async fn one_of_two_near_duplicates_is_archived_not_deleted() {
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     panic!("the near-duplicate was not archived in time");
+}
+
+/// A store whose memories are all near-duplicates, embedded by `reindex` only.
+async fn same_vector_store(dir: &Path) -> (MemoryStore, ProjectIdentity) {
+    let project = project(dir);
+    let store = MemoryStore::new(database(dir).await.pool().clone(), MemoryConfig::default())
+        .attach_embedder(
+            Arc::new(SameVectorEmbedder) as Arc<dyn Embedder>,
+            fast_runtime(),
+            false,
+        );
+    store.register_project(&project).await.unwrap();
+    (store, project)
+}
+
+async fn save_fact(
+    store: &MemoryStore,
+    project: &ProjectIdentity,
+    content: &str,
+    source: MemorySource,
+    replaces: Option<uuid::Uuid>,
+) -> uuid::Uuid {
+    let outcome = store
+        .save(NewMemory {
+            content: content.into(),
+            scope: MemoryScope::Project(project.id.clone()),
+            category: MemoryCategory::Fact,
+            source,
+            importance: 3,
+            replaces,
+            session_id: None,
+            expires_at: None,
+        })
+        .await
+        .unwrap();
+    store.reindex(false).await.unwrap();
+    match outcome {
+        SaveOutcome::Created(id) => id,
+        other => panic!("{other:?}"),
+    }
+}
+
+async fn status(store: &MemoryStore, id: uuid::Uuid) -> MemoryStatus {
+    store.get(id).await.unwrap().unwrap().status
+}
+
+#[tokio::test]
+async fn a_newer_negation_is_not_archived_by_the_users_older_memory() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, project) = same_vector_store(dir.path()).await;
+    let old = save_fact(&store, &project, "Uses MySQL", MemorySource::User, None).await;
+    let negation = save_fact(
+        &store,
+        &project,
+        "No longer uses MySQL",
+        MemorySource::Extracted,
+        None,
+    )
+    .await;
+
+    // Both stay, both are sent, and consolidation lists them without choosing.
+    let block = recall(&store, &project, "which database").await;
+    assert!(block.contains("] Uses MySQL"), "{block}");
+    assert!(block.contains("No longer uses MySQL"), "{block}");
+    let report = store.consolidate(&project, true).await.unwrap();
+    assert_eq!(report.conflicts.len(), 1, "{report:?}");
+    assert_eq!(
+        (report.conflicts[0].0.id, report.conflicts[0].1.id),
+        (old, negation)
+    );
+    assert_eq!(report.merged, 0, "{report:?}");
+    assert_eq!(status(&store, old).await, MemoryStatus::Active);
+    assert_eq!(status(&store, negation).await, MemoryStatus::Active);
+}
+
+#[tokio::test]
+async fn a_repeat_of_the_users_memory_is_still_archived() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, project) = same_vector_store(dir.path()).await;
+    let user = save_fact(&store, &project, "Uses MySQL", MemorySource::User, None).await;
+    let repeat = save_fact(
+        &store,
+        &project,
+        "The project uses MySQL",
+        MemorySource::Extracted,
+        None,
+    )
+    .await;
+    assert_eq!(status(&store, user).await, MemoryStatus::Active);
+    assert_eq!(status(&store, repeat).await, MemoryStatus::Archived);
+}
+
+#[tokio::test]
+async fn a_replaced_fact_in_other_words_is_held_until_approved() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, project) = same_vector_store(dir.path()).await;
+    let old = save_fact(&store, &project, "Uses MySQL", MemorySource::User, None).await;
+    let current = save_fact(
+        &store,
+        &project,
+        "Uses PostgreSQL",
+        MemorySource::User,
+        Some(old),
+    )
+    .await;
+    let restated = save_fact(
+        &store,
+        &project,
+        "The database is MySQL",
+        MemorySource::Extracted,
+        None,
+    )
+    .await;
+    assert_eq!(status(&store, restated).await, MemoryStatus::Pending);
+    assert_eq!(status(&store, current).await, MemoryStatus::Active);
+    let block = recall(&store, &project, "which database, MySQL?").await;
+    assert!(!block.contains("MySQL"), "{block}");
+
+    // The user's approval is final: embedding it again does not hold it.
+    store.approve(restated).await.unwrap().unwrap();
+    store
+        .edit(restated, "The database is MySQL 8", "user")
+        .await
+        .unwrap()
+        .unwrap();
+    store.reindex(false).await.unwrap();
+    assert_eq!(status(&store, restated).await, MemoryStatus::Active);
+    assert_eq!(status(&store, current).await, MemoryStatus::Active);
 }
 
 /// The vector stored for `id`, once there is one equal to `expected`.

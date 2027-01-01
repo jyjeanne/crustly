@@ -251,7 +251,21 @@ impl MemoryStore {
 
         let actor = actor_for(new.source);
         let hash = content_hash(&content);
-        if let Some(existing) = self.repo.find_by_hash(&new.scope, &hash).await? {
+        let existing = self.repo.find_by_hash(&new.scope, &hash).await?;
+        // A conversation that only mentions a fact the user has corrected must
+        // not bring it back: the extractor's copy waits for review, and its
+        // repeats do not approve it. A stated change of mind, which replaces
+        // the current memory on the user's word, goes through.
+        let held = new.source == MemorySource::Extracted
+            && new.category != MemoryCategory::Episode
+            && status == MemoryStatus::Active
+            && !(user_evidence && new.replaces.is_some())
+            && existing
+                .as_ref()
+                .is_none_or(|e| e.status == MemoryStatus::Pending)
+            && self.repo.was_replaced(&new.scope, &hash).await?;
+        let status = if held { MemoryStatus::Pending } else { status };
+        if let Some(existing) = existing {
             let user_said_it = new.source == MemorySource::User || user_evidence;
             if user_said_it {
                 self.repo.reinforce(existing.id, actor, now).await?;
@@ -347,6 +361,11 @@ impl MemoryStore {
             // A pending memory is embedded when it is approved.
             self.queue_embedding(id);
             self.notify(&new.scope, new.category.as_str(), id, &content);
+        } else if held {
+            self.push_notice(format!(
+                "Not remembered yet, since it was replaced before: {content} [m:{}] (crustly memory review)",
+                &id.simple().to_string()[..8]
+            ));
         }
         // Code anchors (§23.3): a memory naming a function or a type is tied
         // to it. A failure only means no anchor; the memory is saved.
@@ -878,6 +897,10 @@ impl MemoryStore {
             "Remembered ({label} · {category}): {content} [m:{}]",
             &short[..8]
         );
+        self.push_notice(line);
+    }
+
+    fn push_notice(&self, line: String) {
         if let Ok(mut notices) = self.notices.lock() {
             notices.push(line);
         }

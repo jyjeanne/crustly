@@ -560,3 +560,46 @@ async fn the_merge_keeps_the_users_copy_over_a_newer_extracted_one() {
         Some(user)
     );
 }
+
+#[tokio::test]
+async fn the_merge_leaves_a_newer_negation_to_the_user() {
+    let (db, store, project) = setup().await;
+    let store = store.attach_embedder(Arc::new(FixedEmbedder), EmbedRuntime::default(), false);
+    let user = insert_at(
+        &db,
+        &project,
+        MemoryCategory::Fact,
+        "Releases are tagged from master.",
+        now() - Duration::days(3),
+        None,
+    )
+    .await;
+    let extracted = match store
+        .save(NewMemory {
+            content: "Releases are no longer tagged from master.".into(),
+            scope: MemoryScope::Project(project.id.clone()),
+            category: MemoryCategory::Fact,
+            source: MemorySource::Extracted,
+            importance: 3,
+            replaces: None,
+            session_id: None,
+            expires_at: None,
+        })
+        .await
+        .unwrap()
+    {
+        SaveOutcome::Created(id) => id,
+        other => panic!("{other:?}"),
+    };
+    merge_band_vectors(&db, user, extracted).await;
+
+    let report = store.consolidate(&project, true).await.unwrap();
+    assert_eq!(report.conflicts.len(), 1, "{report:?}");
+    assert_eq!(report.merged, 0, "{report:?}");
+    for id in [user, extracted] {
+        assert_eq!(
+            store.get(id).await.unwrap().unwrap().status,
+            MemoryStatus::Active
+        );
+    }
+}

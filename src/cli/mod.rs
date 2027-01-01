@@ -2041,6 +2041,14 @@ async fn cmd_memory(config: &crate::config::Config, operation: MemoryCommands) -
                     &kept.id.simple().to_string()[..8]
                 );
             }
+            if !report.conflicts.is_empty() {
+                println!("May contradict each other (edit or forget the wrong one):");
+                for (user, newer, score) in &report.conflicts {
+                    println!("  similarity {score:.2}");
+                    println!("{}", memory_line(user));
+                    println!("{}", memory_line(newer));
+                }
+            }
             if !report.stale.is_empty() {
                 println!("Not used for a year (keep them or forget them yourself):");
                 for memory in &report.stale {
