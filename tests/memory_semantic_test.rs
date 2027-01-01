@@ -555,6 +555,11 @@ async fn a_replaced_fact_in_other_words_is_held_until_approved() {
     )
     .await;
     assert_eq!(status(&store, restated).await, MemoryStatus::Pending);
+    let notices = store.take_notices();
+    assert!(
+        notices.iter().any(|n| n.starts_with("Held for review")),
+        "the user is told: {notices:?}"
+    );
     assert_eq!(status(&store, current).await, MemoryStatus::Active);
     let block = recall(&store, &project, "which database, MySQL?").await;
     assert!(!block.contains("MySQL"), "{block}");
@@ -569,6 +574,95 @@ async fn a_replaced_fact_in_other_words_is_held_until_approved() {
     store.reindex(false).await.unwrap();
     assert_eq!(status(&store, restated).await, MemoryStatus::Active);
     assert_eq!(status(&store, current).await, MemoryStatus::Active);
+}
+
+#[tokio::test]
+async fn a_memory_that_says_the_contrary_of_a_replaced_fact_is_not_held() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, project) = same_vector_store(dir.path()).await;
+    let old = save_fact(&store, &project, "Uses MySQL", MemorySource::User, None).await;
+    save_fact(
+        &store,
+        &project,
+        "Uses PostgreSQL",
+        MemorySource::User,
+        Some(old),
+    )
+    .await;
+    let negation = save_fact(
+        &store,
+        &project,
+        "No longer uses MySQL",
+        MemorySource::Extracted,
+        None,
+    )
+    .await;
+    assert_eq!(status(&store, negation).await, MemoryStatus::Active);
+}
+
+/// Everything is close to everything; what names Postgres is closer together.
+struct CloseEmbedder;
+
+#[async_trait]
+impl Embedder for CloseEmbedder {
+    fn model_id(&self) -> &str {
+        "fake:close"
+    }
+
+    async fn embed(
+        &self,
+        _purpose: EmbedPurpose,
+        texts: &[String],
+    ) -> Result<Vec<Vec<f32>>, EmbedError> {
+        let vector = |text: &String| {
+            let tilt = if text.contains("Postgres") { 0.3 } else { 0.0 };
+            normalize(&[1.0, tilt]).unwrap()
+        };
+        Ok(texts.iter().map(vector).collect())
+    }
+}
+
+#[tokio::test]
+async fn a_memory_closer_to_the_correction_is_not_held() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = project(dir.path());
+    let store = MemoryStore::new(
+        database(dir.path()).await.pool().clone(),
+        MemoryConfig::default(),
+    )
+    .attach_embedder(
+        Arc::new(CloseEmbedder) as Arc<dyn Embedder>,
+        fast_runtime(),
+        false,
+    );
+    store.register_project(&project).await.unwrap();
+    let old = save_fact(&store, &project, "Uses MySQL", MemorySource::User, None).await;
+    save_fact(
+        &store,
+        &project,
+        "Uses Postgres",
+        MemorySource::User,
+        Some(old),
+    )
+    .await;
+    let current = save_fact(
+        &store,
+        &project,
+        "Data is stored in Postgres",
+        MemorySource::Extracted,
+        None,
+    )
+    .await;
+    assert_eq!(status(&store, current).await, MemoryStatus::Active);
+    let restated = save_fact(
+        &store,
+        &project,
+        "Data is stored in MySQL",
+        MemorySource::Extracted,
+        None,
+    )
+    .await;
+    assert_eq!(status(&store, restated).await, MemoryStatus::Pending);
 }
 
 /// The vector stored for `id`, once there is one equal to `expected`.

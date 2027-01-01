@@ -26,6 +26,9 @@ pub const SEMANTIC_CANDIDATES: usize = 20;
 /// Two selected memories this similar are one memory told twice (§9.4).
 pub const NEAR_DUPLICATE: f32 = 0.92;
 
+/// Lines to show the user, shared with the background worker.
+pub type Notices = Arc<std::sync::Mutex<Vec<String>>>;
+
 /// How semantic search is run.
 #[derive(Debug, Clone)]
 pub struct EmbedRuntime {
@@ -99,6 +102,7 @@ pub async fn embed_and_store(
     memories: &[Memory],
     retry_delays: &[Duration],
     generation: &AtomicU64,
+    notices: &Notices,
     now: chrono::DateTime<chrono::Utc>,
 ) -> Result<usize, EmbedError> {
     if memories.is_empty() {
@@ -119,7 +123,7 @@ pub async fn embed_and_store(
     }
     // First, so that a restated old fact cannot archive its own correction.
     let model = embedder.model_id();
-    let active: Vec<Memory> = match hold_restated(repo, model, memories, now).await {
+    let active: Vec<Memory> = match hold_restated(repo, model, memories, notices, now).await {
         Ok(held) => memories
             .iter()
             .filter(|m| !held.contains(&m.id))
@@ -144,6 +148,7 @@ pub async fn backfill(
     embedder: &dyn Embedder,
     runtime: &EmbedRuntime,
     generation: &AtomicU64,
+    notices: &Notices,
 ) -> Result<usize, EmbedError> {
     let mut total = 0;
     loop {
@@ -160,6 +165,7 @@ pub async fn backfill(
             &batch,
             &runtime.retry_delays,
             generation,
+            notices,
             chrono::Utc::now(),
         )
         .await?;
@@ -173,10 +179,12 @@ pub fn spawn_worker(
     embedder: Arc<dyn Embedder>,
     runtime: EmbedRuntime,
     generation: Arc<AtomicU64>,
+    notices: Notices,
     mut queue: mpsc::Receiver<Uuid>,
 ) {
     tokio::spawn(async move {
-        if let Err(err) = backfill(&repo, embedder.as_ref(), &runtime, &generation).await {
+        if let Err(err) = backfill(&repo, embedder.as_ref(), &runtime, &generation, &notices).await
+        {
             tracing::warn!("memory backfill stopped: {err}");
         }
         while let Some(first) = queue.recv().await {
@@ -202,6 +210,7 @@ pub fn spawn_worker(
                 &memories,
                 &runtime.retry_delays,
                 &generation,
+                &notices,
                 chrono::Utc::now(),
             )
             .await
@@ -376,26 +385,45 @@ fn reverses(a: &str, b: &str) -> bool {
 
 /// Hold the extracted memories that restate, in other words, a memory the user
 /// has corrected (see `MemoryStore::save`, which catches the same words).
-/// Returns the ids held.
+/// One that a negation or a number sets apart from the replaced memory, or that
+/// is closer to the correction, does not restate it. Returns the ids held.
 async fn hold_restated(
     repo: &MemoryRepository,
     model: &str,
     memories: &[Memory],
+    notices: &Notices,
     now: chrono::DateTime<chrono::Utc>,
 ) -> anyhow::Result<std::collections::HashSet<Uuid>> {
     use super::vector::similarity;
     let mut held = std::collections::HashSet::new();
     for memory in memories {
         let pairs = repo.replaced_vectors_for(memory.id, model).await?;
-        if pairs
-            .iter()
-            .any(|(mine, old)| similarity(mine, old).is_ok_and(|s| s >= NEAR_DUPLICATE))
-        {
+        let restates = pairs.iter().any(|old| {
+            let Ok(score) = similarity(&old.mine, &old.vector) else {
+                return false;
+            };
+            let to_correction = old
+                .correction
+                .as_ref()
+                .and_then(|c| similarity(&old.mine, c).ok());
+            score >= NEAR_DUPLICATE
+                && to_correction.is_none_or(|c| c <= score)
+                && !reverses(&old.content, &memory.content)
+        });
+        if restates {
             repo.hold(memory.id, "consolidator", now).await?;
             tracing::info!(
                 "memory {} restates one that was replaced; held for review",
                 memory.id
             );
+            // It was announced as remembered when it was saved.
+            if let Ok(mut notices) = notices.lock() {
+                notices.push(format!(
+                    "Held for review, since it restates a replaced memory: {} [m:{}] (crustly memory review)",
+                    memory.content,
+                    &memory.id.simple().to_string()[..8]
+                ));
+            }
             held.insert(memory.id);
         }
     }

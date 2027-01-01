@@ -309,7 +309,7 @@ impl MemoryStore {
         }
         let now = Utc::now();
         let target = self.repo.pending_replaces(id).await?;
-        self.repo.approve(id, now).await?;
+        self.repo.approve(id, "user", now).await?;
         if let Some(old_id) = target {
             if let Some(old) = self.repo.get(old_id).await? {
                 if old.status == MemoryStatus::Active && old.scope == memory.scope {
