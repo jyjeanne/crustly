@@ -685,6 +685,8 @@ Parse the first JSON object, using JSON mode where the provider has one (Ollama 
 
 **Review mode.** With `[memory.extraction] review = true`, extracted memories (episodes excepted) are saved as `pending`. Pending memories are not recalled until the user approves them with `crustly memory review` or from `/memory`, which records an `approved` event; rejecting one forgets it. This is the "validated" step of the memory lifecycle in the harness study. It is off by default, since every save is already announced, and is useful while trying extraction with a new model.
 
+**Replaced facts.** An extracted memory that restates one a correction has replaced is saved as `pending` too, even without review mode: a conversation that only mentions MySQL must not bring back "uses MySQL" after the move to PostgreSQL. The same words are caught on save, by hash; other words are caught when the vector is stored, at a similarity of 0.92, so only with embeddings on. Extracting it again does not approve it. A candidate that replaces a current memory with `evidence: "user"` is a stated change of mind and is saved as usual. `/remember` and `save_memory` are not concerned.
+
 ### 12.5 Model and cost
 
 `[memory.extraction] provider = "inherit"` uses the active provider and model. Any configured provider and model can be set instead; a small local instruction model is enough. Temperature is 0. `crustly memory status` shows how many memories were extracted in the last 30 days, so the cost on a cloud provider is visible.
@@ -701,9 +703,11 @@ After a run that saved something, the TUI shows `Remembered 2 things (crustly me
 
 On save, a similarity of 0.92 or more with an active memory in the same scope returns `Duplicate(existing)`. Between 0.80 and 0.92, the pair becomes a candidate for consolidation.
 
+As built, the check runs when the vector is stored: of two near-duplicates in the same project and category, the user's copy stays, then the newer one, and the other is archived. One case is left to the user: when the user's memory is the older one and the newer one may say something else. Vectors hardly see a negation ("no longer uses MySQL" is close to "uses MySQL"), so the words are compared: any word the older text does not have, or a negation in only one of them, makes the pair a conflict (§13.2). Both are kept and recalled.
+
 ### 13.2 Conflicts
 
-The system must tell apart a permanent change of preference, a project-specific decision, a migration in progress, and an unresolved disagreement. The explicit case is handled by `replaces`, from the user or the extractor. Consolidation flags pairs in the same scope and category that seem to disagree, and never resolves them silently.
+The system must tell apart a permanent change of preference, a project-specific decision, a migration in progress, and an unresolved disagreement. The explicit case is handled by `replaces`, from the user or the extractor. Consolidation flags pairs in the same scope and category that seem to disagree, and never resolves them silently. As built, `crustly memory consolidate` lists the conflicts of §13.1, and `--yes` leaves them alone. Between 0.80 and 0.92, where the user sees each pair before applying, only a negation or a number found in one of the two makes a conflict; other paraphrases are merged as before.
 
 ### 13.3 Consolidation
 

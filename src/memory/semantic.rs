@@ -117,8 +117,21 @@ pub async fn embed_and_store(
             Err(err) => tracing::warn!("could not store a memory vector: {err:#}"),
         }
     }
+    // First, so that a restated old fact cannot archive its own correction.
+    let model = embedder.model_id();
+    let active: Vec<Memory> = match hold_restated(repo, model, memories, now).await {
+        Ok(held) => memories
+            .iter()
+            .filter(|m| !held.contains(&m.id))
+            .cloned()
+            .collect(),
+        Err(err) => {
+            tracing::warn!("check against replaced memories failed: {err:#}");
+            memories.to_vec()
+        }
+    };
     generation.fetch_add(1, Ordering::SeqCst);
-    if let Err(err) = archive_near_duplicates(repo, embedder.model_id(), memories, now).await {
+    if let Err(err) = archive_near_duplicates(repo, model, &active, now).await {
         tracing::warn!("near-duplicate check failed: {err:#}");
     }
     Ok(stored)
@@ -249,7 +262,8 @@ pub fn normalise(cosine: f32, min_similarity: f32) -> f64 {
 }
 
 /// Drop a memory when an earlier-kept one says the same thing (§9.4). The
-/// order of `selected` decides which of the two stays.
+/// order of `selected` decides which of the two stays. Two that may contradict
+/// each other are both sent: dropping one would hide the disagreement.
 pub fn drop_near_duplicates(selected: Vec<Memory>, index: &VectorIndex) -> Vec<Memory> {
     let mut kept: Vec<Memory> = Vec::new();
     for memory in selected {
@@ -257,6 +271,7 @@ pub fn drop_near_duplicates(selected: Vec<Memory>, index: &VectorIndex) -> Vec<M
             index
                 .similarity_between(&memory.id, &k.id)
                 .is_some_and(|s| s >= NEAR_DUPLICATE)
+                && !matches!(near_duplicate(&memory, k), NearDuplicate::Conflict { .. })
         });
         if !repeats {
             kept.push(memory);
@@ -272,35 +287,123 @@ pub struct SemanticHits {
     pub index: Arc<VectorIndex>,
 }
 
-/// Which of two near-duplicate memories to archive, or `None` to keep both.
+/// What to do with two memories that read almost the same.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NearDuplicate<'a> {
+    /// They are not two copies of one memory: keep both.
+    Distinct,
+    /// One memory told twice: archive this copy.
+    Archive(&'a Memory),
+    /// The one the user saved is older, and the newer one says something else,
+    /// perhaps the contrary: keep both, for the user to settle. `reversed` when
+    /// a negation or a number sets them apart; otherwise it may be a paraphrase.
+    Conflict { reversed: bool },
+}
+
+/// Judge two memories that are close in meaning.
 ///
-/// - Episodes are records of different sessions, alike in shape; never.
-/// - Memories of different categories say different kinds of things; never.
-/// - A memory the user saved beats one they did not.
+/// - Episodes are records of different sessions, alike in shape: distinct.
+/// - Memories of different categories say different kinds of things: distinct.
+/// - A memory the user saved beats one they did not, unless the other is newer
+///   and may contradict it: "no longer uses MySQL" is close to "uses MySQL".
 /// - Otherwise the newer one stays: a near-copy saved later is usually a
 ///   correction ("listens on port 8080" after "port 8081").
 ///
 /// The ordering is total (ties broken by id), so the outcome does not
 /// depend on which of the two is checked first.
-pub fn near_duplicate_to_archive<'a>(a: &'a Memory, b: &'a Memory) -> Option<&'a Memory> {
+pub fn near_duplicate<'a>(a: &'a Memory, b: &'a Memory) -> NearDuplicate<'a> {
     use super::model::{MemoryCategory, MemorySource};
     if a.category == MemoryCategory::Episode
         || b.category == MemoryCategory::Episode
         || a.category != b.category
     {
-        return None;
+        return NearDuplicate::Distinct;
     }
     let a_user = a.source == MemorySource::User;
     let b_user = b.source == MemorySource::User;
     if a_user != b_user {
-        return Some(if a_user { b } else { a });
+        let (user, other) = if a_user { (a, b) } else { (b, a) };
+        if other.created_at >= user.created_at && may_contradict(&user.content, &other.content) {
+            let reversed = reverses(&user.content, &other.content);
+            return NearDuplicate::Conflict { reversed };
+        }
+        return NearDuplicate::Archive(other);
     }
     let a_newer = (a.created_at, a.id.to_string()) > (b.created_at, b.id.to_string());
-    Some(if a_newer { b } else { a })
+    NearDuplicate::Archive(if a_newer { b } else { a })
+}
+
+/// Words that turn a statement around, in English and French.
+const NEGATIONS: &[&str] = &[
+    "no", "not", "never", "none", "without", "cannot", "stop", "stopped", "avoid", "dropped",
+    "removed", "except", "ne", "n", "pas", "plus", "jamais", "sans", "aucun", "aucune", "sauf",
+];
+
+/// Words that add nothing to a statement.
+const FILLER: &[&str] = &[
+    "a", "an", "the", "this", "that", "it", "is", "are", "we", "our", "project", "user", "le",
+    "la", "les", "l", "un", "une", "ce", "projet", "est",
+];
+
+/// The words of a statement that carry meaning, lower-case, plurals joined.
+fn content_words(text: &str) -> std::collections::HashSet<String> {
+    text.to_lowercase()
+        .replace('\u{2019}', "'")
+        .replace("n't", " not")
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty() && !FILLER.contains(w))
+        .map(|w| match w.strip_suffix('s') {
+            Some(stem) if stem.len() > 2 && !NEGATIONS.contains(&w) => stem.to_string(),
+            _ => w.to_string(),
+        })
+        .collect()
+}
+
+/// Whether `newer` may say something else than `older`. Similar vectors do
+/// not tell, so this errs on the side of yes: any new word counts, and so does
+/// a negation found in only one of them.
+fn may_contradict(older: &str, newer: &str) -> bool {
+    !content_words(newer).is_subset(&content_words(older)) || reverses(older, newer)
+}
+
+/// Whether only one of the two has a negation or a number: the differences
+/// that turn a statement around in otherwise like words.
+fn reverses(a: &str, b: &str) -> bool {
+    content_words(a)
+        .symmetric_difference(&content_words(b))
+        .any(|w| NEGATIONS.contains(&w.as_str()) || w.chars().any(|c| c.is_ascii_digit()))
+}
+
+/// Hold the extracted memories that restate, in other words, a memory the user
+/// has corrected (see `MemoryStore::save`, which catches the same words).
+/// Returns the ids held.
+async fn hold_restated(
+    repo: &MemoryRepository,
+    model: &str,
+    memories: &[Memory],
+    now: chrono::DateTime<chrono::Utc>,
+) -> anyhow::Result<std::collections::HashSet<Uuid>> {
+    use super::vector::similarity;
+    let mut held = std::collections::HashSet::new();
+    for memory in memories {
+        let pairs = repo.replaced_vectors_for(memory.id, model).await?;
+        if pairs
+            .iter()
+            .any(|(mine, old)| similarity(mine, old).is_ok_and(|s| s >= NEAR_DUPLICATE))
+        {
+            repo.hold(memory.id, "consolidator", now).await?;
+            tracing::info!(
+                "memory {} restates one that was replaced; held for review",
+                memory.id
+            );
+            held.insert(memory.id);
+        }
+    }
+    Ok(held)
 }
 
 /// Archive memories that repeat another memory in the same project (P2.10),
-/// by the rules of `near_duplicate_to_archive`. Global memories are not
+/// by the rules of [`near_duplicate`]. Global memories are not
 /// checked here: their vectors are looked up per project.
 pub async fn archive_near_duplicates(
     repo: &MemoryRepository,
@@ -335,17 +438,17 @@ pub async fn archive_near_duplicates(
             if other.scope != memory.scope || other.status != MemoryStatus::Active {
                 continue;
             }
-            match near_duplicate_to_archive(memory, &other) {
-                Some(loser) if loser.id == other.id => {
+            match near_duplicate(memory, &other) {
+                NearDuplicate::Archive(loser) if loser.id == other.id => {
                     repo.archive(other.id, "consolidator", now).await?;
                     archived += 1;
                 }
-                Some(_) => {
+                NearDuplicate::Archive(_) => {
                     repo.archive(memory.id, "consolidator", now).await?;
                     archived += 1;
                     break;
                 }
-                None => {}
+                NearDuplicate::Distinct | NearDuplicate::Conflict { .. } => {}
             }
         }
     }
@@ -379,7 +482,10 @@ mod tests {
     }
 
     fn loser(a: &Memory, b: &Memory) -> Option<Uuid> {
-        near_duplicate_to_archive(a, b).map(|m| m.id)
+        match near_duplicate(a, b) {
+            NearDuplicate::Archive(m) => Some(m.id),
+            _ => None,
+        }
     }
 
     #[test]
@@ -400,6 +506,65 @@ mod tests {
         let model = memory(MemoryCategory::Fact, MemorySource::Extracted, 0);
         assert_eq!(loser(&user, &model), Some(model.id));
         assert_eq!(loser(&model, &user), Some(model.id));
+    }
+
+    #[test]
+    fn a_newer_memory_that_may_contradict_the_users_is_a_conflict() {
+        let said = |source, age, content: &str| Memory {
+            content: content.into(),
+            ..memory(MemoryCategory::Fact, source, age)
+        };
+        let user = said(MemorySource::User, 5, "The project uses MySQL");
+        let negated = said(
+            MemorySource::Extracted,
+            0,
+            "The project no longer uses MySQL",
+        );
+        assert_eq!(
+            near_duplicate(&user, &negated),
+            NearDuplicate::Conflict { reversed: true }
+        );
+        assert_eq!(
+            near_duplicate(&negated, &user),
+            NearDuplicate::Conflict { reversed: true }
+        );
+
+        let other_words = said(MemorySource::Extracted, 0, "MySQL is the database here");
+        assert_eq!(
+            near_duplicate(&user, &other_words),
+            NearDuplicate::Conflict { reversed: false }
+        );
+
+        // An older one is not news: what the user saved after it wins.
+        let older = said(
+            MemorySource::Extracted,
+            9,
+            "The project no longer uses MySQL",
+        );
+        assert_eq!(loser(&user, &older), Some(older.id));
+        // Both from the same source: the newer one is the correction.
+        let mine = said(MemorySource::User, 0, "The project no longer uses MySQL");
+        assert_eq!(loser(&user, &mine), Some(user.id));
+    }
+
+    #[test]
+    fn only_a_repeat_cannot_contradict() {
+        for (older, newer) in [
+            ("The project uses MySQL", "uses MySQL."),
+            ("Use tabs", "The project uses tabs"),
+        ] {
+            assert!(!may_contradict(older, newer), "{older} / {newer}");
+        }
+        for (older, newer) in [
+            ("Uses MySQL", "Doesn't use MySQL"),
+            ("Uses MySQL", "Doesn\u{2019}t use MySQL"),
+            ("No longer uses MySQL", "Uses MySQL"),
+            ("Listens on port 8081", "Listens on port 8080"),
+            ("Uses MySQL", "Uses MySQL only in tests"),
+            ("Le projet utilise MySQL", "Le projet n'utilise plus MySQL"),
+        ] {
+            assert!(may_contradict(older, newer), "{older} / {newer}");
+        }
     }
 
     #[test]

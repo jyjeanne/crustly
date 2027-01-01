@@ -582,6 +582,75 @@ async fn the_user_saying_a_pending_memory_approves_it() {
 }
 
 #[tokio::test]
+async fn a_fact_the_user_replaced_does_not_come_back_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = database(dir.path()).await;
+    let project = project(dir.path());
+    let answer = |replaces: &str| {
+        format!(
+            r#"{{"memories": [{{"content": "uses mysql.", "scope": "project", "category": "fact", "importance": 3, "evidence": "user", "replaces": {replaces}, "expires_in_days": null}}]}}"#
+        )
+    };
+    let plain = MemoryStore::new(db.pool().clone(), MemoryConfig::default());
+    plain.register_project(&project).await.unwrap();
+    let mut ids = Vec::new();
+    for content in ["Uses MySQL", "Uses PostgreSQL"] {
+        match plain
+            .save(NewMemory {
+                content: content.into(),
+                scope: MemoryScope::Project(project.id.clone()),
+                category: MemoryCategory::Fact,
+                source: MemorySource::User,
+                importance: 3,
+                replaces: ids.last().copied(),
+                session_id: None,
+                expires_at: None,
+            })
+            .await
+            .unwrap()
+        {
+            SaveOutcome::Created(id) => ids.push(id),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    // Two conversations mention it: held the first time, and the repeat does
+    // not count as an approval.
+    let back = format!("\"{}\"", ids[1]);
+    let (mention, change) = (answer("null"), answer(&back));
+    let provider = Scripted::new(&[&mention, &mention, &change]);
+    let store = MemoryStore::new(db.pool().clone(), enabled_config(false))
+        .with_extraction(provider, "scripted-model".into());
+    for _ in 0..2 {
+        let session = session_with(&db, &chat(3)).await;
+        store
+            .extract(session, &project, false, false)
+            .await
+            .unwrap();
+        let pending = store.pending(&project).await.unwrap();
+        assert_eq!(pending.len(), 1, "{pending:?}");
+        let block = recall(&store, &project, "which database, mysql?").await;
+        assert!(block.contains("PostgreSQL"), "{block}");
+        assert!(!block.contains("mysql"), "{block}");
+    }
+    let notices = store.take_notices();
+    assert!(
+        notices.iter().any(|n| n.contains("replaced before")),
+        "the user is told: {notices:?}"
+    );
+
+    // The user going back on the decision, replacing the current memory, does.
+    let session = session_with(&db, &chat(3)).await;
+    store
+        .extract(session, &project, false, false)
+        .await
+        .unwrap();
+    let block = recall(&store, &project, "which database, mysql?").await;
+    assert!(block.contains("mysql"), "{block}");
+    assert!(!block.contains("PostgreSQL"), "{block}");
+}
+
+#[tokio::test]
 async fn a_range_the_provider_always_fails_on_is_skipped_after_three_tries() {
     let dir = tempfile::tempdir().unwrap();
     let db = database(dir.path()).await;

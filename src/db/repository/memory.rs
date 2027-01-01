@@ -20,6 +20,12 @@ use uuid::Uuid;
 const MEMORY_COLUMNS: &str = "id, scope, project_id, category, content, source, importance, \
      status, superseded_by, created_at, updated_at, last_recalled_at, recall_count, expires_at";
 
+/// SQL: `old` was replaced by a correction that still exists, and not merged
+/// into a near-duplicate by consolidation.
+const CORRECTED: &str = "old.status = 'superseded' AND old.superseded_by IS NOT NULL \
+     AND NOT EXISTS (SELECT 1 FROM memory_events merged WHERE merged.memory_id = old.id \
+       AND merged.event = 'superseded' AND merged.actor = 'consolidator')";
+
 /// A memory row to insert, already validated and hashed.
 #[derive(Debug, Clone)]
 pub struct InsertMemory {
@@ -140,6 +146,78 @@ impl MemoryRepository {
         .fetch_optional(&self.pool)
         .await?;
         row.as_ref().map(row_to_memory).transpose()
+    }
+
+    /// Whether `scope` holds a memory with this hash that a correction has
+    /// replaced. One merged into a near-duplicate by consolidation was not
+    /// corrected, and does not count.
+    pub async fn was_replaced(&self, scope: &MemoryScope, hash: &str) -> Result<bool> {
+        let (_, project_id) = scope_columns(scope);
+        let found: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT 1 FROM memories old WHERE old.content_hash = ? \
+             AND ifnull(old.project_id, '') = ifnull(?, '') AND {CORRECTED})"
+        )))
+        .bind(hash)
+        .bind(project_id)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(found != 0)
+    }
+
+    /// The vector of `id`, paired with that of each corrected memory it may be
+    /// restating: same scope, already replaced when `id` was saved. Empty
+    /// unless `id` is an extracted memory that the user has not acted on
+    /// (approved, repeated, edited) and that replaces nothing itself.
+    pub async fn replaced_vectors_for(
+        &self,
+        id: Uuid,
+        model: &str,
+    ) -> Result<Vec<(Vec<f32>, Vec<f32>)>> {
+        let rows = sqlx::query(AssertSqlSafe(format!(
+            "SELECT mine.dimensions, mine.vector, theirs.vector AS replaced FROM memories m \
+             JOIN memory_embeddings mine ON mine.memory_id = m.id \
+             JOIN memories old ON ifnull(old.project_id, '') = ifnull(m.project_id, '') \
+             JOIN memory_embeddings theirs ON theirs.memory_id = old.id \
+               AND theirs.model = mine.model AND theirs.dimensions = mine.dimensions \
+             WHERE m.id = ? AND mine.model = ? \
+             AND m.source = 'extracted' AND m.category <> 'episode' \
+             AND {CORRECTED} AND old.updated_at <= m.created_at \
+             AND NOT EXISTS (SELECT 1 FROM memories o WHERE o.superseded_by = m.id) \
+             AND NOT EXISTS (SELECT 1 FROM memory_events v \
+               WHERE v.memory_id = m.id AND v.actor = 'user')"
+        )))
+        .bind(id.to_string())
+        .bind(model)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            let dims = usize::try_from(row.try_get::<i64, _>("dimensions")?).unwrap_or(0);
+            let vector = |column: &str| -> Result<Option<Vec<f32>>> {
+                let bytes: Vec<u8> = row.try_get(column)?;
+                Ok(crate::memory::vector::decode(&bytes, dims).ok())
+            };
+            if let (Some(mine), Some(replaced)) = (vector("vector")?, vector("replaced")?) {
+                out.push((mine, replaced));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Hold an active memory for review: not recalled until it is approved.
+    pub async fn hold(&self, id: Uuid, actor: &str, now: DateTime<Utc>) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(
+            "UPDATE memories SET status = 'pending', updated_at = ? \
+             WHERE id = ? AND status = 'active'",
+        )
+        .bind(now.timestamp())
+        .bind(id.to_string())
+        .execute(&mut *tx)
+        .await?;
+        record_event(&mut tx, id, "updated", actor, None, now).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Archive a memory: kept for history, never recalled, and the event
