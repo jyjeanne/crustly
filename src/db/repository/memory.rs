@@ -677,6 +677,35 @@ impl MemoryRepository {
             .collect()
     }
 
+    /// Whether a project has an active memory of its own.
+    pub async fn has_memories(&self, project_id: &ProjectId) -> Result<bool> {
+        let found: i64 = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM memories WHERE project_id = ? AND status = 'active')",
+        )
+        .bind(project_id)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(found != 0)
+    }
+
+    /// Other projects that have a remote and active memories:
+    /// (id, root path, remote URL, active memories).
+    pub async fn other_projects_with_remote(
+        &self,
+        project_id: &ProjectId,
+    ) -> Result<Vec<(ProjectId, String, String, i64)>> {
+        sqlx::query_as(
+            "SELECT p.id, p.root_path, p.remote_url, COUNT(*) FROM memory_projects p \
+             JOIN memories m ON m.project_id = p.id AND m.status = 'active' \
+             WHERE p.id <> ? AND p.remote_url IS NOT NULL \
+             GROUP BY p.id ORDER BY p.last_seen_at DESC",
+        )
+        .bind(project_id)
+        .fetch_all(&self.pool)
+        .await
+        .context("looking for moved projects")
+    }
+
     /// Record that these memories were put into a request.
     pub async fn record_recall(&self, ids: &[Uuid], now: DateTime<Utc>) -> Result<()> {
         let mut tx = self.pool.begin().await?;

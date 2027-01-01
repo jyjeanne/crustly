@@ -8,7 +8,7 @@
 use super::error::{Result, ToolError};
 use super::r#trait::{Tool, ToolCapability, ToolExecutionContext, ToolResult};
 use crate::memory::model::{Memory, MemoryCategory, MemoryScope};
-use crate::memory::recall::short_id;
+use crate::memory::recall::{saved_on, short_id};
 use crate::memory::{MemoryStore, SearchScope};
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -47,9 +47,10 @@ fn result_line(memory: &Memory) -> String {
         MemoryScope::Project(_) => "project",
     };
     format!(
-        "- [{} · {scope} · m:{}] {}",
+        "- [{} · {scope} · m:{} · {}] {}",
         memory.category.as_str(),
         short_id(memory),
+        saved_on(memory),
         memory.content
     )
 }

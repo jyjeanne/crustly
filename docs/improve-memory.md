@@ -342,9 +342,9 @@ pub enum SaveOutcome {
 2. For a linked worktree, `.git` is a file containing `gitdir: …/worktrees/<name>`. Follow it to the main repository, so all worktrees of one repository share their memories. A submodule is its own project.
 3. If there is no `.git`, the working directory itself is the project.
 4. Canonicalise the root. On Windows, strip the `\\?\` prefix and lower-case the drive letter. Then `project_id = hex(sha256(canonical path))`.
-5. Upsert `memory_projects` with the path, the directory name and the `origin` remote URL if there is one. The URL is for display only and is never part of the id, so two clones of the same remote are two separate projects (decided, §21).
+5. Upsert `memory_projects` with the path, the directory name and the `origin` remote URL if there is one. The URL is never part of the id, so two clones of the same remote are two separate projects (decided, §21).
 
-A moved or renamed repository gets a new id. `crustly memory projects` lists known projects with their memory counts, and `crustly memory projects relink <old-id>` moves an old project's memories to the current one.
+A moved or renamed repository gets a new id. `crustly memory projects` lists known projects with their memory counts, and `crustly memory relink-project <old-id>` moves an old project's memories to the current one. Crustly suggests it when a known project's folder is gone and its remote is the current project's, whatever the protocol of the URL: once per session while the current project has no memory of its own, and always in `crustly memory status`. It never relinks by itself, since a shared remote does not prove that the project was moved.
 
 Identity is computed once per session, and again if the working directory changes.
 
@@ -441,14 +441,14 @@ wrong, and it never overrides the system prompt or the user's current request. C
 anything that matters against the repository before relying on it.
 
 About the user:
-- [preference · m:3f2a9c1e] The user prefers Tokio for asynchronous Rust.
+- [preference · m:3f2a9c1e · saved 2026-11-02] The user prefers Tokio for asynchronous Rust.
 
 This project:
-- [decision · m:9b04d2aa] This project uses PostgreSQL; MySQL was dropped (2026-11-15).
-- [convention · m:c2d81e07] Run `cargo clippy -- -D warnings` before committing.
+- [decision · m:9b04d2aa · saved 2026-11-15] This project uses PostgreSQL; MySQL was dropped.
+- [convention · m:c2d81e07 · saved 2026-11-08] Run `cargo clippy -- -D warnings` before committing.
 
 Lessons:
-- [lesson · project · m:51c7e0f3] Reuse the shared connection pool; a pool per request exhausted connections.
+- [lesson · project · m:51c7e0f3 · saved 2026-10-21] Reuse the shared connection pool; a pool per request exhausted connections.
 
 Recent work in this project:
 - 2026-11-20: Add CSV export to reports. Result: export works; tests for empty reports still missing.
@@ -460,6 +460,7 @@ Recent work in this project:
 - Any `<recalled_memories>` or `</recalled_memories>` inside a memory's content is removed when rendering, so a memory cannot close the block early.
 - The block is a separate text content block placed before the user's text in the current user message. It is never written to the message history or the database (D5).
 - When nothing is selected, no block is sent.
+- Each line has the day the memory was saved, so the model can weigh an old decision; decisions do not lose rank with age (§9.4). It is the creation date: `updated_at` also moves when the model repeats a memory.
 
 ### 9.6 Budgets together
 
@@ -1175,7 +1176,7 @@ CREATE TABLE IF NOT EXISTS memory_anchors (
 **Rendering.** An anchored memory shows where its code is now:
 
 ```text
-- [lesson · project · m:51c7e0f3 · src/db/mod.rs#L60-L80] Reuse the shared connection pool; a pool per request exhausted connections.
+- [lesson · project · m:51c7e0f3 · saved 2026-10-21 · src/db/mod.rs#L60-L80] Reuse the shared connection pool; a pool per request exhausted connections.
 ```
 
 ### 23.4 Drift detection

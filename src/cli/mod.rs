@@ -1689,6 +1689,9 @@ async fn cmd_memory(config: &crate::config::Config, operation: MemoryCommands) -
             for line in memory_status_lines(config, &project, &memories, embedding) {
                 println!("{line}");
             }
+            for old in store.moved_projects(&project).await? {
+                println!("  Moved project?     {}", old.suggestion());
+            }
             println!("  Code knowledge:    {}", store.code_knowledge_status());
             if let Some(code) = store.code_knowledge() {
                 if code.is_ready() && code.bundle_is_older_than_sources(&project.root) {
