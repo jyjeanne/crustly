@@ -1118,7 +1118,9 @@ impl App {
         }
     }
 
-    /// Show a notice for each memory saved since the last drain.
+    /// Show a notice for each memory saved since the last drain. What asks
+    /// something of the user goes to the chat: the status bar shows one notice,
+    /// cut to its width, for a few seconds.
     pub(super) fn announce_memory_saves(&mut self) {
         let notices = self
             .memory
@@ -1126,7 +1128,11 @@ impl App {
             .map(|store| store.take_notices())
             .unwrap_or_default();
         for notice in notices {
-            self.notify(notice);
+            if crate::memory::announces_a_save(&notice) {
+                self.notify(notice);
+            } else {
+                self.say(notice);
+            }
         }
     }
 
@@ -4644,6 +4650,49 @@ mod tests {
             notice.contains("Remembered") && notice.contains("Uses Tokio"),
             "{notice}"
         );
+    }
+
+    /// The suggestion to relink a moved project is made once, and a save right
+    /// after it must not hide it.
+    #[tokio::test]
+    async fn a_moved_project_is_suggested_in_the_chat() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, store) = memory_test_app(dir.path()).await;
+        store.take_notices();
+        let git = |root: &std::path::Path| {
+            std::fs::create_dir_all(root.join(".git")).unwrap();
+            let config = "[remote \"origin\"]\n\turl = https://example.com/acme/app\n";
+            std::fs::write(root.join(".git/config"), config).unwrap();
+            crate::memory::project::identify(root)
+        };
+        let old_root = dir.path().join("old");
+        let old = git(&old_root);
+        store.register_project(&old).await.unwrap();
+        store
+            .save(crate::memory::model::NewMemory {
+                content: "Uses Tokio".to_string(),
+                scope: crate::memory::model::MemoryScope::Project(old.id.clone()),
+                category: crate::memory::model::MemoryCategory::Fact,
+                source: crate::memory::model::MemorySource::User,
+                importance: 3,
+                replaces: None,
+                session_id: None,
+                expires_at: None,
+            })
+            .await
+            .unwrap();
+        std::fs::remove_dir_all(&old_root).unwrap();
+        let new_root = dir.path().join("new");
+        git(&new_root);
+        app.working_directory = new_root;
+        // A new session on the same database.
+        app.set_memory(Some(std::sync::Arc::new(store.reopened())));
+        app.try_handle_slash_command("/remember Uses Redis")
+            .await
+            .unwrap();
+        assert!(app.notice().unwrap_or_default().contains("Uses Redis"));
+        let command = format!("crustly memory relink-project {}", &old.id[..8]);
+        assert!(last_note(&app).contains(&command), "{}", last_note(&app));
     }
 
     /// The memory screen's test app: a store on its own database with one

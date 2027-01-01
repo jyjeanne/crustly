@@ -74,6 +74,15 @@ pub enum SearchScope {
     Project,
 }
 
+/// How the notice of a save starts.
+const SAVED: &str = "Remembered (";
+
+/// Whether a notice only announces a save. The others name a command for the
+/// user to run, so they must be readable in full.
+pub fn announces_a_save(notice: &str) -> bool {
+    notice.starts_with(SAVED)
+}
+
 /// A project whose folder is gone, and that the current one may continue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MovedProject {
@@ -104,7 +113,7 @@ pub struct MemoryStore {
     repo: MemoryRepository,
     config: MemoryConfig,
     /// Notices about saves, drained by [`MemoryStore::take_notices`].
-    notices: Mutex<Vec<String>>,
+    notices: semantic::Notices,
     /// Semantic search, when an embedder is configured (see `with_embedder`).
     embed: Option<semantic::EmbedHandle>,
     /// Bumped on every change to memories or vectors; cached indexes older
@@ -132,7 +141,7 @@ impl MemoryStore {
         Self {
             repo: MemoryRepository::new(pool),
             config: config.sanitized(),
-            notices: Mutex::new(Vec::new()),
+            notices: semantic::Notices::default(),
             embed: None,
             generation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             index_cache: std::sync::Mutex::new(None),
@@ -144,6 +153,12 @@ impl MemoryStore {
             code: None,
             code_off: None,
         }
+    }
+
+    /// A store on the same database, as a new session opens it.
+    #[cfg(test)]
+    pub(crate) fn reopened(&self) -> Self {
+        Self::new(self.repo.pool(), self.config.clone())
     }
 
     /// Turn on semantic recall with `embedder`, and start the background
@@ -173,6 +188,7 @@ impl MemoryStore {
                 embedder.clone(),
                 runtime.clone(),
                 self.generation.clone(),
+                self.notices.clone(),
                 queue_rx,
             );
         }
@@ -210,6 +226,7 @@ impl MemoryStore {
             handle.embedder.as_ref(),
             &handle.runtime,
             &self.generation,
+            &self.notices,
         )
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -350,6 +367,24 @@ impl MemoryStore {
                 && user_said_it
             {
                 existing_active = self.approve(existing.id).await?.is_ok();
+            } else if existing.status == MemoryStatus::Pending
+                && new.source != MemorySource::Extracted
+                && !self.config.extraction.review
+                && self.repo.pending_replaces(existing.id).await?.is_none()
+            {
+                // Held only because it restates a replaced fact. Saving it on
+                // purpose, by the model's tool or an import, would have created
+                // it active, so it does not stay hidden behind a "duplicate".
+                self.repo.approve(existing.id, actor, now).await?;
+                self.changed();
+                self.queue_embedding(existing.id);
+                self.notify(
+                    &new.scope,
+                    existing.category.as_str(),
+                    existing.id,
+                    &content,
+                );
+                existing_active = true;
             }
             // The text is already remembered, but a `replaces` target is still
             // superseded by it, as long as the same rules allow the replacement
@@ -963,7 +998,7 @@ impl MemoryStore {
         };
         let short = id.simple().to_string();
         let line = format!(
-            "Remembered ({label} · {category}): {content} [m:{}]",
+            "{SAVED}{label} · {category}): {content} [m:{}]",
             &short[..8]
         );
         self.push_notice(line);

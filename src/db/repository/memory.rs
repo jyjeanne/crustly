@@ -20,11 +20,25 @@ use uuid::Uuid;
 const MEMORY_COLUMNS: &str = "id, scope, project_id, category, content, source, importance, \
      status, superseded_by, created_at, updated_at, last_recalled_at, recall_count, expires_at";
 
-/// SQL: `old` was replaced by a correction that still exists, and not merged
-/// into a near-duplicate by consolidation.
+/// SQL: `old` was replaced by a correction that still exists and has not
+/// expired, and not merged into a near-duplicate by consolidation.
 const CORRECTED: &str = "old.status = 'superseded' AND old.superseded_by IS NOT NULL \
      AND NOT EXISTS (SELECT 1 FROM memory_events merged WHERE merged.memory_id = old.id \
-       AND merged.event = 'superseded' AND merged.actor = 'consolidator')";
+       AND merged.event = 'superseded' AND merged.actor = 'consolidator') \
+     AND NOT EXISTS (SELECT 1 FROM memories correction WHERE correction.id = old.superseded_by \
+       AND correction.expires_at <= CAST(strftime('%s', 'now') AS INTEGER))";
+
+/// A corrected memory that another one may be restating.
+#[derive(Debug, Clone)]
+pub struct ReplacedVector {
+    /// The vector of the memory being checked.
+    pub mine: Vec<f32>,
+    /// Text and vector of the corrected memory.
+    pub content: String,
+    pub vector: Vec<f32>,
+    /// The vector of its correction, when it has one.
+    pub correction: Option<Vec<f32>>,
+}
 
 /// A memory row to insert, already validated and hashed.
 #[derive(Debug, Clone)]
@@ -164,27 +178,27 @@ impl MemoryRepository {
         Ok(found != 0)
     }
 
-    /// The vector of `id`, paired with that of each corrected memory it may be
-    /// restating: same scope, already replaced when `id` was saved. Empty
-    /// unless `id` is an extracted memory that the user has not acted on
-    /// (approved, repeated, edited) and that replaces nothing itself.
-    pub async fn replaced_vectors_for(
-        &self,
-        id: Uuid,
-        model: &str,
-    ) -> Result<Vec<(Vec<f32>, Vec<f32>)>> {
+    /// The corrected memories that `id` may be restating, with the vectors to
+    /// compare: same scope, already replaced when `id` was saved. Empty unless
+    /// `id` is an extracted memory that was not approved, that the user has not
+    /// acted on (repeated, edited) and that replaces nothing itself.
+    pub async fn replaced_vectors_for(&self, id: Uuid, model: &str) -> Result<Vec<ReplacedVector>> {
         let rows = sqlx::query(AssertSqlSafe(format!(
-            "SELECT mine.dimensions, mine.vector, theirs.vector AS replaced FROM memories m \
+            "SELECT mine.dimensions, mine.vector, theirs.vector AS replaced, \
+             old.content, correction.vector AS correction FROM memories m \
              JOIN memory_embeddings mine ON mine.memory_id = m.id \
              JOIN memories old ON ifnull(old.project_id, '') = ifnull(m.project_id, '') \
              JOIN memory_embeddings theirs ON theirs.memory_id = old.id \
                AND theirs.model = mine.model AND theirs.dimensions = mine.dimensions \
+             LEFT JOIN memory_embeddings correction \
+               ON correction.memory_id = old.superseded_by \
+               AND correction.model = mine.model AND correction.dimensions = mine.dimensions \
              WHERE m.id = ? AND mine.model = ? \
              AND m.source = 'extracted' AND m.category <> 'episode' \
              AND {CORRECTED} AND old.updated_at <= m.created_at \
              AND NOT EXISTS (SELECT 1 FROM memories o WHERE o.superseded_by = m.id) \
              AND NOT EXISTS (SELECT 1 FROM memory_events v \
-               WHERE v.memory_id = m.id AND v.actor = 'user')"
+               WHERE v.memory_id = m.id AND (v.actor = 'user' OR v.event = 'approved'))"
         )))
         .bind(id.to_string())
         .bind(model)
@@ -194,11 +208,16 @@ impl MemoryRepository {
         for row in rows {
             let dims = usize::try_from(row.try_get::<i64, _>("dimensions")?).unwrap_or(0);
             let vector = |column: &str| -> Result<Option<Vec<f32>>> {
-                let bytes: Vec<u8> = row.try_get(column)?;
-                Ok(crate::memory::vector::decode(&bytes, dims).ok())
+                let bytes: Option<Vec<u8>> = row.try_get(column)?;
+                Ok(bytes.and_then(|b| crate::memory::vector::decode(&b, dims).ok()))
             };
             if let (Some(mine), Some(replaced)) = (vector("vector")?, vector("replaced")?) {
-                out.push((mine, replaced));
+                out.push(ReplacedVector {
+                    mine,
+                    content: row.try_get("content")?,
+                    vector: replaced,
+                    correction: vector("correction")?,
+                });
             }
         }
         Ok(out)
@@ -306,8 +325,8 @@ impl MemoryRepository {
             .collect()
     }
 
-    /// Move a pending memory to active, recording the approval.
-    pub async fn approve(&self, id: Uuid, now: DateTime<Utc>) -> Result<()> {
+    /// Move a pending memory to active, recording who approved it.
+    pub async fn approve(&self, id: Uuid, actor: &str, now: DateTime<Utc>) -> Result<()> {
         let mut tx = self.pool.begin().await?;
         sqlx::query(
             "UPDATE memories SET status = 'active', pending_replaces = NULL, updated_at = ? \
@@ -317,7 +336,7 @@ impl MemoryRepository {
         .bind(id.to_string())
         .execute(&mut *tx)
         .await?;
-        record_event(&mut tx, id, "approved", "user", None, now).await?;
+        record_event(&mut tx, id, "approved", actor, None, now).await?;
         tx.commit().await?;
         Ok(())
     }

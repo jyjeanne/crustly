@@ -650,6 +650,82 @@ async fn a_fact_the_user_replaced_does_not_come_back_by_itself() {
     assert!(!block.contains("PostgreSQL"), "{block}");
 }
 
+/// Saves "Uses MySQL", then a correction of it that expires at `expires_at`,
+/// and extracts a mention of the first one.
+async fn mention_after_correction(
+    dir: &Path,
+    expires_at: Option<chrono::DateTime<chrono::Utc>>,
+) -> (MemoryStore, ProjectIdentity) {
+    let db = database(dir).await;
+    let project = project(dir);
+    let mention = r#"{"memories": [{"content": "uses mysql.", "scope": "project", "category": "fact", "importance": 3, "evidence": "user", "replaces": null, "expires_in_days": null}]}"#;
+    let store = MemoryStore::new(db.pool().clone(), enabled_config(false))
+        .with_extraction(Scripted::new(&[mention]), "scripted-model".into());
+    store.register_project(&project).await.unwrap();
+    let mut old = None;
+    for (content, expires_at) in [("Uses MySQL", None), ("Uses PostgreSQL", expires_at)] {
+        match store
+            .save(NewMemory {
+                content: content.into(),
+                scope: MemoryScope::Project(project.id.clone()),
+                category: MemoryCategory::Fact,
+                source: MemorySource::User,
+                importance: 3,
+                replaces: old,
+                session_id: None,
+                expires_at,
+            })
+            .await
+            .unwrap()
+        {
+            SaveOutcome::Created(id) => old = Some(id),
+            other => panic!("{other:?}"),
+        }
+    }
+    let session = session_with(&db, &chat(3)).await;
+    store
+        .extract(session, &project, false, false)
+        .await
+        .unwrap();
+    (store, project)
+}
+
+#[tokio::test]
+async fn saving_a_held_memory_with_the_tool_makes_it_active() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, project) = mention_after_correction(dir.path(), None).await;
+    let held = store.pending(&project).await.unwrap();
+    assert_eq!(held.len(), 1, "{held:?}");
+    let outcome = store
+        .save(NewMemory {
+            content: "Uses MySQL".into(),
+            scope: MemoryScope::Project(project.id.clone()),
+            category: MemoryCategory::Fact,
+            source: MemorySource::Tool,
+            importance: 3,
+            replaces: None,
+            session_id: None,
+            expires_at: None,
+        })
+        .await
+        .unwrap();
+    assert!(matches!(outcome, SaveOutcome::Duplicate(id) if id == held[0].id));
+    assert_eq!(
+        store.get(held[0].id).await.unwrap().unwrap().status,
+        MemoryStatus::Active
+    );
+}
+
+#[tokio::test]
+async fn an_expired_correction_no_longer_holds_the_old_fact() {
+    let dir = tempfile::tempdir().unwrap();
+    let past = chrono::Utc::now() - chrono::Duration::days(1);
+    let (store, project) = mention_after_correction(dir.path(), Some(past)).await;
+    assert!(store.pending(&project).await.unwrap().is_empty());
+    let block = recall(&store, &project, "which database, mysql?").await;
+    assert!(block.contains("mysql"), "{block}");
+}
+
 #[tokio::test]
 async fn a_range_the_provider_always_fails_on_is_skipped_after_three_tries() {
     let dir = tempfile::tempdir().unwrap();
