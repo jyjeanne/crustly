@@ -357,9 +357,10 @@ impl AgentRun<'_> {
                     continue;
                 }
                 let line = format!(
-                    "- [{} · m:{}] {}",
+                    "- [{} · m:{} · {}] {}",
                     memory.category.as_str(),
                     &memory.id.simple().to_string()[..8],
+                    crate::memory::recall::saved_on(&memory),
                     crate::memory::recall::clean(&memory.content)
                 );
                 let cost = crate::llm::agent::context::token_count(&line) as usize;

@@ -19,7 +19,8 @@ pub struct ProjectIdentity {
     pub root: PathBuf,
     /// Last component of the root, for display.
     pub name: String,
-    /// The `origin` remote URL, for display only.
+    /// The `origin` remote URL. It never identifies the project; it only helps
+    /// to suggest where a moved one went.
     pub remote_url: Option<String>,
 }
 
@@ -97,6 +98,31 @@ pub fn normalize_root(path: &str) -> String {
     }
 }
 
+/// Whether two remote URLs name the same repository, whatever the protocol:
+/// `git@host:a/b.git` and `https://host/a/b`.
+pub fn same_remote(a: &str, b: &str) -> bool {
+    remote_key(a) == remote_key(b)
+}
+
+/// A remote URL as `host/path`, without protocol, user, port or `.git`. A
+/// local path is kept as it is.
+fn remote_key(url: &str) -> String {
+    let url = url.trim();
+    let (host, path) = if let Some((_, rest)) = url.split_once("://") {
+        rest.split_once('/').unwrap_or((rest, ""))
+    } else {
+        match url.split_once(':') {
+            // One letter before the colon is a Windows drive.
+            Some((host, path)) if host.len() > 1 && !host.contains('/') => (host, path),
+            _ => return url.to_string(),
+        }
+    };
+    let host = host.rsplit('@').next().unwrap_or(host);
+    let host = host.split(':').next().unwrap_or(host).to_lowercase();
+    let path = path.trim_matches('/');
+    format!("{host}/{}", path.strip_suffix(".git").unwrap_or(path))
+}
+
 /// The `url` of `[remote "origin"]` in a git config file, if present.
 fn origin_url(git_dir: &Path) -> Option<String> {
     let config = fs::read_to_string(git_dir.join("config")).ok()?;
@@ -126,6 +152,28 @@ fn sha256_hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remotes_are_compared_without_protocol_user_or_suffix() {
+        let https = "https://github.com/acme/app";
+        for same in [
+            "https://github.com/acme/app.git",
+            "https://me@GitHub.com/acme/app/",
+            "git@github.com:acme/app.git",
+            "ssh://git@github.com:22/acme/app.git",
+        ] {
+            assert!(same_remote(https, same), "{same}");
+        }
+        for other in [
+            "https://github.com/acme/app2",
+            "https://gitlab.com/acme/app",
+            "/srv/git/acme/app",
+            "",
+        ] {
+            assert!(!same_remote(https, other), "{other}");
+        }
+        assert!(!same_remote(r"C:\git\app", r"D:\git\app"));
+    }
 
     fn write(path: &Path, text: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();

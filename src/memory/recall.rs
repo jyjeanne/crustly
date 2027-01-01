@@ -15,8 +15,8 @@ const MAX_QUERY_WORDS: usize = 32;
 /// Words shorter than this (in characters) are dropped from keyword queries.
 const MIN_WORD_CHARS: usize = 3;
 /// Tokens a rendered memory line costs beyond its text: the bullet, category,
-/// scope and id prefix. Counted so the block stays within its budget.
-const LINE_OVERHEAD_TOKENS: u32 = 15;
+/// scope, id and date. Counted so the block stays within its budget.
+const LINE_OVERHEAD_TOKENS: u32 = 28;
 
 /// A request with fewer words than this also searches the previous message,
 /// so short follow-ups such as "do the same for tests" still find context.
@@ -219,6 +219,12 @@ pub(crate) fn clean(text: &str) -> String {
     text
 }
 
+/// When a memory was saved, for its line in a prompt: the model can weigh an
+/// old decision. Not `updated_at`, which a mere repeat by the model moves.
+pub(crate) fn saved_on(memory: &Memory) -> String {
+    format!("saved {}", memory.created_at.format("%Y-%m-%d"))
+}
+
 fn line(memory: &Memory, with_scope: bool, location: Option<&String>) -> String {
     let scope = match (&memory.scope, with_scope) {
         (MemoryScope::Global, true) => " · global",
@@ -229,9 +235,10 @@ fn line(memory: &Memory, with_scope: bool, location: Option<&String>) -> String 
         .map(|l| format!(" · {}", clean(l)))
         .unwrap_or_default();
     format!(
-        "- [{}{scope} · m:{}{location}] {}",
+        "- [{}{scope} · m:{} · {}{location}] {}",
         memory.category.as_str(),
         short_id(memory),
+        saved_on(memory),
         clean(&memory.content)
     )
 }
@@ -565,7 +572,7 @@ mod tests {
         let recent = block.find("Recent work in this project:").unwrap();
         assert!(about < project && project < lessons && lessons < recent);
         assert!(block.contains(&format!(
-            "- [preference · m:{}] Prefers Tokio",
+            "- [preference · m:{} · saved 2027-01-15] Prefers Tokio",
             short_id(&pref)
         )));
         assert!(block.contains("- [lesson · project · m:"));
@@ -586,6 +593,28 @@ mod tests {
         assert!(!block.contains("About the user:"));
         assert!(!block.contains("Lessons:"));
         assert!(!block.contains("Recent work"));
+    }
+
+    #[test]
+    fn the_overhead_of_a_line_is_counted() {
+        let lesson = memory(MemoryCategory::Lesson, MemoryScope::Global, "", 3);
+        for i in 1..=200u128 {
+            // Spread over the digits shown, and the same at every run.
+            let lesson = Memory {
+                id: Uuid::from_u128(i.wrapping_mul(0x9e37_79b9_7f4a_7c15_f39c_c060_5ced_c835)),
+                ..lesson.clone()
+            };
+            let prefix = token_count(&line(&lesson, true, None));
+            assert!(prefix <= LINE_OVERHEAD_TOKENS, "{prefix} tokens");
+        }
+    }
+
+    #[test]
+    fn a_line_shows_when_the_memory_was_saved_not_last_repeated() {
+        let mut decision = memory(MemoryCategory::Decision, MemoryScope::Global, "Uses X", 3);
+        decision.created_at = now() - Duration::days(400);
+        let text = line(&decision, false, None);
+        assert!(text.contains("· saved 2025-12-11]"), "{text}");
     }
 
     #[test]

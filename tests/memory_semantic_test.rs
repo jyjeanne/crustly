@@ -684,12 +684,12 @@ async fn a_clear_semantic_match_beats_a_weak_keyword_match_under_a_tight_budget(
     .await;
     wait_until_indexed(&store, 2).await;
 
-    // A budget of 35 tokens: room for one of the two.
+    // A budget of 48 tokens: room for one of the two.
     let block = recall_in_window(
         &store,
         &project,
         "Why does the server stall under load?",
-        560,
+        768,
     )
     .await;
     assert!(block.contains("blocking operations"), "{block}");

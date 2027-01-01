@@ -415,3 +415,92 @@ async fn recall_records_what_it_sent() {
         .unwrap();
     assert_eq!(count, 1);
 }
+
+/// A git repository at `root`, as far as the project identity looks.
+fn git_project(root: &Path, remote: &str) -> ProjectIdentity {
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    std::fs::write(
+        root.join(".git/config"),
+        format!("[remote \"origin\"]\n\turl = {remote}\n"),
+    )
+    .unwrap();
+    crustly::memory::project::identify(root)
+}
+
+#[tokio::test]
+async fn a_moved_project_is_suggested_until_it_is_relinked() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, store) = store().await;
+    let old_root = dir.path().join("old");
+    let old = git_project(&old_root, "git@example.com:acme/app.git");
+    store.register_project(&old).await.unwrap();
+    store
+        .save(save_request(
+            MemoryScope::Project(old.id.clone()),
+            "Uses PostgreSQL",
+            MemorySource::User,
+        ))
+        .await
+        .unwrap();
+
+    // Another clone, while the first is still there, is another project.
+    let session = || MemoryStore::new(db.pool().clone(), MemoryConfig::default());
+    let clone = git_project(&dir.path().join("clone"), "https://example.com/acme/app");
+    let other = session();
+    other.register_project(&clone).await.unwrap();
+    assert!(other.take_notices().is_empty());
+    assert!(other.moved_projects(&clone).await.unwrap().is_empty());
+
+    let new_root = dir.path().join("new");
+    std::fs::rename(&old_root, &new_root).unwrap();
+    let moved = crustly::memory::project::identify(&new_root);
+    assert_ne!(moved.id, old.id);
+    let after = session();
+    after.register_project(&moved).await.unwrap();
+    after.register_project(&moved).await.unwrap();
+    let notices = after.take_notices();
+    assert_eq!(notices.len(), 1, "once per session: {notices:?}");
+    let command = format!("crustly memory relink-project {}", &old.id[..8]);
+    assert!(notices[0].contains(&command), "{notices:?}");
+    assert!(notices[0].starts_with("1 memory is under"), "{notices:?}");
+
+    // An unrelated project is not concerned.
+    let unrelated = git_project(&dir.path().join("x"), "https://example.com/acme/other");
+    assert!(after.moved_projects(&unrelated).await.unwrap().is_empty());
+
+    after.relink(&old.id, &moved).await.unwrap();
+    assert!(after.moved_projects(&moved).await.unwrap().is_empty());
+    let next = session();
+    next.register_project(&moved).await.unwrap();
+    assert!(next.take_notices().is_empty());
+}
+
+#[tokio::test]
+async fn a_moved_project_with_new_memories_is_only_in_the_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, store) = store().await;
+    let remote = "https://example.com/acme/app";
+    let old_root = dir.path().join("old");
+    let old = git_project(&old_root, remote);
+    let new = git_project(&dir.path().join("new"), remote);
+    for project in [&old, &new] {
+        // Written through the repository's own path, before any check.
+        MemoryRepository::new(db.pool().clone())
+            .upsert_project(project, chrono::Utc::now())
+            .await
+            .unwrap();
+        store
+            .save(save_request(
+                MemoryScope::Project(project.id.clone()),
+                "Uses PostgreSQL",
+                MemorySource::User,
+            ))
+            .await
+            .unwrap();
+    }
+    store.take_notices();
+    std::fs::remove_dir_all(&old_root).unwrap();
+    store.register_project(&new).await.unwrap();
+    assert!(store.take_notices().is_empty());
+    assert_eq!(store.moved_projects(&new).await.unwrap().len(), 1);
+}

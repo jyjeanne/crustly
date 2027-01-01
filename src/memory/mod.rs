@@ -74,6 +74,31 @@ pub enum SearchScope {
     Project,
 }
 
+/// A project whose folder is gone, and that the current one may continue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovedProject {
+    pub id: ProjectId,
+    pub root: String,
+    /// Active memories waiting under the old path.
+    pub memories: i64,
+}
+
+impl MovedProject {
+    /// What to tell the user, with the command that moves the memories.
+    pub fn suggestion(&self) -> String {
+        format!(
+            "{} under {}, which is gone and has the same git remote. \
+             If you moved this project: crustly memory relink-project {}",
+            match self.memories {
+                1 => "1 memory is".to_string(),
+                n => format!("{n} memories are"),
+            },
+            self.root,
+            self.id.get(..8).unwrap_or(&self.id)
+        )
+    }
+}
+
 /// Public entry point for long-term memory.
 pub struct MemoryStore {
     repo: MemoryRepository,
@@ -88,6 +113,8 @@ pub struct MemoryStore {
     index_cache: std::sync::Mutex<Option<semantic::CachedIndex>>,
     /// Set once a failed query embedding has been logged, so it is not repeated.
     query_warned: std::sync::atomic::AtomicBool,
+    /// Set once a moved project was looked for, so it is suggested once.
+    relink_checked: std::sync::atomic::AtomicBool,
     /// Extraction from conversations, when `[memory.extraction]` enables it.
     extraction: Option<extraction::ExtractionHandle>,
     /// Sessions with an extraction run in progress.
@@ -110,6 +137,7 @@ impl MemoryStore {
             generation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             index_cache: std::sync::Mutex::new(None),
             query_warned: std::sync::atomic::AtomicBool::new(false),
+            relink_checked: std::sync::atomic::AtomicBool::new(false),
             extraction: None,
             running: Mutex::new(std::collections::HashSet::new()),
             shown: Mutex::new(std::collections::HashSet::new()),
@@ -217,7 +245,48 @@ impl MemoryStore {
 
     /// Record the project before its memories are used.
     pub async fn register_project(&self, project: &ProjectIdentity) -> Result<()> {
-        self.repo.upsert_project(project, Utc::now()).await
+        self.repo.upsert_project(project, Utc::now()).await?;
+        if !self
+            .relink_checked
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            if let Err(err) = self.suggest_relink(project).await {
+                tracing::warn!("moved projects not checked: {err:#}");
+            }
+        }
+        Ok(())
+    }
+
+    /// Tell the user when this project looks like one they moved. Only while
+    /// it has no memory of its own; `memory status` says it at any time.
+    async fn suggest_relink(&self, project: &ProjectIdentity) -> Result<()> {
+        let moved = self.moved_projects(project).await?;
+        if moved.is_empty() || self.repo.has_memories(&project.id).await? {
+            return Ok(());
+        }
+        for old in &moved {
+            self.push_notice(old.suggestion());
+        }
+        Ok(())
+    }
+
+    /// Projects whose folder is gone and whose git remote is this project's:
+    /// probably this one before it was moved or cloned again. Nothing is
+    /// relinked without the user, since the remote does not prove it.
+    pub async fn moved_projects(&self, project: &ProjectIdentity) -> Result<Vec<MovedProject>> {
+        let Some(remote) = project.remote_url.as_deref() else {
+            return Ok(Vec::new());
+        };
+        let others = self.repo.other_projects_with_remote(&project.id).await?;
+        Ok(others
+            .into_iter()
+            .filter(|(_, root, url, _)| {
+                // A folder that cannot be checked is not reported as gone.
+                project::same_remote(remote, url)
+                    && matches!(std::path::Path::new(root).try_exists(), Ok(false))
+            })
+            .map(|(id, root, _, memories)| MovedProject { id, root, memories })
+            .collect())
     }
 
     /// Save a memory, applying section 8: normalise, validate, scan for
