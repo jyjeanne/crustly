@@ -7,6 +7,7 @@
 //! still finds it. Failed embeddings are retried with backoff and otherwise
 //! left for the next backfill.
 
+use super::consolidate::MERGE_LOW;
 use super::embed::{EmbedError, EmbedPurpose, Embedder};
 use super::model::{Memory, ProjectId};
 use super::vector_index::VectorIndex;
@@ -383,10 +384,35 @@ fn reverses(a: &str, b: &str) -> bool {
         .any(|w| NEGATIONS.contains(&w.as_str()) || w.chars().any(|c| c.is_ascii_digit()))
 }
 
+/// Whether `text` restates a corrected memory: `score` is its similarity to
+/// `old`, `to_correction` to what replaced it.
+///
+/// Rewordings of a fact score as low as 0.80 with nomic-embed-text, where
+/// plain neighbours ("uses Redis") are found too. Below `NEAR_DUPLICATE`, the
+/// text must therefore have the very words the correction took out ("MySQL",
+/// when "uses MySQL" became "uses PostgreSQL").
+fn restates(
+    text: &str,
+    old: &str,
+    correction: &str,
+    score: f32,
+    to_correction: Option<f32>,
+) -> bool {
+    if score < MERGE_LOW || to_correction.is_some_and(|c| c > score) || reverses(old, text) {
+        return false;
+    }
+    if score >= NEAR_DUPLICATE {
+        return true;
+    }
+    let kept = content_words(correction);
+    let mut removed = content_words(old);
+    removed.retain(|w| !kept.contains(w));
+    !removed.is_empty() && removed.is_subset(&content_words(text))
+}
+
 /// Hold the extracted memories that restate, in other words, a memory the user
 /// has corrected (see `MemoryStore::save`, which catches the same words).
-/// One that a negation or a number sets apart from the replaced memory, or that
-/// is closer to the correction, does not restate it. Returns the ids held.
+/// Returns the ids held.
 async fn hold_restated(
     repo: &MemoryRepository,
     model: &str,
@@ -398,7 +424,7 @@ async fn hold_restated(
     let mut held = std::collections::HashSet::new();
     for memory in memories {
         let pairs = repo.replaced_vectors_for(memory.id, model).await?;
-        let restates = pairs.iter().any(|old| {
+        let restated = pairs.iter().any(|old| {
             let Ok(score) = similarity(&old.mine, &old.vector) else {
                 return false;
             };
@@ -406,11 +432,15 @@ async fn hold_restated(
                 .correction
                 .as_ref()
                 .and_then(|c| similarity(&old.mine, c).ok());
-            score >= NEAR_DUPLICATE
-                && to_correction.is_none_or(|c| c <= score)
-                && !reverses(&old.content, &memory.content)
+            restates(
+                &memory.content,
+                &old.content,
+                &old.correction_content,
+                score,
+                to_correction,
+            )
         });
-        if restates {
+        if restated {
             repo.hold(memory.id, "consolidator", now).await?;
             tracing::info!(
                 "memory {} restates one that was replaced; held for review",
@@ -573,6 +603,39 @@ mod tests {
         // Both from the same source: the newer one is the correction.
         let mine = said(MemorySource::User, 0, "The project no longer uses MySQL");
         assert_eq!(loser(&user, &mine), Some(user.id));
+    }
+
+    /// Similarities measured with nomic-embed-text.
+    #[test]
+    fn a_reworded_old_fact_is_told_from_its_neighbours() {
+        let check = |text, score, to_correction| {
+            restates(
+                text,
+                "The project uses MySQL.",
+                "The project uses PostgreSQL.",
+                score,
+                Some(to_correction),
+            )
+        };
+        assert!(check("The database is MySQL.", 0.843, 0.766));
+        assert!(check("Data is stored in MySQL.", 0.805, 0.713));
+        for (text, score, to_correction) in [
+            ("The project uses Docker.", 0.821, 0.814),
+            ("The project no longer uses MySQL.", 0.946, 0.874),
+            ("MySQL was dropped.", 0.800, 0.716),
+            ("MySQL backups are kept in /srv/backup.", 0.752, 0.685),
+            (
+                "The project migrated from MySQL to PostgreSQL.",
+                0.848,
+                0.875,
+            ),
+        ] {
+            assert!(!check(text, score, to_correction), "{text}");
+        }
+        // The correction took no word out: only a near-copy is a restatement.
+        let (old, new) = ("Uses MySQL", "Uses MySQL and Redis");
+        assert!(!restates("The database is MySQL", old, new, 0.85, None));
+        assert!(restates("The project uses MySQL", old, new, 0.95, None));
     }
 
     #[test]
