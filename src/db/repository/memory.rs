@@ -36,7 +36,8 @@ pub struct ReplacedVector {
     /// Text and vector of the corrected memory.
     pub content: String,
     pub vector: Vec<f32>,
-    /// The vector of its correction, when it has one.
+    /// Text of its correction, and its vector when it has one.
+    pub correction_content: String,
     pub correction: Option<Vec<f32>>,
 }
 
@@ -185,11 +186,12 @@ impl MemoryRepository {
     pub async fn replaced_vectors_for(&self, id: Uuid, model: &str) -> Result<Vec<ReplacedVector>> {
         let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT mine.dimensions, mine.vector, theirs.vector AS replaced, \
-             old.content, correction.vector AS correction FROM memories m \
+             old.content, newer.content AS newer, correction.vector AS correction FROM memories m \
              JOIN memory_embeddings mine ON mine.memory_id = m.id \
              JOIN memories old ON ifnull(old.project_id, '') = ifnull(m.project_id, '') \
              JOIN memory_embeddings theirs ON theirs.memory_id = old.id \
                AND theirs.model = mine.model AND theirs.dimensions = mine.dimensions \
+             JOIN memories newer ON newer.id = old.superseded_by \
              LEFT JOIN memory_embeddings correction \
                ON correction.memory_id = old.superseded_by \
                AND correction.model = mine.model AND correction.dimensions = mine.dimensions \
@@ -216,6 +218,7 @@ impl MemoryRepository {
                     mine,
                     content: row.try_get("content")?,
                     vector: replaced,
+                    correction_content: row.try_get("newer")?,
                     correction: vector("correction")?,
                 });
             }

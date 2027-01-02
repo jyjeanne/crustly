@@ -15,7 +15,9 @@ use crustly::llm::agent::context::token_count;
 use crustly::memory::embed::{
     EmbedError, EmbedPurpose, EmbedSettings, Embedder, OllamaEmbedder, Prefixes,
 };
-use crustly::memory::model::{MemoryCategory, MemoryScope, MemorySource, NewMemory, SaveOutcome};
+use crustly::memory::model::{
+    MemoryCategory, MemoryScope, MemorySource, MemoryStatus, NewMemory, SaveOutcome,
+};
 use crustly::memory::project::{id_for_root, ProjectIdentity};
 use crustly::memory::semantic::EmbedRuntime;
 use crustly::memory::vector::normalize;
@@ -307,4 +309,93 @@ async fn real_embedder_benchmark() {
     report("keyword only", &keyword);
     report(&format!("hybrid ({model})"), &hybrid);
     assert_eq!(hybrid.cross_project_hits, 0);
+}
+
+/// Corrections with real vectors: a reworded old fact is held, and a newer
+/// negation is not archived by the user's older memory.
+#[tokio::test]
+#[ignore = "needs a local Ollama server; see the module comment"]
+async fn corrections_hold_with_a_real_embedder() {
+    let url = std::env::var("CRUSTLY_BENCH_OLLAMA_URL")
+        .unwrap_or_else(|_| "http://localhost:11434".into());
+    let model = std::env::var("CRUSTLY_BENCH_MODEL").unwrap_or_else(|_| "nomic-embed-text".into());
+    let embedder = OllamaEmbedder::new(EmbedSettings {
+        base_url: url,
+        model: model.clone(),
+        prefixes: Prefixes::for_model(&model, None, None),
+        timeout: Duration::from_secs(30),
+        api_key: None,
+    })
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let db = Database::connect(&dir.path().join("bench.db"))
+        .await
+        .unwrap();
+    db.run_migrations().await.unwrap();
+    let store = MemoryStore::new(db.pool().clone(), MemoryConfig::default()).attach_embedder(
+        Arc::new(embedder),
+        EmbedRuntime::default(),
+        false,
+    );
+    let root = PathBuf::from("/bench/corrections");
+    let project = ProjectIdentity {
+        id: id_for_root(&root),
+        root,
+        name: "corrections".into(),
+        remote_url: None,
+    };
+    store.register_project(&project).await.unwrap();
+    let save = |content: &'static str, source, replaces| {
+        let (store, project) = (&store, &project);
+        async move {
+            let outcome = store
+                .save(NewMemory {
+                    content: content.into(),
+                    scope: MemoryScope::Project(project.id.clone()),
+                    category: MemoryCategory::Fact,
+                    source,
+                    importance: 3,
+                    replaces,
+                    session_id: None,
+                    expires_at: None,
+                })
+                .await
+                .unwrap();
+            store.reindex(false).await.unwrap();
+            match outcome {
+                SaveOutcome::Created(id) => id,
+                other => panic!("{other:?}"),
+            }
+        }
+    };
+    let status = |id| {
+        let store = &store;
+        async move { store.get(id).await.unwrap().unwrap().status }
+    };
+
+    let old = save("The project uses MySQL.", MemorySource::User, None).await;
+    let current = save(
+        "The project uses PostgreSQL.",
+        MemorySource::User,
+        Some(old),
+    )
+    .await;
+    let restated = save("The database is MySQL.", MemorySource::Extracted, None).await;
+    assert_eq!(status(restated).await, MemoryStatus::Pending);
+    let neighbour = save("The project uses Docker.", MemorySource::Extracted, None).await;
+    assert_eq!(status(neighbour).await, MemoryStatus::Active);
+
+    let negation = save(
+        "The project no longer uses PostgreSQL.",
+        MemorySource::Extracted,
+        None,
+    )
+    .await;
+    assert_eq!(status(negation).await, MemoryStatus::Active);
+    assert_eq!(status(current).await, MemoryStatus::Active);
+    let report = store.consolidate(&project, false).await.unwrap();
+    assert!(
+        report.conflicts.iter().any(|(_, b, _)| b.id == negation),
+        "{report:?}"
+    );
 }
